@@ -18,6 +18,10 @@ import { mockApi } from '../lib/api/mock';
 import type { CategoryResult, CleanResult, ScanItem } from '../lib/models/types';
 import { retainedScanFixture } from './fixtures/retainedScan';
 
+/** The visible text of server-rendered HTML: a reading's unit sits in its own span (#541). */
+const visibleText = (html: string) => html.replace(/<!--.*?-->|<[^>]+>/g, '');
+
+
 // Keep Svelte's server-rendering environment; use jsdom only as an HTML parser.
 const { JSDOM } = createRequire(import.meta.url)('jsdom') as {
   JSDOM: new (html: string) => { window: { document: Document } };
@@ -141,7 +145,7 @@ describe('Storage scan summary', () => {
   it('keeps advisory bytes and explains retained items without a disabled bulk row', () => {
     publishScan([scanItem({ id: 'retained-temp', risk: 'manual', disposition: { eligibility: 'advisory', reason: null, cleanable_bytes: 0 } })], 'advisory-temp');
     const body = render(StorageView, { props: { onSelectCategory: vi.fn() } }).body;
-    expect(body).toContain('1 KB');
+    expect(visibleText(body)).toContain('1 KB');
     expect(body).toContain('Open a category to inspect the reasons');
     expect(body).not.toContain('Select all available cleanup items');
     expect(body).not.toContain('Cleanup selection and actions');
@@ -154,7 +158,7 @@ describe('Storage scan summary', () => {
     expect(body).toContain('Ready in checked locations');
     expect(body).toContain('Unknown bytes excluded');
     expect(body).toContain('Partial scan');
-    expect(body).toContain('1 KB');
+    expect(visibleText(body)).toContain('1 KB');
     expect(body).toContain('Select all available cleanup items');
   });
 
@@ -225,7 +229,7 @@ describe('Storage scan summary', () => {
 
     const { body } = render(StorageSummary);
     expect(body).toContain('Ready to clean now');
-    expect(body).toContain('1 KB');
+    expect(visibleText(body)).toContain('1 KB');
     expect(body).toContain('8 KB–10 KB');
     expect(body).toContain('Overlapping observations');
     const page = render(StorageView, { props: { onSelectCategory: vi.fn() } }).body;

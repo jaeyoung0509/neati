@@ -10,6 +10,10 @@ import { goldenCapabilitiesByPlatform } from '../lib/models/platformCapabilities
 import { systemMetricsStore } from '../lib/stores/systemMetrics.svelte';
 import { memoryStore } from '../lib/stores/memory.svelte';
 
+/** The visible text of server-rendered HTML: a reading's unit sits in its own span (#541). */
+const visibleText = (html: string) => html.replace(/<!--.*?-->|<[^>]+>/g, '');
+
+
 afterEach(() => {
   systemMetricsStore.reset();
   memoryStore.memory = null;
@@ -38,7 +42,7 @@ describe('performance readings', () => {
       pressure, timestamp: 1_800_000_000, top_processes: [],
     };
     const body = render(OverviewView).body;
-    expect(body).toContain('10 GB');
+    expect(visibleText(body)).toContain('10 GB');
     expect(body).toContain('16 GB total');
     expect(body).toContain(label);
   });

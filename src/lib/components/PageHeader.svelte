@@ -28,7 +28,7 @@
   }: Props = $props();
 </script>
 
-<header class="page-header flex flex-col @2xl:flex-row @2xl:items-center justify-between gap-4 pb-4 border-b border-border {className}">
+<header class="page-header flex flex-col @2xl:flex-row @2xl:items-center justify-between gap-4 pb-1 {className}">
   <div class="flex items-center gap-3 min-w-0">
     {#if Icon}
       <div class="h-9 w-9 rounded-xl metric-icon-surface text-primary flex items-center justify-center shrink-0">
@@ -37,7 +37,7 @@
     {/if}
     <div class="min-w-0">
       <div class="flex flex-wrap items-center gap-2">
-        <h1 class="text-title font-semibold text-foreground tracking-tight break-words">{title}</h1>
+        <h1 class="text-title font-semibold text-foreground tracking-[-0.02em] break-words">{title}</h1>
         {#if typeof badge === "string"}
           <Badge variant="outline">{badge}</Badge>
         {:else if typeof badge === "function"}

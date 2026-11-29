@@ -13,7 +13,13 @@
     return () => { dispose(); controller?.stop(); };
   });
   $effect(() => { controller?.update(value, allowed && active); });
+
+  /** `9.7 GB`, `49%` or `84% used`: the unit (and one trailing word) is set
+   *  apart so headline sizes can quiet it (#541). The text, separators
+   *  included, is unchanged. */
+  const UNIT = /^(.*\d)(\s?)((?:B|KB|MB|GB|TB|PB|%)(?: [a-z]+)?)$/;
+  let parts = $derived(value.match(UNIT));
 </script>
 
 <!-- The accessible and visible value are always the actual latest reading. -->
-<span bind:this={element} data-animated-value class="inline-block whitespace-nowrap tabular-nums {className}">{value}</span>
+<span bind:this={element} data-animated-value class="inline-block whitespace-nowrap tabular-nums {className}">{#if parts}{parts[1]}{parts[2]}<span class="metric-unit">{parts[3]}</span>{:else}{value}{/if}</span>

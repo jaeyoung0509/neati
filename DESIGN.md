@@ -123,9 +123,10 @@ for the supported native hosting relationship.
 - Native desktop developer utility, not a marketing dashboard.
 - Calm, technical, trustworthy. Ink blue carries reading text. The mark's own
   blue (`#376CDA`, deepened for contrast) identifies the one primary action of
-  a task, checked switches and checkboxes, and selected navigation (owner
-  direction #521, November 24, 2026). Icon tiles and selected surfaces are a
-  pale tint of that blue. Generic resource readings use cobalt; green is
+  a task and checked switches and checkboxes (owner direction #521, November
+  24, 2026). Icon tiles are a pale tint of that blue. Since #541 (November 29,
+  2026) selected navigation is a raised card-colored pill with the label in
+  `--primary`, so the saturated blue stays with the one primary action. Generic resource readings use cobalt; green is
   reserved for a completed success or cleanup eligibility and never marks a
   control's on state.
 - The user-approved neati B identity (September 28, 2026, #334) is a flowing,
@@ -269,8 +270,14 @@ offset rings, rather than assuming every control sits on the page background.
   paths truncate into a readable detail surface instead of shrinking every
   label.
 - Group comparable rows inside one surface. Never nest a card around every
-  line. The Overview focal surface may use one soft shadow; dense rows stay
-  flat so the glass layer remains distinct.
+  line. Working cards (`Card`, `surface-raised`) separate by a hairline border
+  and one soft, low shadow rather than a strong outline (#541); dense rows
+  inside them stay flat so the glass layer remains distinct.
+- A headline reading's unit is quieter than its number (#541): `AnimatedValue`
+  sets a trailing `B`…`PB` or `%` (plus one trailing word such as `used`) in
+  `.metric-unit`, which shrinks to 0.6 em in muted ink only at metric sizes
+  (`text-metric`, `text-metric-lg`, the Overview and Quick Panel readings). The
+  text, separators included, is unchanged for assistive technology.
 
 ### Native window corners
 
@@ -439,8 +446,9 @@ inventory is still valid.
   AI views are labelled **Beta** with one small badge on their section tab and
   a tooltip. Beta is a label owned by `dashboardStage`; it never changes
   visibility or what a view may do.
-- **Section navigation**: selected navigation uses a pale blue surface, cobalt
-  text, and a visible leading marker. Section tabs use the `underline`
+- **Section navigation**: selected navigation is a raised pill on the card
+  surface (hairline and soft lift; a tinted accent in dark) with cobalt text,
+  and carries `aria-current="page"` (#541). Section tabs use the `underline`
   `SegmentedTabs` appearance with `role="tablist"`.
 - **Badge**: status carries text meaning beyond colour (`success`, `warning`,
   `destructive`, `ai`, `outline`), at `text-caption` or above, on the
@@ -974,6 +982,7 @@ still be responsible. Diagnostics never change cleanup eligibility.
 Appearance is the first settings group, with keyboard focus and explicit pressed
 states on System / Dark / Light. Preference lists remain on solid grouped
 surfaces, and saved navigation/provider order continues to control the shell.
-Page headers and measured-value components are shared across Overview, Storage,
+Page headers carry no divider rule since #541; spacing separates them from the
+content. Page headers and measured-value components are shared across Overview, Storage,
 Performance / Memory, AI Activity, Settings and the compact Quick Panel. Numeric
 reveals do not participate in native panel fitting or change its durable bounds.

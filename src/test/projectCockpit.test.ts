@@ -12,6 +12,10 @@ import ProjectCockpitView from '../routes/dashboard/ProjectCockpitView.svelte';
 import { platformContextStore } from '../lib/stores/platformContext.svelte';
 import { mockApi } from '../lib/api/mock';
 
+/** The visible text of server-rendered HTML: a reading's unit sits in its own span (#541). */
+const visibleText = (html: string) => html.replace(/<!--.*?-->|<[^>]+>/g, '');
+
+
 const snapshot: AgentActivitySnapshot = {
   observed_at: 100,
   quality: 'partial',
@@ -287,7 +291,7 @@ describe('Project Cockpit', () => {
     const rendered = render(ProjectCockpitView);
     expect(rendered.body).toContain('Accounts &amp; usage');
     expect(rendered.body).toContain('Codex CLI');
-    expect(rendered.body).toContain('45% used');
+    expect(visibleText(rendered.body)).toContain('45% used');
     expect(rendered.body).toContain('Weekly');
     expect(rendered.body).toContain('Lifetime');
     expect(rendered.body).toContain('Recent 7 days');

@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { mockApi } from '../lib/api/mock';
 import { nativeApi } from '../lib/api/native';
-import { mockStorageApi, nativeStorageApi } from '../lib/api/storage';
+import { nativeStorageApi } from '../lib/api/storage';
+import { mockStorageApi } from '../lib/api/mocks/storage';
 import type { ScanEvent } from '../lib/models/types';
 
 describe('browser preview API parity', () => {

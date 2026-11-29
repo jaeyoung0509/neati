@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AppUninstallInspection, LargeFileItem } from '../lib/models/types';
-import { mockStorageApi } from '../lib/api/storage';
+import { mockStorageApi } from '../lib/api/mocks/storage';
 import {
   LARGE_FILE_DEFAULT_THRESHOLD_BYTES,
   INSTALLER_FILE_MIN_BYTES,

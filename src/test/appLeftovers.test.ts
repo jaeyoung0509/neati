@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
 import AppLeftoverReview from '../lib/components/AppLeftoverReview.svelte';
 import { mockAppLeftoverInventory, mockAppLeftoversForPlatform } from '../lib/api/mocks/appLeftovers';
-import { mockStorageApi } from '../lib/api/storage';
+import { mockStorageApi } from '../lib/api/mocks/storage';
 import { platformCapabilitiesStore } from '../lib/stores/platformCapabilities.svelte';
 import { platformContextStore } from '../lib/stores/platformContext.svelte';
 import { goldenPlatformContextByPlatform } from '../lib/models/platformContext';

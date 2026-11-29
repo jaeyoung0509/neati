@@ -19,6 +19,7 @@ import {
   projectAiProviders,
   projectQuickAiRows,
   formatQuickProviderUsage,
+  resetCreditSummary,
   quickProviderUsageWindow,
   formatQuickReset,
   quickPanelHeight,
@@ -628,5 +629,49 @@ describe('quick cleanup state', () => {
       platformCapabilitiesStore.capabilities = previousCapabilities;
       scanStore.updateFreshness();
     }
+  });
+});
+
+describe('named windows, credit continuation and limit resets (#531, #533)', () => {
+  const summary = { lifetime_tokens: null, last_7d_tokens: null, peak_daily_tokens: null,
+    current_streak_days: null, local_sessions: null, local_cost_usd: null,
+    usage_usd: null, limit_remaining_usd: null };
+  const base: AiProviderUsage = {
+    id: 'codex', name: 'Codex', installed: true, connected: true, auth_label: 'ChatGPT sign-in',
+    status_message: 'Live', support: 'live', summary, action_url: null,
+    windows: [{ label: '5h', used_percent: 38, resets_at: null }],
+  };
+
+  it('names the window the percentage belongs to', () => {
+    expect(formatQuickProviderUsage(base, false)).toBe('5h · 38% used · Reset time unavailable');
+  });
+
+  it('says a spent window continues on credits instead of a bare 100%', () => {
+    const provider: AiProviderUsage = {
+      ...base,
+      windows: [
+        { label: 'Credit limit', used_percent: 87, resets_at: null },
+        { label: 'Weekly', used_percent: 100, resets_at: null },
+      ],
+      subscription: { plan_label: 'Business', continues_on_credits: true, reset_credits: [] },
+    };
+    expect(formatQuickProviderUsage(provider, false)).toBe('Weekly limit spent · credits 87% used · Reset time unavailable');
+    expect(quickProviderUsageWindow(provider, false)?.used_percent).toBe(87);
+  });
+
+  it('counts only limit resets that can still be redeemed', () => {
+    const provider: AiProviderUsage = {
+      ...base,
+      subscription: { plan_label: null, continues_on_credits: false, reset_credits: [
+        { title: 'Full reset', expires_at: 1_000 + 2 * 86_400 },
+        { title: 'Full reset', expires_at: 900 },
+        { title: 'Full reset', expires_at: null },
+      ] },
+    };
+    const summaryOf = resetCreditSummary(provider, 1_000);
+    expect(summaryOf?.label).toBe('2 resets');
+    expect(summaryOf?.description).toBe('2 free limit resets available. Redeem in Codex. The next one expires in 2d.');
+    expect(resetCreditSummary({ ...provider, connected: false }, 1_000)).toBeNull();
+    expect(resetCreditSummary(base, 1_000)).toBeNull();
   });
 });

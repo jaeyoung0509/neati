@@ -27,6 +27,7 @@
     projectQuickAiRows,
     formatQuickProviderUsage,
     quickProviderUsageWindow,
+    resetCreditSummary,
   } from '../../lib/utils/quickPanel';
   import { createQuickPanelSizer } from '../../lib/utils/quickPanelSizing';
   import {
@@ -705,9 +706,17 @@
               <div class="min-w-0">
                 <div class="flex min-w-0 items-baseline justify-between gap-2">
                   <span class="min-w-0 break-words text-meta font-medium text-foreground">{row.name}</span>
-                  {#if row.sessions.length > 0}
-                    <span class="shrink-0 text-caption font-medium text-primary">{row.sessions.length} active</span>
-                  {/if}
+                  <span class="flex shrink-0 items-baseline gap-2">
+                    {#if row.provider && !loading && !stale}
+                      {@const resets = resetCreditSummary(row.provider, Math.floor(usageNow / 1000))}
+                      {#if resets}
+                        <span class="rounded-full border border-border px-1.5 text-caption tabular-nums text-muted-foreground" title={resets.description} aria-label={resets.description}>{resets.label}</span>
+                      {/if}
+                    {/if}
+                    {#if row.sessions.length > 0}
+                      <span class="text-caption font-medium text-primary">{row.sessions.length} active</span>
+                    {/if}
+                  </span>
                 </div>
                 <p class="flex min-h-5 items-center text-caption leading-snug text-muted-foreground">
                   {#if row.provider}

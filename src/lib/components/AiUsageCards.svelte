@@ -9,6 +9,7 @@
   import LoadingActionContent from './LoadingActionContent.svelte';
   import ElapsedTime from './ElapsedTime.svelte';
   import { openRouterWaitHint, type OpenRouterAction } from '../utils/providerSignIn';
+  import { resetCreditSummary } from '../utils/quickPanel';
 
   interface Props {
     providers: readonly AiProviderUsage[];
@@ -47,7 +48,7 @@
             <h3 class="truncate text-body font-semibold">
               {provider.name}{provider.model_identity ? ` · ${provider.model_identity}` : ''}
             </h3>
-            <p class="truncate text-caption text-muted-foreground">{provider.auth_label}</p>
+            <p class="truncate text-caption text-muted-foreground">{provider.auth_label}{provider.subscription?.plan_label ? ` · ${provider.subscription.plan_label}` : ''}</p>
           </div>
         </div>
         {#if loading}
@@ -111,6 +112,13 @@
               {/if}
             </div>
           {/each}
+          {#if provider.subscription?.continues_on_credits}
+            <p class="text-caption text-muted-foreground">A limit is spent; work continues on credits.</p>
+          {/if}
+          {#if resetCreditSummary(provider)}
+            {@const resets = resetCreditSummary(provider)!}
+            <p class="text-caption text-muted-foreground"><span class="font-medium text-foreground">{resets.label}</span> · {resets.description.replace(/^\d+ /, '')}</p>
+          {/if}
         </div>
       {:else if provider.summary.local_sessions != null}
         <div class="mt-4 grid grid-cols-2 gap-2">

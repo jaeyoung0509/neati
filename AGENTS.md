@@ -139,6 +139,11 @@ safety conventions below when changing neati.
 - Never read or expose OAuth credential files directly. Prefer an official CLI
   or API flow. Keep provider secrets in Rust, return only derived usage data,
   and use the OS keychain if persistence is introduced. Never log tokens.
+- Claude Code usage (#531, owner direction November 29, 2026) comes only from
+  the official CLI: `claude -p /usage --output-format json` with no session
+  persistence, tools, MCP servers, setting sources or hooks, run from `/`
+  under a timeout. neati never reads Claude's Keychain item or credential
+  files, and an unreadable answer is a typed failure, never a percentage.
 - The Cargo default feature must include `custom-protocol`; otherwise a binary
   built outside `tauri dev` opens a blank webview because the frontend is not
   embedded.

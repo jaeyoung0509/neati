@@ -109,3 +109,25 @@ describe('CPU sampling around a foreground pause', () => {
     expect(store.cpuHistory).toEqual([{ at: 300_000, percent: 25 }]);
   });
 });
+
+describe('compact Overview CPU plot (#532)', () => {
+  const compact = (samples: { at: number; percent: number }[], endAt = 150_000) =>
+    render(MetricSparkline, { props: { samples, endAt, compact: true } }).body;
+
+  it('says it is collecting until a short trend exists, instead of drawing a corner squiggle', () => {
+    const body = compact([{ at: 147_500, percent: 30 }, { at: 150_000, percent: 40 }]);
+    expect(body).toContain('Collecting readings…');
+    expect(traces(body)).toEqual([]);
+  });
+
+  it('stretches only the latest unbroken run across the tile and drops points from before a gap', () => {
+    const body = compact([
+      { at: 20_000, percent: 90 },
+      { at: 145_000, percent: 0 }, { at: 147_500, percent: 50 }, { at: 150_000, percent: 100 },
+    ]);
+    expect(traces(body)).toEqual(['1.000,37.000 50.000,20.000 99.000,3.000']);
+    expect(body).toContain('<polygon');
+    expect(body).toContain('Most recent: 100.0 percent');
+    expect(body).not.toContain('100%</span>');
+  });
+});

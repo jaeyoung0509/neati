@@ -1,7 +1,10 @@
 use super::registry::ProviderRegistry;
 use super::support::{append_rate_windows, base_provider, u64_field};
 use super::{CollectionContext, ProviderAdapter, ProviderDescriptor, ProviderError};
-use crate::models::{AiProviderUsage, ProviderId, UsageCollectionStatus};
+use crate::models::{
+    AiProviderUsage, ProviderId, ResetCredit, SubscriptionStatus, UsageCollectionStatus,
+    UsageWindow,
+};
 use crate::tooling;
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -227,6 +230,7 @@ fn collect_protocol_with_progress(
     if provider.windows.is_empty() {
         return Err(protocol_error("Codex returned no measured quota windows."));
     }
+    provider.subscription = apply_plan_facts(&mut provider.windows, &limits, bucket);
     // Verify before publishing, without waiting for optional token history.
     // No stable account/workspace identity exists for cross-refresh reuse.
     transport.send(json!({"id":3,"method":"account/read","params":{"refreshToken":false}}))?;
@@ -269,10 +273,174 @@ fn collect_protocol_with_progress(
     Ok(provider)
 }
 
+/// Label of the per-person credit limit a Business-style plan reports.
+pub const CREDIT_LIMIT_LABEL: &str = "Credit limit";
+
+/// Plan facts Codex reports beside its windows (#533): the per-person credit
+/// limit, whether a spent window still allows work on credits, and free limit
+/// resets. Every value is the server's; nothing is derived from a percentage.
+///
+/// When a window is spent and ordinary use continues, the credit limit is the
+/// one that binds, so it moves to the front and compact views lead with it.
+fn apply_plan_facts(
+    windows: &mut Vec<UsageWindow>,
+    limits: &Value,
+    bucket: &Value,
+) -> Option<SubscriptionStatus> {
+    let spent = windows.iter().any(|window| window.used_percent >= 100.0);
+    let allowed = limits.get("ordinaryUsageAllowed").and_then(Value::as_bool) == Some(true);
+    let credits = bucket.get("credits").unwrap_or(&Value::Null);
+    let has_credits = credits.get("hasCredits").and_then(Value::as_bool) == Some(true)
+        || credits.get("unlimited").and_then(Value::as_bool) == Some(true);
+    let continues_on_credits = spent && allowed && has_credits;
+
+    if let Some(limit) = bucket
+        .get("individualLimit")
+        .filter(|value| value.is_object())
+    {
+        let used_percent = limit
+            .get("remainingPercent")
+            .and_then(Value::as_f64)
+            .filter(|value| value.is_finite() && (0.0..=100.0).contains(value))
+            .map(|remaining| 100.0 - remaining);
+        if let Some(used_percent) = used_percent {
+            let window = UsageWindow {
+                label: CREDIT_LIMIT_LABEL.into(),
+                used_percent,
+                resets_at: u64_field(limit, "resetsAt"),
+            };
+            if continues_on_credits {
+                windows.insert(0, window);
+            } else {
+                windows.push(window);
+            }
+        }
+    }
+
+    let reset_credits: Vec<ResetCredit> = limits
+        .pointer("/rateLimitResetCredits/credits")
+        .and_then(Value::as_array)
+        .map(|credits| {
+            credits
+                .iter()
+                .filter(|credit| credit.get("status").and_then(Value::as_str) == Some("available"))
+                .map(|credit| ResetCredit {
+                    title: credit
+                        .get("title")
+                        .and_then(Value::as_str)
+                        .filter(|title| !title.trim().is_empty())
+                        .unwrap_or("Limit reset")
+                        .chars()
+                        .take(40)
+                        .collect(),
+                    expires_at: u64_field(credit, "expiresAt"),
+                })
+                .take(20)
+                .collect()
+        })
+        .unwrap_or_default();
+
+    let plan_label = bucket
+        .get("planType")
+        .and_then(Value::as_str)
+        .and_then(plan_label);
+    let status = SubscriptionStatus {
+        plan_label,
+        continues_on_credits,
+        reset_credits,
+    };
+    (status != SubscriptionStatus::default()).then_some(status)
+}
+
+/// A readable plan family for Codex's `planType`; an unknown value is omitted
+/// rather than shown raw.
+fn plan_label(plan_type: &str) -> Option<String> {
+    let plan = plan_type.to_ascii_lowercase();
+    let label = if plan.contains("enterprise") {
+        "Enterprise"
+    } else if plan.contains("business") || plan.contains("team") {
+        "Business"
+    } else if plan.contains("edu") {
+        "Edu"
+    } else if plan.contains("plus") {
+        "Plus"
+    } else if plan.contains("pro") {
+        "Pro"
+    } else if plan.contains("free") {
+        "Free"
+    } else {
+        return None;
+    };
+    Some(label.into())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::collections::VecDeque;
+
+    fn business_limits(used_percent: u64, allowed: bool) -> Value {
+        json!({
+            "ordinaryUsageAllowed": allowed,
+            "rateLimitsByLimitId": {"codex": {
+                "limitId": "codex",
+                "primary": {"usedPercent": used_percent, "windowDurationMins": 10080, "resetsAt": 1796029195u64},
+                "credits": {"hasCredits": true, "unlimited": false, "balance": null},
+                "individualLimit": {"limit": "7000", "used": "6118.07", "remainingPercent": 13, "resetsAt": 1796083200u64},
+                "planType": "self_serve_business_prolite"
+            }},
+            "rateLimitResetCredits": {"availableCount": 1, "credits": [
+                {"id": "a", "status": "available", "title": "Full reset", "expiresAt": 1796229772u64},
+                {"id": "b", "status": "redeemed", "title": "Full reset", "expiresAt": 1798264377u64}
+            ]}
+        })
+    }
+
+    fn plan_facts(limits: &Value) -> (Vec<UsageWindow>, Option<SubscriptionStatus>) {
+        let bucket = limits.pointer("/rateLimitsByLimitId/codex").unwrap();
+        let mut windows = Vec::new();
+        append_rate_windows(&mut windows, bucket);
+        let status = apply_plan_facts(&mut windows, limits, bucket);
+        (windows, status)
+    }
+
+    #[test]
+    fn a_spent_week_that_continues_on_credits_leads_with_the_credit_limit() {
+        let (windows, status) = plan_facts(&business_limits(100, true));
+        let labels: Vec<&str> = windows.iter().map(|w| w.label.as_str()).collect();
+        assert_eq!(labels, [CREDIT_LIMIT_LABEL, "Weekly"]);
+        assert_eq!(windows[0].used_percent, 87.0);
+        assert_eq!(windows[0].resets_at, Some(1796083200));
+        let status = status.unwrap();
+        assert!(status.continues_on_credits);
+        assert_eq!(status.plan_label.as_deref(), Some("Business"));
+        // Only resets that can still be redeemed are reported.
+        assert_eq!(status.reset_credits.len(), 1);
+        assert_eq!(status.reset_credits[0].expires_at, Some(1796229772));
+    }
+
+    #[test]
+    fn an_unspent_week_keeps_its_place_and_claims_no_credit_continuation() {
+        let (windows, status) = plan_facts(&business_limits(40, true));
+        assert_eq!(windows[0].label, "Weekly");
+        assert!(!status.unwrap().continues_on_credits);
+    }
+
+    #[test]
+    fn a_spent_week_that_is_not_allowed_to_continue_is_not_called_credits() {
+        let (windows, status) = plan_facts(&business_limits(100, false));
+        assert_eq!(windows[0].label, "Weekly");
+        assert!(!status.unwrap().continues_on_credits);
+    }
+
+    #[test]
+    fn a_plain_plan_reports_no_subscription_facts() {
+        let limits = json!({"rateLimitsByLimitId": {"codex": {"primary": {"usedPercent": 24, "windowDurationMins": 300}}}});
+        let (windows, status) = plan_facts(&limits);
+        assert_eq!(windows.len(), 1);
+        assert_eq!(status, None);
+        assert_eq!(plan_label("something_new"), None);
+    }
     struct Fake {
         messages: VecDeque<Result<Value, ProviderError>>,
         sent: Vec<Value>,

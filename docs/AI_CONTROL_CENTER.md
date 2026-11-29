@@ -13,14 +13,14 @@ different sources are never presented as equivalent.
 
 | Provider/capability | Source | Scope | Behavior |
 | --- | --- | --- | --- |
-| Codex subscription | Official local Codex app-server | Subscription | Live quota windows when available; retained as stale after a failed refresh |
+| Codex subscription | Official local Codex app-server | Subscription | Live quota windows when available; retained as stale after a failed refresh. Reports the per-person credit limit, credit continuation and free limit resets as the server states them (#533) |
 | OpenAI API | Optional organization capability | Organization/API key | Separate from Codex subscription; unavailable until explicitly connected |
 | OpenCode | Official local CLI statistics | Local sessions | Local estimate, not a provider bill |
 | OpenRouter | Official API through the existing OAuth flow | API key | Live authoritative spend/limit data when connected |
 | Antigravity | Official local CLI (/usage) | Individual subscription | Live quota limits when connected; process observation and manual entry fallback |
 | Gemini Code Assist | Optional organization capability | Organization | Standard/Enterprise/API usage only; distinct from Antigravity |
 | Anthropic API | Optional organization capability | Organization | Distinct from a Claude individual subscription |
-| Claude individual | Manual/external | Subscription | neati never scrapes `/usage`, the TUI, or credential files |
+| Claude individual | Official local CLI (`claude -p /usage`) | Subscription | Live session and weekly limits (#531); neati never reads Claude's Keychain item or credential files |
 | Cursor Teams/Enterprise | Optional organization capability | Organization | Admin adapter capability only |
 | Cursor individual | Manual/external | Subscription | No private editor state inspection |
 | xAI API | Optional organization capability | Organization | Distinct from Grok Build |

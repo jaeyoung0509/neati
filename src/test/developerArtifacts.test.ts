@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
 import DeveloperArtifactsView from '../routes/dashboard/DeveloperArtifactsView.svelte';
-import { mockStorageApi } from '../lib/api/storage';
+import { mockStorageApi } from '../lib/api/mocks/storage';
 import { artifactPathsOverlap, nonOverlappingArtifactIds, remainingArtifactScopes, toggleArtifactSelection } from '../lib/utils/developerArtifactSelection';
 import { frameworkArtifactFixtures } from '../lib/api/mocks/frameworkArtifacts';
 import { setPreviewPlatform } from '../lib/api/mocks/previewPlatform';

@@ -30,10 +30,10 @@
   import ProjectBuildOutputCard from '../../lib/components/ProjectBuildOutputCard.svelte';
   import { projectCleanupStore } from '../../lib/stores/projectCleanup.svelte';
   import { formatBytes } from '../../lib/utils/format';
-  import DeveloperArtifactsView from './DeveloperArtifactsView.svelte';
-  import LargeFilesView from './LargeFilesView.svelte';
-  import ApplicationsView from './ApplicationsView.svelte';
-  import DiskView from './DiskView.svelte';
+  // Caches renders from the dashboard chunk; the other Clean workflows load
+  // on first use (#540).
+  import LazyView from '../../lib/components/LazyView.svelte';
+  import { lazyStorageViews } from './dashboardViews';
   import { isActionable, summarizeCategory } from '../../lib/utils/cleanup';
   import {
     RotateCw,
@@ -318,19 +318,29 @@
     tabindex="-1"
   >
   {#if activeSecondaryTab === 'developer-artifacts'}
-    <DeveloperArtifactsView onBack={() => handleTabClick('cleanup')} />
+    <LazyView view={lazyStorageViews['developer-artifacts']}>
+      {#snippet children(DeveloperArtifactsView)}<DeveloperArtifactsView onBack={() => handleTabClick('cleanup')} />{/snippet}
+    </LazyView>
   {:else if activeSecondaryTab === 'large-files'}
-    <LargeFilesView onBack={() => handleTabClick('cleanup')} />
+    <LazyView view={lazyStorageViews['large-files']}>
+      {#snippet children(LargeFilesView)}<LargeFilesView onBack={() => handleTabClick('cleanup')} />{/snippet}
+    </LazyView>
   {:else if activeSecondaryTab === 'applications'}
-    <ApplicationsView onBack={() => handleTabClick('cleanup')} />
+    <LazyView view={lazyStorageViews.applications}>
+      {#snippet children(ApplicationsView)}<ApplicationsView onBack={() => handleTabClick('cleanup')} />{/snippet}
+    </LazyView>
   {:else if activeSecondaryTab === 'disks'}
-    <DiskView
-      onReviewCategory={(cat) => {
-        activeSecondaryTab = 'cleanup';
-        onSelectCategory(cat);
-      }}
-      onBack={() => handleTabClick('cleanup')}
-    />
+    <LazyView view={lazyStorageViews.disks}>
+      {#snippet children(DiskView)}
+        <DiskView
+          onReviewCategory={(cat) => {
+            activeSecondaryTab = 'cleanup';
+            onSelectCategory(cat);
+          }}
+          onBack={() => handleTabClick('cleanup')}
+        />
+      {/snippet}
+    </LazyView>
   {:else}
     {#if !scanStore.isScanning && !scanStore.isCleaning && !scanStore.isRefreshingAfterClean}
       <StorageSummary onQuit={platformContextStore.context?.platform === 'macos' ? previewQuit : undefined} onReview={openItemDetails} actionsDisabled={isPreparingReview || quitBusy} quitBusy={isPreviewingQuit} />

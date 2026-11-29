@@ -1900,3 +1900,84 @@ mod superseded_cargo_units {
         ));
     }
 }
+
+/// A bounded pool like the shared scan pool, so the schedule can run members
+/// in parallel in these tests (#540).
+fn schedule_test_pool() -> rayon::ThreadPool {
+    rayon::ThreadPoolBuilder::new()
+        .num_threads(4)
+        .build()
+        .unwrap()
+}
+
+#[test]
+fn a_group_member_that_probes_project_use_never_runs_beside_another_member() {
+    use std::sync::atomic::AtomicUsize;
+    let in_flight = AtomicUsize::new(0);
+    let overlapped = Mutex::new(Vec::new());
+    let order = Mutex::new(Vec::new());
+    let cancel = AtomicBool::new(false);
+    // (name, probes project use), in group order: ancestors first.
+    let group = vec![
+        ("next", true),
+        ("target", false),
+        ("webpack", true),
+        ("node_modules", false),
+        ("venv", false),
+    ];
+    schedule_test_pool().install(|| {
+        schedule_group(group, |(_, probes)| *probes, &cancel, &|(name, probes)| {
+            let running = in_flight.fetch_add(1, Ordering::SeqCst) + 1;
+            order.lock().unwrap().push(name);
+            if probes {
+                // Leave time for a wrongly started sibling to show up.
+                std::thread::sleep(std::time::Duration::from_millis(30));
+                if running != 1 || in_flight.load(Ordering::SeqCst) != 1 {
+                    overlapped.lock().unwrap().push(name);
+                }
+            }
+            in_flight.fetch_sub(1, Ordering::SeqCst);
+        });
+    });
+    assert!(overlapped.into_inner().unwrap().is_empty());
+    let order = order.into_inner().unwrap();
+    assert_eq!(order[..2], ["next", "webpack"]);
+    let mut independent = order[2..].to_vec();
+    independent.sort_unstable();
+    assert_eq!(independent, ["node_modules", "target", "venv"]);
+}
+
+#[test]
+fn group_members_that_do_not_probe_use_are_measured_in_parallel() {
+    use std::sync::atomic::AtomicUsize;
+    let in_flight = AtomicUsize::new(0);
+    let peak = AtomicUsize::new(0);
+    let cancel = AtomicBool::new(false);
+    schedule_test_pool().install(|| {
+        schedule_group((0..8).collect::<Vec<_>>(), |_| false, &cancel, &|_| {
+            let running = in_flight.fetch_add(1, Ordering::SeqCst) + 1;
+            peak.fetch_max(running, Ordering::SeqCst);
+            // Wait, bounded, for a sibling to start beside this member.
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+            while peak.load(Ordering::SeqCst) < 2 && std::time::Instant::now() < deadline {
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+            in_flight.fetch_sub(1, Ordering::SeqCst);
+        });
+    });
+    assert!(peak.load(Ordering::SeqCst) >= 2);
+}
+
+#[test]
+fn cancelling_a_group_measures_no_further_member() {
+    let cancel = AtomicBool::new(false);
+    let measured = Mutex::new(Vec::new());
+    let group = vec![("first", true), ("second", true), ("last", false)];
+    schedule_test_pool().install(|| {
+        schedule_group(group, |(_, probes)| *probes, &cancel, &|(name, _)| {
+            measured.lock().unwrap().push(name);
+            cancel.store(true, Ordering::SeqCst);
+        });
+    });
+    assert_eq!(measured.into_inner().unwrap(), ["first"]);
+}

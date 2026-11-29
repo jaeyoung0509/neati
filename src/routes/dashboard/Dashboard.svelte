@@ -14,21 +14,15 @@
   import { platformCapabilitiesStore } from '../../lib/stores/platformCapabilities.svelte';
   import { platformContextStore } from '../../lib/stores/platformContext.svelte';
   import PreviewModeIndicator from '../../lib/components/PreviewModeIndicator.svelte';
+  // The first screens (Clean → Caches, Home → Overview) render from this
+  // chunk; every other view loads on first use (#540).
   import StorageView from './StorageView.svelte';
-  import CategoryDetailView from './CategoryDetailView.svelte';
-  import DockerView from './DockerView.svelte';
-  import ModelsView from './ModelsView.svelte';
-  import PerformanceView from './PerformanceView.svelte';
-  import DevelopmentServersView from './DevelopmentServersView.svelte';
-  import ProjectCockpitView from './ProjectCockpitView.svelte';
-  import AiControlCenterView from './AiControlCenterView.svelte';
-  import AgentSessionsView from './AgentSessionsView.svelte';
   import OverviewView from './OverviewView.svelte';
-  import AwakeView from './AwakeView.svelte';
-  import SettingsView from './SettingsView.svelte';
+  import LazyView from '../../lib/components/LazyView.svelte';
+  import { lazyCategoryDetailView, lazyDashboardViews } from './dashboardViews';
   import { APP_VERSION, formatVersion } from '../../lib/utils/version';
   import { formatBytes } from '../../lib/utils/format';
-  import { SECTIONS, sectionForRoute, sectionTabForRoute, sectionEntryRoute, dashboardNavigationOwner, dashboardStage, BETA_NOTE, initialDashboardRoute, normalizeDashboardTab, visibleSectionRoutes, moreSectionRoutes, type SectionDef, type SectionId, type SectionRoute } from '../../lib/utils/dashboardNavigation';
+  import { SECTIONS, sectionForRoute, sectionTabForRoute, sectionEntryRoute, dashboardNavigationOwner, dashboardStage, dashboardViewForRoute, BETA_NOTE, initialDashboardRoute, normalizeDashboardTab, visibleSectionRoutes, moreSectionRoutes, type SectionDef, type SectionId, type SectionRoute } from '../../lib/utils/dashboardNavigation';
   import SectionMoreMenu from '../../lib/components/SectionMoreMenu.svelte';
   import SegmentedTabs from '../../lib/components/SegmentedTabs.svelte';
   import { isTauri, tauriStartWindowDrag, tauriTakePendingNavigation, observeDashboardNavigation } from '../../lib/utils/tauri';
@@ -103,6 +97,7 @@
     void selectedCategory;
     contentColumn?.scrollTo({ top: 0 });
   });
+  let currentView = $derived(dashboardViewForRoute(currentTab));
   let currentSection = $derived(sectionForRoute(currentTab));
   let currentSectionTab = $derived(sectionTabForRoute(currentTab));
   // A focused detail (Memory opened on its own, a cache category) hides the
@@ -471,42 +466,68 @@
         {#key selectedCategory ? selectedCategory.category : dashboardNavigationOwner(currentTab) === 'storage' ? 'storage' : currentTab}
           <div in:fade={{ duration: fadeDuration, easing: cubicOut }}>
             {#if selectedCategory}
-              <CategoryDetailView
-                categoryResult={scanStore.lastScan?.categories.find((category) => category.category === selectedCategory?.category) ?? { ...selectedCategory, items: [], total_bytes: 0, safe_bytes: 0, rebuild_bytes: 0, manual_bytes: 0 }}
-                onBack={() => (selectedCategory = null)}
-                onNavigateTab={(tab) => selectTab(tab)}
-              />
-            {:else if currentTab === 'overview'}
+              <LazyView view={lazyCategoryDetailView} label={selectedCategory.display_name}>
+                {#snippet children(CategoryDetailView)}
+                  <CategoryDetailView
+                    categoryResult={scanStore.lastScan?.categories.find((category) => category.category === selectedCategory?.category) ?? { ...selectedCategory!, items: [], total_bytes: 0, safe_bytes: 0, rebuild_bytes: 0, manual_bytes: 0 }}
+                    onBack={() => (selectedCategory = null)}
+                    onNavigateTab={(tab) => selectTab(tab)}
+                  />
+                {/snippet}
+              </LazyView>
+            {:else if currentView === 'overview'}
               <OverviewView onNavigateTab={(tab) => selectTab(tab)} />
-            {:else if currentTab === 'storage' || currentTab === 'large-files' || currentTab === 'applications' || currentTab === 'developer-artifacts' || currentTab === 'disks'}
+            {:else if currentView === 'storage'}
               <StorageView
                 onNavigateTab={selectTab}
-                initialTab={currentTab === 'storage' ? 'cleanup' : currentTab}
+                initialTab={currentTab === 'storage' ? 'cleanup' : currentTab as 'developer-artifacts' | 'large-files' | 'applications' | 'disks'}
                 onSelectWorkflow={(tab) => selectTab(tab === 'cleanup' ? 'storage' : tab)}
                 onSelectCategory={(cat) => (selectedCategory = cat)}
               />
-            {:else if currentTab === 'performance' || currentTab === 'memory' || currentTab === 'cpu' || currentTab === 'battery'}
-              <PerformanceView
-                standaloneMemory={currentTab === 'memory'}
-                initialTab={currentTab === 'memory' ? 'memory' : currentTab === 'battery' ? 'battery' : 'cpu'}
-                onNavigateTab={(tab) => selectTab(tab)}
-              />
-            {:else if currentTab === 'docker'}
-              <DockerView />
-            {:else if currentTab === 'models'}
-              <ModelsView />
-            {:else if currentTab === 'projects' || currentTab === 'usage'}
-              <ProjectCockpitView onNavigateTab={(tab) => selectTab(tab)} />
-            {:else if currentTab === 'sessions'}
-              <AgentSessionsView />
-            {:else if currentTab === 'ai_control'}
-              <AiControlCenterView onNavigateTab={(tab) => selectTab(tab)} />
-            {:else if currentTab === 'development_servers'}
-              <DevelopmentServersView />
-            {:else if currentTab === 'awake'}
-              <AwakeView />
-            {:else if currentTab === 'settings'}
-              <SettingsView onCategory={(category) => { selectTab('storage'); selectedCategory = category; }} onNavigate={selectTab} />
+            {:else if currentView === 'performance'}
+              <LazyView view={lazyDashboardViews.performance} label={currentTab === 'memory' ? 'Memory' : undefined}>
+                {#snippet children(PerformanceView)}
+                  <PerformanceView
+                    standaloneMemory={currentTab === 'memory'}
+                    initialTab={currentTab === 'memory' ? 'memory' : currentTab === 'battery' ? 'battery' : 'cpu'}
+                    onNavigateTab={(tab) => selectTab(tab)}
+                  />
+                {/snippet}
+              </LazyView>
+            {:else if currentView === 'docker'}
+              <LazyView view={lazyDashboardViews.docker}>
+                {#snippet children(DockerView)}<DockerView />{/snippet}
+              </LazyView>
+            {:else if currentView === 'models'}
+              <LazyView view={lazyDashboardViews.models}>
+                {#snippet children(ModelsView)}<ModelsView />{/snippet}
+              </LazyView>
+            {:else if currentView === 'projects'}
+              <LazyView view={lazyDashboardViews.projects}>
+                {#snippet children(ProjectCockpitView)}<ProjectCockpitView onNavigateTab={(tab) => selectTab(tab)} />{/snippet}
+              </LazyView>
+            {:else if currentView === 'sessions'}
+              <LazyView view={lazyDashboardViews.sessions}>
+                {#snippet children(AgentSessionsView)}<AgentSessionsView />{/snippet}
+              </LazyView>
+            {:else if currentView === 'ai_control'}
+              <LazyView view={lazyDashboardViews.ai_control}>
+                {#snippet children(AiControlCenterView)}<AiControlCenterView onNavigateTab={(tab) => selectTab(tab)} />{/snippet}
+              </LazyView>
+            {:else if currentView === 'development_servers'}
+              <LazyView view={lazyDashboardViews.development_servers}>
+                {#snippet children(DevelopmentServersView)}<DevelopmentServersView />{/snippet}
+              </LazyView>
+            {:else if currentView === 'awake'}
+              <LazyView view={lazyDashboardViews.awake}>
+                {#snippet children(AwakeView)}<AwakeView />{/snippet}
+              </LazyView>
+            {:else if currentView === 'settings'}
+              <LazyView view={lazyDashboardViews.settings}>
+                {#snippet children(SettingsView)}
+                  <SettingsView onCategory={(category) => { selectTab('storage'); selectedCategory = category; }} onNavigate={selectTab} />
+                {/snippet}
+              </LazyView>
             {/if}
           </div>
         {/key}

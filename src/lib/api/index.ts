@@ -135,32 +135,32 @@ export function dispatchApi<T extends object>(nativeImpl: T, previewImpl: T): T 
 export type NeatiApi = typeof nativeApi;
 
 /**
- * Preview fixtures are loaded on first use (#432). The packaged app runs on
- * the native bridge and never downloads them into memory; the browser preview
- * and the missing-bridge fallback load one extra chunk when a command is first
- * answered from fixtures. Every API member is an async function, so deferring
- * the import behind the returned promise does not change a caller.
+ * Preview fixtures are loaded on first use (#432, #540). The packaged app runs
+ * on the native bridge and never downloads them into memory; the browser
+ * preview and the missing-bridge fallback load one extra chunk when a command
+ * is first answered from fixtures. Every API member is an async function, so
+ * deferring the import behind the returned promise does not change a caller.
  */
-let previewModule: Promise<typeof import('./mock')> | null = null;
-
-function loadPreviewApi(): Promise<NeatiApi> {
-  previewModule ??= import('./mock');
-  return previewModule.then((module) => module.mockApi);
+export function lazyPreviewApi<T extends object>(load: () => Promise<T>): T {
+  let preview: Promise<T> | null = null;
+  return new Proxy({} as T, {
+    get(_target, property) {
+      return async (...args: unknown[]) => {
+        preview ??= load();
+        const impl = await preview;
+        const member = Reflect.get(impl, property);
+        if (typeof member !== 'function') {
+          throw new Error(`Preview API has no command named ${String(property)}`);
+        }
+        return member.apply(impl, args);
+      };
+    },
+  });
 }
 
-const lazyPreviewApi = new Proxy({} as NeatiApi, {
-  get(_target, property) {
-    return async (...args: unknown[]) => {
-      const preview = await loadPreviewApi();
-      const member = Reflect.get(preview, property);
-      if (typeof member !== 'function') {
-        throw new Error(`Preview API has no command named ${String(property)}`);
-      }
-      return member.apply(preview, args);
-    };
-  },
-});
-
-export const api: NeatiApi = dispatchApi(nativeApi, lazyPreviewApi);
+export const api: NeatiApi = dispatchApi(
+  nativeApi,
+  lazyPreviewApi<NeatiApi>(() => import('./mock').then((module) => module.mockApi)),
+);
 
 export { nativeApi } from './native';

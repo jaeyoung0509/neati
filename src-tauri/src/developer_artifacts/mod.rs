@@ -450,10 +450,12 @@ impl DeveloperArtifactScanner {
             }
         }
 
-        // Reuse the bounded shared scan pool for independent projects. Candidates
-        // with overlapping project-use scopes run sequentially: another
+        // Reuse the bounded shared scan pool for independent projects. A
+        // candidate whose measurement probes its project's use runs while no
+        // other candidate with an overlapping project-use scope does: another
         // measurement's descriptors or Git subprocess must not manufacture
-        // active use in a sibling's exact project probe.
+        // active use in a sibling's exact project probe. `measure_group`
+        // keeps that for each group and measures the rest in parallel.
         // Cancellation remains checked per candidate and per tree entry.
         let (sender, receiver) = mpsc::channel();
         let worker_cancel = cancel.clone();
@@ -465,17 +467,7 @@ impl DeveloperArtifactScanner {
                     worker_groups
                         .into_par_iter()
                         .for_each_with(sender, |tx, group| {
-                            for candidate in group {
-                                if worker_cancel.load(Ordering::Relaxed) {
-                                    break;
-                                }
-                                measure_candidate(
-                                    &worker_environment,
-                                    candidate,
-                                    tx,
-                                    &worker_cancel,
-                                );
-                            }
+                            measure_group(&worker_environment, group, tx, &worker_cancel);
                         });
                 });
             } else {

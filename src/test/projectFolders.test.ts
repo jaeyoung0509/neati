@@ -3,7 +3,7 @@ import { render } from 'svelte/server';
 import { createRequire } from 'node:module';
 import OverviewView from '../routes/dashboard/OverviewView.svelte';
 import QuickPanel from '../routes/quick/QuickPanel.svelte';
-import { mockStorageApi } from '../lib/api/storage';
+import { mockStorageApi } from '../lib/api/mocks/storage';
 import { settingsStore } from '../lib/stores/settings.svelte';
 import { platformCapabilitiesStore } from '../lib/stores/platformCapabilities.svelte';
 import { goldenCapabilitiesByPlatform } from '../lib/models/platformCapabilities';

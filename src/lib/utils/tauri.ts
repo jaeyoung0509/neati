@@ -2,7 +2,6 @@ import { api, isTauri, refusalForPreview } from '../api';
 import { storageApi } from '../api/storage';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { Channel, invoke } from '@tauri-apps/api/core';
-import { temporaryStorageMock } from '../api/mocks/temporaryStorage';
 import type { TemporaryReviewConsent, TemporaryReviewPreview, TemporaryStorageEvent, TemporaryStorageInventory } from '../models/types';
 import type {
   AiProviderUsage,
@@ -87,25 +86,29 @@ import type {
 
 export { isTauri, refusalForPreview };
 
+/** The temporary review's browser fixtures load on first use (#540). */
+const temporaryStoragePreview = () =>
+  import('../api/mocks/temporaryStorage').then((module) => module.temporaryStorageMock);
+
 export async function tauriStartTemporaryStorageScan(onEvent: (event: TemporaryStorageEvent) => void): Promise<TemporaryStorageInventory> {
-  if (!isTauri()) return temporaryStorageMock.scan(onEvent);
+  if (!isTauri()) return (await temporaryStoragePreview()).scan(onEvent);
   const channel = new Channel<TemporaryStorageEvent>(); channel.onmessage = onEvent;
   return invoke('start_temporary_storage_scan', { onEvent: channel });
 }
 export async function tauriCancelTemporaryStorageScan(scanId: string): Promise<void> {
-  if (!isTauri()) return temporaryStorageMock.cancelScan(scanId);
+  if (!isTauri()) return (await temporaryStoragePreview()).cancelScan(scanId);
   return invoke('cancel_temporary_storage_scan', { scanId });
 }
 export async function tauriPrepareTemporaryStorageReview(scanId: string, selectedOptionIds: string[]): Promise<TemporaryReviewPreview> {
-  if (!isTauri()) return temporaryStorageMock.prepare(scanId, selectedOptionIds);
+  if (!isTauri()) return (await temporaryStoragePreview()).prepare(scanId, selectedOptionIds);
   return invoke('prepare_temporary_storage_review', { scanId, selectedOptionIds });
 }
 export async function tauriExecuteTemporaryStorageReview(planId: string, consent: TemporaryReviewConsent): Promise<RemovalResult> {
-  if (!isTauri()) return temporaryStorageMock.execute(planId, consent);
+  if (!isTauri()) return (await temporaryStoragePreview()).execute(planId, consent);
   return invoke('execute_temporary_storage_review', { planId, consent });
 }
 export async function tauriCancelTemporaryStorageReview(planId: string): Promise<void> {
-  if (!isTauri()) return temporaryStorageMock.cancelExecution(planId);
+  if (!isTauri()) return (await temporaryStoragePreview()).cancelExecution(planId);
   return invoke('cancel_temporary_storage_review', { planId });
 }
 

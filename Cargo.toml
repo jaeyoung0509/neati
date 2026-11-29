@@ -7,7 +7,7 @@ members = [
 resolver = "2"
 
 [workspace.package]
-version = "0.3.149"
+version = "0.3.150"
 authors = ["neati Team"]
 edition = "2021"
 license = "MIT"

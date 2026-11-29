@@ -389,6 +389,10 @@ Settings          anchored at the bottom; Cleanup · Agents · App groups
   cleanup views says **Clean**, the section's name.
 - A view starts at the top: the content column scrolls to 0 whenever the open
   view changes.
+- Caches and Overview are always ready. Any other view, the first time it
+  opens, shows the shared `LoadingState` naming it (`Opening Containers…`)
+  while its code loads (#540), and a failed load is a destructive
+  `InlineNotice` with Retry. A view opened once renders at once afterwards.
 - A summary card is as tall as its content. A rule or an actions row is drawn
   only when it has something under it, so the list it summarizes stays in the
   first screen at the default window size.

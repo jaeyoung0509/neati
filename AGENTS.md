@@ -144,6 +144,18 @@ safety conventions below when changing neati.
   persistence, tools, MCP servers, setting sources or hooks, run from `/`
   under a timeout. neati never reads Claude's Keychain item or credential
   files, and an unreadable answer is a typed failure, never a percentage.
+- Usage alerts (#536, owner direction November 29, 2026) are opt-in
+  notifications (`NeatiSettings.usage_alerts`, off by default) from the
+  cached usage snapshot only: a window at or above 90% (once per provider,
+  window and reset time), the stated reset of a window last seen there
+  (known from that time, never from a new reading), and a free limit reset
+  expiring within a day. Only the desktop app checks, every 5 minutes,
+  through `AiService::cached_usage_snapshot`; a check never starts a
+  collection or a provider CLI, and the CLI never schedules. The rule is the
+  pure `usage_alerts::decide::due`; sent keys and last-seen windows live in a
+  bounded `usage-alerts.json`, and a missing or corrupt file reads as empty.
+  Turning alerts on asks for notification permission; a refusal only
+  silences them.
 - The Cargo default feature must include `custom-protocol`; otherwise a binary
   built outside `tauri dev` opens a blank webview because the frontend is not
   embedded.

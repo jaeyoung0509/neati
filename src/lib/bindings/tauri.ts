@@ -2985,6 +2985,12 @@ export type NeatiSettings_Deserialize = {
 	cleanup_rules?: CleanupRules,
 	/**  Automatic Clean (#507). Off by default. */
 	automatic_clean?: AutomaticCleanSettings,
+	/**
+	 *  Usage alerts (#536): notify when an AI usage window is nearly used,
+	 *  when it resets, and when a free limit reset is about to expire, from
+	 *  usage neati already collected. Off by default.
+	 */
+	usage_alerts?: boolean,
 	intensive_cleanup?: boolean,
 	theme?: string,
 	excluded_signatures?: string[],
@@ -3034,6 +3040,12 @@ export type NeatiSettings_Serialize = {
 	cleanup_rules: CleanupRules,
 	/**  Automatic Clean (#507). Off by default. */
 	automatic_clean: AutomaticCleanSettings,
+	/**
+	 *  Usage alerts (#536): notify when an AI usage window is nearly used,
+	 *  when it resets, and when a free limit reset is about to expire, from
+	 *  usage neati already collected. Off by default.
+	 */
+	usage_alerts: boolean,
 	intensive_cleanup: boolean,
 	theme: string,
 	excluded_signatures: string[],

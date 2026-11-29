@@ -864,6 +864,10 @@ changes only after the backend confirms it.
 Focused sections for appearance, navigation and Quick Panel, cleanup,
 providers, notifications, and diagnostics. No telemetry opt-in, charge limit,
 safety buffer, or other invented setting.
+Settings → Agents carries one Usage alerts switch (#536), off by default,
+between AI accounts and Agent notifications. Its copy names the three
+notices (90% used, a limit reset, a free reset expiring within a day) and
+says they come only from usage neati already collected.
 
 ### Storage access setup
 

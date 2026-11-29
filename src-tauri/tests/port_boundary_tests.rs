@@ -162,3 +162,46 @@ fn ports_are_bound_only_in_the_composition_root() {
     assert!(composition.contains("NativeBundlePicker"));
     assert!(composition.contains("AgentSessionLibrary::new"));
 }
+
+#[test]
+fn usage_alerts_read_only_the_cached_snapshot() {
+    // #536: the alert timer reads the usage neati already collected. Neither
+    // the decision nor its adapter may start a collection or run a provider
+    // CLI, and the decision itself names no clock, file, Tauri or service.
+    let alerts = files("src/usage_alerts", &[]);
+    assert_eq!(
+        alerts
+            .iter()
+            .map(|(name, _)| name.as_str())
+            .collect::<Vec<_>>(),
+        ["decide.rs", "mod.rs"]
+    );
+    let collection = [
+        "fetch_usage_snapshot",
+        ".usage_snapshot(",
+        "ProviderCollectionService",
+        "collect_parallel",
+        "AiUsageCollector",
+        "Command::new",
+        "reqwest",
+    ];
+    let found = offenders(&alerts, &collection);
+    assert!(
+        found.is_empty(),
+        "usage alerts start a collection:\n{}",
+        found.join("\n")
+    );
+    let decision: Vec<_> = alerts
+        .iter()
+        .filter(|(name, _)| name == "decide.rs")
+        .cloned()
+        .collect();
+    let mut forbidden = CONCRETE_SERVICES.to_vec();
+    forbidden.extend(["tauri", "std::fs", "SystemTime", "unix_now", "notify("]);
+    let found = offenders(&decision, &forbidden);
+    assert!(
+        found.is_empty(),
+        "the usage alert decision reaches outward:\n{}",
+        found.join("\n")
+    );
+}

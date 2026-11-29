@@ -37,6 +37,7 @@
   import SettingsCommandLine from '../../lib/components/settings/SettingsCommandLine.svelte';
   import SettingsCleanupRules from '../../lib/components/settings/SettingsCleanupRules.svelte';
   import SettingsAutomaticClean from '../../lib/components/settings/SettingsAutomaticClean.svelte';
+  import SettingsUsageAlerts from '../../lib/components/settings/SettingsUsageAlerts.svelte';
   import SegmentedTabs from '../../lib/components/SegmentedTabs.svelte';
   import { SETTINGS_GROUPS, settingsGroupStore, type SettingsGroup } from '../../lib/stores/settingsGroup.svelte';
   import StorageAccessSetup from '../../lib/components/StorageAccessSetup.svelte';
@@ -238,6 +239,8 @@
   </div>
 
   <SettingsAiAccounts />
+
+  <SettingsUsageAlerts />
 
   <SettingsAgentNotifications />
   {:else}

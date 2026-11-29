@@ -54,16 +54,37 @@ impl TauriAutomaticCleanNotifier {
 
 impl crate::automatic_clean::Notifier for TauriAutomaticCleanNotifier {
     fn notify(&self, title: &str, body: &str) {
-        use tauri_plugin_notification::{NotificationExt, PermissionState};
-        let notification = self.app.notification();
-        if notification.permission_state().ok() != Some(PermissionState::Granted) {
-            return;
-        }
-        if let Err(error) = notification.builder().title(title).body(body).show() {
-            crate::diagnostics::log_error(
-                "automatic-clean",
-                &format!("Native notification failed: {error}"),
-            );
-        }
+        show_if_permitted(&self.app, "automatic-clean", title, body);
+    }
+}
+
+/// What usage alerts (#536) tell the person, through the same plugin.
+pub struct TauriUsageAlertNotifier {
+    app: AppHandle,
+}
+
+impl TauriUsageAlertNotifier {
+    pub fn new(app: AppHandle) -> Self {
+        Self { app }
+    }
+}
+
+impl crate::usage_alerts::Notifier for TauriUsageAlertNotifier {
+    fn notify(&self, title: &str, body: &str) {
+        show_if_permitted(&self.app, "usage-alerts", title, body);
+    }
+}
+
+/// Shows one notification when the person has allowed them; otherwise says
+/// nothing, because the setting that asked for it already asked for the
+/// permission.
+fn show_if_permitted(app: &AppHandle, source: &str, title: &str, body: &str) {
+    use tauri_plugin_notification::{NotificationExt, PermissionState};
+    let notification = app.notification();
+    if notification.permission_state().ok() != Some(PermissionState::Granted) {
+        return;
+    }
+    if let Err(error) = notification.builder().title(title).body(body).show() {
+        crate::diagnostics::log_error(source, &format!("Native notification failed: {error}"));
     }
 }

@@ -96,6 +96,7 @@ const allCategoriesEnabledSettings: NeatiSettings = {
   include_rebuild_caches: true, // Even if include_rebuild_caches is true, Quick Clean must be Safe only!
   cleanup_rules: { build_output_min_idle_days: 0, dependency_stores: { enabled: false, idle_days: 30 }, worktrees: { enabled: false, idle_days: 14 } },
     automatic_clean: { enabled: false, interval: 'weekly' },
+    usage_alerts: false,
   intensive_cleanup: true,
   theme: 'system',
   excluded_signatures: [],

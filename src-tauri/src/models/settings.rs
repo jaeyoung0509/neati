@@ -194,6 +194,11 @@ pub struct NeatiSettings {
     pub cleanup_rules: crate::models::CleanupRules,
     /// Automatic Clean (#507). Off by default.
     pub automatic_clean: crate::models::AutomaticCleanSettings,
+    /// Usage alerts (#536): notify when an AI usage window is nearly used,
+    /// when it resets, and when a free limit reset is about to expire, from
+    /// usage neati already collected. Off by default.
+    #[serde(default)]
+    pub usage_alerts: bool,
     pub intensive_cleanup: bool,
     pub theme: String,
     pub excluded_signatures: Vec<String>,
@@ -234,6 +239,7 @@ impl Default for NeatiSettings {
             include_rebuild_caches: false,
             cleanup_rules: crate::models::CleanupRules::default(),
             automatic_clean: crate::models::AutomaticCleanSettings::default(),
+            usage_alerts: false,
             intensive_cleanup: true,
             theme: "light".to_string(),
             excluded_signatures: Vec::new(),

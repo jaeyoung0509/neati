@@ -332,6 +332,12 @@ safety conventions below when changing neati.
   keep deliberately different limits or platform contracts separate.
 - Keep browser-preview fixtures in domain files under `src/lib/api/mocks` and
   preserve exact top-level key parity with the native API via contract tests.
+  Fixtures load on first use (`lazyPreviewApi`); never import one statically
+  from code the packaged app runs.
+- Main-window views other than Clean → Caches and Home → Overview load on
+  first use (#540): list a new view in `src/routes/dashboard/dashboardViews.ts`,
+  render it through `LazyView`, and never import it statically. `pnpm build`
+  fails when a listed view has no chunk of its own or a chunk passes 500 KiB.
 - Recurring store work must be owned by explicit subscribers. Use reference
   counting so one consumer cannot stop another, start no timer in constructors,
   and cover start/stop/idempotency with fake-timer tests.
@@ -676,6 +682,11 @@ safety conventions below when changing neati.
 - Browser unit observations may use the shared scan pool, capped at four workers.
   Every unit still gets its own use verdict; planning and execution obtain fresh
   observations, including the final pre-mutation check.
+- Developer-artifact measurement groups candidates by outermost project root
+  (#540). Within a group, a candidate whose measurement ends in an exact
+  project-use probe (framework output) runs alone and in order, before the
+  rest; the others never probe use and are measured in parallel on the shared
+  scan pool. Do not let anything else of a group run beside such a probe.
 - Owner-provider inventories run by a scan (#493) read the scan's process
   snapshot and batched open-file verdicts through `OwnerScanContext`, and run at
   most four at a time on the shared scan pool. Results keep catalog order and

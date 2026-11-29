@@ -311,7 +311,9 @@ because no other crate has to name them.
 - `src-tauri/src/agent_activity`: canonical project and Git worktree discovery, cross-tool AI agent process observation (8 adapters), truthful status matrix, dev port and cached artifact correlation, opaque 30s stop leases, and safe graceful termination with PID-reuse protection. Vendor hooks remain disabled until a verified event bridge exists. See [PROJECT_COCKPIT.md](PROJECT_COCKPIT.md).
 - `src/lib/utils/tauri.ts`: frontend command wrappers — the single `invoke` boundary for all Tauri commands. The dedicated storage-management workflows (Large Files and App Uninstaller) are the sanctioned exception: their native and browser-preview split lives in `src/lib/api/storage.ts` and reuses the shared `isTauri()` from `src/lib/api/index.ts` to decide at runtime. New generic commands belong in `utils/tauri.ts`; new storage commands belong in `api/storage.ts`.
 - `src/lib/stores`: Svelte state and lifecycle orchestration.
-- `src/routes/dashboard` and `src/routes/quick`: the two window surfaces.
+- `src/routes/dashboard` and `src/routes/quick`: the two window surfaces. The
+  main window loads views other than Caches and Overview on first use (see
+  Main-window code splitting).
 - `signatures`: reviewed cleanup definitions embedded in the Rust binary.
   Every entry declares both a presentation `category` and an owning
   `family` (`user`, `system`, `applications`, `developer`,
@@ -887,7 +889,24 @@ a second implementation of backend policy. Domain fixtures live under
 `src/lib/api/mocks`, return fresh value copies, and preserve native response and
 error shapes. Contract tests compare the exact top-level keys of native and mock
 APIs, including the dedicated storage workflow surface, so adding a native
-method requires an intentional mock decision.
+method requires an intentional mock decision. Fixtures load on first use
+through `lazyPreviewApi` (#432, #540): `mock.ts` for the main API,
+`mocks/storage.ts` for the storage workflows and `mocks/temporaryStorage.ts`
+for the temporary review. The packaged app never parses them, and the entry
+chunk both windows load carries none of them; `pnpm build` fails if the shared
+`/Users/preview/` fixture marker leaks out of the `mock` chunk.
+
+### Main-window code splitting (#540)
+
+Clean → Caches (the first screen) and Home → Overview render from the
+dashboard chunk. Every other main-window view, Clean's other workflows and a
+category's detail page are listed once in `src/routes/dashboard/dashboardViews.ts`
+and render through `LazyView`, which shows the shared `LoadingState` naming the
+view until its code has loaded, offers Retry if it fails, and renders an
+already loaded view without a loading step. The route-to-view map is
+`dashboardViewForRoute` in `dashboardNavigation.ts`. A static import of a
+listed view folds it back into the first chunk; `pnpm build` fails when a
+listed view has no chunk of its own or any chunk passes 500 KiB.
 
 ### CI dependency graph
 

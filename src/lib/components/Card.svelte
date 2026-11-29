@@ -15,7 +15,7 @@
   let { surface = 'card', class: className = '', children }: Props = $props();
 
   const surfaceStyles = {
-    card: 'bg-card text-card-foreground border border-border',
+    card: 'bg-card text-card-foreground border border-border surface-raised',
     subtle: 'bg-secondary text-secondary-foreground border border-border',
     plain: 'bg-transparent border border-transparent',
   };

@@ -28,6 +28,10 @@ import {
   toggleOrdered,
 } from '../lib/utils/quickPanel';
 
+/** The visible text of server-rendered HTML: a reading's unit sits in its own span (#541). */
+const visibleText = (html: string) => html.replace(/<!--.*?-->|<[^>]+>/g, '');
+
+
 beforeEach(() => {
   settingsStore.hasLoaded = true;
   settingsStore.isLoading = false;
@@ -438,7 +442,7 @@ describe('quick panel AI provider projection', () => {
       },
     });
 
-    expect(rendered.body).toContain('45% used');
+    expect(visibleText(rendered.body)).toContain('45% used');
     expect(rendered.body).not.toContain('Usage limit windows');
     expect(rendered.body).toContain('shrink-0 whitespace-nowrap');
     expect(rendered.body).toContain('tabular-nums');
@@ -578,7 +582,7 @@ describe('quick cleanup state', () => {
       };
       oneButtonCleanStore.phase = 'ready';
       const body = render(QuickPanel).body;
-      expect(body).toContain('1 MB');
+      expect(visibleText(body)).toContain('1 MB');
       expect(body).toContain('available · Partial scan');
       const button = body.match(/<button[^>]*>[\s\S]*?<\/button>/g)
         ?.find(element => element.includes('<span>Clean</span>'));

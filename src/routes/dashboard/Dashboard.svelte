@@ -340,14 +340,13 @@
             aria-label={reclaimable > 0 ? `${section.label}, ${formatBytes(reclaimable)} reclaimable` : section.label}
             title={available ? (sidebarCollapsed ? section.label : undefined) : `${section.label} is unavailable on this platform`}
             data-section={section.id}
-            class="relative w-full flex items-center {sidebarCollapsed ? 'justify-center px-0' : 'gap-2.5 px-2.5'} py-2 rounded-md text-body font-medium transition-[background-color,color] duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring {active
+            class="relative w-full flex items-center {sidebarCollapsed ? 'justify-center px-0' : 'gap-2.5 px-2.5'} py-2 rounded-lg text-body font-medium transition-[background-color,color,box-shadow] duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring {active
               ? 'bg-accent text-primary font-semibold'
               : available
                 ? 'text-muted-foreground hover:text-foreground hover:bg-card'
                 : 'text-muted-foreground/50 cursor-not-allowed'}"
           >
-            {#if active}<span aria-hidden="true" class="absolute left-0 inset-y-2 w-0.5 rounded-full bg-primary"></span>{/if}
-            <Icon size={17} strokeWidth={1.75} class="shrink-0" />
+                        <Icon size={17} strokeWidth={1.75} class="shrink-0" />
             {#if !sidebarCollapsed}
               <span class="truncate">{section.label}</span>
             {/if}
@@ -385,13 +384,12 @@
           aria-current={currentTab === 'settings' ? 'page' : undefined}
           aria-label="Settings"
           title={sidebarCollapsed ? 'Settings' : undefined}
-          class="relative w-full flex items-center {sidebarCollapsed ? 'justify-center px-0' : 'gap-2.5 px-2.5'} py-2 rounded-md text-body font-medium transition-[background-color,color] duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring {currentTab ===
+          class="relative w-full flex items-center {sidebarCollapsed ? 'justify-center px-0' : 'gap-2.5 px-2.5'} py-2 rounded-lg text-body font-medium transition-[background-color,color,box-shadow] duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring {currentTab ===
           'settings'
             ? 'bg-accent text-primary font-semibold'
             : 'text-muted-foreground hover:text-foreground hover:bg-card'}"
         >
-          {#if currentTab === 'settings'}<span aria-hidden="true" class="absolute left-0 inset-y-2 w-0.5 rounded-full bg-primary"></span>{/if}
-          <Settings size={17} strokeWidth={1.75} class="shrink-0" />
+                    <Settings size={17} strokeWidth={1.75} class="shrink-0" />
           {#if !sidebarCollapsed}
             <span>Settings</span>
           {/if}

@@ -85,7 +85,7 @@
 
 @layer base {
   :root {
-    --background: 230 35% 97%;
+    --background: 228 30% 97.5%;
     --foreground: 225 24% 17%;
     --card: 230 40% 99%;
     --card-foreground: 225 24% 17%;
@@ -115,7 +115,7 @@
     --meter-middle: 209 87% 44%;
     --meter-end: 193 74% 33%;
     --meter-track: 218 24% 90%;
-    --border: 230 24% 87%;
+    --border: 228 22% 89.5%;
     /* Essential boundaries (inputs, interactive chrome) clear 3:1 on white;
        decorative separators stay on --border, which is intentionally quieter. */
     --border-strong: 225 13% 49%;
@@ -172,7 +172,7 @@
     --meter-middle: 204 90% 69%;
     --meter-end: 187 62% 60%;
     --meter-track: 220 18% 23%;
-    --border: 220 18% 25%;
+    --border: 220 16% 21%;
     --border-strong: 220 20% 49%;
     --ring: 217 88% 68%;
     --glass-surface: 222 24% 8%;
@@ -509,15 +509,40 @@ html.native-material-window #app {
 .native-material-window.dark .liquid-sidebar {
   background-color: hsl(var(--glass-surface) / 0.55);
 }
+/* The selected section is a raised, quiet pill (#541): the card surface with a
+   hairline and a soft lift, the label in the brand blue. The saturated action
+   blue stays for the one primary action of a task. */
 .liquid-sidebar nav button[aria-current='page'] {
-  color: hsl(var(--action-foreground));
-  background: hsl(var(--action) / 0.86);
-  box-shadow: inset 0 1px 0 hsl(var(--glass-edge) / 0.65), 0 2px 8px hsl(var(--primary) / 0.06);
+  color: hsl(var(--primary));
+  background: hsl(var(--card) / 0.92);
+  box-shadow:
+    0 0 0 0.5px hsl(var(--foreground) / 0.08),
+    0 1px 2px hsl(var(--foreground) / 0.06),
+    0 4px 12px -6px hsl(var(--foreground) / 0.12);
 }
-.liquid-sidebar nav button[aria-current='page'] .text-primary { color: inherit; }
+.dark .liquid-sidebar nav button[aria-current='page'] {
+  background: hsl(var(--accent) / 0.75);
+  box-shadow: 0 0 0 0.5px hsl(var(--glass-edge) / 0.14), 0 1px 2px hsl(0 0% 0% / 0.3);
+}
 
-.page-header {
-  border-image: linear-gradient(90deg, hsl(var(--border)), hsl(var(--cosmic-cobalt) / 0.32), hsl(var(--cosmic-ice) / 0.18)) 1;
+/* Raised working surfaces (#541): a hairline and a soft, low shadow instead
+   of a strong outline, so cards separate by depth rather than by lines. */
+.surface-raised {
+  box-shadow:
+    0 1px 2px hsl(var(--foreground) / 0.035),
+    0 6px 20px -10px hsl(var(--foreground) / 0.1);
+}
+.dark .surface-raised {
+  box-shadow: 0 1px 2px hsl(0 0% 0% / 0.25), 0 8px 24px -12px hsl(0 0% 0% / 0.45);
+}
+
+/* A reading's unit is quieter than its number (#541): `9.7 GB`, `49%`. Only
+   headline sizes shrink it; inline values keep one size. */
+:is(.text-metric, .text-metric-lg, .overview-hero-value, .quick-cleanup-value, .quick-data-value) .metric-unit {
+  font-size: 0.6em;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: hsl(var(--muted-foreground));
 }
 
 .overview-ripples {

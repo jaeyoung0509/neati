@@ -20,6 +20,56 @@ pub(super) fn project_measurement_groups(mut candidates: Vec<Candidate>) -> Vec<
     groups
 }
 
+/// Whether measuring this candidate ends with an exact project-use probe: an
+/// `lsof +D` of its whole project, which neati's own concurrent reads and Git
+/// children inside that project would answer as active use.
+fn probes_project_use(kind: DeveloperArtifactKind) -> bool {
+    framework_generated_kind(kind).is_some()
+}
+
+/// Measures one project group (#540). The candidates that probe project use
+/// run first, one at a time, while nothing else of their group runs, exactly
+/// as when the whole group was sequential. The rest never probe use, so they
+/// are measured in parallel on the shared scan pool instead of waiting behind
+/// each other: one large repository with nested worktrees used to keep a
+/// single worker busy for the whole scan while the others sat idle.
+pub(super) fn measure_group(
+    environment: &PlatformEnvironment,
+    group: Vec<Candidate>,
+    tx: &mpsc::Sender<MeasurementMessage>,
+    cancel: &AtomicBool,
+) {
+    schedule_group(
+        group,
+        |candidate| probes_project_use(candidate.kind),
+        cancel,
+        &|candidate| measure_candidate(environment, candidate, tx, cancel),
+    );
+}
+
+/// The order `measure_group` keeps, apart from what measuring does: members
+/// that probe use one at a time and alone, in group order, then the rest in
+/// parallel. Cancellation stops both phases before the next member.
+pub(super) fn schedule_group<T: Send>(
+    group: Vec<T>,
+    probes_use: impl Fn(&T) -> bool,
+    cancel: &AtomicBool,
+    measure: &(dyn Fn(T) + Sync),
+) {
+    let (probing, independent): (Vec<T>, Vec<T>) = group.into_iter().partition(probes_use);
+    for member in probing {
+        if cancel.load(Ordering::Relaxed) {
+            return;
+        }
+        measure(member);
+    }
+    independent.into_par_iter().for_each(|member| {
+        if !cancel.load(Ordering::Relaxed) {
+            measure(member);
+        }
+    });
+}
+
 pub(super) fn measure_candidate(
     environment: &PlatformEnvironment,
     candidate: Candidate,
@@ -48,7 +98,7 @@ pub(super) fn measure_candidate(
     );
     let mut candidate = candidate;
     let mut stats = stats;
-    if framework_generated_kind(candidate.kind).is_some() {
+    if probes_project_use(candidate.kind) {
         if let Some(format) = framework_generated_kind(candidate.kind) {
             if let Ok(metadata) =
                 neati_platform::framework_metadata::observe(&candidate.project_root, format)
@@ -143,7 +193,9 @@ pub(super) fn measure_tree_bounded(
         stats.safety_blocked = true;
         return stats;
     }
-    if SymlinkGuard::is_symlink(path) {
+    // Classify the no-follow observation just read rather than reading the
+    // entry a second time (#540); a classification error fails closed.
+    if SymlinkGuard::is_symlink_from_metadata(path, &metadata).unwrap_or(true) {
         stats.complete = false;
         // A nested link is not followed and only makes aggregate size/count
         // partial. The reviewed artifact root itself is still rejected by

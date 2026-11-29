@@ -182,11 +182,47 @@ export function formatQuickProviderUsage(provider: AiProviderUsage, loading: boo
 
   const window = quickProviderUsageWindow(provider, loading, stale);
   if (window) {
-    return `${window.used_percent}% used · ${formatQuickReset(window.resets_at)}`;
+    const reset = formatQuickReset(window.resets_at);
+    // A spent window that continues on credits says so (#533): "100% used"
+    // alone reads as blocked when work is still allowed.
+    const spent = provider.subscription?.continues_on_credits
+      ? provider.windows.find(entry => entry.label !== window.label && entry.used_percent != null && entry.used_percent >= 100)
+      : undefined;
+    if (spent) return `${spent.label} limit spent · credits ${window.used_percent}% used · ${reset}`;
+    // The window is named: a bare percentage does not say whether it is the
+    // session, the week or a credit limit (#531).
+    return `${window.label} · ${window.used_percent}% used · ${reset}`;
   }
   if (provider.summary.local_sessions != null) return `${provider.summary.local_sessions} local sessions`;
   if (provider.summary.usage_usd != null) return `$${provider.summary.usage_usd.toFixed(2)} local usage`;
   return provider.support === 'manual' ? 'Manual data' : 'Usage unavailable';
+}
+
+export interface ResetCreditSummary {
+  count: number;
+  /** Compact chip text, e.g. "2 resets". */
+  label: string;
+  /** Full sentence for the tooltip and assistive technology. */
+  description: string;
+}
+
+/**
+ * Free limit resets the provider says can still be redeemed (#533). neati
+ * only reports them; redeeming happens in the provider's own client.
+ */
+export function resetCreditSummary(provider: AiProviderUsage, now = Math.floor(Date.now() / 1000)): ResetCreditSummary | null {
+  const credits = (provider.subscription?.reset_credits ?? [])
+    .filter(credit => credit.expires_at == null || credit.expires_at > now);
+  if (!provider.connected || credits.length === 0) return null;
+  const expiries = credits.map(credit => credit.expires_at).filter((value): value is number => value != null);
+  const next = expiries.length ? Math.min(...expiries) : null;
+  const noun = credits.length === 1 ? 'reset' : 'resets';
+  const expiry = next == null ? '' : ` The next one expires in ${formatQuickReset(next, now).replace(/^Resets in /, '')}.`;
+  return {
+    count: credits.length,
+    label: `${credits.length} ${noun}`,
+    description: `${credits.length} free limit ${noun} available. Redeem in ${provider.name}.${expiry}`,
+  };
 }
 
 export interface QuickAiRow {

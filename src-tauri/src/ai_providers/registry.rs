@@ -73,11 +73,11 @@ pub static PROVIDER_REGISTRY: &[StaticProviderDescriptor] = &[
         display_name: "Claude Code",
         scope: ObservationScope::Subscription,
         credential_kind: CredentialKind::Cli,
-        source_kind: ObservationSourceKind::Manual,
+        source_kind: ObservationSourceKind::LiveQuota,
         supports_quick_panel: true,
         model_vendor: Some("Anthropic"),
         model_identity: None,
-        description: "Local availability with quota checked in Claude /usage.",
+        description: "Live session and weekly limits from Claude Code's /usage.",
         default_quota_provider: true,
     },
     StaticProviderDescriptor {

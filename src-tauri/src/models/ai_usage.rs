@@ -183,6 +183,33 @@ pub struct AiProviderUsage {
     pub model_vendor: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model_identity: Option<String>,
+    /// Plan facts beyond the usage windows (#533): whether work continues on
+    /// credits after a window is spent, and the free limit resets on hand.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subscription: Option<SubscriptionStatus>,
+}
+
+/// What a subscription allows beyond its usage windows, as the provider
+/// reports it. Nothing here is inferred from a percentage.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, specta::Type)]
+pub struct SubscriptionStatus {
+    /// A readable plan name such as `Business` or `Plus`, when known.
+    pub plan_label: Option<String>,
+    /// A usage window is spent, but the provider still allows ordinary use
+    /// because the account has credits.
+    pub continues_on_credits: bool,
+    /// Free limit resets the person can redeem in the provider's own client.
+    pub reset_credits: Vec<ResetCredit>,
+}
+
+/// One redeemable limit reset. neati only reports it; redeeming happens in
+/// the provider's client.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+pub struct ResetCredit {
+    pub title: String,
+    #[serde(with = "crate::ipc_numeric::option_u64")]
+    #[specta(type = Option<u64>)]
+    pub expires_at: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]

@@ -479,6 +479,11 @@ inventory is still valid.
   consequence note and expiry recovery; the card owns the countdown, the
   expiring/expired tones, focus on the recovery action, and the busy and
   disabled states of Cancel and the destructive confirm.
+- **AI usage rows** (#531, #533): a Quick Panel row keeps one text line and
+  one gauge. The line names its window ("5h · 38% used · Resets in 3h"); a
+  spent window that continues on credits reads "Weekly limit spent · credits
+  87% used", never a bare 100%. Free limit resets are a count pill beside the
+  name with the expiry in its tooltip; neati reports them and never redeems.
 - **RemovalOutcomeCard**: the result of that review in the same three views
   (#528). A run that removed nothing leads with "Nothing was removed" and its
   reasons in the open; otherwise the kept reasons fold under "Why … kept".
@@ -773,8 +778,10 @@ must not suggest that the account has exhausted its quota.
   60 real samples. The existing foreground refresh advances its right edge and
   expires old entries, including on failed/stale refreshes and reactivation; no
   chart timer or hidden-window sampling is added. Performance uses a 112 px
-  plot with visible 0/50/100% and relative-time labels. Overview retains the
-  compact plot with the same window. Recording gaps remain disconnected; empty
+  plot with visible 0/50/100% and relative-time labels. The compact Overview
+  plot (#532) draws only the latest unbroken run across the tile on the same
+  0–100% scale, with a soft fill, once three readings exist; before that it
+  says "Collecting readings…". Recording gaps remain disconnected; empty
   history is named rather than drawn at zero. Single samples and the latest
   point use non-scaling round strokes, never stretched circles.
 - The direct Memory destination reuses the subscriber-owned memory panel in a

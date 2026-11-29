@@ -719,6 +719,11 @@ export type AiProviderUsage_Deserialize = {
 	action_url: string | null,
 	model_vendor?: string | null,
 	model_identity?: string | null,
+	/**
+	 *  Plan facts beyond the usage windows (#533): whether work continues on
+	 *  credits after a window is spent, and the free limit resets on hand.
+	 */
+	subscription?: SubscriptionStatus_Deserialize | null,
 };
 
 export type AiProviderUsage_Serialize = {
@@ -735,6 +740,11 @@ export type AiProviderUsage_Serialize = {
 	action_url: string | null,
 	model_vendor?: string | null,
 	model_identity?: string | null,
+	/**
+	 *  Plan facts beyond the usage windows (#533): whether work continues on
+	 *  credits after a window is spent, and the free limit resets on hand.
+	 */
+	subscription?: SubscriptionStatus_Serialize | null,
 };
 
 /**
@@ -3707,6 +3717,30 @@ export type RemovalResult_Serialize = {
 	size_is_lower_bound: boolean,
 };
 
+/**
+ *  One redeemable limit reset. neati only reports it; redeeming happens in
+ *  the provider's client.
+ */
+export type ResetCredit = ResetCredit_Serialize | ResetCredit_Deserialize;
+
+/**
+ *  One redeemable limit reset. neati only reports it; redeeming happens in
+ *  the provider's client.
+ */
+export type ResetCredit_Deserialize = {
+	title: string,
+	expires_at: number | null,
+};
+
+/**
+ *  One redeemable limit reset. neati only reports it; redeeming happens in
+ *  the provider's client.
+ */
+export type ResetCredit_Serialize = {
+	title: string,
+	expires_at: number | null,
+};
+
 export type ResourceAttribution = ResourceAttribution_Serialize | ResourceAttribution_Deserialize;
 
 export type ResourceAttribution_Deserialize = {
@@ -4577,6 +4611,44 @@ export type StructuredStateKind =
 "compiled_model_cache" |
 /**  An executable image. */
 "executable";
+
+/**
+ *  What a subscription allows beyond its usage windows, as the provider
+ *  reports it. Nothing here is inferred from a percentage.
+ */
+export type SubscriptionStatus = SubscriptionStatus_Serialize | SubscriptionStatus_Deserialize;
+
+/**
+ *  What a subscription allows beyond its usage windows, as the provider
+ *  reports it. Nothing here is inferred from a percentage.
+ */
+export type SubscriptionStatus_Deserialize = {
+	/**  A readable plan name such as `Business` or `Plus`, when known. */
+	plan_label: string | null,
+	/**
+	 *  A usage window is spent, but the provider still allows ordinary use
+	 *  because the account has credits.
+	 */
+	continues_on_credits: boolean,
+	/**  Free limit resets the person can redeem in the provider's own client. */
+	reset_credits: ResetCredit_Deserialize[],
+};
+
+/**
+ *  What a subscription allows beyond its usage windows, as the provider
+ *  reports it. Nothing here is inferred from a percentage.
+ */
+export type SubscriptionStatus_Serialize = {
+	/**  A readable plan name such as `Business` or `Plus`, when known. */
+	plan_label: string | null,
+	/**
+	 *  A usage window is spent, but the provider still allows ordinary use
+	 *  because the account has credits.
+	 */
+	continues_on_credits: boolean,
+	/**  Free limit resets the person can redeem in the provider's own client. */
+	reset_credits: ResetCredit_Serialize[],
+};
 
 export type TemporaryContentKind = "build_output" | "source_checkout" | "git_metadata" | "browser_or_session_data" | "unknown";
 

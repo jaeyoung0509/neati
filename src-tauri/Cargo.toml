@@ -47,6 +47,7 @@ tauri-specta = { version = "=2.0.0-rc.25", features = ["typescript"] }
 tauri-plugin-notification = "2"
 tauri-plugin-single-instance = "2"
 regex = "1.10"
+jiff = "1"
 plist = "1.7"
 rayon = "1.12"
 tempfile = "3.13"

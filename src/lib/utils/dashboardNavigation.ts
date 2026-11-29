@@ -150,6 +150,61 @@ export function initialDashboardRoute(isAvailable: (route: string) => boolean): 
   return 'settings';
 }
 
+/** The tab label a route shows under, so loading copy uses the same name. */
+export function sectionRouteLabel(route: string): string {
+  const tab = sectionTabForRoute(route);
+  for (const section of SECTIONS) {
+    const entry = section.routes.find((candidate) => candidate.route === tab);
+    if (entry) return entry.label;
+  }
+  return tab;
+}
+
+/** The page component that renders a route in the main window. */
+export type DashboardView =
+  | 'overview'
+  | 'storage'
+  | 'performance'
+  | 'docker'
+  | 'models'
+  | 'projects'
+  | 'sessions'
+  | 'ai_control'
+  | 'development_servers'
+  | 'awake'
+  | 'settings';
+
+const DASHBOARD_VIEW_BY_ROUTE: Readonly<Record<string, DashboardView>> = {
+  overview: 'overview',
+  storage: 'storage',
+  'large-files': 'storage',
+  applications: 'storage',
+  'developer-artifacts': 'storage',
+  disks: 'storage',
+  performance: 'performance',
+  memory: 'performance',
+  cpu: 'performance',
+  battery: 'performance',
+  docker: 'docker',
+  models: 'models',
+  projects: 'projects',
+  usage: 'projects',
+  sessions: 'sessions',
+  ai_control: 'ai_control',
+  development_servers: 'development_servers',
+  awake: 'awake',
+  settings: 'settings',
+};
+
+/**
+ * The view that renders a shell route: Clean's storage workflows share the
+ * Caches page and Performance's details share its page. Unknown ids render
+ * nothing, as before.
+ */
+export function dashboardViewForRoute(route: string): DashboardView | null {
+  return Object.hasOwn(DASHBOARD_VIEW_BY_ROUTE, route) ? DASHBOARD_VIEW_BY_ROUTE[route] : null;
+}
+
 export function dashboardNavigationOwner(tab: string): string {
   const route = normalizeDashboardTab(tab);
   if (['large-files', 'applications', 'developer-artifacts', 'disks'].includes(route)) return 'storage';

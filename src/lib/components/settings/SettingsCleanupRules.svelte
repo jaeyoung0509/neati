@@ -12,6 +12,7 @@
   const BUILD_OUTPUT_DAYS = [0, 3, 7, 14, 30, 60, 90];
   const DEPENDENCY_DAYS = [7, 14, 30, 60, 90, 180];
   const WORKTREE_DAYS = [1, 3, 7, 14, 30, 60];
+  const STALE_UNIT_DAYS = [1, 3, 7, 14, 30];
 
   let rules = $derived<ResolvedCleanupRules>(resolveCleanupRules(settingsStore.settings.cleanup_rules));
 
@@ -57,6 +58,43 @@
           <option value={String(days)}>{buildOutputLabel(days)}</option>
         {/each}
       </select>
+    </div>
+
+    <div class="flex items-start justify-between gap-5 text-meta pt-3">
+      <div class="min-w-0">
+        <div class="font-medium text-foreground">Old Cargo build units</div>
+        <div class="text-meta text-muted-foreground mt-0.5">
+          In Rust projects whose target folder is kept, the units no build has used since a newer build.
+          Version bumps and branch switches leave them behind. The current build stays, so nothing rebuilds.
+        </div>
+        {#if rules.stale_build_units.enabled}
+          <div class="mt-2 flex items-center gap-2">
+            <label for="cleanup-stale-unit-days" class="text-muted-foreground">Unused for</label>
+            <select
+              id="cleanup-stale-unit-days"
+              value={String(rules.stale_build_units.idle_days)}
+              onchange={(event) =>
+                save({
+                  ...rules,
+                  stale_build_units: {
+                    ...rules.stale_build_units,
+                    idle_days: Number((event.target as HTMLSelectElement).value),
+                  },
+                })}
+              class="h-8 rounded-md border border-border-strong bg-card px-2 text-meta text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {#each STALE_UNIT_DAYS as days (days)}
+                <option value={String(days)}>{days} {days === 1 ? 'day' : 'days'} before the newest build</option>
+              {/each}
+            </select>
+          </div>
+        {/if}
+      </div>
+      <Switch
+        checked={rules.stale_build_units.enabled}
+        onchange={(enabled) => save({ ...rules, stale_build_units: { ...rules.stale_build_units, enabled } })}
+        ariaLabel="Old Cargo build units"
+      />
     </div>
 
     <div class="flex items-start justify-between gap-5 text-meta pt-3">

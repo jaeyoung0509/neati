@@ -46,6 +46,10 @@ pub enum RemovalScope {
         kind: DeveloperArtifactKind,
         framework_fingerprint: Option<String>,
         framework_snapshot: Option<Box<neati_platform::temporary_storage::TemporaryUnitSnapshot>>,
+        /// The frozen superseded units of a `CargoStaleUnits` target (#537).
+        /// The target itself is never removed; only these units, each still
+        /// unused since its cutoff.
+        stale_units: Vec<crate::developer_artifacts::cargo_units::StaleUnit>,
     },
 }
 
@@ -235,6 +239,22 @@ impl RemovalPlanner {
                     .unwrap_or("Artifact ownership is unverified.")
                     .into());
             }
+            if record.artifact.kind == crate::models::DeveloperArtifactKind::CargoStaleUnits {
+                if record.stale_units.is_empty() {
+                    return Err("No superseded build units remain. Scan again.".into());
+                }
+                // Removing the whole build folder already removes these units.
+                let whole_selected = selected_ids.iter().any(|other| {
+                    other != id
+                        && inventory.records.get(other).is_some_and(|whole| {
+                            whole.artifact.kind == crate::models::DeveloperArtifactKind::CargoTarget
+                                && whole.path == record.path
+                        })
+                });
+                if whole_selected {
+                    continue;
+                }
+            }
             let target = RemovalTarget {
                 item_id: id.clone(),
                 path: record.path.clone(),
@@ -273,6 +293,7 @@ impl RemovalPlanner {
                     })
                     .transpose()?
                     .map(Box::new),
+                    stale_units: record.stale_units.clone(),
                 },
             };
             // Preparation re-derives ownership and scope rather than trusting
@@ -376,7 +397,110 @@ impl RemovalExecutor {
     }
 
     /// Removes every target of `plan`, validating each immediately before removal.
-    pub fn execute(&self, environment: &PlatformEnvironment, plan: RemovalPlan) -> RemovalResult {
+    pub fn execute(
+        &self,
+        environment: &PlatformEnvironment,
+        mut plan: RemovalPlan,
+    ) -> RemovalResult {
+        // Trims remove units inside a kept build folder (#537); everything
+        // else is a whole reviewed target.
+        let (trims, whole): (Vec<RemovalTarget>, Vec<RemovalTarget>) =
+            plan.targets.drain(..).partition(|target| {
+                matches!(
+                    &target.scope,
+                    RemovalScope::DeveloperArtifact { stale_units, .. } if !stale_units.is_empty()
+                )
+            });
+        plan.targets = whole;
+        let mut result = self.execute_whole(environment, plan);
+        for target in &trims {
+            self.execute_trim(environment, target, &mut result);
+        }
+        result
+    }
+
+    /// Removes the frozen superseded units of one build folder (#537). The
+    /// folder's scope, ownership and an exact open-file check of the whole
+    /// folder are re-derived first; each unit is then re-checked immediately
+    /// before the identity-bound backend removes it, and a unit a build used
+    /// since review stays.
+    fn execute_trim(
+        &self,
+        environment: &PlatformEnvironment,
+        target: &RemovalTarget,
+        result: &mut RemovalResult,
+    ) {
+        let RemovalScope::DeveloperArtifact { stale_units, .. } = &target.scope else {
+            return;
+        };
+        let refused = validate_target_with_probe(environment, target, &probe_ownership)
+            .err()
+            .or_else(|| build_output_use_refusal(target, self.open_files.as_ref()).err());
+        if let Some(message) = refused {
+            result.skipped_count += 1;
+            result.items.push(RemovalItemResult {
+                item_id: target.item_id.clone(),
+                success: false,
+                message,
+            });
+            return;
+        }
+        let mut removed = 0usize;
+        let mut removed_bytes = 0u64;
+        let mut kept: std::collections::BTreeMap<String, usize> = Default::default();
+        for unit in stale_units {
+            let check =
+                || match crate::developer_artifacts::cargo_units::refusal_now(&target.path, unit) {
+                    Some(reason) => Err(reason.to_string()),
+                    None => Ok(()),
+                };
+            let outcome = check().and_then(|()| {
+                self.backend.remove_checked(
+                    &target.path.join(&unit.relative),
+                    unit.identity.entity(),
+                    &|_| check(),
+                )
+            });
+            match outcome {
+                Ok(()) => {
+                    removed += 1;
+                    removed_bytes = removed_bytes.saturating_add(unit.allocated_bytes);
+                }
+                Err(reason) => *kept.entry(reason).or_default() += 1,
+            }
+        }
+        let kept_count: usize = kept.values().sum();
+        let reasons = kept
+            .iter()
+            .map(|(reason, count)| format!("{count} kept: {reason}"))
+            .collect::<Vec<_>>()
+            .join(" ");
+        if removed == 0 {
+            result.failed_count += 1;
+            result.items.push(RemovalItemResult {
+                item_id: target.item_id.clone(),
+                success: false,
+                message: format!("No superseded build unit was removed. {reasons}"),
+            });
+            return;
+        }
+        if target.size_is_lower_bound || kept_count > 0 {
+            result.size_is_lower_bound |= target.size_is_lower_bound;
+        }
+        result.removed_count += 1;
+        result.removed_allocated_size = result.removed_allocated_size.saturating_add(removed_bytes);
+        result.items.push(RemovalItemResult {
+            item_id: target.item_id.clone(),
+            success: true,
+            message: if kept_count == 0 {
+                format!("Permanently removed {removed} superseded build units")
+            } else {
+                format!("Permanently removed {removed} superseded build units. {reasons}")
+            },
+        });
+    }
+
+    fn execute_whole(&self, environment: &PlatformEnvironment, plan: RemovalPlan) -> RemovalResult {
         let backend = self.backend.as_ref();
         let final_use_probe: &dyn Fn(
             &PlatformEnvironment,
@@ -627,7 +751,19 @@ fn validate_target_with_probe<'a>(
             kind,
             framework_fingerprint,
             framework_snapshot,
+            stale_units,
         } => {
+            // A trim names its exact units and nothing else does (#537).
+            let trims = *kind == crate::models::DeveloperArtifactKind::CargoStaleUnits;
+            if trims != !stale_units.is_empty()
+                || stale_units.iter().any(|unit| {
+                    crate::developer_artifacts::cargo_units::unit_kind(&unit.relative).is_none()
+                })
+            {
+                return Err(
+                    "Skipped because the reviewed build units do not match the plan.".into(),
+                );
+            }
             if crate::developer_artifacts::framework_generated_kind(*kind).is_some() {
                 let snapshot = framework_snapshot
                     .as_ref()
@@ -659,7 +795,22 @@ fn validate_target_with_probe<'a>(
     if target.identity.is_unknown() || current.is_unknown() {
         return Err("Skipped because the item has an unverifiable zero identity.".to_string());
     }
-    if current != target.identity {
+    // A trim never removes its build folder, and every build changes that
+    // folder's own times; it binds the same folder, and each unit carries its
+    // own reviewed identity (#537).
+    let trims = matches!(
+        &target.scope,
+        RemovalScope::DeveloperArtifact {
+            kind: crate::models::DeveloperArtifactKind::CargoStaleUnits,
+            ..
+        }
+    );
+    let unchanged = if trims {
+        current.entity() == target.identity.entity()
+    } else {
+        current == target.identity
+    };
+    if !unchanged {
         return Err("Skipped because the filesystem item changed after review.".to_string());
     }
 
@@ -1656,6 +1807,7 @@ mod tests {
             project_identity,
             artifact_relative: PathBuf::from("target"),
             marker_identities: vec![(marker, marker_identity)],
+            stale_units: Vec::new(),
         };
         let inventory = DeveloperArtifactInventory {
             rules: crate::models::CleanupRules::default(),
@@ -1766,6 +1918,7 @@ mod tests {
             project_identity: identity_from_path(&project).unwrap(),
             artifact_relative: PathBuf::from("target"),
             marker_identities: vec![(marker.clone(), marker_identity)],
+            stale_units: Vec::new(),
         };
         let inventory = DeveloperArtifactInventory {
             rules: crate::models::CleanupRules::default(),
@@ -1848,6 +2001,7 @@ mod tests {
             project_identity: identity_from_path(&project).unwrap(),
             artifact_relative: PathBuf::from("target"),
             marker_identities: vec![(marker.clone(), identity_from_path(&marker).unwrap())],
+            stale_units: Vec::new(),
         };
         let inventory = DeveloperArtifactInventory {
             rules: crate::models::CleanupRules::default(),
@@ -2077,6 +2231,7 @@ mod tests {
                 kind: DeveloperArtifactKind::CargoTarget,
                 framework_fingerprint: None,
                 framework_snapshot: None,
+                stale_units: Vec::new(),
             },
         };
         let environment = PlatformEnvironment::simulated(PathFlavor::current())

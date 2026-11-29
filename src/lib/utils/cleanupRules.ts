@@ -5,6 +5,7 @@ export type ResolvedCleanupRules = {
   build_output_min_idle_days: number;
   dependency_stores: { enabled: boolean; idle_days: number };
   worktrees: { enabled: boolean; idle_days: number };
+  stale_build_units: { enabled: boolean; idle_days: number };
 };
 
 /** The backend's defaults (#504): new removal rules start off. */
@@ -12,6 +13,7 @@ export const DEFAULT_CLEANUP_RULES: ResolvedCleanupRules = {
   build_output_min_idle_days: 0,
   dependency_stores: { enabled: false, idle_days: 30 },
   worktrees: { enabled: false, idle_days: 14 },
+  stale_build_units: { enabled: false, idle_days: 3 },
 };
 
 /** Fills fields an older settings file leaves out with the defaults. */
@@ -26,6 +28,10 @@ export function resolveCleanupRules(rules: CleanupRules | null | undefined): Res
     worktrees: {
       enabled: rules?.worktrees?.enabled ?? DEFAULT_CLEANUP_RULES.worktrees.enabled,
       idle_days: rules?.worktrees?.idle_days ?? DEFAULT_CLEANUP_RULES.worktrees.idle_days,
+    },
+    stale_build_units: {
+      enabled: rules?.stale_build_units?.enabled ?? DEFAULT_CLEANUP_RULES.stale_build_units.enabled,
+      idle_days: rules?.stale_build_units?.idle_days ?? DEFAULT_CLEANUP_RULES.stale_build_units.idle_days,
     },
   };
 }
@@ -55,6 +61,10 @@ export function cleanInclusionLabel(inclusion: CleanInclusion): string {
       return 'In use';
     case 'use_unknown':
       return 'Use unknown';
+    case 'trim_rule_off':
+      return 'Trim rule off';
+    case 'covered_by_whole_output':
+      return 'Whole folder in Clean';
     default:
       return 'Review only';
   }
@@ -81,6 +91,10 @@ export function cleanInclusionDetail(inclusion: CleanInclusion): string {
       return 'A running process has files open in it.';
     case 'use_unknown':
       return 'neati could not confirm that nothing is using it.';
+    case 'trim_rule_off':
+      return 'Turn on "Old Cargo build units" in Settings to include it in Clean.';
+    case 'covered_by_whole_output':
+      return 'Clean already removes the whole build folder, which includes these units.';
     default:
       return 'This kind is always reviewed here before removal.';
   }

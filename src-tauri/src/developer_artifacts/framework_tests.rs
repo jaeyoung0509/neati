@@ -179,6 +179,7 @@ fn custom_dynamic_outputs_stay_observed_and_nested_projects_stay_discoverable() 
         kind: custom.artifact.kind,
         framework_fingerprint: Some("forged".into()),
         framework_snapshot: None,
+        stale_units: Vec::new(),
     };
     let backend = Arc::new(neati_platform::MockRemovalBackend::new());
     let execution = RemovalExecutor::new(backend.clone()).execute(&env, forged_plan);

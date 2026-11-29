@@ -12,7 +12,9 @@ use crate::models::CleanupEligibility;
 use crate::services::one_button_clean::ports::{
     CleanPreview, CleanRequest, CleanUseCase, ProjectInventory,
 };
-use crate::services::one_button_clean::selection::{category_label, kind_label, project_reference};
+use crate::services::one_button_clean::selection::{
+    artifact_reference, category_label, kind_label,
+};
 
 use super::clean::{plural, RefusalJson};
 use super::output::{display_path, format_bytes, print_json, Progress};
@@ -101,7 +103,7 @@ impl Inventory<'_> {
             .iter()
             .flat_map(|result| result.items.iter())
             .map(|item| {
-                let reference = project_reference(&item.path);
+                let reference = artifact_reference(&item.path, item.kind);
                 ProjectEntry {
                     ready: ready.contains(reference.as_str()),
                     reference,
@@ -331,6 +333,8 @@ fn inclusion_reason(inclusion: crate::models::CleanInclusion) -> &'static str {
         Inclusion::ActivityUnknown => "When the project was last worked on could not be observed.",
         Inclusion::InUse => "A running process has files open in it.",
         Inclusion::UseUnknown => "neati could not confirm that nothing is using it.",
+        Inclusion::TrimRuleOff => "Old Cargo build units are off in Settings.",
+        Inclusion::CoveredByWholeOutput => "The whole build folder is already in Clean.",
     }
 }
 

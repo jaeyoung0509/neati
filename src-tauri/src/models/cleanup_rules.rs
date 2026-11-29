@@ -18,6 +18,10 @@ pub const DEFAULT_DEPENDENCY_IDLE_DAYS: u16 = 30;
 pub const MIN_WORKTREE_IDLE_DAYS: u16 = 1;
 /// Default idle period for finished worktrees (#505).
 pub const DEFAULT_WORKTREE_IDLE_DAYS: u16 = 14;
+/// Fewest days a superseded Cargo build unit must trail the newest use (#537).
+pub const MIN_STALE_UNIT_DAYS: u16 = 1;
+/// Default trail for superseded Cargo build units (#537).
+pub const DEFAULT_STALE_UNIT_DAYS: u16 = 3;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(default)]
@@ -34,6 +38,18 @@ pub struct CleanupRules {
     /// calls finished when the rule is off.
     #[serde(default = "default_worktree_rule")]
     pub worktrees: IdleRule,
+    /// Superseded Cargo build units (#537): units in a kept `target` that no
+    /// build has used for this many days before the newest build. Off by
+    /// default; when the whole `target` is included the trim is redundant.
+    #[serde(default = "default_stale_unit_rule")]
+    pub stale_build_units: IdleRule,
+}
+
+fn default_stale_unit_rule() -> IdleRule {
+    IdleRule {
+        enabled: false,
+        idle_days: DEFAULT_STALE_UNIT_DAYS,
+    }
 }
 
 fn default_worktree_rule() -> IdleRule {
@@ -52,6 +68,7 @@ impl Default for CleanupRules {
                 idle_days: DEFAULT_DEPENDENCY_IDLE_DAYS,
             },
             worktrees: default_worktree_rule(),
+            stale_build_units: default_stale_unit_rule(),
         }
     }
 }
@@ -85,6 +102,10 @@ impl CleanupRules {
             .worktrees
             .idle_days
             .clamp(MIN_WORKTREE_IDLE_DAYS, MAX_RULE_IDLE_DAYS);
+        self.stale_build_units.idle_days = self
+            .stale_build_units
+            .idle_days
+            .clamp(MIN_STALE_UNIT_DAYS, MAX_RULE_IDLE_DAYS);
         self
     }
 }
@@ -101,6 +122,8 @@ mod tests {
         assert_eq!(rules.build_output_min_idle_days, 0);
         assert!(!rules.worktrees.enabled);
         assert_eq!(rules.worktrees.idle_days, DEFAULT_WORKTREE_IDLE_DAYS);
+        assert!(!rules.stale_build_units.enabled);
+        assert_eq!(rules.stale_build_units.idle_days, DEFAULT_STALE_UNIT_DAYS);
 
         let partial: CleanupRules =
             serde_json::from_str(r#"{"dependency_stores":{"enabled":true}}"#).unwrap();
@@ -123,8 +146,13 @@ mod tests {
                 enabled: true,
                 idle_days: 0,
             },
+            stale_build_units: IdleRule {
+                enabled: true,
+                idle_days: 0,
+            },
         }
         .sanitize();
+        assert_eq!(rules.stale_build_units.idle_days, MIN_STALE_UNIT_DAYS);
         assert_eq!(rules.worktrees.idle_days, MIN_WORKTREE_IDLE_DAYS);
         assert_eq!(rules.build_output_min_idle_days, MAX_RULE_IDLE_DAYS);
         assert_eq!(rules.dependency_stores.idle_days, MIN_DEPENDENCY_IDLE_DAYS);

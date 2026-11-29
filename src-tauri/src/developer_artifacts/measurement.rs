@@ -302,6 +302,7 @@ pub(super) fn record_from_measurement(
         project_identity,
         artifact_relative: candidate.artifact_relative,
         marker_identities,
+        stale_units: Vec::new(),
     })
 }
 

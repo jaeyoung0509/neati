@@ -580,6 +580,22 @@ safety conventions below when changing neati.
   selection rule of its own, and changing its default to on is an owner
   decision.
 
+- Owner direction #537 (November 29, 2026): superseded Cargo build units are
+  a reviewable trim of a kept `target` (`CargoStaleUnits`,
+  `developer_artifacts::cargo_units`). Only the per-unit layout
+  (`<profile>/build/<package>/<16-hex>`, `<profile>/incremental/<crate>-<hash>`)
+  is recognized. A unit's last use is the newest access or modification time
+  of its fingerprint files (incremental: of its direct entries); a unit is
+  superseded when that trails the newest use in its profile by the rule's
+  period, and unreadable use keeps it. The plan freezes each unit's relative
+  path, identity and cutoff; execution re-derives the `target` scope,
+  ownership and an exact open-file check of the whole `target`, then removes
+  each unit through the identity-bound backend only while it is unlinked, the
+  same folder and still unused since the cutoff. The `target` folder itself is
+  never removed by a trim, and a whole `target` in the same plan or in Clean
+  covers it. `cleanup_rules.stale_build_units` defaults **off**; changing that
+  default is an owner decision.
+
 - Project folder suggestions (#486, #506) are hints, never scan scope. Besides
   common home-relative names, the folders recent coding-agent sessions worked
   in are suggested (`agent_sessions::recent_working_directories`: the newest

@@ -190,6 +190,16 @@ impl AiService {
         .await
     }
 
+    /// The usage snapshot already in the cache, however old, without
+    /// collecting. Usage alerts (#536) read only this, so their timer never
+    /// starts a provider CLI or a network request.
+    pub fn cached_usage_snapshot(&self) -> Option<AiUsageSnapshot> {
+        self.usage_cache
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
+    }
+
     /// Collects agent activity, enriches it for the project view, and delivers
     /// the possibly-inactive advisories.
     pub async fn project_context(
@@ -1143,6 +1153,11 @@ impl SettingsChangeReaction for AiService {
         if next.automatic_clean.enabled {
             let _ = notifications.request_permission();
         }
+        // Usage alerts (#536) exist only as notifications: ask when they are
+        // on. As with Automatic Clean, a refusal only silences them.
+        if next.usage_alerts {
+            let _ = notifications.request_permission();
+        }
         Ok(())
     }
 
@@ -1332,6 +1347,91 @@ mod tests {
         assert!(
             unknown.contains("not part of the current snapshot"),
             "{unknown}"
+        );
+    }
+
+    #[test]
+    fn the_cached_usage_read_returns_the_cache_without_collecting() {
+        // #536: usage alerts read only this. An empty cache stays empty, and
+        // a held snapshot comes back however old it is.
+        let service = service_with_capabilities(crate::models::PlatformCapabilities::macos());
+        assert!(service.cached_usage_snapshot().is_none());
+        assert!(
+            service.usage_cache.lock().unwrap().is_none(),
+            "no collection"
+        );
+
+        *service.usage_cache.lock().unwrap() = Some(AiUsageSnapshot {
+            providers: Vec::new(),
+            fetched_at: 7,
+        });
+        assert_eq!(
+            service
+                .cached_usage_snapshot()
+                .map(|snapshot| snapshot.fetched_at),
+            Some(7)
+        );
+        let metrics = service.runtime_metrics.snapshot();
+        assert_eq!(metrics.collection_admissions, 0);
+        assert_eq!(metrics.collections_started, 0);
+        assert_eq!(metrics.cache_hits, 0);
+    }
+
+    #[derive(Default)]
+    struct CountingNotifications {
+        requests: std::sync::atomic::AtomicU32,
+    }
+
+    impl DesktopNotifications for CountingNotifications {
+        fn request_permission(&self) -> Result<(), String> {
+            self.requests
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Err("refused".into())
+        }
+
+        fn emit_recommendations(
+            &self,
+            _recommendations: &[crate::models::Recommendation],
+        ) -> Vec<String> {
+            Vec::new()
+        }
+
+        fn emit_process_advisories(
+            &self,
+            _snapshot: &AgentActivitySnapshot,
+            _preferences: &crate::models::AgentNotificationPreferences,
+            _filter: &mut crate::agent_activity::notifications::NotificationFilter,
+        ) -> Vec<String> {
+            Vec::new()
+        }
+    }
+
+    #[test]
+    fn turning_usage_alerts_on_asks_for_notification_permission_without_blocking() {
+        let service = service_with_capabilities(crate::models::PlatformCapabilities::macos());
+        let notifications = CountingNotifications::default();
+        service
+            .before_save(&NeatiSettings::default(), &notifications)
+            .expect("nothing to ask while off");
+        assert_eq!(
+            notifications
+                .requests
+                .load(std::sync::atomic::Ordering::SeqCst),
+            0
+        );
+
+        let on = NeatiSettings {
+            usage_alerts: true,
+            ..NeatiSettings::default()
+        };
+        service
+            .before_save(&on, &notifications)
+            .expect("a refused permission only silences the alerts");
+        assert_eq!(
+            notifications
+                .requests
+                .load(std::sync::atomic::Ordering::SeqCst),
+            1
         );
     }
 }

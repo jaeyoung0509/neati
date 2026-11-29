@@ -46,6 +46,7 @@ pub mod settings_store;
 pub mod signatures;
 pub mod storage_commands;
 pub mod tooling;
+pub mod usage_alerts;
 #[cfg(target_os = "macos")]
 mod window_material;
 pub mod worktrees;
@@ -535,6 +536,23 @@ pub fn run() {
                 ));
                 app.manage(automatic.clone());
                 automatic_clean::spawn(automatic);
+            }
+            // Usage alerts (#536): read the usage neati already collected, on
+            // a timer only the app runs. A check never collects usage itself.
+            {
+                let state = app.state::<DesktopState>();
+                let alerts = Arc::new(usage_alerts::UsageAlerts::new(
+                    state.ai.clone(),
+                    state.settings.clone(),
+                    Arc::new(events::notifications::TauriUsageAlertNotifier::new(
+                        app.handle().clone(),
+                    )),
+                    app.path()
+                        .app_config_dir()
+                        .ok()
+                        .map(|directory| directory.join(usage_alerts::STATE_FILE_NAME)),
+                ));
+                usage_alerts::spawn(alerts);
             }
             let open_dashboard =
                 MenuItem::with_id(app, "open_dashboard", "Open neati", true, None::<&str>)?;

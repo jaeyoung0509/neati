@@ -49,6 +49,7 @@ const KIND_LABELS: Record<DeveloperArtifactKind, string> = {
   clojure_cpcache: 'Clojure classpath cache',
   bloop_cache: 'Bloop build server',
   metals_cache: 'Metals index',
+  cargo_stale_units: 'Old Rust build units',
 };
 
 export function developerArtifactKindLabel(kind: DeveloperArtifactKind): string {

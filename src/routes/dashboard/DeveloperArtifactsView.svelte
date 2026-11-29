@@ -183,6 +183,7 @@
       clojure_cpcache: '.cpcache/',
       bloop_cache: '.bloop/',
       metals_cache: '.metals/',
+      cargo_stale_units: 'target/ · superseded units only',
     };
     return labels[item.kind];
   }

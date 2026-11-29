@@ -504,7 +504,17 @@ pub(super) fn is_artifact_directory(name: &str) -> bool {
 }
 
 pub(crate) fn artifact_relative_is_allowed(relative: &Path, kind: DeveloperArtifactKind) -> bool {
+    let kind = scope_kind(kind);
     all_rules().any(|rule| rule.kind == kind && relative == Path::new(rule.relative))
+}
+
+/// The recognized folder a kind's scope is checked against. A trim of
+/// superseded Cargo units (#537) is bound to its Cargo `target`.
+pub(crate) fn scope_kind(kind: DeveloperArtifactKind) -> DeveloperArtifactKind {
+    match kind {
+        DeveloperArtifactKind::CargoStaleUnits => DeveloperArtifactKind::CargoTarget,
+        other => other,
+    }
 }
 
 pub(crate) fn artifact_is_framework_parent(kind: DeveloperArtifactKind) -> bool {

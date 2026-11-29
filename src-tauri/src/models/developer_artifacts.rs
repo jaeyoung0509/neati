@@ -123,6 +123,10 @@ pub enum DeveloperArtifactKind {
     ClojureCpcache,
     BloopCache,
     MetalsCache,
+    /// Superseded units inside a Cargo `target` (#537): build units and
+    /// incremental crate folders no build has used for the rule's period
+    /// before the newest build. Never the whole `target`.
+    CargoStaleUnits,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, specta::Type)]
@@ -208,6 +212,10 @@ pub enum CleanInclusion {
     InUse,
     /// The open-file check could not prove it idle.
     UseUnknown,
+    /// Superseded Cargo build units, and the trim rule is off (#537).
+    TrimRuleOff,
+    /// The whole build output is already included, which covers this trim.
+    CoveredByWholeOutput,
 }
 
 /// Why a directory the scan wanted to inspect was left uninspected.

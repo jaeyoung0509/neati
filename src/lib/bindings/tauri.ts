@@ -1417,7 +1417,11 @@ export type CleanInclusion =
 /**  A running process has files open in it. */
 "in_use" |
 /**  The open-file check could not prove it idle. */
-"use_unknown";
+"use_unknown" |
+/**  Superseded Cargo build units, and the trim rule is off (#537). */
+"trim_rule_off" |
+/**  The whole build output is already included, which covers this trim. */
+"covered_by_whole_output";
 
 export type CleanItemResult = CleanItemResult_Serialize | CleanItemResult_Deserialize;
 
@@ -1818,6 +1822,12 @@ export type CleanupRules = {
 	 *  calls finished when the rule is off.
 	 */
 	worktrees?: IdleRule,
+	/**
+	 *  Superseded Cargo build units (#537): units in a kept `target` that no
+	 *  build has used for this many days before the newest build. Off by
+	 *  default; when the whole `target` is included the trim is redundant.
+	 */
+	stale_build_units?: IdleRule,
 };
 
 /**
@@ -2037,7 +2047,13 @@ export type DashboardTab_Serialize = "overview" | "disk" | "storage" |
 
 export type DeveloperArtifact = DeveloperArtifact_Serialize | DeveloperArtifact_Deserialize;
 
-export type DeveloperArtifactKind = "cargo_target" | "node_modules" | "svelte_kit_output" | "next_output" | "svelte_kit_types" | "next_webpack_cache" | "python_venv" | "go_module_cache" | "maven_target" | "sbt_target" | "clojure_target" | "gradle_build" | "gradle_cache" | "composer_vendor" | "ruby_bundle" | "dotnet_bin" | "dotnet_obj" | "c_make_build" | "swift_build" | "flutter_tooling" | "elixir_build" | "elixir_deps" | "erlang_build" | "haskell_stack_work" | "haskell_dist_newstyle" | "zig_cache" | "terraform_cache" | "python_bytecode_cache" | "pytest_cache" | "mypy_cache" | "ruff_cache" | "tox_environments" | "nox_environments" | "turbo_cache" | "angular_cache" | "nx_cache" | "unity_library" | "unity_temp" | "unity_obj" | "unity_logs" | "unreal_intermediate" | "unreal_derived_data_cache" | "godot_cache" | "elm_stuff" | "clojure_cpcache" | "bloop_cache" | "metals_cache";
+export type DeveloperArtifactKind = "cargo_target" | "node_modules" | "svelte_kit_output" | "next_output" | "svelte_kit_types" | "next_webpack_cache" | "python_venv" | "go_module_cache" | "maven_target" | "sbt_target" | "clojure_target" | "gradle_build" | "gradle_cache" | "composer_vendor" | "ruby_bundle" | "dotnet_bin" | "dotnet_obj" | "c_make_build" | "swift_build" | "flutter_tooling" | "elixir_build" | "elixir_deps" | "erlang_build" | "haskell_stack_work" | "haskell_dist_newstyle" | "zig_cache" | "terraform_cache" | "python_bytecode_cache" | "pytest_cache" | "mypy_cache" | "ruff_cache" | "tox_environments" | "nox_environments" | "turbo_cache" | "angular_cache" | "nx_cache" | "unity_library" | "unity_temp" | "unity_obj" | "unity_logs" | "unreal_intermediate" | "unreal_derived_data_cache" | "godot_cache" | "elm_stuff" | "clojure_cpcache" | "bloop_cache" | "metals_cache" |
+/**
+ *  Superseded units inside a Cargo `target` (#537): build units and
+ *  incremental crate folders no build has used for the rule's period
+ *  before the newest build. Never the whole `target`.
+ */
+"cargo_stale_units";
 
 export type DeveloperArtifactScanEvent = DeveloperArtifactScanEvent_Serialize | DeveloperArtifactScanEvent_Deserialize;
 

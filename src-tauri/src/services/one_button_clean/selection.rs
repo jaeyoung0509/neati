@@ -73,7 +73,7 @@ pub fn project_candidates(result: &DeveloperArtifactScanResult) -> Vec<Candidate
     }
     kept.into_iter()
         .map(|item| Candidate {
-            reference: project_reference(&item.path),
+            reference: artifact_reference(&item.path, item.kind),
             source: Source::Project,
             name: item.project_name.clone(),
             kind: kind_label(&item.kind),
@@ -108,6 +108,18 @@ pub fn worktree_candidates(inventory: &WorktreeInventory) -> Vec<Candidate> {
 pub fn project_reference(path: &str) -> String {
     let digest = crate::hash::sha256_hex(path_key(path).as_bytes());
     format!("project:{}", &digest[..12])
+}
+
+/// The reference of one project item. A trim of superseded Cargo units shares
+/// its build folder's path, so it gets its own location-derived name (#537).
+pub fn artifact_reference(path: &str, kind: crate::models::DeveloperArtifactKind) -> String {
+    if kind == crate::models::DeveloperArtifactKind::CargoStaleUnits {
+        let digest =
+            crate::hash::sha256_hex(format!("{}#superseded-units", path_key(path)).as_bytes());
+        format!("project:{}", &digest[..12])
+    } else {
+        project_reference(path)
+    }
 }
 
 /// Applies `only` and `skip`. Every reference must name a member of

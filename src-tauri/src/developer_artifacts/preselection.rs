@@ -89,7 +89,9 @@ pub fn lockfiles(kind: DeveloperArtifactKind) -> &'static [&'static str] {
 /// Kinds whose removal repeats an exact open-file check immediately before
 /// running, whichever workflow asked for it.
 pub fn checks_use_before_removal(kind: DeveloperArtifactKind) -> bool {
-    is_build_output(kind) || is_dependency_store(kind)
+    is_build_output(kind)
+        || is_dependency_store(kind)
+        || kind == DeveloperArtifactKind::CargoStaleUnits
 }
 
 fn has_lockfile(project_root: &Path, kind: DeveloperArtifactKind) -> bool {
@@ -152,6 +154,20 @@ fn rule_verdict(
     working: &mut Option<Vec<PathBuf>>,
 ) -> Result<(), CleanInclusion> {
     let kind = record.artifact.kind;
+    if kind == DeveloperArtifactKind::CargoStaleUnits {
+        // A trim of superseded units (#537) has its own rule and no project
+        // activity condition: it exists for projects that are worked on.
+        if record.artifact.status != DeveloperArtifactStatus::Complete
+            || record.artifact.ownership != ArtifactOwnershipEvidence::VerifiedGenerated
+        {
+            return Err(CleanInclusion::NotVerified);
+        }
+        return if selection.rules.stale_build_units.enabled {
+            Ok(())
+        } else {
+            Err(CleanInclusion::TrimRuleOff)
+        };
+    }
     let dependency = is_dependency_store(kind);
     if !is_build_output(kind) && !dependency {
         return Err(CleanInclusion::NotOffered);
@@ -237,6 +253,23 @@ pub fn apply(
                 OpenFileState::InUse => CleanInclusion::InUse,
                 OpenFileState::Unknown => CleanInclusion::UseUnknown,
             };
+        }
+    }
+    // A whole build folder in Clean already removes its superseded units.
+    let whole: Vec<PathBuf> = records
+        .values()
+        .filter(|record| {
+            record.artifact.kind == DeveloperArtifactKind::CargoTarget
+                && record.artifact.selected_by_default
+        })
+        .map(|record| record.path.clone())
+        .collect();
+    for record in records.values_mut() {
+        if record.artifact.kind == DeveloperArtifactKind::CargoStaleUnits
+            && whole.contains(&record.path)
+        {
+            record.artifact.selected_by_default = false;
+            record.artifact.clean_inclusion = CleanInclusion::CoveredByWholeOutput;
         }
     }
 }

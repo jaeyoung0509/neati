@@ -21,6 +21,8 @@ const INCLUSIONS: CleanInclusion[] = [
   'activity_unknown',
   'in_use',
   'use_unknown',
+  'trim_rule_off',
+  'covered_by_whole_output',
 ];
 
 describe('Project cleanup rules (#504)', () => {
@@ -36,8 +38,11 @@ describe('Project cleanup rules (#504)', () => {
       build_output_min_idle_days: 0,
       dependency_stores: { enabled: true, idle_days: 30 },
       worktrees: { enabled: false, idle_days: 14 },
+      stale_build_units: { enabled: false, idle_days: 3 },
     });
     expect(DEFAULT_CLEANUP_RULES.dependency_stores.enabled).toBe(false);
+    // The superseded-unit trim is a new kind of removal (#537): off until the person turns it on.
+    expect(DEFAULT_CLEANUP_RULES.stale_build_units.enabled).toBe(false);
   });
 
   it('names every inclusion state with a short label and a reason', () => {

@@ -1,4 +1,5 @@
 mod activity;
+pub mod cargo_units;
 #[cfg(test)]
 mod framework_tests;
 mod measurement;
@@ -73,6 +74,9 @@ pub struct DeveloperArtifactRecord {
     pub project_identity: ReviewedFileIdentity,
     pub artifact_relative: PathBuf,
     pub marker_identities: Vec<(PathBuf, ReviewedFileIdentity)>,
+    /// The exact superseded units a `CargoStaleUnits` record stands for
+    /// (#537); empty for every other kind.
+    pub stale_units: Vec<cargo_units::StaleUnit>,
 }
 
 #[derive(Debug, Clone)]
@@ -539,6 +543,13 @@ impl DeveloperArtifactScanner {
 
         let cancelled = cancel.load(Ordering::Relaxed);
         if !cancelled {
+            for artifact in cargo_units::add_records(
+                &mut records,
+                selection.rules.stale_build_units.idle_days,
+                &cancel,
+            ) {
+                on_event(DeveloperArtifactScanEvent::ArtifactFound { artifact });
+            }
             preselection::apply(&mut records, selection, &|| cancel.load(Ordering::Relaxed));
         }
         Self::finish(

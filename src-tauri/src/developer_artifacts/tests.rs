@@ -1633,3 +1633,270 @@ mod cleanup_rules {
         ));
     }
 }
+
+mod superseded_cargo_units {
+    //! Trimming superseded Cargo build units from a kept `target` (#537).
+    use super::*;
+    use crate::models::{CleanInclusion, CleanupRules, IdleRule};
+    use crate::removal_manager::{RemovalExecutor, RemovalPlanner};
+    use neati_platform::open_files::{FixedOpenFileProbe, OpenFileState};
+    use preselection::Selection;
+    use std::fs::{File, FileTimes};
+    use std::time::{Duration, SystemTime};
+
+    const DAY: u64 = 24 * 60 * 60;
+
+    struct Fixture {
+        _temp: tempfile::TempDir,
+        home: PathBuf,
+        root: PathBuf,
+        target: PathBuf,
+    }
+
+    fn age(path: &Path, days_ago: u64) {
+        let when = SystemTime::now() - Duration::from_secs(days_ago * DAY);
+        File::open(path)
+            .unwrap()
+            .set_times(FileTimes::new().set_accessed(when).set_modified(when))
+            .unwrap();
+    }
+
+    fn unit(target: &Path, hash: &str, days_ago: u64) -> PathBuf {
+        let unit = target.join("debug/build/app").join(hash);
+        fs::create_dir_all(unit.join("fingerprint")).unwrap();
+        fs::create_dir_all(unit.join("out")).unwrap();
+        fs::write(unit.join("out/app.rlib"), vec![3u8; 8192]).unwrap();
+        fs::write(unit.join("fingerprint/lib-app"), b"0123456789abcdef").unwrap();
+        for path in [
+            unit.join("out/app.rlib"),
+            unit.join("fingerprint/lib-app"),
+            unit.join("out"),
+            unit.join("fingerprint"),
+            unit.clone(),
+        ] {
+            age(&path, days_ago);
+        }
+        unit
+    }
+
+    fn fixture() -> Fixture {
+        let temp = tempfile::tempdir().unwrap();
+        let home = fs::canonicalize(temp.path()).unwrap();
+        let root = home.join("workspace");
+        let project = root.join("rust-app");
+        fs::create_dir_all(&project).unwrap();
+        fs::write(project.join("Cargo.toml"), "[package]\nname='app'\n").unwrap();
+        let target = project.join("target");
+        unit(&target, "aaaaaaaaaaaaaaaa", 0);
+        unit(&target, "bbbbbbbbbbbbbbbb", 10);
+        Fixture {
+            _temp: temp,
+            home,
+            root,
+            target,
+        }
+    }
+
+    fn rules(trim: bool, build_idle_days: u16) -> CleanupRules {
+        CleanupRules {
+            build_output_min_idle_days: build_idle_days,
+            stale_build_units: IdleRule {
+                enabled: trim,
+                idle_days: 3,
+            },
+            ..CleanupRules::default()
+        }
+    }
+
+    fn scan(fixture: &Fixture, rules: CleanupRules) -> DeveloperArtifactInventory {
+        let now = unix_timestamp();
+        // The project was worked on yesterday.
+        let activity = move |_: &Path| Some(now - DAY);
+        let use_probe =
+            |paths: &[PathBuf], _: &dyn Fn() -> bool| vec![OpenFileState::Idle; paths.len()];
+        let selection = Selection {
+            rules,
+            now,
+            use_probe: &use_probe,
+            activity: &activity,
+            working_directories: &Vec::new,
+        };
+        DeveloperArtifactScanner::scan_workspaces_with_selection(
+            &environment_with_home(&fixture.home),
+            &[workspace_record(&fixture.root)],
+            FolderAccess::NotGated,
+            Arc::new(AtomicBool::new(false)),
+            |_| {},
+            &selection,
+        )
+        .unwrap()
+    }
+
+    fn record(
+        inventory: &DeveloperArtifactInventory,
+        kind: DeveloperArtifactKind,
+    ) -> &DeveloperArtifactRecord {
+        inventory
+            .records
+            .values()
+            .find(|record| record.artifact.kind == kind)
+            .unwrap_or_else(|| panic!("{kind:?} is reported"))
+    }
+
+    fn executor(
+        backend: Arc<dyn neati_platform::RemovalBackend>,
+        state: OpenFileState,
+    ) -> RemovalExecutor {
+        RemovalExecutor::new(backend).with_open_file_probe(Arc::new(FixedOpenFileProbe(state)))
+    }
+
+    #[test]
+    fn a_kept_target_offers_its_superseded_units_under_the_trim_rule() {
+        let fixture = fixture();
+        let inventory = scan(&fixture, rules(true, 14));
+        let whole = record(&inventory, DeveloperArtifactKind::CargoTarget);
+        assert_eq!(
+            whole.artifact.clean_inclusion,
+            CleanInclusion::RecentlyActive
+        );
+        let trim = record(&inventory, DeveloperArtifactKind::CargoStaleUnits);
+        assert_eq!(trim.path, whole.path);
+        assert_eq!(trim.stale_units.len(), 1);
+        assert!(trim.stale_units[0].relative.ends_with("bbbbbbbbbbbbbbbb"));
+        assert!(trim.artifact.allocated_bytes >= 8192);
+        assert!(trim.artifact.allocated_bytes < whole.artifact.allocated_bytes);
+        assert_eq!(trim.artifact.clean_inclusion, CleanInclusion::Included);
+        assert!(trim.artifact.selected_by_default);
+    }
+
+    #[test]
+    fn the_trim_rule_is_off_by_default_and_a_whole_target_covers_it() {
+        let fixture = fixture();
+        assert!(!CleanupRules::default().stale_build_units.enabled);
+        // The project keeps its build output, and the trim rule is off.
+        let off = scan(&fixture, rules(false, 14));
+        let trim = record(&off, DeveloperArtifactKind::CargoStaleUnits);
+        assert_eq!(trim.artifact.clean_inclusion, CleanInclusion::TrimRuleOff);
+        assert!(!trim.artifact.selected_by_default);
+
+        // With today's default the whole idle target is in Clean already.
+        let covered = scan(&fixture, rules(true, 0));
+        assert!(
+            record(&covered, DeveloperArtifactKind::CargoTarget)
+                .artifact
+                .selected_by_default
+        );
+        let trim = record(&covered, DeveloperArtifactKind::CargoStaleUnits);
+        assert_eq!(
+            trim.artifact.clean_inclusion,
+            CleanInclusion::CoveredByWholeOutput
+        );
+        assert!(!trim.artifact.selected_by_default);
+    }
+
+    #[test]
+    fn removal_takes_only_the_frozen_superseded_units() {
+        let fixture = fixture();
+        let inventory = scan(&fixture, rules(true, 14));
+        let environment = environment_with_home(&fixture.home);
+        let trim = record(&inventory, DeveloperArtifactKind::CargoStaleUnits);
+        let plan = RemovalPlanner::from_developer_artifacts(
+            &environment,
+            &inventory,
+            std::slice::from_ref(&trim.artifact.id),
+        )
+        .unwrap();
+        let result = executor(
+            Arc::new(neati_platform::NativeRemovalBackend),
+            OpenFileState::Idle,
+        )
+        .execute(&environment, plan);
+        assert_eq!(result.removed_count, 1, "{:?}", result.items);
+        assert!(result.removed_allocated_size >= 8192);
+        assert!(!fixture
+            .target
+            .join("debug/build/app/bbbbbbbbbbbbbbbb")
+            .exists());
+        assert!(fixture
+            .target
+            .join("debug/build/app/aaaaaaaaaaaaaaaa")
+            .is_dir());
+        assert!(fixture.target.is_dir());
+    }
+
+    #[test]
+    fn a_unit_a_build_used_after_review_stays() {
+        let fixture = fixture();
+        let inventory = scan(&fixture, rules(true, 14));
+        let environment = environment_with_home(&fixture.home);
+        let trim = record(&inventory, DeveloperArtifactKind::CargoStaleUnits);
+        let plan = RemovalPlanner::from_developer_artifacts(
+            &environment,
+            &inventory,
+            std::slice::from_ref(&trim.artifact.id),
+        )
+        .unwrap();
+        // A build reads the unit's fingerprint before the removal runs.
+        age(
+            &fixture
+                .target
+                .join("debug/build/app/bbbbbbbbbbbbbbbb/fingerprint/lib-app"),
+            0,
+        );
+        let backend = Arc::new(neati_platform::MockRemovalBackend::new());
+        let result = executor(backend.clone(), OpenFileState::Idle).execute(&environment, plan);
+        assert_eq!(result.removed_count, 0);
+        assert_eq!(result.failed_count, 1);
+        assert!(result.items[0]
+            .message
+            .contains("A build used this unit after review."));
+        assert!(backend.removed().is_empty());
+    }
+
+    #[test]
+    fn a_target_in_use_or_of_unknown_use_is_not_trimmed() {
+        let fixture = fixture();
+        let inventory = scan(&fixture, rules(true, 14));
+        let environment = environment_with_home(&fixture.home);
+        let trim = record(&inventory, DeveloperArtifactKind::CargoStaleUnits);
+        for state in [OpenFileState::InUse, OpenFileState::Unknown] {
+            let plan = RemovalPlanner::from_developer_artifacts(
+                &environment,
+                &inventory,
+                std::slice::from_ref(&trim.artifact.id),
+            )
+            .unwrap();
+            let backend = Arc::new(neati_platform::MockRemovalBackend::new());
+            let result = executor(backend.clone(), state).execute(&environment, plan);
+            assert_eq!(result.skipped_count, 1, "{state:?}");
+            assert!(backend.removed().is_empty(), "{state:?}");
+        }
+    }
+
+    #[test]
+    fn selecting_the_whole_target_drops_the_redundant_trim() {
+        let fixture = fixture();
+        let inventory = scan(&fixture, rules(true, 14));
+        let environment = environment_with_home(&fixture.home);
+        let ids = [
+            record(&inventory, DeveloperArtifactKind::CargoStaleUnits)
+                .artifact
+                .id
+                .clone(),
+            record(&inventory, DeveloperArtifactKind::CargoTarget)
+                .artifact
+                .id
+                .clone(),
+        ];
+        let plan =
+            RemovalPlanner::from_developer_artifacts(&environment, &inventory, &ids).unwrap();
+        assert_eq!(plan.targets.len(), 1);
+        assert!(matches!(
+            &plan.targets[0].scope,
+            crate::removal_manager::RemovalScope::DeveloperArtifact {
+                kind: DeveloperArtifactKind::CargoTarget,
+                ..
+            }
+        ));
+    }
+}

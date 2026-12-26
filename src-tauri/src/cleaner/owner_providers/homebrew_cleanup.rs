@@ -350,6 +350,7 @@ impl HomebrewCleanupProvider {
             selections,
             |unit, selection| {
                 unit.path == selection.path
+                    && selection.item_id.ends_with(&unit.unit_key)
                     && unit.state == OwnerUnitState::Ready
                     && unit.allocated_bytes == selection.expected_bytes
             },
@@ -795,7 +796,7 @@ mod tests {
         let observation = provider.scan(&environment, &guard);
         let unit = &observation.units[0];
         let selection = OwnerProviderSelection {
-            item_id: "brew-cleanup".into(),
+            item_id: format!("brew-cleanup.{}", unit.unit_key),
             name: "Homebrew cleanup".into(),
             path: unit.path.clone(),
             expected_bytes: unit.allocated_bytes,
@@ -824,7 +825,7 @@ mod tests {
         let observation = provider.scan(&environment, &guard);
         let unit = &observation.units[0];
         let selection = OwnerProviderSelection {
-            item_id: "brew-cleanup".into(),
+            item_id: format!("brew-cleanup.{}", unit.unit_key),
             name: "Homebrew cleanup".into(),
             path: unit.path.clone(),
             expected_bytes: unit.allocated_bytes,
@@ -889,7 +890,7 @@ mod tests {
                 &environment,
                 &guard,
                 &[OwnerProviderSelection {
-                    item_id: "brew-cleanup".into(),
+                    item_id: format!("brew-cleanup.{}", unit.unit_key),
                     name: "Homebrew cleanup".into(),
                     path: unit.path.clone(),
                     expected_bytes: unit.allocated_bytes,
@@ -938,7 +939,7 @@ mod tests {
             guard: &guard,
             unit: &observation.units[0],
             root: &prefix,
-            item_ids: ItemIdRule::NotCompared,
+            item_ids: ItemIdRule::EndsWithUnitKey,
             requires_confirmation: true,
             changed: CHANGED,
             none_left: NONE_LEFT,
@@ -954,6 +955,12 @@ mod tests {
             (
                 "changed bytes",
                 preview(&executable, &prefix, &["Cellar/tool/1.0"], 9_000_000),
+            ),
+            // The unit's path is always the executable, so only its key can
+            // tell another set of the same size apart.
+            (
+                "other candidates of the same size",
+                preview(&executable, &prefix, &["Cellar/tool/1.1"], 8_000_000),
             ),
             // Homebrew's preview has no advisory unit: a cleanup that is not
             // ready is one with nothing to remove.

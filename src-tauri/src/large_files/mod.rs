@@ -4,12 +4,13 @@ use crate::models::{
 };
 use neati_platform::description::PlatformEnvironment;
 use neati_platform::path_algebra;
+use neati_platform::unix_timestamp;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::UNIX_EPOCH;
 use uuid::Uuid;
 
 #[cfg(unix)]
@@ -437,13 +438,6 @@ fn modified_secs(meta: &fs::Metadata) -> Option<u64> {
         .ok()
         .and_then(|value| value.duration_since(UNIX_EPOCH).ok())
         .map(|value| value.as_secs())
-}
-
-fn unix_timestamp() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs()
 }
 
 #[cfg(test)]

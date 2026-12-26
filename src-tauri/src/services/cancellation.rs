@@ -19,6 +19,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use crate::models::CancellationProbe;
+use neati_platform::unix_timestamp;
 
 /// How long abandoned cancellation bookkeeping is retained.
 ///
@@ -174,13 +175,6 @@ impl CancellationProbe for ScanCancellation {
     fn is_cancelled(&self) -> bool {
         self.signal.load(Ordering::SeqCst)
     }
-}
-
-fn unix_timestamp() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs()
 }
 
 #[cfg(test)]

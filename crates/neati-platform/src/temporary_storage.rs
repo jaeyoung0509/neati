@@ -7,9 +7,8 @@ use std::sync::atomic::AtomicBool;
 use std::sync::atomic::Ordering;
 #[cfg(unix)]
 use std::time::{Duration, Instant};
-use std::time::{SystemTime, UNIX_EPOCH};
 
-use crate::PlatformEnvironment;
+use crate::{unix_timestamp, PlatformEnvironment};
 use neati_core::application::dto::temporary_storage::TemporaryUsageObservation;
 use neati_core::domain::identity::FileIdentity;
 use neati_core::domain::platform::PlatformKind;
@@ -40,13 +39,6 @@ pub struct TemporaryUnitSnapshot {
     pub partial: bool,
     pub blocked_reason: Option<String>,
     pub contents: Vec<TemporaryContentKind>,
-}
-
-pub fn unix_timestamp() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs()
 }
 
 pub fn unknown_usage(reason: impl Into<String>) -> TemporaryUsageObservation {

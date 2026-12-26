@@ -29,5 +29,6 @@
 //! `Number.MAX_SAFE_INTEGER` on both sides of the call.
 
 pub mod application;
+pub mod byte_format;
 pub mod domain;
 pub mod ipc_numeric;

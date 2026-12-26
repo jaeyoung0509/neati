@@ -2,14 +2,6 @@ use crate::ai_providers::registry::ProviderRegistry;
 use crate::models::{AiProviderUsage, ProviderId, UsageSummary, UsageSupport, UsageWindow};
 use crate::tooling;
 use serde_json::Value;
-use std::time::SystemTime;
-
-pub fn now_secs() -> u64 {
-    SystemTime::now()
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs()
-}
 
 pub fn command_exists(command: &str) -> bool {
     tooling::resolve(command).is_some()

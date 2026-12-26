@@ -5,6 +5,7 @@
 
 use std::sync::Arc;
 
+use neati_core::byte_format::format_bytes;
 use serde::Serialize;
 
 use crate::models::{
@@ -13,7 +14,7 @@ use crate::models::{
 use crate::services::insights::InsightQueries;
 
 use super::args::LargeFileOptions;
-use super::output::{format_bytes, print_json, Progress};
+use super::output::{print_json, Progress};
 
 pub fn large_files(
     insights: &dyn InsightQueries,

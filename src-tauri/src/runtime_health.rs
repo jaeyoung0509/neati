@@ -20,9 +20,9 @@
 //! settings authority and the bounded plan store), which is not driven by
 //! these loops and keeps its own stated reasons.
 
+use neati_platform::unix_timestamp;
 use serde::{Deserialize, Serialize};
 use std::sync::{Arc, Mutex};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Whether a long-lived background loop's last iteration succeeded.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, specta::Type)]
@@ -73,13 +73,6 @@ impl BackgroundLoopHealth {
         self.last_failed_at = Some(now);
         self.last_failure_reason = Some(reason);
     }
-}
-
-fn unix_timestamp() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs()
 }
 
 /// Runs one iteration of a background loop, capturing a panic instead of

@@ -1,6 +1,5 @@
 use std::collections::HashSet;
 use std::sync::Arc;
-use std::time::SystemTime;
 use tokio::sync::{Mutex as AsyncMutex, Semaphore};
 use uuid::Uuid;
 
@@ -21,14 +20,7 @@ use crate::operation_gate::StorageOperationGate;
 use crate::safety::SafetyPlanner;
 use crate::services::system_service::DockerStatusCache;
 use crate::signatures::SignatureRegistry;
-use neati_platform::PlatformEnvironment;
-
-pub(super) fn unix_timestamp() -> u64 {
-    SystemTime::now()
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs()
-}
+use neati_platform::{unix_timestamp, PlatformEnvironment};
 
 /// Derives backend-owned candidates for direct cache cleanup.
 ///

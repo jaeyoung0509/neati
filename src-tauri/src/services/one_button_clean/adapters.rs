@@ -46,7 +46,7 @@ impl CacheCleanup for ServiceCacheCleanup {
         // The same window the reviewed quick-clean intent enforces, so a
         // reused scan is never one the execution would then refuse.
         published
-            .validate_for_cleanup(&published.scan_id, crate::services::ports::unix_now())
+            .validate_for_cleanup(&published.scan_id, neati_platform::unix_timestamp())
             .is_ok()
             .then_some(published)
     }

@@ -5,16 +5,10 @@ use crate::models::Recommendation;
 use crate::runtime_metrics::RuntimeMetrics;
 use crate::services::desktop_notifications::DesktopNotifications;
 use crate::services::SettingsAuthority;
+use neati_platform::unix_timestamp;
 use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Condvar, Mutex};
-use std::time::{Duration, SystemTime};
-
-fn unix_timestamp() -> u64 {
-    SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs()
-}
+use std::time::Duration;
 
 pub struct AiControlRuntime {
     memory_sampler: Arc<crate::metrics::MemorySampler>,

@@ -1562,17 +1562,6 @@ fn aged_child_scan_drops_excluded_namespaces_case_insensitively() {
 }
 
 #[test]
-fn format_bytes_produces_readable_units() {
-    assert_eq!(super::format_bytes(0), "0 B");
-    assert_eq!(super::format_bytes(512), "512 B");
-    assert_eq!(super::format_bytes(1024), "1 KB");
-    assert_eq!(super::format_bytes(1536), "1.5 KB");
-    assert_eq!(super::format_bytes(1048576), "1 MB");
-    assert_eq!(super::format_bytes(524288000), "500 MB");
-    assert_eq!(super::format_bytes(1073741824), "1 GB");
-}
-
-#[test]
 fn stale_entry_description_formats_bytes_correctly() {
     let root = tempfile::tempdir().unwrap();
     let app = root.path().join("com.example.client");

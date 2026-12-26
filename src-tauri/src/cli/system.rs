@@ -1,11 +1,12 @@
 //! `neati status`, `neati ports` and `neati history`: read-only views.
 
+use neati_core::byte_format::format_bytes;
 use serde::Serialize;
 
 use crate::models::{CleanupHistoryEntry, DevelopmentListener, DiskMetrics, MemoryPressure};
 use crate::services::insights::InsightQueries;
 
-use super::output::{display_path, format_bytes, print_json};
+use super::output::{display_path, print_json};
 
 #[derive(Serialize)]
 struct StatusReport {

@@ -31,6 +31,7 @@ use crate::models::{
 use crate::safety::{Blacklist, SymlinkGuard};
 use neati_platform::description::PlatformEnvironment;
 use neati_platform::path_algebra;
+use neati_platform::unix_timestamp;
 use rayon::prelude::*;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs;
@@ -979,13 +980,6 @@ fn should_skip_protected_discovery_path(
             | ".vscode"
             | ".vscode-insiders"
     )
-}
-
-fn unix_timestamp() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs()
 }
 
 #[cfg(test)]

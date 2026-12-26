@@ -38,7 +38,7 @@ impl OneShotPlan for WorktreeRemovalPlan {
 }
 
 fn now() -> u64 {
-    crate::services::ports::unix_now()
+    neati_platform::unix_timestamp()
 }
 
 pub struct WorktreeService {

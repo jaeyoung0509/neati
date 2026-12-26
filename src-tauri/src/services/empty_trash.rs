@@ -40,7 +40,7 @@ impl super::CleanupService {
                 gate.run_read(|| {
                     let snapshot = neati_platform::empty_trash::inventory(&environment)?;
                     let id = Uuid::new_v4();
-                    let now = super::cleanup_service::unix_timestamp();
+                    let now = neati_platform::unix_timestamp();
                     let mut observed_identities = std::collections::HashSet::new();
                     let preview = EmptyTrashPreview {
                         plan_id: id.to_string(),
@@ -111,7 +111,7 @@ impl super::CleanupService {
                 gate.run_write(|| {
                     let plan = state
                         .plans
-                        .take_valid(id, super::cleanup_service::unix_timestamp())
+                        .take_valid(id, neati_platform::unix_timestamp())
                         .map_err(|e| e.to_string())?;
                     let outcome =
                         neati_platform::empty_trash::execute(&plan.snapshot, &cancellation);
@@ -144,7 +144,7 @@ impl super::CleanupService {
         if Uuid::parse_str(plan_id).is_ok_and(|id| {
             self.empty_trash
                 .plans
-                .take_valid(id, super::cleanup_service::unix_timestamp())
+                .take_valid(id, neati_platform::unix_timestamp())
                 .is_ok()
         }) {
             self.empty_trash.cancellations.remove(plan_id);

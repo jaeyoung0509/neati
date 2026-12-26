@@ -7,7 +7,6 @@ import { UpdateStore, updateStore } from '../lib/stores/updates.svelte';
 import {
   IDLE_CLEAN_PROGRESS,
   cleanPhaseLabel,
-  cleanProgressLabel,
   elapsedSeconds,
   formatElapsed,
   reduceCleanProgress,
@@ -35,8 +34,6 @@ describe('clean progress phase and elapsed time', () => {
     expect(cleanPhaseLabel('', 0, 12)).toBe('Starting cleanup · 12 items');
     expect(cleanPhaseLabel('', 0, 1)).toBe('Starting cleanup · 1 item');
     expect(cleanPhaseLabel('', 0, 0)).toBe('Starting cleanup');
-    expect(cleanProgressLabel({ currentItem: 'npm cache', index: 3, total: 12, percent: 17 }, 8))
-      .toBe('Removing npm cache · 3 of 12 · 8 s');
   });
 
   it('counts a target as done when it finishes, not when it starts', () => {

@@ -4,9 +4,7 @@ import path from 'node:path';
 import { render } from 'svelte/server';
 import type {
   AiControlCenterSnapshot,
-  AiControlPreferences,
   RecommendationPreview,
-  SafetySnapshot,
 } from '../lib/models/types';
 import { AiControlStore, aiControlStore } from '../lib/stores/aiControl.svelte';
 import AiControlCenterView from '../routes/dashboard/AiControlCenterView.svelte';

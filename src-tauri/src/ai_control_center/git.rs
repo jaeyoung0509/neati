@@ -728,12 +728,6 @@ pub fn explicit_diff(
     }
 }
 
-pub fn fingerprint_path(path: &str) -> String {
-    let mut digest = Sha256::new();
-    digest.update(path);
-    crate::hash::hex(&digest.finalize())[..16].to_string()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

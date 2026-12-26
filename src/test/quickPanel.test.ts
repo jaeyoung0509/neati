@@ -1,8 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { render } from 'svelte/server';
-import type { AgentQuickSessionRow, AiProviderId, AiProviderUsage, AiUsageSnapshot, UsageSummary } from '../lib/models/types';
-import QuickUsageGauges from '../lib/components/QuickUsageGauges.svelte';
+import type { AgentQuickSessionRow, AiProviderUsage, AiUsageSnapshot, UsageSummary } from '../lib/models/types';
 import QuickPanel from '../routes/quick/QuickPanel.svelte';
 import { settingsStore } from '../lib/stores/settings.svelte';
 import { usageStore } from '../lib/stores/usage.svelte';
@@ -24,7 +23,6 @@ import {
   formatQuickReset,
   quickPanelHeight,
   reorderOrdered,
-  selectQuickUsageWindows,
   toggleOrdered,
 } from '../lib/utils/quickPanel';
 
@@ -352,100 +350,6 @@ describe('quick panel AI provider projection', () => {
     expect(result.map((p) => p.id)).toEqual(['codex', 'antigravity']);
     expect(result[0].name).toBe('Codex');
     expect(result[1].name).toBe('Antigravity');
-  });
-
-  it('selects a complete 5-hour and weekly quota pair regardless of source order', () => {
-    const weekly = { label: 'Weekly limit', used_percent: 21, resets_at: null };
-    const fiveHour = { label: '5 hour limit', used_percent: 45, resets_at: null };
-
-    expect(selectQuickUsageWindows([weekly, fiveHour])).toEqual({ fiveHour, weekly });
-    expect(selectQuickUsageWindows([fiveHour])).toBeNull();
-  });
-
-  it('gives a selected provider quota pair readable compact columns', () => {
-    const gaugeSource = readFileSync(
-      new URL('../lib/components/QuickUsageGauges.svelte', import.meta.url),
-      'utf8'
-    );
-    const body = render(QuickUsageGauges, {
-      props: { windows: [
-        { label: '5h limit', used_percent: 45, resets_at: null },
-        { label: 'Weekly limit', used_percent: 21, resets_at: null },
-      ], fallback: 'unused' },
-    }).body;
-    expect(body).toContain('5 hours');
-    expect(body).toContain('1 week');
-    expect(body).not.toContain('unused');
-    expect(gaugeSource).toContain(
-      'grid-cols-[repeat(auto-fit,minmax(min(8rem,100%),1fr))]'
-    );
-    expect(gaugeSource).not.toContain('grid-cols-2');
-    expect(gaugeSource).not.toContain('w-48');
-    expect(gaugeSource).toContain('whitespace-nowrap');
-    expect(gaugeSource).toContain('tabular-nums');
-  });
-
-  it('keeps three-digit quota metadata on one line with tabular numeric styling', () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-09-10T00:00:00Z'));
-
-    try {
-      const nowSeconds = Math.floor(Date.now() / 1000);
-      const rendered = render(QuickUsageGauges, {
-        props: {
-          windows: [
-            { label: '5h limit', used_percent: 100, resets_at: nowSeconds + 23 * 3600 },
-            { label: 'Weekly limit', used_percent: 100, resets_at: nowSeconds + 6 * 86400 },
-          ],
-          fallback: 'unused fallback',
-        },
-      });
-
-      expect(rendered.body).toContain('whitespace-nowrap');
-      expect(rendered.body).toContain('tabular-nums');
-      expect(rendered.body).toContain('100%');
-      expect(rendered.body).toContain('· 23h');
-      expect(rendered.body).toContain('· 6d');
-      expect(rendered.body).toContain('aria-label="5 hours: 100% used, resets in 23h"');
-      expect(rendered.body).toContain('aria-label="1 week: 100% used, resets in 6d"');
-      expect(rendered.body).not.toContain('unused fallback');
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it('renders separate 5-hour and weekly gauge bars with accessible values', () => {
-    const rendered = render(QuickUsageGauges, {
-      props: {
-        windows: [
-          { label: '5h limit', used_percent: 45, resets_at: null },
-          { label: 'Weekly limit', used_percent: 21, resets_at: null },
-        ],
-        fallback: 'unused fallback',
-      },
-    });
-
-    expect(rendered.body).toContain('5 hours');
-    expect(rendered.body).toContain('1 week');
-    expect(rendered.body).toContain('aria-label="5 hours: 45% used"');
-    expect(rendered.body).toContain('aria-label="1 week: 21% used"');
-    expect(rendered.body).toContain('width: 45%');
-    expect(rendered.body).toContain('width: 21%');
-    expect(rendered.body).not.toContain('unused fallback');
-  });
-
-  it('keeps the compact fallback when both quota windows are not available', () => {
-    const rendered = render(QuickUsageGauges, {
-      props: {
-        windows: [{ label: '5h limit', used_percent: 45, resets_at: null }],
-        fallback: '45% used',
-      },
-    });
-
-    expect(visibleText(rendered.body)).toContain('45% used');
-    expect(rendered.body).not.toContain('Usage limit windows');
-    expect(rendered.body).toContain('shrink-0 whitespace-nowrap');
-    expect(rendered.body).toContain('tabular-nums');
   });
 
   it('handles focus loss behaviorally by deactivating without hiding the window', () => {

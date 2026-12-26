@@ -262,12 +262,6 @@
   border-radius: var(--radius-xl);
 }
 
-.surface-subtle {
-  background-color: hsl(var(--secondary));
-  border: 1px solid hsl(var(--border));
-  border-radius: var(--radius-xl);
-}
-
 /* Tailwind's preflight no longer supplies the v3 default border color. Keep
    unqualified borders consistent with neati's semantic token. */
 @layer base {
@@ -347,23 +341,7 @@ html.native-material-window #app {
 
 /* A breath used only for a currently observed working state (agent session
    running while its window is visible). Ordinary running/idle is a steady dot. */
-@keyframes breathe {
-  0%, 100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.55;
-  }
-}
-
-.animate-breathe {
-  animation: breathe 2.6s ease-in-out infinite;
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .animate-breathe {
-    animation: none !important;
-  }
   *,
   *::before,
   *::after {
@@ -398,16 +376,11 @@ html.native-material-window #app {
   position: relative;
 }
 
-.overview-hero,
-.quick-cleanup-hero {
+.overview-hero {
   position: relative;
   overflow: hidden;
   border: 1px solid hsl(var(--border));
-  background: hsl(var(--card));
-  box-shadow: inset 3px 0 hsl(var(--primary) / 0.8);
-}
-
-.overview-hero {
+  background-color: hsl(var(--card));
   isolation: isolate;
   min-height: 152px;
   padding: 20px 220px 20px 24px;

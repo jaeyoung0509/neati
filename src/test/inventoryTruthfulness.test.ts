@@ -11,7 +11,6 @@ import platformContextGolden from '../lib/bindings/platform-context.golden.json'
 import type {
   AppUninstallInspection,
   InstalledApp,
-  InstalledAppInventory,
   LocalModelInventory,
   PlatformCapabilities,
   PlatformContext,

@@ -45,3 +45,15 @@ describe('every IPC wrapper has a caller in the app', () => {
     expect(commands.filter(({ client, name }) => !native.includes(client) && !native.includes(name))).toEqual([]);
   });
 });
+
+describe('every component is used by the app', () => {
+  it('finds an import outside the tests for each Svelte file', () => {
+    const files = sources(SRC);
+    const code = files.map((path) => readFileSync(path, 'utf8')).join('\n');
+    const unused = files
+      .filter((path) => path.endsWith('.svelte'))
+      .map((path) => path.split(/[\\/]/).at(-1)!)
+      .filter((name) => !new RegExp(`/${name.replace('.', '\\.')}['"]`).test(code));
+    expect(unused).toEqual([]);
+  });
+});

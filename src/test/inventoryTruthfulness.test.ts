@@ -448,8 +448,8 @@ describe('Inventory Truthfulness (#196)', () => {
         },
       });
 
-      expect(rendered.body).toContain('Uninstall review ready');
-      expect(rendered.body).toContain('App bundle plus reviewed data: 1 items · ≥ 114.4 MB');
+      expect(rendered.body).toContain('Uninstall Partial App');
+      expect(rendered.body).toContain('App bundle plus reviewed data: 1 item · ≥ 114.4 MB');
     });
 
     it('renders lower bound prefix ≥ in removalResult summary card when size_is_lower_bound is true', () => {

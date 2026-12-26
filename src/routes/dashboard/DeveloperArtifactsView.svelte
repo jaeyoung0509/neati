@@ -8,6 +8,7 @@
   import LoadingState from '../../lib/components/LoadingState.svelte';
   import PageHeader from '../../lib/components/PageHeader.svelte';
   import RemovalOutcomeCard from '../../lib/components/RemovalOutcomeCard.svelte';
+  import PlanScopeList from '../../lib/components/PlanScopeList.svelte';
   import RemovalPlanCard from '../../lib/components/RemovalPlanCard.svelte';
   import WorktreeReview from '../../lib/components/WorktreeReview.svelte';
   import ArtifactRow from '../../lib/components/projects/ArtifactRow.svelte';
@@ -130,13 +131,11 @@
       <div class="rounded-lg border border-border/70 bg-background/60 p-3">
         <p class="text-meta text-muted-foreground">Only the exact generated directories below will be permanently deleted. Project source and project configuration stay; verified generated metadata is deleted with its output.</p>
         {#if review.plannedItems.some((item) => isFrameworkOutput(item.kind))}<p class="mt-1 text-meta text-muted-foreground">Deletion cannot be undone from Trash. Rebuild verified generated outputs with their owning tools.</p>{/if}
-        <div class="mt-2 max-h-32 space-y-1.5 overflow-y-auto scroll-stable">
-          {#each review.plannedItems as item (item.id)}
-            <div class="flex items-center justify-between gap-3 text-caption">
-              <span class="min-w-0 truncate font-mono" title={item.path}>{item.path}</span>
-              <span class="shrink-0 text-muted-foreground">{formatBytes(item.allocated_bytes)}</span>
-            </div>
-          {/each}
+        <div class="mt-2">
+          <PlanScopeList
+            rows={review.plannedItems.map((item) => ({ id: item.id, path: item.path, size: formatBytes(item.allocated_bytes) }))}
+            label="Generated folders this deletes"
+          />
         </div>
       </div>
       {#snippet footer()}

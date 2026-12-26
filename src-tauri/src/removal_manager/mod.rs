@@ -1787,6 +1787,7 @@ mod tests {
             status: crate::models::DeveloperArtifactStatus::Complete,
             incomplete_reason: None,
             selected_by_default: false,
+            reviewable: false,
             project_last_activity: None,
             clean_inclusion: crate::models::CleanInclusion::NotOffered,
         };
@@ -1900,6 +1901,7 @@ mod tests {
                 status: crate::models::DeveloperArtifactStatus::Complete,
                 incomplete_reason: None,
                 selected_by_default: false,
+                reviewable: false,
                 project_last_activity: None,
                 clean_inclusion: crate::models::CleanInclusion::NotOffered,
             },
@@ -1983,6 +1985,7 @@ mod tests {
                 status: crate::models::DeveloperArtifactStatus::Complete,
                 incomplete_reason: None,
                 selected_by_default: false,
+                reviewable: false,
                 project_last_activity: None,
                 clean_inclusion: crate::models::CleanInclusion::NotOffered,
             },

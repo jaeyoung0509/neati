@@ -1,3 +1,4 @@
+import { describeError } from '../utils/errors';
 import type { PlatformContext } from '../models/types';
 import { tauriGetPlatformContext } from '../utils/tauri';
 
@@ -46,7 +47,7 @@ export class PlatformContextStore {
       // Fail closed: without a context the interface must not claim overlay
       // chrome or macOS nouns it cannot verify. The error stays readable so a
       // surface can offer a retry.
-      this.error = error instanceof Error ? error.message : String(error);
+      this.error = describeError(error);
     } finally {
       if (generation === this.loadGeneration) this.isLoading = false;
     }

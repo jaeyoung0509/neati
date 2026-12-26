@@ -1,3 +1,4 @@
+import { describeError } from '../utils/errors';
 import type { UpdateCheck } from '../models/types';
 import { tauriCheckForUpdate, tauriInstallUpdate } from '../utils/tauri';
 
@@ -33,7 +34,7 @@ export class UpdateStore {
     try {
       this.result = await this.check();
     } catch (cause) {
-      this.result = { status: 'failed', message: String(cause) };
+      this.result = { status: 'failed', message: describeError(cause) };
     } finally {
       this.enter('idle');
     }
@@ -55,7 +56,7 @@ export class UpdateStore {
     try {
       await this.install(update.version);
     } catch (cause) {
-      this.error = String(cause);
+      this.error = describeError(cause);
     } finally {
       this.enter('idle');
     }

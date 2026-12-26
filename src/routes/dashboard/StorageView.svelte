@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { describeError } from '../../lib/utils/errors';
   import EmptyTrashAction from "../../lib/components/EmptyTrashAction.svelte";
   import CleanupQuitDialog from '../../lib/components/CleanupQuitDialog.svelte';
   import { quitAndRescan } from '../../lib/utils/cleanupQuit';
@@ -141,7 +142,7 @@
     try {
       quitProgress = '';
       quitPreview = await tauriPreviewCleanupQuit(scan.scan_id, runningItems.map(item => item.id));
-    } catch (error) { scanStore.error = String(error); }
+    } catch (error) { scanStore.error = describeError(error); }
     finally { isPreparingReview = false; isPreviewingQuit = false; }
   }
 
@@ -179,7 +180,7 @@
         // only these apps' caches, so project output never joins here (#547).
         review = { scanId, plan, projects: [] };
       } else { quitProgress = scanStore.error ?? 'The caches changed. Close this dialog and check the latest scan.'; }
-    } catch (error) { quitProgress = String(error); }
+    } catch (error) { quitProgress = describeError(error); }
     finally { quitBusy = false; }
   }
 

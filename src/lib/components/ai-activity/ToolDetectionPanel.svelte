@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { describeError } from '../../utils/errors';
   import { onMount } from 'svelte';
   import type { AgentAdapterHealth } from '../../models/types';
   import { agentActivityStore } from '../../stores/agentActivity.svelte';
@@ -49,7 +50,7 @@
       actionFeedback = (await agentActivityStore.uninstallIntegration(toolId)).message;
     } catch (error) {
       actionError = true;
-      actionFeedback = `Could not remove the legacy marker: ${error instanceof Error ? error.message : String(error)}`;
+      actionFeedback = `Could not remove the legacy marker: ${describeError(error)}`;
     } finally {
       removing = null;
     }

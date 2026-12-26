@@ -405,25 +405,8 @@ pub fn native_final_use_probe(
     observe_with_inspection_handles(environment, path, inspection_fds)
 }
 
-pub fn remove_reviewed_framework_unit(
-    environment: &PlatformEnvironment,
-    reviewed: &TemporaryUnitSnapshot,
-    backend: &dyn crate::removal::RemovalBackend,
-    final_provenance: &dyn Fn(&Path) -> Result<(), String>,
-    final_metadata: &dyn Fn() -> Result<(), String>,
-) -> Result<(), String> {
-    remove_reviewed_framework_unit_with_probe(
-        environment,
-        reviewed,
-        backend,
-        &native_final_use_probe,
-        final_provenance,
-        final_metadata,
-    )
-}
-
-/// As [`remove_reviewed_framework_unit`], with the final use probe supplied by
-/// the caller. Production passes [`native_final_use_probe`].
+/// Permanently removes one reviewed framework unit after the final provenance,
+/// metadata and use checks. Production passes [`native_final_use_probe`].
 pub fn remove_reviewed_framework_unit_with_probe(
     environment: &PlatformEnvironment,
     reviewed: &TemporaryUnitSnapshot,

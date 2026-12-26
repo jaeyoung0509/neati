@@ -1,3 +1,4 @@
+import { describeError } from '../utils/errors';
 import { isTauri } from '../api';
 import { tauriOpenFullDiskAccessSettings } from '../utils/tauri';
 import { scanStore } from './scan.svelte';
@@ -94,7 +95,7 @@ export class StorageAccessStore {
     } catch (error) {
       if (generation !== this.generation) return;
       this.phase = 'failed';
-      this.error = error instanceof Error ? error.message : String(error);
+      this.error = describeError(error);
     }
   }
 
@@ -127,7 +128,7 @@ export class StorageAccessStore {
     } catch (error) {
       if (generation !== this.generation) return;
       this.phase = 'failed';
-      this.error = error instanceof Error ? error.message : String(error);
+      this.error = describeError(error);
     }
   }
 }

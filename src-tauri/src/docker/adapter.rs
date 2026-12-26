@@ -678,17 +678,6 @@ impl DockerAdapter {
         Self::get_images_from_containers_with(environment, cli, &containers)
     }
 
-    pub fn get_images_from_containers(
-        environment: &PlatformEnvironment,
-        containers: &[DockerContainerItem],
-    ) -> Vec<DockerImageItem> {
-        Self::get_images_from_containers_with(
-            environment,
-            Self::preferred_cli(environment),
-            containers,
-        )
-    }
-
     fn get_images_from_containers_with(
         environment: &PlatformEnvironment,
         cli: ContainerCli,
@@ -771,10 +760,6 @@ impl DockerAdapter {
             Some((repo, tag)) if !tag.contains('/') => (repo.to_string(), tag.to_string()),
             _ => (full.to_string(), String::new()),
         }
-    }
-
-    pub fn get_containers(environment: &PlatformEnvironment) -> Vec<DockerContainerItem> {
-        Self::get_containers_with(environment, Self::preferred_cli(environment))
     }
 
     fn get_containers_with(

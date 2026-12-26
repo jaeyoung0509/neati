@@ -1,7 +1,6 @@
 import type {
   AppUninstallInspection,
   LargeFileFilter,
-  LargeFileItem,
   LargeFileKind,
 } from '../models/types';
 
@@ -26,14 +25,6 @@ export function clampLargeFileThreshold(
   if (!Number.isFinite(bytes)) return fallback;
   const minimum = filter === 'installers' ? INSTALLER_FILE_MIN_BYTES : LARGE_FILE_MIN_BYTES;
   return Math.max(minimum, Math.floor(bytes));
-}
-
-export function selectedLargeFileBytes(items: LargeFileItem[], selectedIds: string[]): number {
-  const selected = new Set(selectedIds);
-  return items.reduce(
-    (sum, item) => sum + (selected.has(item.id) ? item.allocated_size : 0),
-    0
-  );
 }
 
 export function defaultRelatedIds(inspection: AppUninstallInspection): string[] {

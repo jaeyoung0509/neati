@@ -14,7 +14,6 @@ import { scanStore } from '../lib/stores/scan.svelte';
 import { platformCapabilitiesStore } from '../lib/stores/platformCapabilities.svelte';
 import { goldenCapabilitiesByPlatform } from '../lib/models/platformCapabilities';
 import { settingsStore } from '../lib/stores/settings.svelte';
-import { mockApi } from '../lib/api/mock';
 import type { CategoryResult, CleanResult, ScanItem } from '../lib/models/types';
 import { retainedScanFixture } from './fixtures/retainedScan';
 
@@ -795,17 +794,12 @@ describe('StorageView CTA and responsive toolbar layout', () => {
       new URL('../routes/dashboard/StorageView.svelte', import.meta.url),
       'utf-8'
     );
-    const storageTools = readFileSync(
-      new URL('../routes/dashboard/StorageTools.svelte', import.meta.url),
-      'utf-8'
-    );
     const quickPanel = readFileSync(
       new URL('../routes/quick/QuickPanel.svelte', import.meta.url),
       'utf-8'
     );
 
     expect(storageView).toContain('motion="paint"');
-    expect(storageTools).toContain('motion="paint"');
     // The cleaning dots moved into the shared progress card (#491).
     const cleanProgressCard = readFileSync(
       new URL('../lib/components/CleanProgressCard.svelte', import.meta.url),
@@ -814,10 +808,8 @@ describe('StorageView CTA and responsive toolbar layout', () => {
     expect(storageView).toContain('<CleanProgressCard');
     expect(cleanProgressCard).toContain('<LoadingIndicator');
     expect(cleanProgressCard).not.toContain('animate-gentle-spin');
-    expect(storageTools).toContain('<LoadingActionContent');
     expect(quickPanel).toContain('<LoadingIndicator');
     expect(storageView).not.toContain('animate-gentle-spin');
-    expect(storageTools).not.toContain('animate-gentle-spin');
   });
 
   it('reveals scanned large files through the backend-owned inventory', () => {

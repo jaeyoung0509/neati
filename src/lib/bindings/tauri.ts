@@ -2161,6 +2161,12 @@ export type DeveloperArtifact_Deserialize = {
 	incomplete_reason: string | null,
 	selected_by_default: boolean,
 	/**
+	 *  Whether a person may select this artifact for a reviewed removal. Set
+	 *  by [`DeveloperArtifact::with_review_state`] when the artifact leaves
+	 *  the scan, so the interface never restates the rule (#556).
+	 */
+	reviewable: boolean,
+	/**
 	 *  When the project that owns this artifact was last worked on, from
 	 *  cheap metadata (#504). `None` when it was not observed.
 	 */
@@ -2186,6 +2192,12 @@ export type DeveloperArtifact_Serialize = {
 	status: DeveloperArtifactStatus,
 	incomplete_reason: string | null,
 	selected_by_default: boolean,
+	/**
+	 *  Whether a person may select this artifact for a reviewed removal. Set
+	 *  by [`DeveloperArtifact::with_review_state`] when the artifact leaves
+	 *  the scan, so the interface never restates the rule (#556).
+	 */
+	reviewable: boolean,
 	/**
 	 *  When the project that owns this artifact was last worked on, from
 	 *  cheap metadata (#504). `None` when it was not observed.

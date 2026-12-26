@@ -413,7 +413,10 @@ pub(super) fn add_records(
         record.stale_units = stale.units;
         added.push(record);
     }
-    let artifacts = added.iter().map(|record| record.artifact.clone()).collect();
+    let artifacts = added
+        .iter()
+        .map(|record| record.artifact.clone().with_review_state())
+        .collect();
     for record in added {
         records.insert(record.artifact.id.clone(), record);
     }

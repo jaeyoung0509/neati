@@ -36,7 +36,6 @@ import type {
   EnvironmentReport,
   DiskVolume,
   DockerStatus,
-  LocalModelItem,
   LocalModelInventory,
   MemoryMetrics,
   PlanPreview,

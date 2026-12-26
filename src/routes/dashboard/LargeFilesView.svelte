@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { describeError } from '../../lib/utils/errors';
   import { onMount } from 'svelte';
   import type {
     LargeFileItem,
@@ -207,7 +208,7 @@
       matchesFound = result.items.length;
       scanPhase = 'ready';
     } catch (cause) {
-      error = cause instanceof Error ? cause.message : String(cause);
+      error = describeError(cause);
       scanPhase = 'error';
     } finally {
       isScanning = false;
@@ -226,7 +227,7 @@
     try {
       await tauriCancelLargeFileScan(activeScanId);
     } catch (cause) {
-      error = cause instanceof Error ? cause.message : String(cause);
+      error = describeError(cause);
     }
   }
 
@@ -238,7 +239,7 @@
     try {
       plan = await tauriPrepareLargeFileRemoval(scanResult.scan_id, selectedIds);
     } catch (cause) {
-      error = cause instanceof Error ? cause.message : String(cause);
+      error = describeError(cause);
     } finally {
       isPreparing = false;
     }
@@ -268,7 +269,7 @@
       for (const id of movedIds) itemBytesById.delete(id);
       plan = null;
     } catch (cause) {
-      error = cause instanceof Error ? cause.message : String(cause);
+      error = describeError(cause);
     } finally {
       isExecuting = false;
     }

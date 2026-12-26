@@ -1110,6 +1110,47 @@ fn terraform_folder_with_a_selected_workspace_is_observed_but_never_cleanable() 
     assert!(!selected.status.allows_manual_cleanup());
     assert!(!selected.selected_by_default);
     assert_eq!(selected.logical_bytes, 40 + "staging".len() as u64);
+
+    // The interface is told which one a person may select (#556).
+    let reviewable: Vec<_> = result_from_inventory(&inventory)
+        .items
+        .into_iter()
+        .map(|item| (item.project_name, item.reviewable))
+        .collect();
+    assert!(reviewable.contains(&("plain".to_string(), true)));
+    assert!(reviewable.contains(&("staging".to_string(), false)));
+}
+
+#[test]
+fn review_needs_a_removable_status_and_verified_ownership() {
+    use DeveloperArtifactStatus as Status;
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("workspace");
+    fs::create_dir_all(root.join("target")).unwrap();
+    fs::write(root.join("Cargo.toml"), "[package]\nname = \"app\"\n").unwrap();
+    fs::write(root.join("target/output.bin"), [5u8; 40]).unwrap();
+    let inventory = DeveloperArtifactScanner::scan_workspaces(
+        &environment_with_home(temp.path()),
+        &[workspace_record(&root)],
+        FolderAccess::NotGated,
+        Arc::new(AtomicBool::new(false)),
+        |_| {},
+    )
+    .unwrap();
+    let mut artifact = inventory.records.values().next().unwrap().artifact.clone();
+    for (status, expected) in [
+        (Status::Complete, true),
+        (Status::MeasurementIncomplete, true),
+        (Status::SafetyBlocked, false),
+        (Status::ScanCancelled, false),
+        (Status::ObservationOnly, false),
+    ] {
+        artifact.status = status;
+        artifact.ownership = ArtifactOwnershipEvidence::VerifiedGenerated;
+        assert_eq!(artifact.clone().with_review_state().reviewable, expected);
+        artifact.ownership = ArtifactOwnershipEvidence::DeploymentKeyMaterial;
+        assert!(!artifact.clone().with_review_state().reviewable);
+    }
 }
 
 fn project(root: &Path, marker: &str) {

@@ -36,10 +36,6 @@ export function resolveCleanupRules(rules: CleanupRules | null | undefined): Res
   };
 }
 
-/** The bounds the backend clamps to; the inputs show the same range. */
-export const MIN_DEPENDENCY_IDLE_DAYS = 7;
-export const MAX_RULE_IDLE_DAYS = 365;
-
 /** Why an item is in one-button Clean or left for review, in a few words. */
 export function cleanInclusionLabel(inclusion: CleanInclusion): string {
   switch (inclusion) {

@@ -42,8 +42,18 @@ pub(super) fn require_ready(
     ))
 }
 
-/// Authorizes each selection that `matches` a unit of the fresh observation,
-/// whose identity can be captured now and whose root `root_of` resolves.
+/// Whether the selection's item id is the one a scan gives this unit: the
+/// signature id, a dot and the unit's key (#562). No provider states this rule
+/// itself, so none can leave it out.
+fn names_unit(selection: &OwnerProviderSelection, unit: &OwnerUnitObservation) -> bool {
+    selection
+        .item_id
+        .strip_suffix(unit.unit_key.as_str())
+        .is_some_and(|prefix| prefix.ends_with('.'))
+}
+
+/// Authorizes each selection that names a unit of the fresh observation by its
+/// key and `matches` it, whose identity can be captured now and whose root `root_of` resolves.
 ///
 /// A selection that fails is refused by name and the rest are still tried; a
 /// plan that would authorize nothing is refused as a whole. `root_of` runs
@@ -71,7 +81,7 @@ pub(super) fn authorize_selections(
     for selection in selections {
         let authorized = units
             .iter()
-            .find(|unit| matches(unit, selection))
+            .find(|unit| names_unit(selection, unit) && matches(unit, selection))
             .ok_or(wording.changed)
             .and_then(|unit| {
                 let identity = ToctouGuard::capture(&unit.path).ok_or(wording.identity)?;

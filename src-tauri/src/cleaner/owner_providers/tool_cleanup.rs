@@ -926,7 +926,6 @@ impl ToolCleanupProvider {
             selections,
             |unit, selection| {
                 unit.path == selection.path
-                    && selection.item_id.ends_with(&unit.unit_key)
                     && unit.state == OwnerUnitState::Ready
                     && unit.allocated_bytes == selection.expected_bytes
             },
@@ -1304,9 +1303,7 @@ mod tests {
         assert_ne!(before.finalize(), after.finalize());
     }
 
-    use super::super::prepare_cases::{
-        assert_only_selection_refused, selection_of, ItemIdRule, PrepareCases,
-    };
+    use super::super::prepare_cases::{assert_only_selection_refused, selection_of, PrepareCases};
     use super::*;
     use std::sync::{
         atomic::{AtomicUsize, Ordering},
@@ -1915,7 +1912,6 @@ mod tests {
             guard: &guard,
             unit: &observation.units[0],
             root: temp.path(),
-            item_ids: ItemIdRule::EndsWithUnitKey,
             requires_confirmation: true,
             changed: CHANGED,
             none_left: NONE_LEFT,

@@ -18,17 +18,6 @@ use neati_core::domain::cleanup::{
 use neati_platform::PlatformEnvironment;
 use std::path::Path;
 
-/// Whether the provider also matches the unit key in the selection's item id.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum ItemIdRule {
-    /// The item id must end with the unit's key.
-    EndsWithUnitKey,
-    /// The item id is carried through and never compared.
-    /// Every provider with this rule is macOS-only.
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-    NotCompared,
-}
-
 /// One provider's store and what it must say about it.
 pub(super) struct PrepareCases<'a> {
     pub provider: &'a dyn OwnerScopedProvider,
@@ -37,7 +26,6 @@ pub(super) struct PrepareCases<'a> {
     /// A ready unit, exactly as the provider's scan reported it.
     pub unit: &'a OwnerUnitObservation,
     pub root: &'a Path,
-    pub item_ids: ItemIdRule,
     pub requires_confirmation: bool,
     /// The refusal of a selection that no longer matches a ready unit.
     pub changed: &'a str,
@@ -89,7 +77,6 @@ impl PrepareCases<'_> {
     pub(super) fn run(&self) {
         self.matching_selection_is_authorized();
         self.changed_selections_are_refused();
-        self.item_id_rule_is_the_providers_own();
         self.a_refusal_beside_an_authorized_unit_is_kept();
         self.an_empty_selection_authorizes_nothing();
     }
@@ -171,6 +158,20 @@ impl PrepareCases<'_> {
                 "the parent path",
                 OwnerProviderSelection {
                     path: self.unit.path.parent().expect("parent").to_path_buf(),
+                    ..valid.clone()
+                },
+            ),
+            (
+                "an item id without the key",
+                OwnerProviderSelection {
+                    item_id: "an id without the key".into(),
+                    ..valid.clone()
+                },
+            ),
+            (
+                "an item id whose key only ends the same",
+                OwnerProviderSelection {
+                    item_id: format!("item.another-{}", self.unit.unit_key),
                     ..valid
                 },
             ),
@@ -183,28 +184,6 @@ impl PrepareCases<'_> {
                 self.changed,
                 self.none_left,
             );
-        }
-    }
-
-    fn item_id_rule_is_the_providers_own(&self) {
-        let selection = OwnerProviderSelection {
-            item_id: "an id without the key".into(),
-            ..selection_of(self.unit)
-        };
-        let result = self.prepare(std::slice::from_ref(&selection));
-        match self.item_ids {
-            ItemIdRule::EndsWithUnitKey => assert_only_selection_refused(
-                "another item id",
-                result,
-                &selection,
-                self.changed,
-                self.none_left,
-            ),
-            ItemIdRule::NotCompared => self.assert_authorizes(
-                &result.expect("the item id is not compared"),
-                &selection,
-                &[],
-            ),
         }
     }
 

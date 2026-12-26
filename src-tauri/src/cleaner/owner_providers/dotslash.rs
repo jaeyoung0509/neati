@@ -738,7 +738,7 @@ fn single_link(_metadata: &fs::Metadata) -> bool {
 #[cfg(test)]
 mod tests {
     use super::super::prepare_cases::{
-        assert_only_selection_refused, refusal_of, selection_of, ItemIdRule, PrepareCases,
+        assert_only_selection_refused, refusal_of, selection_of, PrepareCases,
     };
     use super::*;
     use crate::scanner::SizeCalculatorMeasurement;
@@ -826,12 +826,7 @@ mod tests {
                 .state,
             OwnerUnitState::Ready
         );
-        let selection = OwnerProviderSelection {
-            item_id: "old".into(),
-            name: "old".into(),
-            path: old.clone(),
-            expected_bytes: ready.allocated_bytes,
-        };
+        let selection = selection_of(ready);
         let plan = provider
             .prepare(&environment, &guard, &[selection])
             .unwrap();
@@ -856,16 +851,7 @@ mod tests {
         fs::set_permissions(&old, fs::Permissions::from_mode(0o555)).unwrap();
         let ready = provider.scan(&environment, &guard).units.remove(0);
         let plan = provider
-            .prepare(
-                &environment,
-                &guard,
-                &[OwnerProviderSelection {
-                    item_id: "read-only".into(),
-                    name: "read-only".into(),
-                    path: old.clone(),
-                    expected_bytes: ready.allocated_bytes,
-                }],
-            )
+            .prepare(&environment, &guard, &[selection_of(&ready)])
             .unwrap();
 
         let result = provider.execute(&environment, &plan);
@@ -917,12 +903,7 @@ mod tests {
             .unwrap();
         let ready = provider.scan(&environment, &guard).units.remove(0);
         assert_eq!(ready.state, OwnerUnitState::Ready);
-        let selection = OwnerProviderSelection {
-            item_id: "old".into(),
-            name: "old".into(),
-            path: old.clone(),
-            expected_bytes: ready.allocated_bytes,
-        };
+        let selection = selection_of(&ready);
         let plan = provider
             .prepare(&environment, &guard, &[selection])
             .unwrap();
@@ -948,16 +929,7 @@ mod tests {
             let ready = observed.units.iter().find(|unit| unit.path == old).unwrap();
             assert_eq!(ready.state, OwnerUnitState::Ready);
             let plan = provider
-                .prepare(
-                    &environment,
-                    &guard,
-                    &[OwnerProviderSelection {
-                        item_id: "missing-lock".into(),
-                        name: "artifact".into(),
-                        path: old.clone(),
-                        expected_bytes: ready.allocated_bytes,
-                    }],
-                )
+                .prepare(&environment, &guard, &[selection_of(ready)])
                 .unwrap();
             assert!(!lock.exists());
             if missing_tree {
@@ -1002,16 +974,7 @@ mod tests {
         fs::remove_dir_all(root.join("locks")).unwrap();
         let ready = provider.scan(&environment, &guard).units.remove(0);
         let plan = provider
-            .prepare(
-                &environment,
-                &guard,
-                &[OwnerProviderSelection {
-                    item_id: "running-owner".into(),
-                    name: "artifact".into(),
-                    path: old.clone(),
-                    expected_bytes: ready.allocated_bytes,
-                }],
-            )
+            .prepare(&environment, &guard, &[selection_of(&ready)])
             .unwrap();
         let busy =
             DotSlashArtifactsProvider::new(Arc::new(Busy), provider.measuring, provider.removal);
@@ -1038,16 +1001,7 @@ mod tests {
         let ready = provider.scan(&environment, &guard).units.remove(0);
         assert_eq!(ready.state, OwnerUnitState::Ready);
         let plan = provider
-            .prepare(
-                &environment,
-                &guard,
-                &[OwnerProviderSelection {
-                    item_id: "framework".into(),
-                    name: "artifact".into(),
-                    path: old.clone(),
-                    expected_bytes: ready.allocated_bytes,
-                }],
-            )
+            .prepare(&environment, &guard, &[selection_of(&ready)])
             .unwrap();
         let result = provider.execute(&environment, &plan);
         assert_eq!(result.units[0].status, ProviderStatus::Cleaned);
@@ -1099,16 +1053,7 @@ mod tests {
             std::os::unix::fs::symlink("tool", old.join("link")).unwrap();
             let ready = provider.scan(&environment, &guard).units.remove(0);
             let plan = provider
-                .prepare(
-                    &environment,
-                    &guard,
-                    &[OwnerProviderSelection {
-                        item_id: "changed-link".into(),
-                        name: "artifact".into(),
-                        path: old.clone(),
-                        expected_bytes: ready.allocated_bytes,
-                    }],
-                )
+                .prepare(&environment, &guard, &[selection_of(&ready)])
                 .unwrap();
             fs::remove_file(old.join("link")).unwrap();
             std::os::unix::fs::symlink(target, old.join("link")).unwrap();
@@ -1131,12 +1076,7 @@ mod tests {
         let (_temp, environment, provider, guard, _) = fixture();
         let old = artifact(&environment, "ab", &"c".repeat(38), true);
         let ready = provider.scan(&environment, &guard).units.remove(0);
-        let selection = OwnerProviderSelection {
-            item_id: "old".into(),
-            name: "old".into(),
-            path: old.clone(),
-            expected_bytes: ready.allocated_bytes,
-        };
+        let selection = selection_of(&ready);
         let plan = provider
             .prepare(&environment, &guard, &[selection])
             .unwrap();
@@ -1244,7 +1184,6 @@ mod tests {
             guard: &guard,
             unit: &observation.units[0],
             root: &DotSlashArtifactsProvider::root(&environment).unwrap(),
-            item_ids: ItemIdRule::NotCompared,
             requires_confirmation: false,
             changed: CHANGED,
             none_left: NONE_LEFT,

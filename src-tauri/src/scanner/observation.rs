@@ -70,10 +70,9 @@ impl ScanLimits {
 
 /// Where a walk reports the root it is about to read.
 ///
-/// The sink is written from the scan's own thread — progress is reported in the
-/// sequential root loop, never from a pool worker — so it deliberately carries
-/// no `Send + Sync` bound: the scan's event channel is a single ordered writer,
-/// and pretending otherwise would let two workers interleave the stream.
+/// Each step of a scan has its own sink and calls it from the one thread that
+/// runs the step, never from a pool worker, so the trait carries no
+/// `Send + Sync` bound. The scan's event channel puts the steps in one order.
 pub trait RootProgressSink {
     /// One root of one signature is about to be read.
     fn root_started(&self, signature: &Signature, root: &Path);

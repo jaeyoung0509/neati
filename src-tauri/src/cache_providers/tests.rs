@@ -88,7 +88,11 @@ impl ProviderCommandRunner for FakeRunner {
             ProviderCommandResult::Output { success: true, .. }
         ) {
             if let Some(path) = self.prune_files.get(&provider) {
-                let _ = std::fs::remove_file(path);
+                let _ = if path.is_dir() {
+                    std::fs::remove_dir_all(path)
+                } else {
+                    std::fs::remove_file(path)
+                };
             }
         }
         response
@@ -195,6 +199,47 @@ fn uv_owner_prune_succeeds_without_generic_tree_deletion() {
     assert!(
         cache.is_dir(),
         "the store root was never recursively removed"
+    );
+}
+
+/// `go clean -modcache` removes the folder itself, which used to be reported
+/// as a failed cleanup because the folder could not be found again (#574).
+#[test]
+fn an_owner_that_removes_its_whole_cache_succeeded_and_a_second_run_finds_it_gone() {
+    let fixture = tempfile::tempdir().unwrap();
+    let home = fixture.path().join("home");
+    let cache = home.join("go/pkg/mod");
+    std::fs::create_dir_all(&cache).unwrap();
+    std::fs::write(cache.join("module.zip"), vec![1u8; 4_096]).unwrap();
+    let environment = fixture_environment(&home);
+    let runner = FakeRunner::default()
+        .with(ProviderKind::GoModule, successful_discovery(&cache))
+        .with_prune(
+            ProviderKind::GoModule,
+            ProviderCommandResult::Output {
+                success: true,
+                stdout: Vec::new(),
+                stderr: Vec::new(),
+            },
+        )
+        .delete_file_on_prune(ProviderKind::GoModule, cache.clone());
+    let prune = || {
+        CacheProviderRegistry::prune_with(
+            ProviderKind::GoModule,
+            &cache,
+            &environment,
+            &runner,
+            &NativeProviderMeasurer,
+        )
+    };
+
+    assert_eq!(prune(), Ok(Some(4_096)));
+    assert!(!cache.exists());
+    assert_eq!(prune(), Err(super::CacheProviderPruneFailure::AlreadyGone));
+    assert_eq!(
+        runner.prune_calls().len(),
+        1,
+        "a gone cache runs no command"
     );
 }
 

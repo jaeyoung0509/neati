@@ -73,6 +73,32 @@ fn safety_refusal(
     }
 }
 
+/// Checks that a filesystem location may be planned at all: no link between its
+/// authorizing roots and itself, no protected location, no escaping link.
+///
+/// `anchors` are the signature's roots that authorize the path; an entry that
+/// states no root is held to the platform's own anchors instead.
+fn validate_location(
+    path: &std::path::Path,
+    anchors: Option<&[PathBuf]>,
+    environment: &PlatformEnvironment,
+) -> Result<(), NeatiError> {
+    match anchors {
+        // Ancestor symlink escape protection: no directory between the root
+        // and the path is a link.
+        Some(roots) => {
+            for root in roots.iter().filter(|root| path.starts_with(root)) {
+                SymlinkGuard::validate_no_symlink_ancestors(path, root, environment)?;
+            }
+        }
+        None => SymlinkGuard::validate_anchored_path(path, environment)?,
+    }
+    // Hard blacklist, lexical and canonical.
+    Blacklist::validate_with(path, environment)?;
+    SymlinkGuard::validate_canonical_blacklist(path, environment)?;
+    SymlinkGuard::validate_symlink_target(path, environment)
+}
+
 /// The item-scoped refusal one provider refusal projects to.
 fn plan_refusal(refusal: &crate::models::OwnerUnitRefusal) -> PlanItemRefusal {
     PlanItemRefusal {
@@ -425,7 +451,9 @@ impl SafetyPlanner {
                 // operates on a host filesystem path.
             } else {
                 // Filesystem strategies: DeleteContents, DeleteDirectory, ExternalCommand
-                if !signature.paths.is_empty() {
+                let anchors = if signature.paths.is_empty() {
+                    None
+                } else {
                     // The roots that authorize this path, re-derived from the
                     // signature: a literal root, a selected root, or a parent
                     // of one for a signature that enumerates children.
@@ -433,14 +461,23 @@ impl SafetyPlanner {
                     if resolved_roots.is_empty() {
                         return Err(NeatiError::SignatureMismatch(item.signature_id.clone()));
                     }
-                    // 2b. Ancestor symlink escape protection: ensure no directory between anchor/root and path is a symlink
-                    for root in &resolved_roots {
-                        if path.starts_with(root) {
-                            SymlinkGuard::validate_no_symlink_ancestors(&path, root, environment)?;
-                        }
+                    Some(resolved_roots)
+                };
+                // 2b-4. The location itself. One that is gone since the scan
+                //       is already what the person asked for, so it leaves the
+                //       plan and the rest of the selection goes on (#574).
+                //       Every other failure still refuses the whole plan.
+                match validate_location(&path, anchors.as_deref(), environment) {
+                    Ok(()) => {}
+                    Err(error) if crate::safety::is_already_absent(&error) => {
+                        refusals.push(safety_refusal(
+                            item,
+                            CleanFailureReason::NotFound,
+                            "Already gone; there is nothing left to remove.",
+                        ));
+                        continue;
                     }
-                } else {
-                    SymlinkGuard::validate_anchored_path(&path, environment)?;
+                    Err(error) => return Err(error),
                 }
 
                 // 2c. A keep-newest signature (#480) never plans the unit its
@@ -455,13 +492,6 @@ impl SafetyPlanner {
                         continue;
                     }
                 }
-
-                // 3. Hard Blacklist check (lexical & canonical)
-                Blacklist::validate_with(&path, environment)?;
-                SymlinkGuard::validate_canonical_blacklist(&path, environment)?;
-
-                // 4. Symlink Target check
-                SymlinkGuard::validate_symlink_target(&path, environment)?;
 
                 // 5. Capture current file identity for TOCTOU protection
                 if path.exists() || SymlinkGuard::is_symlink(&path) {
@@ -661,6 +691,60 @@ mod tests {
     /// cleanup assertion means: nothing in this build owns the store.
     fn no_owner_providers() -> OwnerProviderRegistry {
         OwnerProviderRegistry::new(Vec::new())
+    }
+
+    /// One folder removed after the scan used to refuse the whole selection
+    /// with "Path no longer exists" (#574).
+    #[test]
+    fn a_unit_that_vanished_after_the_scan_leaves_the_rest_of_the_plan() {
+        use crate::models::CleanFailureReason;
+        use neati_platform::path_algebra::PathFlavor;
+        use neati_platform::PlatformEnvironment;
+
+        let fixture = tempfile::tempdir().expect("disposable fixture");
+        let home = fixture.path().canonicalize().unwrap().join("home");
+        let caches = ["Cache", "Code Cache"]
+            .map(|name| home.join("Library/Application Support/Cursor").join(name));
+        for cache in &caches {
+            std::fs::create_dir_all(cache).unwrap();
+            std::fs::write(cache.join("payload.bin"), vec![b'd'; 8_192]).unwrap();
+        }
+        let environment = PlatformEnvironment::simulated(PathFlavor::current()).with_home(&home);
+        let registry = SignatureRegistry::load_embedded_with(&environment).unwrap();
+        let mut items = crate::scanner::DirectoryScanner::scan_signature(
+            registry.get("ai.cursor.renderer_cache").unwrap(),
+            &environment,
+            &crate::models::NeverCancelled,
+            &crate::applications::RunningApplications::from_process_names(["fixture-idle".into()]),
+        );
+        assert_eq!(items.len(), 2, "both cache folders are offered");
+        for item in &mut items {
+            item.is_selected = true;
+        }
+        let plan = |items: &[ScanItem]| {
+            SafetyPlanner::create_plan_with_environment(
+                items,
+                &registry,
+                &environment,
+                &no_owner_providers(),
+            )
+        };
+
+        std::fs::remove_dir_all(&items[0].path).unwrap();
+        let partial = plan(&items).expect("the remaining folder is still plannable");
+        assert_eq!(partial.targets.len(), 1);
+        assert_eq!(partial.targets[0].item_id, items[1].id);
+        assert_eq!(partial.refusals.len(), 1);
+        assert_eq!(partial.refusals[0].item_id, items[0].id);
+        assert_eq!(partial.refusals[0].reason, CleanFailureReason::NotFound);
+
+        std::fs::remove_dir_all(&items[1].path).unwrap();
+        let Err(NeatiError::RefusedSelection(refusals)) = plan(&items) else {
+            panic!("nothing is left to plan");
+        };
+        assert!(refusals
+            .iter()
+            .all(|refusal| refusal.reason == CleanFailureReason::NotFound));
     }
 
     #[test]

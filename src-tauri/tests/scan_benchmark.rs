@@ -65,8 +65,8 @@ use std::time::{Instant, SystemTime};
 
 use neati_lib::cleaner::{CleanExecutor, LifecycleProviderRegistry, OwnerProviderRegistry};
 use neati_lib::models::{
-    CancellationProbe, Category, CleanStrategy, CleanupUnitKind, NeverCancelled, RiskTier,
-    ScanEvent, ScanResult, Signature,
+    CancellationProbe, Category, CleanStrategy, CleanupUnitKind, NeverCancelled,
+    ObservationQuality, RiskTier, ScanEvent, ScanResult, Signature,
 };
 use neati_lib::safety::SafetyPlanner;
 use neati_lib::scanner::{ScanEngine, ScanLimits};
@@ -367,7 +367,7 @@ impl Fixture {
     fn scan_with(
         &self,
         cancellation: &dyn CancellationProbe,
-        on_event: impl FnMut(ScanEvent),
+        on_event: impl FnMut(ScanEvent) + Send,
     ) -> ScanResult {
         ScanEngine::scan(
             &self.registry,
@@ -1580,15 +1580,21 @@ fn cancellation_latency_is_measured_from_the_first_candidate() {
          out of the wide tree's {WIDE_DIRECTORIES}",
         result.metrics.directories_read
     );
-    assert_eq!(
-        candidate_count(&result),
-        1,
-        "the signature behind the anchor was never scanned, so only the anchor reported a unit"
-    );
-    assert_eq!(
-        logical_bytes(&result),
-        ANCHOR_BYTES,
-        "only the anchor's bytes were observed; the wide tree contributed nothing"
+    // The wide tree is read beside the anchor (#575), so the stop may find it
+    // half read. What it had seen by then is stated as incomplete.
+    let interrupted: Vec<_> = result
+        .categories
+        .iter()
+        .flat_map(|category| &category.items)
+        .filter(|item| item.size.logical != ANCHOR_BYTES)
+        .collect();
+    assert_eq!(candidate_count(&result), 1 + interrupted.len() as u64);
+    assert!(interrupted.len() <= 1, "only the wide tree was beside it");
+    assert!(
+        interrupted
+            .iter()
+            .all(|item| item.quality != ObservationQuality::Fresh),
+        "an interrupted walk never reports a complete size"
     );
     assert!(result.total_bytes >= ANCHOR_BYTES);
     assert!(

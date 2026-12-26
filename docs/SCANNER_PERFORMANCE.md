@@ -410,6 +410,38 @@ Fixture-only measurements on the development Mac (debug build, 2026-11-23):
 These are component timings on temporary fixtures, not a live scan of a real
 home; no end-to-end real-machine speedup is claimed here.
 
+## Scan lanes (#575)
+
+A scan is a list of steps: one per signature, the package caches, the lifecycle
+and owner providers of each category, and the containers. At most `SCAN_LANES`
+(4) of them run at once (`scanner/engine/lanes.rs`). Before, each step waited for
+the one ahead of it, although most of a scan is waiting for another program or
+for macOS to refuse a protected folder.
+
+- Lanes are the scan's own short-lived threads and only coordinate. Tree walks
+  keep the one shared pool of at most four workers, and a lane is never a pool
+  worker, so a step can hand work to the pool and wait without a deadlock.
+- Steps that wait for another program begin first. Outcomes are accumulated in
+  catalog order, so items, totals and their order do not depend on timing.
+- Events go through one lock and are delivered before the step goes on. Events
+  of different steps may alternate; a root is still named before its items.
+- Stop starts no further step. A category finishes only when all its steps ended
+  before the stop; an interrupted measurement stays marked as incomplete.
+- Two rules that reach the same root at the same moment may both walk it. The
+  memo above saves that walk only when one of them is already done.
+
+Read-only `scan_machine --live-read-only --full-catalog-read-only`, release
+build, 8-core Mac, three alternating runs on 2026-12-26:
+
+| | Wall time | CPU (user) |
+|---|---|---|
+| Before | 15.4–18.5 s | 4.0–4.1 s |
+| After | 5.7–6.1 s | 4.7–5.4 s |
+
+All 150 signature results agree in all six runs except three folders that other
+programs were writing to at the time. The longest single step, the Homebrew
+preview (about 5 s), now decides the total.
+
 ## Recorded real-machine baselines
 
 Counts are properties of the fixtures and are identical on every machine; the

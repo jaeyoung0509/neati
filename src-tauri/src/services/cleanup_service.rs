@@ -53,6 +53,12 @@ pub fn select_quick_clean_safe_candidates(
     eligible_ids
 }
 
+/// A unit that was gone before the plan leaves nothing to decide, so it never
+/// holds back the units that are still there (#574).
+fn is_already_gone(refusal: &crate::models::PlanItemRefusal) -> bool {
+    refusal.reason == CleanFailureReason::NotFound
+}
+
 /// The projection of one planner refusal onto the interface contract.
 fn refusal_preview(refusal: &crate::models::PlanItemRefusal) -> PlanRefusalPreview {
     PlanRefusalPreview {
@@ -72,6 +78,11 @@ fn refusal_preview(refusal: &crate::models::PlanItemRefusal) -> PlanRefusalPrevi
 /// refusal look like a broken selection.
 fn plan_failure(error: NeatiError) -> CleanupFailure {
     match error {
+        NeatiError::RefusedSelection(refusals) if refusals.iter().all(is_already_gone) => {
+            CleanupFailure::inventory_stale(
+                "Everything you selected is already gone. Scan again to refresh the list.",
+            )
+        }
         NeatiError::RefusedSelection(refusals) => CleanupFailure::items(
             "Nothing in the selection can be cleaned right now.",
             refusals.iter().map(refusal_preview).collect(),
@@ -685,7 +696,7 @@ impl CleanupService {
                             )
                             .map_err(plan_failure)?;
 
-                            if !plan.refusals.is_empty() {
+                            if !plan.refusals.iter().all(is_already_gone) {
                                 return Err(CleanupFailure::items(
                                     "Some caches changed before cleanup. Scan again.",
                                     plan.refusals.iter().map(refusal_preview).collect(),

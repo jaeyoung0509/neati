@@ -1,6 +1,6 @@
 use crate::collection::{Admission, Inflight, SingleFlight};
 use crate::metrics::memory_termination::{
-    CreateMemoryLeaseParams, MemoryLeaseMember, MemoryTerminationStore, MemoryTerminationSystem,
+    CreateMemoryLeaseParams, MemoryLeaseMember, MemoryTerminationStore,
 };
 use crate::models::{MemoryMetrics, MemoryPressure, ProcessMemory, ProcessOwnership};
 use crate::process_owner::ProcessOwner;
@@ -392,24 +392,6 @@ impl MemoryInspector {
             });
             process.termination_lease_id = Some(lease_id);
         }
-    }
-
-    /// Attaches short-lived backend-owned termination leases by querying a termination system (e.g. for testing).
-    pub fn attach_termination_leases_with_system(
-        metrics: &mut MemoryMetrics,
-        store: &Mutex<MemoryTerminationStore>,
-        system: &dyn MemoryTerminationSystem,
-    ) {
-        let mut candidates = HashMap::new();
-        for process in &metrics.top_processes {
-            if process.can_terminate {
-                let members = system.group_members(&process.name);
-                if !members.is_empty() {
-                    candidates.insert(process.name.clone(), members);
-                }
-            }
-        }
-        Self::attach_termination_leases(metrics, store, &candidates);
     }
 
     #[cfg(target_os = "macos")]

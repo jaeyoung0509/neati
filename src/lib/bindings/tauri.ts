@@ -1071,9 +1071,10 @@ export type AwakeState = AwakeState_Serialize | AwakeState_Deserialize;
 export type AwakeState_Deserialize = {
 	is_active: boolean,
 	behavior: AwakeBehavior | null,
-	trigger_source: string | null,
+	trigger: AwakeTrigger | null,
 	active_process_name: string | null,
 	active_rule_id: string | null,
+	/**  Epoch **seconds**. */
 	manual_expires_at: number | null,
 	active_rules_count: number,
 	power_source: PowerSourceType,
@@ -1089,9 +1090,10 @@ export type AwakeState_Deserialize = {
 export type AwakeState_Serialize = {
 	is_active: boolean,
 	behavior: AwakeBehavior | null,
-	trigger_source: string | null,
+	trigger: AwakeTrigger | null,
 	active_process_name: string | null,
 	active_rule_id: string | null,
+	/**  Epoch **seconds**. */
 	manual_expires_at: number | null,
 	active_rules_count: number,
 	power_source: PowerSourceType,
@@ -1103,6 +1105,13 @@ export type AwakeState_Serialize = {
 	 */
 	evaluation_health: BackgroundLoopHealth_Serialize,
 };
+
+/**  What keeps the computer awake right now. */
+export type AwakeTrigger =
+/**  A session the person started; `manual_expires_at` is unset when it has no end. */
+"manual" |
+/**  An enabled rule that matches; `active_process_name` names what matched. */
+"rule";
 
 /**
  *  Observable health of one long-lived background loop.

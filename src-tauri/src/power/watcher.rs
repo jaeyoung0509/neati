@@ -21,7 +21,7 @@
 
 use crate::models::{
     ApplicationIdentity, AwakeAgentId, AwakeBehavior, AwakeRule, AwakeRuleEvaluation,
-    AwakeRuleStatus, AwakeState, NeatiError, PowerCondition, PowerSourceType,
+    AwakeRuleStatus, AwakeState, AwakeTrigger, NeatiError, PowerCondition, PowerSourceType,
 };
 use crate::power::{
     NativeAssertionProvider, PowerAssertion, PowerAssertionProvider, PowerSourceProvider,
@@ -302,10 +302,10 @@ impl KeepAwakeManager {
         AwakeState {
             is_active,
             behavior,
-            trigger_source: if manual.is_some() && is_active {
-                Some("Manual override".to_string())
+            trigger: if manual.is_some() && is_active {
+                Some(AwakeTrigger::Manual)
             } else {
-                trigger.as_ref().map(|app| format!("Triggered by {}", app))
+                trigger.as_ref().map(|_| AwakeTrigger::Rule)
             },
             active_process_name: trigger,
             active_rule_id,
@@ -998,7 +998,7 @@ mod tests {
         let state = manager.get_state();
         assert!(!state.is_active);
         assert_eq!(state.manual_expires_at, None);
-        assert_eq!(state.trigger_source, None);
+        assert_eq!(state.trigger, None);
         assert!(state.last_error.is_some());
         assert!(state
             .last_error
@@ -1029,7 +1029,7 @@ mod tests {
         let state = manager.get_state();
         assert!(state.is_active);
         assert_eq!(state.behavior, Some(AwakeBehavior::KeepDisplayAwake));
-        assert_eq!(state.trigger_source, Some("Manual override".to_string()));
+        assert_eq!(state.trigger, Some(AwakeTrigger::Manual));
 
         // Disable manual
         manager.disable_manual();
@@ -1524,13 +1524,13 @@ mod tests {
             .unwrap();
         let state = manager.get_state();
         assert!(state.is_active);
-        assert_eq!(state.trigger_source, Some("Manual override".to_string()));
+        assert_eq!(state.trigger, Some(AwakeTrigger::Manual));
 
         // evaluate should keep manual active and not downgrade to process rule
         manager.evaluate();
         let state2 = manager.get_state();
         assert!(state2.is_active);
-        assert_eq!(state2.trigger_source, Some("Manual override".to_string()));
+        assert_eq!(state2.trigger, Some(AwakeTrigger::Manual));
         assert_eq!(state2.behavior, Some(AwakeBehavior::KeepDisplayAwake));
     }
 

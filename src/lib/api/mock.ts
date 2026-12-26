@@ -1785,7 +1785,7 @@ export const mockApi = {
     return {
       is_active: false,
       behavior: null,
-      trigger_source: null,
+      trigger: null,
       active_process_name: null,
       active_rule_id: null,
       manual_expires_at: null,

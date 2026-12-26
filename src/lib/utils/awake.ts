@@ -1,4 +1,5 @@
-import type { ApplicationIdentity, AwakeAgentId, AwakeRule } from '../models/types';
+import type { ApplicationIdentity, AwakeAgentId, AwakeRule, AwakeState } from '../models/types';
+import { formatTimeUntil } from './format';
 
 export const AWAKE_AGENT_OPTIONS: ReadonlyArray<{
   id: AwakeAgentId;
@@ -75,4 +76,21 @@ export function awakeRuleSummary(rule: AwakeRule): string {
 
 export function typedAwakeRule(rule: AwakeRule): boolean {
   return Boolean(rule.application);
+}
+
+/** What keeps the computer awake, for a compact row. */
+export function awakeSessionLabel(state: AwakeState): string {
+  if (state.trigger === 'manual') return 'Manual session';
+  return state.active_process_name ?? 'Rule matched';
+}
+
+/**
+ * Time left in a timed manual session, or `null` when nothing ends by itself.
+ * `manual_expires_at` is in epoch seconds (#549).
+ */
+export function awakeSessionRemaining(state: AwakeState, nowMs: number = Date.now()): string | null {
+  if (state.trigger !== 'manual' || state.manual_expires_at == null) return null;
+  return state.manual_expires_at * 1000 <= nowMs
+    ? 'ending now'
+    : `${formatTimeUntil(state.manual_expires_at, nowMs)} left`;
 }

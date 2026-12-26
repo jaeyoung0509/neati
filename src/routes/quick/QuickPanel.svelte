@@ -14,7 +14,8 @@
   import { platformCapabilitiesStore } from '../../lib/stores/platformCapabilities.svelte';
   import { platformContextStore } from '../../lib/stores/platformContext.svelte';
   import { usageStore } from '../../lib/stores/usage.svelte';
-  import { formatBytes, formatTimeAgo, formatTimeUntil } from '../../lib/utils/format';
+  import { formatBytes, formatTimeAgo } from '../../lib/utils/format';
+  import { awakeSessionLabel, awakeSessionRemaining } from '../../lib/utils/awake';
   import { cleanupSummaryState, scanCompletionNotice } from '../../lib/utils/cleanupSummary';
   import { quickCleanupUnavailableReason } from '../../lib/utils/quickCleanupDetails';
   import { batteryChargeStateLabel, memoryPressureLabel } from '../../lib/utils/systemReadings';
@@ -235,7 +236,11 @@
     panelActive = true;
     activation += 1;
     usageNow = Date.now();
-    usageClock = setInterval(() => (usageNow = Date.now()), 30_000);
+    usageClock = setInterval(() => {
+      usageNow = Date.now();
+      // A timed session can end while the panel is open.
+      if (awakeState.trigger === 'manual') void awakeStore.refresh();
+    }, 30_000);
     await refreshPanelData();
   }
 
@@ -424,10 +429,7 @@
     void tauriStartWindowDrag().catch(() => undefined);
   }
 
-  let awakeRemaining = $derived.by(() => {
-    if (!awakeState.manual_expires_at) return null;
-    return formatTimeUntil(Math.floor(awakeState.manual_expires_at / 1000));
-  });
+  let awakeRemaining = $derived(awakeSessionRemaining(awakeState, usageNow));
 </script>
 
 <div bind:this={panelShell} data-material={isTauri() && platformContextStore.context?.platform === 'macos' ? 'native' : 'web'} class="quick-liquid-shell w-full h-full rounded-2xl flex flex-col select-none text-foreground font-sans overflow-hidden relative">
@@ -782,7 +784,7 @@
             {#if !awakeAvailable}
               {awakeCapability?.reason ?? 'Unavailable on this platform.'}
             {:else if awakeState.is_active}
-              {awakeState.active_process_name ?? (awakeState.trigger_source === 'manual' ? 'Manual session' : 'Rule matched')}{awakeRemaining ? ` · ${awakeRemaining}` : ''}
+              {awakeSessionLabel(awakeState)}{awakeRemaining ? ` · ${awakeRemaining}` : ''}
             {:else}
               Inactive
             {/if}

@@ -7,7 +7,9 @@
   import { systemMetricsStore } from '../../lib/stores/systemMetrics.svelte';
   import { awakeStore } from '../../lib/stores/awake.svelte';
   import { platformCapabilitiesStore } from '../../lib/stores/platformCapabilities.svelte';
-  import { formatBytes, formatCountdown, formatTimeAgo } from '../../lib/utils/format';
+  import { formatBytes, formatTimeAgo } from '../../lib/utils/format';
+  import { awakeSessionLabel, awakeSessionRemaining } from '../../lib/utils/awake';
+  import { observeWhileVisible } from '../../lib/utils/visiblePolling';
   import { cleanupSummaryState, scanCompletionNotice } from '../../lib/utils/cleanupSummary';
   import {
     memoryPressureLabel,
@@ -52,6 +54,8 @@
   let memory = $derived(memoryStore.memory);
   let cpu = $derived(systemMetricsStore.cpu);
   let awake = $derived(awakeStore.state);
+  let now = $state(Date.now());
+  let awakeRemaining = $derived(awakeSessionRemaining(awake, now));
 
   let cleanupAvailable = $derived(platformCapabilitiesStore.isAvailable('cleanup'));
   let memoryAvailable = $derived(platformCapabilitiesStore.isInspectable('memory_metrics'));
@@ -151,7 +155,10 @@
       void scanStore.init();
     }
     if (memoryAvailable) void memoryStore.refresh();
-    if (awakeAvailable) void awakeStore.refresh();
+    // A timed session counts down and ends while Home is open (#549).
+    const stopAwake = awakeAvailable
+      ? observeWhileVisible(() => { now = Date.now(); void awakeStore.refresh(); }, 30_000)
+      : undefined;
 
     const startMetrics = () => {
       if (polling) return;
@@ -179,6 +186,7 @@
       document.removeEventListener('visibilitychange', onVisibilityChange);
       stopMetrics();
       stopFreshness?.();
+      stopAwake?.();
     };
   });
 </script>
@@ -337,10 +345,7 @@
           {#if !awakeAvailable}
             {platformCapabilitiesStore.feature('keep_awake')?.reason ?? 'Keep Awake is unavailable on this platform.'}
           {:else if awake.is_active}
-            {awake.active_process_name ?? (awake.trigger_source === 'manual' ? 'Manual session' : 'Rule matched')}
-            {#if awake.manual_expires_at}
-              · ends in {formatCountdown(Math.max(0, Math.floor(awake.manual_expires_at / 1000) - Math.floor(Date.now() / 1000)))}
-            {/if}
+            {awakeSessionLabel(awake)}{awakeRemaining ? ` · ${awakeRemaining}` : ''}
           {:else}
             {awake.active_rules_count === 0 ? 'No rules enabled; sleep is allowed.' : `${awake.active_rules_count} ${awake.active_rules_count === 1 ? 'rule' : 'rules'} on; nothing matches now.`}
           {/if}

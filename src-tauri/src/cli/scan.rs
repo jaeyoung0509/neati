@@ -9,7 +9,7 @@ use std::sync::Arc;
 use neati_core::byte_format::format_bytes;
 use serde::Serialize;
 
-use crate::models::CleanupEligibility;
+use crate::models::{CleanupEligibility, ScanGap, ScanGapKind};
 use crate::services::one_button_clean::ports::{
     CleanPreview, CleanRequest, CleanUseCase, ProjectInventory,
 };
@@ -86,7 +86,7 @@ impl Inventory<'_> {
         if self.json {
             print_json("scan", report)?;
         } else {
-            print_caches(&report, all, self.home);
+            print_caches(&report, &scan.gaps, all, self.home);
         }
         Ok(0)
     }
@@ -197,7 +197,41 @@ struct ProjectsJson<'a> {
     items: Vec<ProjectEntry>,
 }
 
-fn print_caches(report: &ScanJson, all: bool, home: Option<&std::path::Path>) {
+/// What a kind of inspection gap means, once per kind (#571).
+fn gap_label(kind: ScanGapKind) -> &'static str {
+    match kind {
+        ScanGapKind::FullDiskAccess => {
+            "may need Full Disk Access (System Settings > Privacy & Security)"
+        }
+        ScanGapKind::PermissionDenied => "access was denied",
+        ScanGapKind::ToolMissing => "required tool is not installed",
+        ScanGapKind::UnsupportedAdapter => "not supported by this inspection",
+        ScanGapKind::SafetyProtected => "protected by the safety policy",
+        ScanGapKind::OwnerStateUnknown => "owning app's activity could not be verified",
+        ScanGapKind::DepthLimit => "scan limit reached",
+        ScanGapKind::Cancelled => "not finished before the scan stopped",
+        ScanGapKind::IoError => "could not be read",
+        ScanGapKind::Unknown => "could not be fully inspected",
+    }
+}
+
+/// The gaps of a partial scan, one line per kind. `--json` lists every reason.
+fn gap_lines(gaps: &[ScanGap]) -> Vec<String> {
+    let mut gaps: Vec<&ScanGap> = gaps.iter().filter(|gap| gap.count > 0).collect();
+    gaps.sort_by_key(|gap| std::cmp::Reverse(gap.count));
+    gaps.iter()
+        .map(|gap| {
+            format!(
+                "{} {}: {}",
+                gap.count,
+                plural(gap.count, "location", "locations"),
+                gap_label(gap.kind)
+            )
+        })
+        .collect()
+}
+
+fn print_caches(report: &ScanJson, gaps: &[ScanGap], all: bool, home: Option<&std::path::Path>) {
     println!(
         "Caches: {} found, {} ready to clean in {} {}.",
         format_bytes(report.observed_bytes),
@@ -214,8 +248,8 @@ fn print_caches(report: &ScanJson, all: bool, home: Option<&std::path::Path>) {
     }
     if !report.complete {
         println!("Partial scan: some locations could not be fully inspected.");
-        for reason in &report.incomplete_reasons {
-            println!("  · {reason}");
+        for line in gap_lines(gaps) {
+            println!("  · {line}");
         }
     }
     if !report.items.is_empty() {
@@ -447,5 +481,23 @@ fn worktree_state_label(state: crate::models::WorktreeState) -> &'static str {
         State::UseUnknown => "use unknown",
         State::Missing => "missing",
         State::Refused => "not checked",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_partial_scan_names_each_kind_of_gap_once_with_its_count() {
+        let gap = |kind, count| ScanGap { kind, count };
+        let lines = gap_lines(&[
+            gap(ScanGapKind::SafetyProtected, 1),
+            gap(ScanGapKind::IoError, 0),
+            gap(ScanGapKind::FullDiskAccess, 459),
+        ]);
+        assert_eq!(lines.len(), 2);
+        assert!(lines[0].starts_with("459 locations: may need Full Disk Access"));
+        assert_eq!(lines[1], "1 location: protected by the safety policy");
     }
 }

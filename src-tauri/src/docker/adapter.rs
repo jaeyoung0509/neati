@@ -102,6 +102,73 @@ fn select_running_cli(
 
 pub struct DockerAdapter;
 
+/// One resource the container engine can prune, before it becomes a scan row.
+struct PrunableResource {
+    signature_id: &'static str,
+    name: &'static str,
+    /// The pseudo location, which is also the identity of the row's unit.
+    location: &'static str,
+    description: String,
+    risk: RiskTier,
+    requires_confirmation: bool,
+    bytes: u64,
+    count: usize,
+}
+
+impl PrunableResource {
+    fn into_item(self) -> ScanItem {
+        let size = FileSize::new(self.bytes, Some(self.bytes));
+        let disposition = derive_cleanup_disposition(
+            DispositionFacts::new(
+                self.risk,
+                ObservationQuality::Fresh,
+                &Default::default(),
+                &size,
+                None,
+            )
+            .with_confirmation_requirement(self.requires_confirmation),
+        );
+        let is_selected = disposition.eligibility == CleanupEligibility::AutoCleanable;
+        ScanItem {
+            id: self.signature_id.to_string(),
+            signature_id: self.signature_id.to_string(),
+            name: self.name.to_string(),
+            category: Category::Container,
+            risk: self.risk,
+            path: self.location.to_string(),
+            size,
+            file_count: self.count,
+            description: self.description,
+            cache_metadata: Default::default(),
+            disposition,
+            unit: CleanupUnit::new(
+                CleanupUnitKind::ContainerResource,
+                self.location.to_string(),
+                self.location.to_string(),
+            ),
+            ownership: CleanupOwnership::unknown(),
+            age: None,
+            stale: None,
+            structured_state: None,
+            provider_restriction: None,
+            retained: None,
+            entry_kind: EntryKind::Other,
+            gate: EligibilityGate::Open,
+            owner_running: false,
+            lifecycle_provider_action: false,
+            requires_confirmation: self.requires_confirmation,
+            overlaps: Vec::new(),
+            is_selected,
+            last_modified: None,
+            exists: true,
+            quality: ObservationQuality::Fresh,
+            inspection_issue: None,
+            incomplete_reason: None,
+            skipped_entry_count: 0,
+        }
+    }
+}
+
 impl DockerAdapter {
     fn cli_command(environment: &PlatformEnvironment, cli: ContainerCli) -> std::process::Command {
         tooling::command_with(cli.executable(), environment)
@@ -227,277 +294,90 @@ impl DockerAdapter {
         if overview.total_bytes == 0 && overview.total_reclaimable_bytes == 0 {
             return Vec::new();
         }
-
         let images = Self::get_images(environment);
-        let mut items = Vec::new();
+        Self::items_for(&overview, &images)
+    }
 
-        let dangling_size: u64 = images
+    /// One row per resource the engine can prune.
+    ///
+    /// Each row's unit is its own location: a shared one makes the overlap pass
+    /// fold the rows together under the strictest verdict (#569).
+    pub(crate) fn items_for(
+        overview: &DockerOverview,
+        images: &[DockerImageItem],
+    ) -> Vec<ScanItem> {
+        let dangling = images.iter().filter(|image| image.is_dangling);
+        let dangling_count = dangling.clone().count();
+        let dangling_bytes: u64 = dangling.map(|image| image.size_bytes).sum();
+        let unused_count = images
             .iter()
-            .filter(|i| i.is_dangling)
-            .map(|i| i.size_bytes)
-            .sum();
-        let dangling_count = images.iter().filter(|i| i.is_dangling).count();
+            .filter(|image| !image.is_in_use && !image.is_dangling)
+            .count();
 
-        if dangling_count > 0 {
-            let size = FileSize::new(dangling_size, Some(dangling_size));
-            let disposition = derive_cleanup_disposition(DispositionFacts::new(
-                RiskTier::Safe,
-                ObservationQuality::Fresh,
-                &Default::default(),
-                &size,
-                None,
-            ));
-            let is_selected = disposition.eligibility == CleanupEligibility::AutoCleanable;
-            items.push(ScanItem {
-                id: "container.docker.dangling_images".to_string(),
-                signature_id: "container.docker.dangling_images".to_string(),
-                name: "Docker Dangling Images".to_string(),
-                category: Category::Container,
-                risk: RiskTier::Safe,
-                path: "docker://images/dangling".to_string(),
-                size,
-                file_count: dangling_count,
+        let resources = [
+            PrunableResource {
+                signature_id: "container.docker.dangling_images",
+                name: "Docker Dangling Images",
+                location: "docker://images/dangling",
                 description: format!("{dangling_count} untagged intermediate image layers"),
-                cache_metadata: Default::default(),
-                disposition,
-                unit: CleanupUnit::new(
-                    CleanupUnitKind::ContainerResource,
-                    "docker://images/dangling".to_string(),
-                    "docker://images/dangling".to_string(),
-                ),
-                ownership: CleanupOwnership::unknown(),
-                age: None,
-                stale: None,
-                structured_state: None,
-                provider_restriction: None,
-                retained: None,
-                entry_kind: EntryKind::Other,
-                gate: EligibilityGate::Open,
-                owner_running: false,
-                lifecycle_provider_action: false,
-                requires_confirmation: false,
-                overlaps: Vec::new(),
-                is_selected,
-                last_modified: None,
-                exists: true,
-                quality: ObservationQuality::Fresh,
-                inspection_issue: None,
-                incomplete_reason: None,
-                skipped_entry_count: 0,
-            });
-        }
-
-        if overview.build_cache.reclaimable_bytes > 0 {
-            let size = FileSize::new(
-                overview.build_cache.reclaimable_bytes,
-                Some(overview.build_cache.reclaimable_bytes),
-            );
-            let disposition = derive_cleanup_disposition(DispositionFacts::new(
-                RiskTier::Safe,
-                ObservationQuality::Fresh,
-                &Default::default(),
-                &size,
-                None,
-            ));
-            let is_selected = disposition.eligibility == CleanupEligibility::AutoCleanable;
-            items.push(ScanItem {
-                id: "container.docker.builder".to_string(),
-                signature_id: "container.docker.builder".to_string(),
-                name: "Docker BuildKit Cache".to_string(),
-                category: Category::Container,
                 risk: RiskTier::Safe,
-                path: "docker://buildkit/cache".to_string(),
-                size,
-                file_count: 0,
-                description: "Reusable BuildKit build cache layers".to_string(),
-                cache_metadata: Default::default(),
-                disposition,
-                unit: CleanupUnit::new(
-                    CleanupUnitKind::ContainerResource,
-                    "docker://images/dangling".to_string(),
-                    "docker://images/dangling".to_string(),
-                ),
-                ownership: CleanupOwnership::unknown(),
-                age: None,
-                stale: None,
-                structured_state: None,
-                provider_restriction: None,
-                retained: None,
-                entry_kind: EntryKind::Other,
-                gate: EligibilityGate::Open,
-                owner_running: false,
-                lifecycle_provider_action: false,
                 requires_confirmation: false,
-                overlaps: Vec::new(),
-                is_selected,
-                last_modified: None,
-                exists: true,
-                quality: ObservationQuality::Fresh,
-                inspection_issue: None,
-                incomplete_reason: None,
-                skipped_entry_count: 0,
-            });
-        }
-
-        if overview.images.reclaimable_bytes > 0 {
-            let unused_count = images.iter().filter(|i| !i.is_in_use).count();
-            let size = FileSize::new(
-                overview.images.reclaimable_bytes,
-                Some(overview.images.reclaimable_bytes),
-            );
-            let disposition = derive_cleanup_disposition(DispositionFacts::new(
-                RiskTier::Rebuild,
-                ObservationQuality::Fresh,
-                &Default::default(),
-                &size,
-                None,
-            ));
-            let is_selected = disposition.eligibility == CleanupEligibility::AutoCleanable;
-            items.push(ScanItem {
-                id: "container.docker.unused_images".to_string(),
-                signature_id: "container.docker.unused_images".to_string(),
-                name: "Docker Unused Images".to_string(),
-                category: Category::Container,
-                risk: RiskTier::Rebuild,
-                path: "docker://images/unused".to_string(),
-                size,
-                file_count: unused_count,
+                bytes: dangling_bytes,
+                count: dangling_count,
+            },
+            PrunableResource {
+                signature_id: "container.docker.builder",
+                name: "Docker BuildKit Cache",
+                location: "docker://buildkit/cache",
+                description: "Reusable BuildKit build cache layers".to_string(),
+                risk: RiskTier::Safe,
+                requires_confirmation: false,
+                bytes: overview.build_cache.reclaimable_bytes,
+                count: 0,
+            },
+            // A tagged image may exist only on this machine, and a stopped
+            // container keeps its write layer, so neither is ever automatic.
+            PrunableResource {
+                signature_id: "container.docker.unused_images",
+                name: "Docker Unused Images",
+                location: "docker://images/unused",
                 description: "Images not referenced by any running or stopped container"
                     .to_string(),
-                cache_metadata: Default::default(),
-                disposition,
-                unit: CleanupUnit::new(
-                    CleanupUnitKind::ContainerResource,
-                    "docker://images/dangling".to_string(),
-                    "docker://images/dangling".to_string(),
-                ),
-                ownership: CleanupOwnership::unknown(),
-                age: None,
-                stale: None,
-                structured_state: None,
-                provider_restriction: None,
-                retained: None,
-                entry_kind: EntryKind::Other,
-                gate: EligibilityGate::Open,
-                owner_running: false,
-                lifecycle_provider_action: false,
-                requires_confirmation: false,
-                overlaps: Vec::new(),
-                is_selected,
-                last_modified: None,
-                exists: true,
-                quality: ObservationQuality::Fresh,
-                inspection_issue: None,
-                incomplete_reason: None,
-                skipped_entry_count: 0,
-            });
-        }
-
-        if overview.containers.reclaimable_bytes > 0 {
-            let size = FileSize::new(
-                overview.containers.reclaimable_bytes,
-                Some(overview.containers.reclaimable_bytes),
-            );
-            let disposition = derive_cleanup_disposition(DispositionFacts::new(
-                RiskTier::Rebuild,
-                ObservationQuality::Fresh,
-                &Default::default(),
-                &size,
-                None,
-            ));
-            let is_selected = disposition.eligibility == CleanupEligibility::AutoCleanable;
-            items.push(ScanItem {
-                id: "container.docker.stopped_containers".to_string(),
-                signature_id: "container.docker.stopped_containers".to_string(),
-                name: "Docker Stopped Containers".to_string(),
-                category: Category::Container,
                 risk: RiskTier::Rebuild,
-                path: "docker://containers/stopped".to_string(),
-                size,
-                file_count: 0,
+                requires_confirmation: true,
+                // The dangling layers have their own row.
+                bytes: overview
+                    .images
+                    .reclaimable_bytes
+                    .saturating_sub(dangling_bytes),
+                count: unused_count,
+            },
+            PrunableResource {
+                signature_id: "container.docker.stopped_containers",
+                name: "Docker Stopped Containers",
+                location: "docker://containers/stopped",
                 description: "Exited containers holding read-write layer state".to_string(),
-                cache_metadata: Default::default(),
-                disposition,
-                unit: CleanupUnit::new(
-                    CleanupUnitKind::ContainerResource,
-                    "docker://images/dangling".to_string(),
-                    "docker://images/dangling".to_string(),
-                ),
-                ownership: CleanupOwnership::unknown(),
-                age: None,
-                stale: None,
-                structured_state: None,
-                provider_restriction: None,
-                retained: None,
-                entry_kind: EntryKind::Other,
-                gate: EligibilityGate::Open,
-                owner_running: false,
-                lifecycle_provider_action: false,
-                requires_confirmation: false,
-                overlaps: Vec::new(),
-                is_selected,
-                last_modified: None,
-                exists: true,
-                quality: ObservationQuality::Fresh,
-                inspection_issue: None,
-                incomplete_reason: None,
-                skipped_entry_count: 0,
-            });
-        }
-
-        if overview.volumes.reclaimable_bytes > 0 {
-            let size = FileSize::new(
-                overview.volumes.reclaimable_bytes,
-                Some(overview.volumes.reclaimable_bytes),
-            );
-            let disposition = derive_cleanup_disposition(DispositionFacts::new(
-                RiskTier::Manual,
-                ObservationQuality::Fresh,
-                &Default::default(),
-                &size,
-                None,
-            ));
-            let is_selected = disposition.eligibility == CleanupEligibility::AutoCleanable;
-            items.push(ScanItem {
-                id: "container.docker.unused_volumes".to_string(),
-                signature_id: "container.docker.unused_volumes".to_string(),
-                name: "Docker Unused Volumes".to_string(),
-                category: Category::Container,
-                risk: RiskTier::Manual,
-                path: "docker://volumes/unused".to_string(),
-                size,
-                file_count: 0,
+                risk: RiskTier::Rebuild,
+                requires_confirmation: true,
+                bytes: overview.containers.reclaimable_bytes,
+                count: 0,
+            },
+            PrunableResource {
+                signature_id: "container.docker.unused_volumes",
+                name: "Docker Unused Volumes",
+                location: "docker://volumes/unused",
                 description: "Anonymous and orphaned persistent storage volumes".to_string(),
-                cache_metadata: Default::default(),
-                disposition,
-                unit: CleanupUnit::new(
-                    CleanupUnitKind::ContainerResource,
-                    "docker://images/dangling".to_string(),
-                    "docker://images/dangling".to_string(),
-                ),
-                ownership: CleanupOwnership::unknown(),
-                age: None,
-                stale: None,
-                structured_state: None,
-                provider_restriction: None,
-                retained: None,
-                entry_kind: EntryKind::Other,
-                gate: EligibilityGate::Open,
-                owner_running: false,
-                lifecycle_provider_action: false,
+                risk: RiskTier::Manual,
                 requires_confirmation: false,
-                overlaps: Vec::new(),
-                is_selected,
-                last_modified: None,
-                exists: true,
-                quality: ObservationQuality::Fresh,
-                inspection_issue: None,
-                incomplete_reason: None,
-                skipped_entry_count: 0,
-            });
-        }
-
-        items
+                bytes: overview.volumes.reclaimable_bytes,
+                count: 0,
+            },
+        ];
+        resources
+            .into_iter()
+            .filter(|resource| resource.bytes > 0)
+            .map(PrunableResource::into_item)
+            .collect()
     }
 
     /// Queries `docker system df` / `podman system df` and parses image,

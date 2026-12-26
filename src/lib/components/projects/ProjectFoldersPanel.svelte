@@ -6,6 +6,7 @@
   import { suggestionFacts } from '../../utils/developerArtifactKinds';
   import Button from '../Button.svelte';
   import Card from '../Card.svelte';
+  import InlineNotice from '../InlineNotice.svelte';
   import LoadingActionContent from '../LoadingActionContent.svelte';
   import LoadingIndicator from '../LoadingIndicator.svelte';
 
@@ -22,6 +23,10 @@
     return `Add ${suggestion.display_path} and scan it. ${suggestionFacts(suggestion)}`;
   }
 </script>
+
+{#if folders.saveError}
+  <InlineNotice variant="warning" title="Project folders were not saved" message={folders.saveError} onDismiss={() => (folders.saveError = null)} />
+{/if}
 
 {#if askForFirst}
   <!-- One obvious start (#548): a remembered folder is what both this view and

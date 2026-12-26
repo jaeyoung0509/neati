@@ -159,11 +159,6 @@ fn the_self_check_command_answers_from_the_injected_environment() {
 fn a_failed_catalog_refuses_the_scan_instead_of_reporting_an_empty_one() {
     use neati_lib::signatures::SignatureRegistry;
 
-    // Building the state logs the failure; it belongs in a scratch log, not
-    // the person's real one (#528).
-    let logs = tempfile::tempdir().expect("scratch log folder");
-    neati_lib::diagnostics::redirect_log_directory(logs.path().to_path_buf());
-
     let failure = "Signature catalog could not be loaded: stated catalog defect";
     let state = desktop_state_with_catalog(
         Arc::new(stated_windows_machine()),
@@ -188,4 +183,13 @@ fn a_failed_catalog_refuses_the_scan_instead_of_reporting_an_empty_one() {
         ContainerHost::unstated(),
     );
     assert_eq!(healthy.catalog_failure(), None);
+}
+
+/// Integration tests link the library without `cfg(test)`; only the program's
+/// entry point may reach the person's log (#571).
+#[test]
+fn an_integration_test_never_writes_into_the_persons_log_folder() {
+    let real = neati_lib::diagnostics::log_dir(&PlatformEnvironment::native());
+    let sink = neati_lib::diagnostics::log_file_path();
+    assert!(!sink.starts_with(&real), "{}", sink.display());
 }

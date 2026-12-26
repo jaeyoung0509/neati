@@ -61,6 +61,9 @@
   --radius-lg: 0.75rem;
   --radius-xl: 1rem;
   --radius-2xl: 1.25rem;
+  /* `transition-colors` and the like without an explicit duration (#568). */
+  --default-transition-duration: var(--duration-fast);
+  --default-transition-timing-function: var(--ease-out-cubic);
 }
 
 /* Motion: the duration and easing tokens from `:root`, as utilities, so
@@ -70,6 +73,20 @@
 @utility duration-normal { --tw-duration: var(--duration-normal); transition-duration: var(--duration-normal); }
 @utility duration-overlay { --tw-duration: var(--duration-overlay); transition-duration: var(--duration-overlay); }
 @utility ease-standard { --tw-ease: var(--ease-out-cubic); transition-timing-function: var(--ease-out-cubic); }
+
+/* Entering content (#568). Only the start is stated, so an element ends at its
+   own style, and nothing is filled forwards: a kept transform would trap fixed
+   descendants. Leaving is always immediate. Reduced motion disables these with
+   every other animation below. */
+@keyframes enter-page { from { opacity: 0.35; transform: translateY(3px); } }
+@keyframes enter-reveal { from { opacity: 0; transform: translateY(-3px); } }
+@keyframes enter-dialog { from { opacity: 0; transform: translateY(6px) scale(0.985); } }
+@keyframes enter-fade { from { opacity: 0; } }
+@utility enter-page { animation: enter-page var(--duration-normal) var(--ease-out-cubic) backwards; }
+@utility enter-reveal { animation: enter-reveal var(--duration-fast) var(--ease-out-cubic) backwards; }
+@utility enter-fade { animation: enter-fade var(--duration-fast) var(--ease-out-cubic) backwards; }
+/* A wait that ends sooner than this is not worth announcing. */
+@utility enter-late { animation: enter-fade var(--duration-fast) var(--ease-out-cubic) 150ms backwards; }
 
 /* Status surfaces: one border/background pair per tone (#430). A panel is a
    low-emphasis box around explanatory content; a chip is a compact notice or
@@ -190,6 +207,16 @@
 }
 
 /* Motion & Interaction Utilities */
+/* The open attribute starts the reveal, so a disclosure needs no script. */
+details[open] > :not(summary) { animation: enter-reveal var(--duration-fast) var(--ease-out-cubic) backwards; }
+
+dialog[open][data-dialog] { animation: enter-dialog var(--duration-overlay) var(--ease-out-cubic) backwards; }
+dialog[open][data-dialog]::backdrop { animation: enter-fade var(--duration-overlay) var(--ease-out-cubic) backwards; }
+/* The next step of a workflow that just closed a dialog: the page is already
+   dimmed, so only the new content fades. */
+dialog[open][data-dialog][data-follows]::backdrop { animation: none; }
+dialog[open][data-dialog][data-follows] { animation-name: enter-fade; }
+
 .meter-track {
   background: hsl(var(--meter-track));
   box-shadow: inset 0 1px 2px hsl(var(--foreground) / 0.06);
@@ -215,6 +242,8 @@
     0 2px 8px hsl(var(--action) / 0.16);
   font-weight: 600;
   letter-spacing: -0.005em;
+  transition: filter var(--duration-fast) var(--ease-out-cubic), box-shadow var(--duration-fast) var(--ease-out-cubic),
+    opacity var(--duration-fast) var(--ease-out-cubic), transform var(--duration-instant) var(--ease-out-cubic);
 }
 
 /* These surfaces own their box-shadow outside any layer, which hides Tailwind's
@@ -344,7 +373,8 @@ html.native-material-window #app {
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
-  *::after {
+  *::after,
+  *::backdrop {
     animation: none !important;
     transition: none !important;
     scroll-behavior: auto !important;
@@ -463,7 +493,7 @@ html.native-material-window #app {
 .quick-data-row {
   min-height: 48px;
   padding: 8px;
-  transition: background-color var(--duration-fast);
+  transition: background-color var(--duration-fast) var(--ease-out-cubic);
 }
 
 .quick-ai-list > li + li { border-top: 1px solid hsl(var(--foreground) / 0.1); }

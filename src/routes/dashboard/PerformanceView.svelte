@@ -110,6 +110,8 @@
   {/if}
 
   {#snippet readings()}
+    {#key activeTab}
+    <div class="enter-page space-y-5">
     {#if activeTab === 'cpu'}
       <CpuPanel />
     {:else if activeTab === 'memory'}
@@ -117,6 +119,8 @@
     {:else}
       <BatteryPanel />
     {/if}
+    </div>
+    {/key}
   {/snippet}
 
   {#if standaloneMemory}

@@ -31,7 +31,7 @@
   data-tone={tone} data-motion={motion} class="neati-loading shrink-0 {className}"
   style:width={`${width}px`} style:height={`${height}px`} aria-hidden="true">
   {#if variant === 'dots'}
-  <svg viewBox={`0 0 ${width} ${height}`} fill="currentColor" focusable="false" style:--dot-rest={`${height / 2}px`} style:--dot-rise={`${height / 2 - 4.5}px`}>
+  <svg viewBox={`0 0 ${width} ${height}`} fill="currentColor" focusable="false" style:--dot-rest={`${height / 2}px`} style:--dot-rise={`${height / 2 - 2.5}px`}>
     {#each [0, 1, 2] as index}
       <circle class="loading-bounce-dot" cx={dotSize / 2 + index * (dotSize + 4)} cy={height / 2} r={dotSize / 2} style:animation-delay={`${index * 0.18}s`} />
     {/each}
@@ -83,7 +83,7 @@
     72%, 80% { stop-color: hsl(var(--ink-wave)); }
   }
   @keyframes loading-write {
-    0% { stroke-dashoffset: 1; stroke-opacity: 1; }
+    0% { stroke-dashoffset: 1; stroke-opacity: 1; animation-timing-function: cubic-bezier(0.45, 0.05, 0.55, 0.95); }
     64%, 88% { stroke-dashoffset: 0; stroke-opacity: 1; }
     98%, 100% { stroke-dashoffset: 0; stroke-opacity: 0; }
   }

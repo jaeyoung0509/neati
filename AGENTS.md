@@ -302,6 +302,10 @@ safety conventions below when changing neati.
 - Capability snapshots are exported as `src/lib/bindings/platform-capabilities.golden.json`
   by the ignored `tests::export_platform_capability_golden` test; frontend
   tests consume that file instead of a hand-written literal.
+- Only `main.rs` sends the diagnostics log to the person's log folder
+  (`diagnostics::use_person_log`); any other process that links the library
+  writes to a temporary folder (#571). A scan logs one line per category and
+  kind of gap, never one per location.
 - `Neati --doctor` prints a de-identified environment fingerprint and a
   self-check table sharing its assertions with CI, and exits 1 when a check
   fails. Committed fixtures in `src-tauri/tests/fixtures/environments` are
@@ -327,6 +331,9 @@ safety conventions below when changing neati.
   in `src/lib/models/types.ts`.
 - An `onMount` callback must return cleanup synchronously. Start async work from
   inside it rather than making the callback itself async.
+- Motion uses the shared `enter-*` utilities and duration tokens in
+  `src/app.css`; see the Motion specification in `DESIGN.md` (#568). Leaving is
+  immediate, a live reading changes in place, and no `animate-ping`/`pulse`.
 - Icon-only buttons require an accessible label and tooltip. Preserve visible
   loading, empty, error, disabled, hover, and focus states.
 - Do not duplicate backend business rules in the UI. Browser mocks should match
@@ -447,6 +454,10 @@ safety conventions below when changing neati.
 - Delete plans remain private Rust values in the bounded plan store. The
   frontend submits only the current scan ID, selected item IDs, and then the
   opaque one-shot plan ID; it never supplies paths, strategies, or identities.
+- Each Docker resource is its own cleanup unit, named by its own location
+  (#569). Build cache and dangling images follow their `safe` catalog tier;
+  unused tagged images and stopped containers always require confirmation, so
+  one-button Clean never prunes them, and volumes stay manual.
 - `Manual` is never a generic filesystem strategy. Stateful resources such as
   local models and Docker volumes require a typed adapter and explicit UX.
 - Never delete a temporary root. Automatic temporary cleanup remains limited

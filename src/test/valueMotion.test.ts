@@ -6,7 +6,7 @@ import { observeMotion } from '../lib/utils/motionVisibility';
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe('bounded value feedback', () => {
-  it('keeps the exact reading and cancels rather than queuing burst updates', () => {
+  function animated() {
     const element = document.createElement('span');
     const cancellations: ReturnType<typeof vi.fn>[] = [];
     element.animate = vi.fn(() => {
@@ -14,23 +14,36 @@ describe('bounded value feedback', () => {
       cancellations.push(cancel);
       return { cancel } as unknown as Animation;
     });
+    return { element, cancellations };
+  }
+
+  it('changes a live reading in place, however long it keeps changing (#568)', () => {
+    const { element } = animated();
     let time = 0;
     const controller = createValueMotion(element, () => time);
-    controller.update('—', true);
-    element.textContent = '1.8 GB';
+    controller.update('30%', true);
+    for (const reading of ['31%', '29%', '33%', '35%']) {
+      time += 3_000;
+      controller.update(reading, true);
+    }
+    expect(element.animate).not.toHaveBeenCalled();
+  });
+
+  it('reveals a change after the value stood still, and cancels it on the next one', () => {
+    const { element, cancellations } = animated();
+    let time = 0;
+    const controller = createValueMotion(element, () => time);
     controller.update('1.8 GB', true);
-    expect(element.animate).toHaveBeenCalledTimes(1);
-    expect(element.textContent).toBe('1.8 GB');
-    time = 20;
-    element.textContent = '2.1 GB';
+    time = 60_000;
     controller.update('2.1 GB', true);
+    expect(element.animate).toHaveBeenCalledTimes(1);
+    time += 100;
+    controller.update('2.2 GB', true);
     expect(cancellations[0]).toHaveBeenCalledOnce();
     expect(element.animate).toHaveBeenCalledTimes(1);
-    expect(element.textContent).toBe('2.1 GB');
-    time = 300;
-    controller.update('2.2 GB', true);
-    expect(element.animate).toHaveBeenCalledTimes(2);
-    controller.update('2.2 GB', false);
+    time += 60_000;
+    controller.update('2.3 GB', true);
+    controller.update('2.3 GB', false);
     expect(cancellations[1]).toHaveBeenCalledOnce();
     controller.stop();
     expect(cancellations[1]).toHaveBeenCalledOnce();

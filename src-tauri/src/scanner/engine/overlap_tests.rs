@@ -3,10 +3,14 @@
 //! paths and coverage observations, through the scan's own relationship
 //! snapshot and authority policy.
 
-use super::{scan_unit_relationship, CategoryAccumulator};
+use super::{
+    inspection_gap_lines, resolve_scan_overlaps, scan_unit_relationship, CategoryAccumulator,
+};
+use crate::docker::DockerAdapter;
 use crate::models::{
     resolve_unit_overlaps_indexed, resolve_unit_overlaps_with, Category, CleanStrategy,
-    CleanupUnitKind, FileSize, ObservationQuality, PathIdentity, RiskTier, ScanItem, Signature,
+    CleanupEligibility, CleanupUnitKind, DockerImageItem, DockerOverview, DockerResourceUsage,
+    FileSize, ObservationQuality, PathIdentity, RiskTier, ScanGapKind, ScanItem, Signature,
 };
 use crate::scanner::relationship::{ScanAnchors, ScanRelationships};
 use crate::signatures::SignatureRegistry;
@@ -269,4 +273,75 @@ fn overlap_pass_timing() {
             original[0].items.len()
         );
     }
+}
+
+fn docker_rows() -> Vec<ScanItem> {
+    let used = |total_bytes, reclaimable_bytes| DockerResourceUsage {
+        total_bytes,
+        reclaimable_bytes,
+    };
+    let overview = DockerOverview {
+        images: used(1_000, 700),
+        containers: used(50, 40),
+        volumes: used(300, 200),
+        build_cache: used(2_500, 2_500),
+        ..Default::default()
+    };
+    let image = |id: &str, size_bytes, is_dangling| DockerImageItem {
+        id: id.into(),
+        repository: "app".into(),
+        tag: "latest".into(),
+        size_bytes,
+        is_dangling,
+        is_in_use: false,
+    };
+    DockerAdapter::items_for(&overview, &[image("a", 100, true), image("b", 600, false)])
+}
+
+/// Every Docker row once shared one unit, so unused volumes blocked a build
+/// cache that has nothing to do with them (#569).
+#[test]
+fn docker_resources_keep_their_own_rows_and_verdicts() {
+    let mut accumulator = CategoryAccumulator::default();
+    for item in docker_rows() {
+        accumulator.push(item);
+    }
+    let mut categories = vec![accumulator.finalize(Category::Container, None)];
+    let registry = SignatureRegistry::load_embedded().expect("the bundled catalog loads");
+    resolve_scan_overlaps(&mut categories, &registry);
+
+    let verdict = |id: &str| {
+        let item = categories[0]
+            .items
+            .iter()
+            .find(|item| item.id == id)
+            .unwrap_or_else(|| panic!("{id} has no row"));
+        (item.disposition.eligibility, item.observed_bytes())
+    };
+    use CleanupEligibility::{AutoCleanable, Blocked, Reviewable};
+    assert_eq!(verdict("container.docker.builder"), (AutoCleanable, 2_500));
+    assert_eq!(
+        verdict("container.docker.dangling_images"),
+        (AutoCleanable, 100)
+    );
+    // One-button Clean must never prune these on its own.
+    assert_eq!(verdict("container.docker.unused_images"), (Reviewable, 600));
+    assert_eq!(
+        verdict("container.docker.stopped_containers"),
+        (Reviewable, 40)
+    );
+    assert_eq!(verdict("container.docker.unused_volumes"), (Blocked, 200));
+}
+
+#[test]
+fn a_category_logs_one_line_per_kind_of_gap() {
+    let mut items = docker_rows();
+    for item in items.iter_mut().take(3) {
+        item.quality = ObservationQuality::Unavailable;
+        item.inspection_issue = Some(ScanGapKind::FullDiskAccess);
+        item.incomplete_reason = Some("Operation not permitted".into());
+    }
+    let lines = inspection_gap_lines(Category::Container, &items);
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert!(lines[0].contains("inspect 3 ") && lines[0].contains("Operation not permitted"));
 }

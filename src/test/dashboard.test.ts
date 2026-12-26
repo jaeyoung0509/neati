@@ -97,6 +97,14 @@ describe('Dashboard sidebar affordances', () => {
     expect(rendered.body).not.toContain('>Tools</div>');
   });
 
+  it('keeps every sidebar icon and word mounted while collapsing, so only width and opacity move (#568)', () => {
+    const source = readFileSync(new URL('../routes/dashboard/Dashboard.svelte', import.meta.url), 'utf8');
+    const sidebar = source.slice(source.indexOf('<aside'), source.indexOf('</aside>'));
+    expect(sidebar).toContain('transition-[width] duration-normal');
+    expect(sidebar).not.toMatch(/justify-center px-0|\{#if !sidebarCollapsed\}/);
+    expect(sidebar.match(/\{sidebarWord\}/g)?.length).toBeGreaterThanOrEqual(7);
+  });
+
   it('titles the open view with the name its section tab uses', () => {
     const rendered = render(Dashboard);
     // The app opens on Clean → Caches.
@@ -133,10 +141,10 @@ describe('Dashboard sidebar affordances', () => {
     expect(rendered.body).toContain('aria-label="Clean views"');
     const tablist = rendered.body.split('aria-label="Clean views"')[1]?.split('</div>')[0] ?? '';
     for (const label of ['Caches', 'Projects']) {
-      expect(tablist).toContain(`<span>${label}</span>`);
+      expect(tablist).toContain(`>${label}</span>`);
     }
     for (const label of ['Large Files', 'Apps', 'Containers', 'Models', 'Disks']) {
-      expect(tablist).not.toContain(`<span>${label}</span>`);
+      expect(tablist).not.toContain(`>${label}</span>`);
     }
     const more = rendered.body.split('<ul')[1]?.split('</ul>')[0] ?? '';
     expect(rendered.body).toContain('aria-label="More Clean views"');

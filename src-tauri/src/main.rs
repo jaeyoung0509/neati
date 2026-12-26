@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
+    neati_lib::diagnostics::use_person_log();
     // Console actions (`--doctor`) run before Tauri starts, so they work in
     // headless CI with no window, no runtime, and no WebView. The default path
     // is unchanged: no arguments means the application starts normally.

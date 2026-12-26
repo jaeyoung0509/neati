@@ -107,6 +107,8 @@
     appearance="underline"
   />
 
+  {#key activeGroup}
+  <div class="enter-page space-y-6">
   {#if activeGroup === 'cleanup'}
   <SettingsCleanupRules />
 
@@ -351,4 +353,6 @@
     </Card>
   </div>
   {/if}
+  </div>
+  {/key}
 </div>

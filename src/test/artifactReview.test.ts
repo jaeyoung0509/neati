@@ -183,7 +183,7 @@ describe('project folders (#486, #556)', () => {
 
   function world(saved: string[]) {
     const review = new ArtifactReviewStore(null, port({ scan: vi.fn(async () => scanned([artifact('a')])) }));
-    const save = vi.fn(async (next: string[]) => { saved = next; });
+    const save = vi.fn(async (next: string[]) => { saved = next; return true; });
     const folderPort: ProjectFoldersPort = {
       restore: async () => ({
         workspaces: saved.filter((path) => path !== '/p/gone').map((path) => folder(path.slice(3))),
@@ -210,6 +210,19 @@ describe('project folders (#486, #556)', () => {
     await folders.forgetRefused('/p/gone');
     expect(save).toHaveBeenLastCalledWith(['/p/one', '/p/new']);
     expect(folders.refusals).toEqual([]);
+  });
+
+  it('says when a folder could not be remembered, and keeps it for this visit (#572)', async () => {
+    const { folders, review, save } = world(['/p/gone']);
+    await folders.restore();
+    save.mockResolvedValue(false);
+    await folders.choose();
+    expect(folders.saveError).toContain('could not be remembered');
+    expect(folders.selectedIds).toEqual(['new']);
+    expect(review.items).toHaveLength(1);
+    await folders.forgetRefused('/p/gone');
+    expect(folders.saveError).toContain('/p/gone is still saved');
+    expect(folders.refusals).toHaveLength(1);
   });
 
   it('never remembers the one-off home scan', async () => {

@@ -4,8 +4,8 @@ use neati_platform::PlatformEnvironment;
 use std::fs::{self, OpenOptions};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Mutex, OnceLock};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::Mutex;
 use std::time::SystemTime;
 
 pub mod doctor;
@@ -61,32 +61,30 @@ pub fn log_file_path() -> PathBuf {
     sink_dir().join("neati.log")
 }
 
-/// A directory this process writes its log to instead of the real one.
-static LOG_DIRECTORY_OVERRIDE: OnceLock<PathBuf> = OnceLock::new();
+/// Whether this process writes to the person's log folder.
+static PERSON_LOG: AtomicBool = AtomicBool::new(false);
 
-/// Sends this process's log to `dir` instead of the person's log folder.
+/// Sends this process's log to the person's log folder. Called once, by the
+/// program's entry point.
 ///
-/// For integration tests, which link the library without `cfg(test)`: a test
-/// run must never append fixture failures to the real log a person reads when
-/// something goes wrong (#528). The first call wins.
-#[doc(hidden)]
-pub fn redirect_log_directory(dir: PathBuf) {
-    let _ = LOG_DIRECTORY_OVERRIDE.set(dir);
+/// Everything else that links this library is a test, and a test run must never
+/// append fixture failures to the log a person reads when something goes wrong.
+/// Asking for the real log, rather than asking each test to avoid it, keeps the
+/// next test file from reaching it by omission (#528, #571).
+pub fn use_person_log() {
+    PERSON_LOG.store(true, Ordering::Relaxed);
 }
 
-/// The directory the global log sink writes to. Unit tests write to a
-/// per-process temporary folder, never to the person's log folder (#528).
+/// The directory the global log sink writes to: the person's log folder once
+/// the program asked for it, a per-process temporary folder otherwise.
 fn sink_dir() -> PathBuf {
-    if let Some(dir) = LOG_DIRECTORY_OVERRIDE.get() {
-        return dir.clone();
+    let environment = PlatformEnvironment::native();
+    if PERSON_LOG.load(Ordering::Relaxed) {
+        return log_dir(&environment);
     }
-    #[cfg(test)]
-    let dir = PlatformEnvironment::native()
+    environment
         .temp_dir()
-        .join(format!("neati-test-log-{}", std::process::id()));
-    #[cfg(not(test))]
-    let dir = log_dir(&PlatformEnvironment::native());
-    dir
+        .join(format!("neati-test-log-{}", std::process::id()))
 }
 
 /// Redacts known credential shapes and masks absolute paths from log messages.

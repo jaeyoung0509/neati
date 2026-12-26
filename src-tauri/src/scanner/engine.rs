@@ -235,6 +235,41 @@ pub fn scan_gap_kind(item: &ScanItem) -> Option<ScanGapKind> {
         .then_some(item.inspection_issue.unwrap_or(ScanGapKind::Unknown))
 }
 
+/// What a category's log says about locations it could not fully read: one line
+/// per kind of gap, with a count and one example.
+///
+/// Every location is still reported by its own row and by the scan's
+/// `incomplete_reasons`. One line each filled the log's 1 MB within a few scans
+/// on a Mac without Full Disk Access, and pushed real failures out (#571).
+fn inspection_gap_lines(category: Category, items: &[ScanItem]) -> Vec<String> {
+    let mut groups: Vec<(ScanGapKind, usize, &ScanItem)> = Vec::new();
+    for item in items {
+        if item.quality == ObservationQuality::Fresh && item.incomplete_reason.is_none() {
+            continue;
+        }
+        let kind = item.inspection_issue.unwrap_or(ScanGapKind::Unknown);
+        match groups.iter_mut().find(|(known, ..)| *known == kind) {
+            Some((_, count, _)) => *count += 1,
+            None => groups.push((kind, 1, item)),
+        }
+    }
+    groups
+        .into_iter()
+        .map(|(kind, count, example)| {
+            format!(
+                "Could not fully inspect {count} {} location(s) ({kind:?}); for example {}: {}",
+                category.display_name(),
+                example.name,
+                example
+                    .incomplete_reason
+                    .as_deref()
+                    .or(example.disposition.reason.as_deref())
+                    .unwrap_or("Inaccessible")
+            )
+        })
+        .collect()
+}
+
 fn apply_verified_cache_owner_state(item: &mut ScanItem, running: Option<bool>) {
     match running {
         Some(true) => item.owner_running = true,
@@ -333,25 +368,6 @@ impl CategoryAccumulator {
             self.manual_bytes += observed;
         }
 
-        if item.quality != ObservationQuality::Fresh || item.incomplete_reason.is_some() {
-            // An item whose observation cannot support a cleanup is reported
-            // once, through its own `quality` and through the scan's durable
-            // `incomplete_reasons`. It never becomes a second, destructive
-            // error surface in the middle of a scan that otherwise succeeded.
-            crate::diagnostics::log_error(
-                "scanner",
-                &format!(
-                    "Could not fully inspect {}: {}",
-                    item.name,
-                    item.disposition
-                        .reason
-                        .as_deref()
-                        .or(item.incomplete_reason.as_deref())
-                        .unwrap_or("Inaccessible")
-                ),
-            );
-        }
-
         self.items.push(item);
         self.items.last()
     }
@@ -377,6 +393,9 @@ impl CategoryAccumulator {
             .iter()
             .filter(|item| item.quality != ObservationQuality::Fresh)
             .count() as u64;
+        for line in inspection_gap_lines(category, &self.items) {
+            crate::diagnostics::log_error("scanner", &line);
+        }
 
         CategoryResult {
             category,

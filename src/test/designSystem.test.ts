@@ -286,7 +286,8 @@ describe('app.css structure (#430)', () => {
       if (char === '{') { stack.push(buffer.trim()); buffer = ''; continue; }
       if (char === '}') {
         const header = stack.pop() ?? '';
-        if (header && !header.startsWith('@') && !header.includes(',')) {
+        const inKeyframes = stack.some((entry) => entry.startsWith('@keyframes'));
+        if (header && !inKeyframes && !header.startsWith('@') && !header.includes(',')) {
           const context = stack.filter((entry) => /^@(media|container|supports)/.test(entry)).join(' | ');
           const key = `${context} :: ${header}`;
           counts.set(key, (counts.get(key) ?? 0) + 1);
@@ -301,6 +302,22 @@ describe('app.css structure (#430)', () => {
   it('carries no unused theme tokens', () => {
     expect(css).not.toMatch(/--(?:popover|input|radius):/);
     expect(css).not.toMatch(/--color-(?:popover|input)\b/);
+  });
+});
+
+describe('motion vocabulary (#568)', () => {
+  it('uses the shared enter utilities instead of loops or script transitions', () => {
+    const banned = /animate-(?:ping|pulse|bounce|spin)|svelte\/transition/;
+    const violations = svelteFiles.filter((path) =>
+      !path.startsWith('test/') && banned.test(readFileSync(`${srcRoot}/${path}`, 'utf8'))
+    );
+    expect(violations).toEqual([]);
+  });
+  it('fills no enter animation forwards, which would trap fixed descendants', () => {
+    const css = readFileSync(`${srcRoot}/app.css`, 'utf8');
+    const uses = css.match(/animation: enter-[^;]+;/g) ?? [];
+    expect(uses.length).toBeGreaterThan(5);
+    expect(uses.filter((rule) => !rule.endsWith('backwards;'))).toEqual([]);
   });
 });
 

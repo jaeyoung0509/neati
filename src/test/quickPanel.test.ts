@@ -172,7 +172,7 @@ describe('compact AI summary', () => {
     for (const [input, expected] of [[0, 0], [-10, 0], [150, 100], [17.4, 17]]) {
       const measured = { ...provider, windows: [{ ...provider.windows[0], used_percent: input }] };
       expect(quickProviderUsageWindow(measured, false)?.used_percent).toBe(expected);
-      expect(formatQuickProviderUsage(measured, false)).toContain(`${expected}% used`);
+      expect(formatQuickProviderUsage(measured, false)).toContain(expected >= 100 ? '5h limit reached' : `${expected}% used`);
     }
     const invalid = { ...provider, windows: [{ ...provider.windows[0], used_percent: Number.NaN }] };
     expect(quickProviderUsageWindow(invalid, false)).toBeNull();
@@ -583,7 +583,10 @@ describe('quick cleanup state', () => {
       oneButtonCleanStore.phase = 'ready';
       const body = render(QuickPanel).body;
       expect(visibleText(body)).toContain('1 MB');
-      expect(body).toContain('available · Partial scan');
+      expect(body).toContain('Ready to clean · Partial scan');
+      // One click deletes, so the consequence is on screen, not in a tooltip (#548).
+      expect(body).toContain('Clean deletes permanently.');
+      expect(body).toContain('Review first');
       const button = body.match(/<button[^>]*>[\s\S]*?<\/button>/g)
         ?.find(element => element.includes('<span>Clean</span>'));
       expect(button).toBeDefined();
@@ -677,5 +680,37 @@ describe('named windows, credit continuation and limit resets (#531, #533)', () 
     expect(summaryOf?.description).toBe('2 free limit resets available. Redeem in Codex. The next one expires in 2d.');
     expect(resetCreditSummary({ ...provider, connected: false }, 1_000)).toBeNull();
     expect(resetCreditSummary(base, 1_000)).toBeNull();
+  });
+});
+
+describe('the window that decides whether work can go on (#548)', () => {
+  const provider = (windows: AiProviderUsage['windows'], extra: Partial<AiProviderUsage> = {}): AiProviderUsage => ({
+    id: 'claude', name: 'Claude Code', installed: true, connected: true, auth_label: '', status_message: '', support: 'live',
+    summary: { lifetime_tokens: null, last_7d_tokens: null, peak_daily_tokens: null, current_streak_days: null,
+      local_sessions: null, local_cost_usd: null, usage_usd: null, limit_remaining_usd: null },
+    action_url: null, windows, ...extra,
+  });
+
+  it('shows the window closest to its limit, not the first one', () => {
+    const usage = provider([
+      { label: '5h', used_percent: 38, resets_at: null },
+      { label: 'Weekly', used_percent: 53, resets_at: null },
+      { label: 'Weekly · Fable', used_percent: 81, resets_at: null },
+    ]);
+    expect(quickProviderUsageWindow(usage, false)?.label).toBe('Weekly · Fable');
+    expect(formatQuickProviderUsage(usage, false)).toContain('Weekly · Fable · 81% used');
+  });
+
+  it('names a spent limit once, whatever its label', () => {
+    expect(formatQuickProviderUsage(provider([{ label: 'Weekly', used_percent: 100, resets_at: null }]), false)).toContain('Weekly limit reached');
+    expect(formatQuickProviderUsage(provider([{ label: 'Credit limit', used_percent: 100, resets_at: null }]), false)).toContain('Credit limit reached');
+  });
+
+  it('keeps the credit limit in front while a spent window continues on credits', () => {
+    const usage = provider([
+      { label: 'Credit limit', used_percent: 87, resets_at: null },
+      { label: 'Weekly', used_percent: 100, resets_at: null },
+    ], { subscription: { plan_label: 'Business', continues_on_credits: true, reset_credits: [] } });
+    expect(quickProviderUsageWindow(usage, false)?.label).toBe('Credit limit');
   });
 });

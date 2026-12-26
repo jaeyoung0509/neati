@@ -107,8 +107,8 @@ describe('Dashboard sidebar affordances', () => {
 
   it('keeps one name per view across tabs and page titles', () => {
     const titles: Record<string, [string, RegExp]> = {
-      Projects: ['DeveloperArtifactsView', />Projects<\/h1>/],
-      Apps: ['ApplicationsView', />Apps<\/h1>/],
+      Projects: ['DeveloperArtifactsView', /title="Projects"/],
+      Apps: ['ApplicationsView', /title="Apps"/],
       Models: ['ModelsView', /title="Models"/],
       Disks: ['DiskView', /title="Disks"/],
       Ports: ['DevelopmentServersView', /title="Ports"/],
@@ -142,8 +142,10 @@ describe('Dashboard sidebar affordances', () => {
     const more = rendered.body.split('<ul')[1]?.split('</ul>')[0] ?? '';
     expect(rendered.body).toContain('aria-label="More Clean views"');
     for (const label of ['Large Files', 'Apps', 'Containers', 'Models']) {
-      expect(more).toContain(`<span>${label}</span>`);
+      expect(more).toContain(`>${label}</span>`);
     }
+    // A noun alone does not say what the view is for (#548).
+    expect(more).toContain('Docker images, volumes and build cache');
     expect(more.match(/>\s*Beta\s*</g)).toHaveLength(2);
   });
 });
@@ -166,7 +168,7 @@ describe('Cleanup-first navigation', () => {
 
   it('closes the Apps tab only when installed apps cannot be inspected', () => {
     // Apps lives in the Clean section's More menu (#519).
-    const appsTab = (body: string) => body.match(/<button[^>]*>(?:(?!<\/button>).)*<span>Apps<\/span>/s)?.[0] ?? '';
+    const appsTab = (body: string) => body.match(/<button[^>]*>(?:(?!<\/button>).)*>Apps<\/span>/s)?.[0] ?? '';
     platformCapabilitiesStore.capabilities = {
       ...goldenCapabilitiesByPlatform.macos,
       installed_apps: { status: 'unavailable', reason: 'Application inventory is not supported here.' },
@@ -178,7 +180,7 @@ describe('Cleanup-first navigation', () => {
     for (const installed_apps of [{ status: 'available' as const }, { status: 'read_only' as const, reason: 'Inspection only' }]) {
       platformCapabilitiesStore.capabilities = { ...goldenCapabilitiesByPlatform.macos, installed_apps };
       const open = appsTab(render(Dashboard).body);
-      expect(open).toContain('<span>Apps</span>');
+      expect(open).toContain('>Apps</span>');
       // The attribute, not the `disabled:` styling variants in the class list.
       expect(open).not.toMatch(/\sdisabled(=|\s|>)/);
     }
@@ -279,7 +281,7 @@ describe('Dashboard platform chrome', () => {
     const overlay = render(Dashboard);
     expect(overlay.body).toContain('titlebar-drag-region absolute top-0 left-0 right-0 h-7 z-30');
     expect(overlay.body).toContain('pt-9');
-    expect(overlay.body).toContain('pt-10');
+    expect(overlay.body).toContain('pt-7');
 
     platformContextStore.context = {
       ...(await mockApi.getPlatformContext()),
@@ -291,7 +293,7 @@ describe('Dashboard platform chrome', () => {
     // A native caption bar must neither reserve the band nor expose a drag strip.
     expect(nativeCaption.body).not.toContain('titlebar-drag-region');
     expect(nativeCaption.body).not.toContain('pt-9');
-    expect(nativeCaption.body).not.toContain('pt-10');
+    expect(nativeCaption.body).not.toContain('pt-7');
   });
 
   it('renders a retryable capability failure instead of an unsupported platform', () => {

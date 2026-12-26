@@ -163,12 +163,26 @@ export function formatQuickReset(resetsAt: number | null | undefined, now = Math
   return `Resets in ${days}d${hours ? ` ${hours}h` : ''}`;
 }
 
+/**
+ * The window that decides whether work can go on (#548): the one closest to
+ * its limit. While a spent window continues on credits, the credit limit the
+ * backend lists first is the one that binds.
+ */
 export function quickProviderUsageWindow(provider: AiProviderUsage, loading: boolean, stale = false) {
   if (loading || stale || !provider.installed || !provider.connected) return null;
   if (provider.collection_status && provider.collection_status !== 'fresh') return null;
-  const window = provider.windows.find(entry => entry.used_percent != null && Number.isFinite(entry.used_percent));
+  const measured = provider.windows.filter(entry => entry.used_percent != null && Number.isFinite(entry.used_percent));
+  const window = provider.subscription?.continues_on_credits
+    ? measured[0]
+    : measured.reduce<UsageWindow | undefined>((closest, entry) =>
+        closest == null || entry.used_percent! > closest.used_percent! ? entry : closest, undefined);
   if (window?.used_percent == null) return null;
   return { ...window, used_percent: Math.round(Math.min(100, Math.max(0, window.used_percent))) };
+}
+
+/** "Weekly" reads as "Weekly limit"; "Credit limit" already does. */
+function limitName(label: string): string {
+  return /limit$/i.test(label) ? label : `${label} limit`;
 }
 
 export function formatQuickProviderUsage(provider: AiProviderUsage, loading: boolean, stale = false): string {
@@ -188,9 +202,10 @@ export function formatQuickProviderUsage(provider: AiProviderUsage, loading: boo
     const spent = provider.subscription?.continues_on_credits
       ? provider.windows.find(entry => entry.label !== window.label && entry.used_percent != null && entry.used_percent >= 100)
       : undefined;
-    if (spent) return `${spent.label} limit spent · credits ${window.used_percent}% used · ${reset}`;
+    if (spent) return `${limitName(spent.label)} spent · credits ${window.used_percent}% used · ${reset}`;
     // The window is named: a bare percentage does not say whether it is the
     // session, the week or a credit limit (#531).
+    if (window.used_percent >= 100) return `${limitName(window.label)} reached · ${reset}`;
     return `${window.label} · ${window.used_percent}% used · ${reset}`;
   }
   if (provider.summary.local_sessions != null) return `${provider.summary.local_sessions} local sessions`;

@@ -21,16 +21,7 @@
   import Badge from '../../lib/components/Badge.svelte';
   import PageHeader from '../../lib/components/PageHeader.svelte';
   import InlineNotice from '../../lib/components/InlineNotice.svelte';
-  import {
-    AlertCircle,
-    AppWindow,
-    Battery,
-    Moon,
-    Plus,
-    Power,
-    Shield,
-    Zap,
-  } from '@lucide/svelte';
+  import { AlertCircle, AppWindow, Battery, Plus, Power, Shield, Zap } from '@lucide/svelte';
 
   type EditorMode = 'basic' | 'advanced';
 
@@ -104,7 +95,6 @@
   <PageHeader
     title="Keep Awake"
     subtitle="Keep long-running work alive with explicit app, agent, power, and display choices."
-    icon={Moon}
   >
     {#snippet badge()}
       {#if checking}

@@ -1,4 +1,4 @@
-import type { CleanResult } from '../models/types';
+import type { CleanResult, RemovalResult } from '../models/types';
 
 export type CleanOutcome = 'success' | 'partial' | 'failed';
 
@@ -56,4 +56,27 @@ export function cleanItemAmounts(item: { bytes_reclaimed: number; moved_to_trash
 export function diskFreeChange(result: Pick<CleanResult, 'actual_disk_free_delta'>): number | null {
   return result.actual_disk_free_delta != null && Number.isFinite(result.actual_disk_free_delta)
     ? result.actual_disk_free_delta : null;
+}
+
+/** What happened to the project build output that ran with a cache clean (#547). */
+export interface ProjectCleanOutcome {
+  removal: RemovalResult | null;
+  /** Why nothing was attempted or finished, when there is no result. */
+  error: string | null;
+}
+
+/**
+ * One verdict for a clean that covered caches and project output: a success
+ * only when both halves removed everything they were asked to.
+ */
+export function combinedCleanOutcome(
+  caches: Parameters<typeof cleanOutcome>[0],
+  projects: ProjectCleanOutcome | null
+): CleanOutcome {
+  const cacheOutcome = cleanOutcome(caches);
+  if (!projects) return cacheOutcome;
+  const removed = projects.removal?.removed_count ?? 0;
+  const kept = projects.removal ? projects.removal.failed_count + projects.removal.skipped_count : 1;
+  if (cacheOutcome === 'failed') return removed > 0 ? 'partial' : 'failed';
+  return kept > 0 ? 'partial' : cacheOutcome;
 }

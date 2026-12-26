@@ -41,19 +41,11 @@
   import { developerArtifactKindLabel } from '../../lib/utils/developerArtifactKinds';
   import { cleanInclusionDetail, cleanInclusionLabel, idleDays } from '../../lib/utils/cleanupRules';
   import { settingsStore } from '../../lib/stores/settings.svelte';
+  import { projectCleanupStore } from '../../lib/stores/projectCleanup.svelte';
+  import PageHeader from '../../lib/components/PageHeader.svelte';
   import { nonOverlappingArtifactIds, remainingArtifactScopes, toggleArtifactSelection } from '../../lib/utils/developerArtifactSelection';
   import { canReveal, revealUnavailableReason, runReveal } from '../../lib/utils/reveal';
-  import {
-    AlertCircle,
-    CheckSquare,
-    FolderOpen,
-    HardDrive,
-    RefreshCw,
-    ShieldCheck,
-    Square,
-    Trash2,
-    X,
-  } from '@lucide/svelte';
+  import { AlertCircle, CheckSquare, FolderOpen, HardDrive, RefreshCw, Square, Trash2, X } from '@lucide/svelte';
 
   interface Props {
     onBack: () => void;
@@ -127,6 +119,11 @@
       }
       return right.allocated_bytes - left.allocated_bytes;
     })
+  );
+
+  /** Nothing saved, scanned or running: ask for the one folder that matters. */
+  let showFirstFolder = $derived(
+    workspaces.length === 0 && !isRestoring && !isScanning && !scanResult && restoreRefusals.length === 0
   );
 
   function kindLabel(item: DeveloperArtifact): string {
@@ -239,13 +236,13 @@
   async function rememberFolder(workspace: DeveloperWorkspace) {
     const saved = savedProjectFolders();
     if (saved.includes(workspace.path)) return;
-    await settingsStore.save({ project_folders: [...saved, workspace.path] });
+    if (await settingsStore.save({ project_folders: [...saved, workspace.path] })) projectCleanupStore.invalidate();
   }
 
   async function forgetFolder(path: string) {
     const saved = savedProjectFolders();
     if (!saved.includes(path)) return;
-    await settingsStore.save({ project_folders: saved.filter((folder) => folder !== path) });
+    if (await settingsStore.save({ project_folders: saved.filter((folder) => folder !== path) })) projectCleanupStore.invalidate();
   }
 
   function includeWorkspaces(added: DeveloperWorkspace[]) {
@@ -292,6 +289,7 @@
       includeWorkspaces([workspace]);
       await rememberFolder(workspace);
       await refreshSuggestions();
+      await runScan(selectedWorkspaceIds);
     } catch (cause) {
       error = cause instanceof Error ? cause.message : String(cause);
     }
@@ -314,6 +312,17 @@
     await forgetFolder(path);
     restoreRefusals = restoreRefusals.filter((refusal) => refusal.path !== path);
     await refreshSuggestions();
+  }
+
+  function suggestionFacts(suggestion: DeveloperWorkspaceSuggestion): string {
+    const projects = `${suggestion.project_count} ${suggestion.project_count === 1 ? 'project' : 'projects'}`;
+    return suggestion.agent_sessions > 0
+      ? `${projects} · coding agents worked here in ${suggestion.agent_sessions} recent ${suggestion.agent_sessions === 1 ? 'session' : 'sessions'}`
+      : projects;
+  }
+
+  function suggestionTitle(suggestion: DeveloperWorkspaceSuggestion): string {
+    return `Add ${suggestion.display_path} and scan it. ${suggestionFacts(suggestion)}`;
   }
 
   function removeWorkspace(id: string) {
@@ -509,6 +518,7 @@
     try {
       const result = await tauriExecuteRemovalPlan(plan.id);
       removalResult = result;
+      projectCleanupStore.invalidate();
       const moved = new Set(result.items.filter((item) => item.success).map((item) => item.item_id));
       const remaining = remainingArtifactScopes(items, moved);
       relatedScopesNeedRefresh = items.length - remaining.length > moved.size;
@@ -528,29 +538,55 @@
   <TemporaryStorageView onBack={() => temporaryReviewOpen = false} />
 {:else}
 <div class="space-y-5">
-  <div class="flex items-start gap-3">
-    <div class="min-w-0 flex-1">
-      <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <h1 class="text-title font-semibold tracking-tight">Projects</h1>
-        <div class="flex shrink-0 items-center gap-1.5 text-meta text-muted-foreground">
-          <ShieldCheck size={14} class="text-success" />
-          <span>Review only · nothing selected by default</span>
-        </div>
+  <PageHeader
+    title="Projects"
+    subtitle="Build output and dependencies your tools can recreate. Source code, manifests and lockfiles are never removed."
+  >
+    {#snippet actions()}
+      <Button variant="outline" size="sm" disabled={isScanning || isPreparing || isExecuting} onclick={() => temporaryReviewOpen = true}>Temporary folders</Button>
+    {/snippet}
+  </PageHeader>
+
+  {#if showFirstFolder}
+    <!-- One obvious start (#548): a remembered folder is what both this view and
+         one-button Clean read. Everything else waits until there is one. -->
+    <Card class="space-y-4 p-6">
+      <div>
+        <h2 class="text-title font-semibold tracking-tight">Where do you keep your projects?</h2>
+        <p class="mt-1 text-body text-muted-foreground">neati remembers the folder and checks it for build output. Nothing is deleted until you review it.</p>
       </div>
-      <p class="mt-1 text-meta text-muted-foreground">
-        Inspect rebuildable project environments across common ecosystems. Project source, manifests, lockfiles, and project roots are never cleanup targets.
-        Verified framework sync/cache-only defaults can be permanently deleted as whole units; deployment, offline, dynamic/custom and unknown output stays observed. Choose one whole folder or generated child per directory.
+      {#if suggestions.length > 0}
+        {@const [top, ...others] = suggestions}
+        <div class="flex flex-wrap items-center gap-2" aria-label="Suggested project folders">
+          <Button variant="primary" size="md" onclick={() => addSuggestedFolder(top.path)} class="max-w-full gap-1.5" title={suggestionTitle(top)}>
+            <FolderOpen size={14} aria-hidden="true" /><span class="truncate">Add {top.display_path}</span>
+          </Button>
+          <Button variant="outline" size="md" onclick={addWorkspace}>Choose another folder…</Button>
+        </div>
+        <p class="text-meta text-muted-foreground">{suggestionFacts(top)}</p>
+        {#if others.length > 0}
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-meta text-muted-foreground">Also found</span>
+            {#each others as suggestion (suggestion.path)}
+              <Button variant="outline" size="sm" onclick={() => addSuggestedFolder(suggestion.path)} class="max-w-full" title={suggestionTitle(suggestion)}>
+                <span class="truncate font-mono">{suggestion.display_path}</span>
+              </Button>
+            {/each}
+          </div>
+        {/if}
+      {:else}
+        <Button variant="primary" size="md" onclick={addWorkspace} class="gap-1.5"><FolderOpen size={14} aria-hidden="true" />Choose folder…</Button>
+      {/if}
+      <p class="border-t border-border pt-3 text-meta text-muted-foreground">
+        Not sure? <button type="button" class="rounded font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onclick={scanThisComputer}>Scan your home folder once</button>. It is not remembered and is not part of Clean.
       </p>
-    </div>
-  </div>
-
-  <Button variant="outline" disabled={isScanning || isPreparing || isExecuting} onclick={() => temporaryReviewOpen = true}>Review temporary folders</Button>
-
+    </Card>
+  {:else}
   <Card class="p-5 space-y-4">
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div>
-        <div class="text-meta font-medium">Scan scope</div>
-        <p class="mt-1 text-meta text-muted-foreground">Scan your user-owned files in one pass. System, credential, media, and installed-application paths are bypassed.</p>
+        <h2 class="text-sm font-semibold">Project folders</h2>
+        <p class="mt-1 text-meta text-muted-foreground">Idle build output is preselected. You review before anything is deleted.</p>
       </div>
       <div class="flex flex-wrap items-center gap-2">
         {#if isScanning && activeScanId}
@@ -561,18 +597,13 @@
             </LoadingActionContent>
           </Button>
         {/if}
-        <Button variant="primary" size="md" onclick={scanThisComputer} disabled={isScanning} class="gap-1.5">
-          <LoadingActionContent busy={isScanning} busyLabel="Scanning…" word="scanning">
-            <HardDrive size={14} aria-hidden="true" />Scan this computer
-          </LoadingActionContent>
-        </Button>
         <Button variant="outline" size="md" onclick={addWorkspace} disabled={isScanning} class="gap-1.5">
           <FolderOpen size={14} />
           Add folder
         </Button>
-        <Button variant="outline" size="md" onclick={scanArtifacts} disabled={isScanning || selectedWorkspaceIds.length === 0} class="gap-1.5">
+        <Button variant="secondary" size="md" onclick={scanArtifacts} disabled={isScanning || selectedWorkspaceIds.length === 0} class="gap-1.5">
           <LoadingActionContent busy={isScanning} busyLabel="Scanning…" word="scanning">
-            <RefreshCw size={14} aria-hidden="true" />Scan selected
+            <RefreshCw size={14} aria-hidden="true" />{selectedWorkspaceIds.length === workspaces.length ? 'Scan again' : 'Scan selected'}
           </LoadingActionContent>
         </Button>
       </div>
@@ -588,9 +619,7 @@
             onclick={() => addSuggestedFolder(suggestion.path)}
             disabled={isScanning}
             class="max-w-full gap-1.5"
-            title={suggestion.agent_sessions > 0
-              ? `Coding agents worked here in ${suggestion.agent_sessions} recent ${suggestion.agent_sessions === 1 ? 'session' : 'sessions'}. Add ${suggestion.display_path} and scan it`
-              : `Add ${suggestion.display_path} and scan it`}
+            title={suggestionTitle(suggestion)}
           >
             <FolderOpen size={13} aria-hidden="true" />
             <span class="truncate font-mono">{suggestion.display_path}</span>
@@ -618,10 +647,6 @@
       <div class="flex items-center gap-2 rounded-lg border border-dashed border-border/80 p-4 text-meta text-muted-foreground" role="status">
         <LoadingIndicator size="xs" class="text-primary" />
         Restoring saved project folders…
-      </div>
-    {:else if workspaces.length === 0}
-      <div class="rounded-lg border border-dashed border-border/80 p-4 text-meta text-muted-foreground">
-        <span class="font-medium text-foreground">Add folder</span> once and neati remembers it, scanning it whenever you open Projects. <span class="font-medium text-foreground">Scan this computer</span> searches all of your user-owned files in one pass.
       </div>
     {:else}
       <div class="grid gap-2 sm:grid-cols-2">
@@ -661,6 +686,7 @@
       </div>
     {/if}
   </Card>
+  {/if}
 
   {#if error}
     <div class="flex items-center gap-2.5 rounded-xl border status-chip-destructive p-3.5 text-meta text-destructive">
@@ -779,14 +805,15 @@
     </RemovalPlanCard>
   {/if}
 
+  {#if !showFirstFolder}
   <div class="flex flex-wrap items-end justify-between gap-3">
     <div>
-      <h2 class="text-sm font-semibold">Reviewable project artifacts</h2>
+      <h2 class="text-sm font-semibold">What neati found</h2>
       <p class="mt-0.5 text-meta text-muted-foreground">
         {#if scanResult}
-          {items.length} candidate{items.length === 1 ? '' : 's'} · {measuredCount} measured{uninspected.length > 0 ? ` · ${uninspected.length} uninspected` : ''}{scanResult.cancelled ? ' · scan cancelled' : ''}{scanResult.truncated ? ' · result cap reached' : ''}
+          {items.length} {items.length === 1 ? 'folder' : 'folders'} · {measuredCount} measured{uninspected.length > 0 ? ` · ${uninspected.length} uninspected` : ''}{scanResult.cancelled ? ' · scan cancelled' : ''}{scanResult.truncated ? ' · result cap reached' : ''}
         {:else}
-          Rust, Node, Python, Java/Kotlin, PHP, Ruby, .NET, C/C++, Swift, Dart, Elixir, Terraform, and Go markers are supported.
+          Rust, Node, Python, Java, PHP, Ruby, .NET, C++, Swift, Dart, Elixir, Terraform and Go projects.
         {/if}
       </p>
     </div>
@@ -810,11 +837,16 @@
     </div>
   </div>
 
+  <details class="text-meta text-muted-foreground">
+    <summary class="w-fit cursor-pointer rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">What can be selected</summary>
+    <p class="mt-1 max-w-prose">Choose one whole folder or generated child per directory. Verified framework caches can be deleted as whole units; deployment, offline, custom and unknown output is only observed. System, credential and media folders are never scanned.</p>
+  </details>
+
   {#if sortedItems.length === 0}
     {#if isScanning}
       <LoadingState message={scanActivity || 'Scanning project folders…'} word="scanning" detail="Build output and dependencies appear here as each project is measured." />
     {:else}
-      <Card class="p-8 text-center text-meta text-muted-foreground">No recognized developer artifacts yet. Add a workspace and run a scan.</Card>
+      <Card class="p-8 text-center text-meta text-muted-foreground">{scanResult ? 'No build output or dependencies found in these folders.' : 'Scan your folders to see their build output and dependencies.'}</Card>
     {/if}
   {:else}
     <div class="developer-artifact-list overflow-hidden rounded-xl border border-border bg-card divide-y divide-border">
@@ -887,6 +919,7 @@
         </article>
       {/each}
     </div>
+  {/if}
   {/if}
 
   <WorktreeReview />

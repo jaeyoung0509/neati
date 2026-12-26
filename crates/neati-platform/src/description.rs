@@ -120,50 +120,6 @@ fn native_user_id() -> Option<u32> {
     }
 }
 
-#[cfg(test)]
-mod temporary_root_tests {
-    use super::*;
-    #[test]
-    fn simulated_roots_never_inherit_the_real_shared_temporary_directory() {
-        let env =
-            PlatformEnvironment::simulated(PathFlavor::Posix).with_temp_dir("/fixture/user-temp");
-        assert_eq!(
-            env.temporary_roots(),
-            vec![PathBuf::from("/fixture/user-temp")]
-        );
-        assert_eq!(env.current_user_id(), None);
-        assert_eq!(env.expand_placeholder("${SHARED_TEMP}"), None);
-    }
-    #[test]
-    fn shared_root_expansion_and_alias_deduplication_use_stated_platform_facts() {
-        let env = PlatformEnvironment::simulated(PathFlavor::Posix)
-            .with_platform(PlatformKind::Macos)
-            .with_temp_dir("/tmp")
-            .with_shared_temp_dir("/private/tmp")
-            .with_current_user_id(501);
-        assert_eq!(env.temporary_roots(), vec![PathBuf::from("/private/tmp")]);
-        assert_eq!(env.current_user_id(), Some(501));
-        assert_eq!(
-            env.expand_placeholder("${SHARED_TEMP}/node-compile-cache"),
-            Some(PathBuf::from("/private/tmp/node-compile-cache"))
-        );
-    }
-    #[test]
-    fn macos_data_volume_temp_aliases_normalize_only_stated_roots() {
-        let env = PlatformEnvironment::simulated(PathFlavor::Posix)
-            .with_platform(PlatformKind::Macos)
-            .with_temp_dir("/System/Volumes/Data/private/var/folders/fixture/T")
-            .with_shared_temp_dir("/System/Volumes/Data/private/tmp");
-        assert_eq!(
-            env.temporary_roots(),
-            vec![
-                PathBuf::from("/private/tmp"),
-                PathBuf::from("/private/var/folders/fixture/T")
-            ]
-        );
-    }
-}
-
 impl std::fmt::Debug for PlatformEnvironment {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
@@ -1456,6 +1412,50 @@ mod cache_root_tests {
         assert_eq!(
             env.expand_placeholder("${GRADLE_USER_HOME}/caches"),
             Some(PathBuf::from(r"D:\BuildCaches\gradle\caches"))
+        );
+    }
+}
+
+#[cfg(test)]
+mod temporary_root_tests {
+    use super::*;
+    #[test]
+    fn simulated_roots_never_inherit_the_real_shared_temporary_directory() {
+        let env =
+            PlatformEnvironment::simulated(PathFlavor::Posix).with_temp_dir("/fixture/user-temp");
+        assert_eq!(
+            env.temporary_roots(),
+            vec![PathBuf::from("/fixture/user-temp")]
+        );
+        assert_eq!(env.current_user_id(), None);
+        assert_eq!(env.expand_placeholder("${SHARED_TEMP}"), None);
+    }
+    #[test]
+    fn shared_root_expansion_and_alias_deduplication_use_stated_platform_facts() {
+        let env = PlatformEnvironment::simulated(PathFlavor::Posix)
+            .with_platform(PlatformKind::Macos)
+            .with_temp_dir("/tmp")
+            .with_shared_temp_dir("/private/tmp")
+            .with_current_user_id(501);
+        assert_eq!(env.temporary_roots(), vec![PathBuf::from("/private/tmp")]);
+        assert_eq!(env.current_user_id(), Some(501));
+        assert_eq!(
+            env.expand_placeholder("${SHARED_TEMP}/node-compile-cache"),
+            Some(PathBuf::from("/private/tmp/node-compile-cache"))
+        );
+    }
+    #[test]
+    fn macos_data_volume_temp_aliases_normalize_only_stated_roots() {
+        let env = PlatformEnvironment::simulated(PathFlavor::Posix)
+            .with_platform(PlatformKind::Macos)
+            .with_temp_dir("/System/Volumes/Data/private/var/folders/fixture/T")
+            .with_shared_temp_dir("/System/Volumes/Data/private/tmp");
+        assert_eq!(
+            env.temporary_roots(),
+            vec![
+                PathBuf::from("/private/tmp"),
+                PathBuf::from("/private/var/folders/fixture/T")
+            ]
         );
     }
 }

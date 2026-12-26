@@ -64,7 +64,6 @@
   <PageHeader
     title="Sessions"
     subtitle="Claude Code and Codex sessions on this Mac, grouped by project. neati reads them and never changes or removes them."
-    icon={MessagesSquare}
   >
     {#snippet actions()}
       <Button

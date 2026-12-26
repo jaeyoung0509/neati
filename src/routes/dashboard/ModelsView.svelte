@@ -82,7 +82,6 @@
   <PageHeader
     title="Models"
     subtitle="Ollama, HuggingFace Hub, LM Studio, and Apple MLX downloaded model weights."
-    icon={Boxes}
   >
     {#snippet badge()}
       <Badge variant="outline" class="font-mono">

@@ -13,6 +13,8 @@ export interface SectionRoute {
   label: string;
   /** Listed under the section's More menu instead of as a tab. */
   more?: boolean;
+  /** What the view is for, in a few words, where the label alone is a noun. */
+  hint?: string;
 }
 
 export interface SectionDef {
@@ -30,8 +32,8 @@ export const SECTIONS: readonly SectionDef[] = [
     label: 'Home',
     routes: [
       { route: 'overview', label: 'Overview' },
-      { route: 'performance', label: 'Performance', more: true },
-      { route: 'disks', label: 'Disks', more: true },
+      { route: 'performance', label: 'Performance' },
+      { route: 'disks', label: 'Disks', more: true, hint: 'Free space on each volume' },
     ],
   },
   {
@@ -40,10 +42,10 @@ export const SECTIONS: readonly SectionDef[] = [
     routes: [
       { route: 'storage', label: 'Caches' },
       { route: 'developer-artifacts', label: 'Projects' },
-      { route: 'large-files', label: 'Large Files', more: true },
-      { route: 'applications', label: 'Apps', more: true },
-      { route: 'docker', label: 'Containers', more: true },
-      { route: 'models', label: 'Models', more: true },
+      { route: 'large-files', label: 'Large Files', more: true, hint: 'Big downloads, videos and installers' },
+      { route: 'applications', label: 'Apps', more: true, hint: 'Remove an app with its data' },
+      { route: 'docker', label: 'Containers', more: true, hint: 'Docker images, volumes and build cache' },
+      { route: 'models', label: 'Models', more: true, hint: 'Local AI models on this Mac' },
     ],
   },
   {
@@ -52,9 +54,9 @@ export const SECTIONS: readonly SectionDef[] = [
     routes: [
       { route: 'projects', label: 'Activity' },
       { route: 'sessions', label: 'Sessions' },
-      { route: 'development_servers', label: 'Ports', more: true },
-      { route: 'awake', label: 'Keep Awake', more: true },
-      { route: 'ai_control', label: 'Controls', more: true },
+      { route: 'development_servers', label: 'Ports', more: true, hint: 'See and stop local servers' },
+      { route: 'awake', label: 'Keep Awake', more: true, hint: 'Stop this Mac from sleeping' },
+      { route: 'ai_control', label: 'Controls', more: true, hint: 'Budgets, resources and safety checks' },
     ],
   },
   { id: 'settings', label: 'Settings', routes: [{ route: 'settings', label: 'Settings' }] },

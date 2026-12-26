@@ -58,7 +58,6 @@
   <PageHeader
     title="Containers"
     subtitle={status?.version || 'Inspect and safely prune Docker containers, build cache, and dangling images.'}
-    icon={Container}
   >
     {#snippet badge()}
       {#if status?.is_running}

@@ -198,8 +198,10 @@ describe('Storage scan summary', () => {
       settingsStore.settings = { ...previousSettings, quick_panel_sections: ['cleanup'] };
       const overview = render(OverviewView).body;
       expect(overview).toContain(status === 'stopped' ? 'Scan stopped' : 'Scan incomplete');
-      expect(markupDocument(overview).querySelector('button[aria-label="Open Clean"]')).not.toBeNull();
-      expect(overview).not.toContain("Open Clean in Clean");
+      // A paused scan continues from Clean; a stopped one starts again here.
+      const homeActions = Array.from(markupDocument(overview).querySelectorAll('button')).map(button => button.textContent?.trim());
+      expect(homeActions).toContain(status === 'stopped' ? 'Scan again' : 'Open Clean');
+      expect(homeActions).not.toContain('Review and clean');
       const quickDocument = markupDocument(render(QuickPanel).body);
       const quickSummary = quickDocument.querySelector('#quick-cleanup-summary')!;
       expect(quickSummary.textContent).toContain(status === 'stopped' ? 'Scan stopped' : 'Scan incomplete');
@@ -384,7 +386,10 @@ describe('StorageView CTA and responsive toolbar layout', () => {
     // Ensure responsive toolbar classes for 960x660 baseline
     expect(rendered.body).toContain('flex flex-col sm:flex-row sm:items-center justify-between gap-3');
     expect(rendered.body).toContain('aria-label="Cleanup selection and actions"');
-    expect(rendered.body).toContain('aria-label="Open storage settings"');
+    // macOS settings no longer sit beside the destructive action (#548).
+    const dock = rendered.body.split('aria-label="Cleanup selection and actions"')[1] ?? '';
+    expect(rendered.body).toContain('Storage Settings');
+    expect(dock).not.toContain('Storage Settings');
   });
 
   it('renders the same clean action when rebuildable items are selected', () => {

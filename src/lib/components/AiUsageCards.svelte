@@ -94,11 +94,11 @@
               <div class="flex justify-between gap-3 text-meta">
                 <span class="truncate text-muted-foreground">{usageWindow.label}</span>
                 <span class="shrink-0 tabular-nums">
-                  <AnimatedValue value={hasReading ? `${Math.round(usageWindow.used_percent!)}% used` : '—'} />
+                  <AnimatedValue value={!hasReading ? '—' : usageWindow.used_percent! >= 100 ? 'Limit reached' : `${Math.round(usageWindow.used_percent!)}% used`} class={hasReading && usageWindow.used_percent! >= 100 ? 'font-medium text-warning' : ''} />
                 </span>
               </div>
               {#if hasReading}
-                <ProgressBar value={usageWindow.used_percent!} height="h-1.5" />
+                <ProgressBar value={usageWindow.used_percent!} height="h-1.5" color={usageWindow.used_percent! >= 100 ? 'bg-warning' : 'bg-primary'} />
               {:else}
                 <div class="meter-track h-1.5 rounded-full" aria-hidden="true"></div>
               {/if}
@@ -193,11 +193,11 @@
       {/if}
 
       {#if !loading && provider.id === 'codex' && provider.summary.lifetime_tokens != null}
-        <div class="mt-auto grid grid-cols-3 gap-2 border-t border-border pt-3 text-center">
+        <div class="mt-auto pt-4"><div class="grid grid-cols-3 gap-2 border-t border-border pt-3 text-center">
           <div><p class="text-caption text-muted-foreground">Lifetime</p><p class="text-meta font-medium tabular-nums">{formatTokens(provider.summary.lifetime_tokens)}</p></div>
           <div><p class="text-caption text-muted-foreground">Recent 7 days</p><p class="text-meta font-medium tabular-nums">{formatTokens(provider.summary.last_7d_tokens)}</p></div>
           <div><p class="text-caption text-muted-foreground">Streak</p><p class="text-meta font-medium tabular-nums">{provider.summary.current_streak_days ?? '—'}d</p></div>
-        </div>
+        </div></div>
       {/if}
     </Card>
   {/each}

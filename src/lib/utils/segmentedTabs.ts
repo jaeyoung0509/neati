@@ -1,5 +1,6 @@
 interface SegmentedTabItem {
   id: string;
+  disabled?: boolean;
 }
 
 export function handleSegmentedTabKeydown(
@@ -11,15 +12,20 @@ export function handleSegmentedTabKeydown(
 ) {
   if (tabs.length === 0) return;
 
-  let nextIndex = currentIndex;
+  // A disabled tab cannot take focus, so arrows step over it (#548).
+  const enabled = tabs.flatMap((tab, index) => (tab.disabled ? [] : [index]));
+  if (enabled.length === 0) return;
+  const position = enabled.indexOf(currentIndex);
+
+  let nextIndex: number;
   if (event.key === 'ArrowRight') {
-    nextIndex = (currentIndex + 1) % tabs.length;
+    nextIndex = enabled[(position + 1) % enabled.length];
   } else if (event.key === 'ArrowLeft') {
-    nextIndex = (currentIndex - 1 + tabs.length) % tabs.length;
+    nextIndex = enabled[(position - 1 + enabled.length) % enabled.length];
   } else if (event.key === 'Home') {
-    nextIndex = 0;
+    nextIndex = enabled[0];
   } else if (event.key === 'End') {
-    nextIndex = tabs.length - 1;
+    nextIndex = enabled[enabled.length - 1];
   } else {
     return;
   }

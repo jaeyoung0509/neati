@@ -8,6 +8,7 @@
   interface MenuItem {
     id: string;
     label: string;
+    hint?: string;
     badge?: string;
     disabled?: boolean;
     title?: string;
@@ -39,6 +40,11 @@
     }
   }
 
+  function closeOnFocusLeave(event: FocusEvent) {
+    const next = event.relatedTarget;
+    if (menu?.open && next instanceof Node && !menu.contains(next)) menu.open = false;
+  }
+
   function closeOnOutsideClick(event: MouseEvent) {
     if (menu?.open && !menu.contains(event.target as Node)) menu.open = false;
   }
@@ -48,7 +54,7 @@
 
 <svelte:document onkeydown={closeOnEscape} />
 
-<details bind:this={menu} class="relative">
+<details bind:this={menu} class="relative" onfocusout={closeOnFocusLeave}>
   <summary
     class="flex cursor-pointer list-none items-center gap-1 rounded-md px-2 py-1.5 text-meta text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden"
     aria-label={`More ${sectionLabel} views`}
@@ -58,22 +64,22 @@
     <ChevronDown size={13} aria-hidden="true" />
   </summary>
   <ul
-    class="absolute right-0 z-20 mt-1 min-w-44 rounded-lg border border-border bg-card p-1 shadow-lg"
+    class="absolute left-0 z-20 mt-1 w-72 max-w-[calc(100vw-6rem)] rounded-xl border border-border bg-card p-1.5 shadow-lg"
     aria-label={`More ${sectionLabel} views`}
   >
     {#each items as item (item.id)}
       <li>
         <button
           type="button"
-          class={`flex w-full items-center justify-between gap-3 rounded-md px-2.5 py-1.5 text-left text-meta hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 ${item.id === activeId ? 'font-semibold text-foreground' : 'text-foreground'}`}
+          class={`flex w-full items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-left text-meta hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 ${item.id === activeId ? 'font-semibold text-foreground' : 'text-foreground'}`}
           aria-current={item.id === activeId ? 'page' : undefined}
           disabled={item.disabled}
           title={item.title}
           onclick={() => choose(item.id)}
         >
-          <span>{item.label}</span>
+          <span class="min-w-0"><span class="block font-medium">{item.label}</span>{#if item.hint}<span class="block text-caption font-normal text-muted-foreground">{item.hint}</span>{/if}</span>
           {#if item.badge}
-            <span class="rounded border border-border px-1 text-caption text-muted-foreground">{item.badge}</span>
+            <span class="shrink-0 rounded border border-border px-1 text-caption font-normal text-muted-foreground">{item.badge}</span>
           {/if}
         </button>
       </li>

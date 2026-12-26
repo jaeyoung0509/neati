@@ -20,15 +20,9 @@
   import EmptyState from '../../lib/components/EmptyState.svelte';
   import MetricTile from '../../lib/components/metrics/MetricTile.svelte';
   import MetricSparkline from '../../lib/components/metrics/MetricSparkline.svelte';
-  import MemoryPanel from '../../lib/components/performance/MemoryPanel.svelte';
   import RippleScene from '../../lib/components/RippleScene.svelte';
   import AnimatedValue from '../../lib/components/AnimatedValue.svelte';
-  import {
-    Gauge,
-    HardDrive,
-    Moon,
-    RefreshCw,
-  } from '@lucide/svelte';
+  import { HardDrive, Moon, RefreshCw } from '@lucide/svelte';
 
   interface Props {
     onNavigateTab?: (tab: string) => void;
@@ -36,7 +30,6 @@
 
   let { onNavigateTab }: Props = $props();
 
-  let reviewOpen = $state(false);
   let refreshing = $state(false);
   let disk = $derived(memoryStore.disk);
 
@@ -48,10 +41,6 @@
     } finally { refreshing = false; }
   }
 
-  function reviewResources() {
-    reviewOpen = !reviewOpen;
-    if (reviewOpen && memoryAvailable) void memoryStore.refreshMemory();
-  }
 
   let settings = $derived(settingsStore.settings);
   // Clean covers application and tool caches. Project build output is found
@@ -86,15 +75,23 @@
   let cleanupBusy = $derived(
     cleanupState === 'scanning' || cleanupState === 'refreshing' || cleanupState === 'cleaning'
   );
-  let cleanupActionLabel = $derived(
-    cleanupState === 'cleaning'
-      ? 'View cleanup'
-      : cleanupBusy
-        ? 'View scan'
-        : cleanupState === 'ready' || (cleanupState === 'partial' && quickCleanableBytes > 0)
-          ? 'Review'
-          : 'Open Clean'
-  );
+  /**
+   * The one action of Home (#548): review what can be cleaned, or get a scan
+   * when there is nothing current to review.
+   */
+  let cleanupAction = $derived.by((): { label: string; run: () => void } => {
+    const open = () => onNavigateTab?.('storage');
+    if (cleanupState === 'cleaning') return { label: 'View cleanup', run: open };
+    if (cleanupBusy) return { label: 'View scan', run: open };
+    if (cleanupState === 'ready' || (cleanupState === 'partial' && quickCleanableBytes > 0)) {
+      return { label: 'Review and clean', run: open };
+    }
+    // A paused scan can continue from Clean; starting over here would drop it.
+    if (['unknown', 'stale', 'failed', 'stopped'].includes(cleanupState)) {
+      return { label: cleanupState === 'unknown' ? 'Scan storage' : 'Scan again', run: () => void scanStore.runScan() };
+    }
+    return { label: 'Open Clean', run: open };
+  });
 
   let cleanupValue = $derived.by(() => {
     switch (cleanupState) {
@@ -115,11 +112,13 @@
     switch (cleanupState) {
       case 'unavailable': return platformCapabilitiesStore.feature('cleanup')?.reason ?? 'Cleanup is not available here.';
       case 'unknown': return 'No storage inventory has been measured yet.';
-      case 'stale': return 'Scan again before reviewing cleanup.';
+      case 'stale': return 'The last scan is out of date.';
       case 'failed': return 'Scan could not finish. Open Clean for details.';
       case 'paused':
       case 'stopped': return scanCompletionNotice(scanStore.discovery) ?? '';
-      case 'partial': return 'Some locations were not checked. Review measured items.';
+      case 'partial': return quickCleanableBytes > 0
+        ? 'Some locations weren’t checked, so there may be more.'
+        : 'Some locations weren’t checked.';
       case 'ready': return 'Safe development and app caches neati can reclaim.';
       case 'clean': return 'Nothing verifiably cleanable in the last measured inventory.';
       default: return '';
@@ -143,7 +142,7 @@
     let stopFreshness: (() => void) | undefined;
     let polling = false;
     // Saved project folders feed one-button Clean (#494); scan them once.
-    if (projectCleanupStore.phase === 'idle' && projectCleanupStore.hasSavedFolders) {
+    if (projectCleanupStore.needsRefresh && projectCleanupStore.hasSavedFolders) {
       void projectCleanupStore.refresh();
     }
 
@@ -188,7 +187,6 @@
   <PageHeader
     title="Home"
     subtitle="Storage, running apps, and system activity in one place."
-    icon={Gauge}
   >
     {#snippet actions()}
       <Button
@@ -214,7 +212,7 @@
         <HardDrive size={16} class="text-primary shrink-0" aria-hidden="true" />
         <span class="text-meta font-medium text-foreground">Cleanable storage</span>
         {#if scannedAgo && !cleanupBusy && cleanupState !== 'stale' && cleanupState !== 'failed'}
-          <span class="text-caption text-muted-foreground">Scanned {scannedAgo}</span>
+          <span class="text-caption text-muted-foreground">Scanned {scannedAgo.toLowerCase()}</span>
         {/if}
       </div>
       {#if cleanupBusy}
@@ -223,34 +221,26 @@
           <span class="min-w-0">{cleanupState === 'cleaning' ? 'Cleaning safe caches…' : scanStore.isRefreshingAfterClean ? 'Checking storage after cleanup…' : 'Checking storage…'}</span>
         </p>
       {:else}
-        <p class="{cleanupState === 'ready' || cleanupState === 'clean' || (cleanupState === 'partial' && quickCleanableBytes > 0) ? 'overview-hero-value font-medium' : 'text-body font-semibold'} tabular-nums text-foreground"><AnimatedValue value={cleanupValue} /></p>
+        <p class="{cleanupState === 'ready' || cleanupState === 'clean' || (cleanupState === 'partial' && quickCleanableBytes > 0) ? 'overview-hero-value' : 'text-body font-semibold'} tabular-nums text-foreground"><AnimatedValue value={cleanupValue} /></p>
         <p class="text-meta text-muted-foreground break-words">{cleanupDetail}</p>
       {/if}
     </div>
     <div class="flex flex-wrap items-center gap-2">
-      <Button variant="primary" size="md" onclick={reviewResources} aria-expanded={reviewOpen} aria-controls="overview-resource-review" aria-label={reviewOpen ? "Close resource review" : "Review storage and running apps"}>
-        {reviewOpen ? 'Close review' : 'Review resources'}
+      <Button variant="primary" size="md" disabled={!cleanupAvailable} onclick={cleanupAction.run}>
+        {cleanupAction.label}
       </Button>
-      {#if (cleanupState === 'ready' || cleanupState === 'partial') && scanStore.selectedCount > 0}
+      <Button variant="ghost" size="md" disabled={!memoryAvailable} onclick={() => onNavigateTab?.('memory')}>
+        Running apps…
+      </Button>
+      {#if (cleanupState === 'ready' || cleanupState === 'partial') && scanStore.selectedCount > 0 && scanStore.reclaimableBytes !== quickCleanableBytes}
         <span class="text-meta text-muted-foreground whitespace-nowrap">
           {scanStore.selectedCount} selected · {formatBytes(scanStore.reclaimableBytes)}
         </span>
       {/if}
-      <Button
-        variant="ghost"
-        size="md"
-        disabled={!cleanupAvailable}
-        onclick={() => onNavigateTab?.('storage')}
-        aria-label={cleanupActionLabel === 'Open Clean' ? cleanupActionLabel : `${cleanupActionLabel} in Clean`}
-        class="gap-1.5"
-      >
-        <span>{cleanupActionLabel}</span>
-      </Button>
     </div>
     {#if !projectFoldersUnscanned && projectCleanupStore.phase === 'ready' && projectCleanupStore.selectedBytes > 0}
       <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-meta text-muted-foreground">
         <span>Project folders · <span class="font-medium tabular-nums text-foreground">{formatBytes(projectCleanupStore.selectedBytes)}</span> ready, cleaned with the caches.</span>
-        <Button variant="ghost" size="sm" onclick={() => onNavigateTab?.('storage')}>Review in Clean</Button>
       </div>
     {:else if !projectFoldersUnscanned && projectCleanupStore.phase === 'scanning'}
       <p class="flex items-center gap-1.5 text-meta text-muted-foreground" role="status">
@@ -260,7 +250,7 @@
     {/if}
     {#if projectFoldersUnscanned && !cleanupBusy}
       <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-meta text-muted-foreground">
-        <span>Project build folders are not scanned yet.</span>
+        <span>Build output in your projects isn’t counted yet.</span>
         <Button variant="ghost" size="sm" onclick={() => onNavigateTab?.('developer-artifacts')}>Add a projects folder</Button>
       </div>
     {/if}
@@ -337,35 +327,8 @@
     </MetricTile>
   </section>
 
-  {#if reviewOpen}
-    <section id="overview-resource-review" class="resource-review space-y-4 rounded-xl border border-border bg-card p-4" aria-label="Resource review">
-      <div class="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 class="text-sm font-semibold">Resource review</h2>
-          <p class="mt-1 text-meta text-muted-foreground">Review disk caches, then quit apps you no longer need to reduce CPU and memory use.</p>
-        </div>
-        <Button variant="ghost" size="sm" onclick={() => (reviewOpen = false)}>Close review</Button>
-      </div>
-      <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-secondary/60 p-3">
-        <div class="min-w-0">
-          <p class="text-body font-medium">Storage · {cleanupBusy ? 'Checking…' : cleanupValue}</p>
-          <p class="text-meta text-muted-foreground">{cleanupBusy ? 'Wait for the current operation to finish.' : cleanupDetail}</p>
-        </div>
-        <Button variant="primary" size="sm" disabled={!cleanupAvailable} onclick={() => onNavigateTab?.('storage')}>{cleanupActionLabel}</Button>
-      </div>
-      <div class="space-y-3">
-        <h3 class="text-body font-semibold">Running apps</h3>
-        {#if memoryAvailable}
-          <MemoryPanel compact />
-        {:else}
-          <p class="text-meta text-muted-foreground">{platformCapabilitiesStore.feature('memory_metrics')?.reason ?? 'App memory readings are unavailable.'}</p>
-        {/if}
-      </div>
-    </section>
-  {/if}
-
   <!-- Keep Awake, kept compact: state plus one action. -->
-  <section class="rounded-xl border border-border bg-card p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3" aria-label="Keep Awake">
+  <section class="surface-raised rounded-xl border border-border bg-card p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3" aria-label="Keep Awake">
     <div class="flex items-center gap-2.5 min-w-0">
       <Moon size={16} class="text-muted-foreground shrink-0" aria-hidden="true" />
       <div class="min-w-0">
@@ -379,7 +342,7 @@
               · ends in {formatCountdown(Math.max(0, Math.floor(awake.manual_expires_at / 1000) - Math.floor(Date.now() / 1000)))}
             {/if}
           {:else}
-            {awake.active_rules_count === 0 ? 'No rules enabled; sleep is allowed.' : `${awake.active_rules_count} enabled rule(s); nothing matched.`}
+            {awake.active_rules_count === 0 ? 'No rules enabled; sleep is allowed.' : `${awake.active_rules_count} ${awake.active_rules_count === 1 ? 'rule' : 'rules'} on; nothing matches now.`}
           {/if}
         </p>
       </div>

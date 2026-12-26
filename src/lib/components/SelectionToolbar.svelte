@@ -50,7 +50,7 @@
 <div
   role="group"
   aria-label="Cleanup selection and actions"
-  class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-border bg-card p-3 {className}"
+  class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-border bg-card py-3 pl-5 pr-3 {className}"
 >
   <div class="min-w-0">
   <div class="flex flex-wrap items-center gap-2">
@@ -103,7 +103,7 @@
       {/if}
       selected
       {#if selectedBytes > 0}
-        · <span class="tabular-nums font-semibold text-foreground"><ByteValue bytes={selectedBytes} /></span>
+        · <span class="text-sm tabular-nums font-semibold text-foreground"><ByteValue bytes={selectedBytes} /></span>
       {:else if selectedCount > manualCount}
         · <span>Reclaim size not estimated</span>
       {/if}
@@ -129,7 +129,7 @@
     {/if}
   </div>
 
-  {#if onAction}<p class="mt-1 text-meta text-muted-foreground">Selected data is permanently deleted. Caches may rebuild.</p>{/if}
+  {#if onAction}<p class="mt-1 text-meta text-muted-foreground">Deleted permanently. Your tools rebuild or download it when needed.</p>{/if}
   </div>
 
   <div class="flex items-center gap-2 shrink-0">

@@ -12,6 +12,7 @@
   import LoadingActionContent from '../../lib/components/LoadingActionContent.svelte';
   import Button from '../../lib/components/Button.svelte';
   import Card from '../../lib/components/Card.svelte';
+  import PageHeader from '../../lib/components/PageHeader.svelte';
   import RemovalOutcomeCard from '../../lib/components/RemovalOutcomeCard.svelte';
   import InlineNotice from '../../lib/components/InlineNotice.svelte';
   import AppLeftoverReview from '../../lib/components/AppLeftoverReview.svelte';
@@ -36,16 +37,7 @@
   import { platformCapabilitiesStore } from '../../lib/stores/platformCapabilities.svelte';
   import { platformContextStore } from '../../lib/stores/platformContext.svelte';
   import { canReveal, revealUnavailableReason, runReveal } from '../../lib/utils/reveal';
-  import {
-    AlertCircle,
-    AppWindow,
-    CheckCircle2,
-    FolderOpen,
-    RefreshCw,
-    Search,
-    ShieldAlert,
-    ShieldCheck,
-  } from '@lucide/svelte';
+  import { AlertCircle, AppWindow, FolderOpen, RefreshCw, Search, ShieldAlert, ShieldCheck } from '@lucide/svelte';
 
   interface Props {
     onBack: () => void;
@@ -299,20 +291,12 @@
 </script>
 
 <div class="space-y-5">
-  <div class="flex items-start gap-3">
-    <div class="min-w-0 flex-1">
-      <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <h1 class="text-title font-semibold tracking-tight">Apps</h1>
-        <div class="flex shrink-0 items-center gap-1.5 text-meta text-muted-foreground">
-          <ShieldCheck size={14} class="text-success" />
-          <span>{isUninstallAvailable ? 'Permanently deletes the app and selected data' : 'Application inventory'}</span>
-        </div>
-      </div>
-      <p class="mt-1 text-meta text-muted-foreground">
-        Inspect installed applications and the related data neati can identify.
-      </p>
-    </div>
-  </div>
+  <PageHeader
+    title="Apps"
+    subtitle={isUninstallAvailable
+      ? 'Installed apps and the data neati can link to them. Uninstalling deletes the app and the data you select, permanently.'
+      : 'Installed apps and the data neati can link to them.'}
+  />
 
   {#if platformCapabilitiesStore.error && !platformCapabilitiesStore.capabilities}
     <InlineNotice

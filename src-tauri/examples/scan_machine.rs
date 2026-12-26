@@ -310,28 +310,6 @@ fn root_class(path: &str) -> &'static str {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::root_class;
-
-    #[test]
-    fn coverage_root_classes_never_echo_private_path_components() {
-        assert_eq!(
-            root_class("/Users/secret/Library/Group Containers/group.secret/Library/Caches"),
-            "group_container"
-        );
-        assert_eq!(
-            root_class("/Users/secret/Library/Containers/com.secret/Data/Library/Caches"),
-            "container"
-        );
-        assert_eq!(
-            root_class("/Users/secret/Library/Caches/secret"),
-            "user_cache"
-        );
-        assert_eq!(root_class("C:\\Users\\secret\\AppData\\Local"), "other");
-    }
-}
-
 fn scan_providers(
     embedded: &SignatureRegistry,
     environment: &PlatformEnvironment,
@@ -450,4 +428,26 @@ fn scan_containers(environment: &PlatformEnvironment) -> serde_json::Value {
             "cleanable_bytes": orbstack_items.iter().map(|item| item.cleanable_bytes()).sum::<u64>(),
         },
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::root_class;
+
+    #[test]
+    fn coverage_root_classes_never_echo_private_path_components() {
+        assert_eq!(
+            root_class("/Users/secret/Library/Group Containers/group.secret/Library/Caches"),
+            "group_container"
+        );
+        assert_eq!(
+            root_class("/Users/secret/Library/Containers/com.secret/Data/Library/Caches"),
+            "container"
+        );
+        assert_eq!(
+            root_class("/Users/secret/Library/Caches/secret"),
+            "user_cache"
+        );
+        assert_eq!(root_class("C:\\Users\\secret\\AppData\\Local"), "other");
+    }
 }

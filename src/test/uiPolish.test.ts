@@ -159,12 +159,12 @@ describe('cleanup result feedback', () => {
       props: { result: result('success', true), onClose: () => undefined },
     });
     expect(success.body).toContain('Cleanup complete');
-    expect(success.body).toContain('Selected cleanup actions finished');
+    expect(success.body).toContain('Everything you selected was permanently removed');
 
     const partial = render(CleanResultModal, {
       props: { result: result('partial', true, 'one file was locked'), onClose: () => undefined },
     });
-    expect(partial.body).toContain('Some items could not be cleaned');
+    expect(partial.body).toContain('Some items were kept');
     expect(partial.body).toContain('Review the items that were kept or could not be cleaned');
 
     const failedResult = result('failed', false, 'Permission denied (os error 13)');
@@ -216,7 +216,7 @@ describe('cleanup result feedback', () => {
       props: { result: mixed, onClose: () => undefined },
     });
 
-    expect(rendered.body).toContain('Some items could not be cleaned');
+    expect(rendered.body).toContain('Some items were kept');
     expect(rendered.body).toContain('1 partly cleaned · 1 failed · 0 skipped');
     expect(rendered.body).toContain('1 item needs attention');
     expect(rendered.body).toContain('1 item failed');

@@ -7,6 +7,7 @@
   import { prefersReducedMotion } from 'svelte/motion';
   import type { CategoryResult, DashboardRoute, DashboardTab, PlatformCapabilities } from '../../lib/models/types';
   import { scanStore } from '../../lib/stores/scan.svelte';
+  import { projectCleanupStore } from '../../lib/stores/projectCleanup.svelte';
   import { awakeStore } from '../../lib/stores/awake.svelte';
   import { settingsStore } from '../../lib/stores/settings.svelte';
   import { updateStore } from '../../lib/stores/updates.svelte';
@@ -109,6 +110,7 @@
     return {
       id: entry.route,
       label: entry.label,
+      hint: entry.hint,
       badge: dashboardStage(entry.route) === 'beta' ? 'Beta' : undefined,
       disabled: !isRouteAvailable(entry.route),
       title: routeUnavailableReason(entry.route) ?? (dashboardStage(entry.route) === 'beta' ? BETA_NOTE : undefined),
@@ -319,14 +321,14 @@
         </Button>
     </div>
 
-    <div class="min-h-0 flex-1 overflow-y-auto scroll-stable">
+    <div class="min-h-0 flex-1 overflow-y-auto">
       <!-- Navigation Links -->
       <nav class="space-y-0.5 no-drag" aria-label="Main Navigation">
         {#each mainSections as section (section.id)}
           {@const Icon = sectionIcons[section.id]}
           {@const available = isSectionAvailable(section)}
           {@const active = currentSection.id === section.id}
-          {@const reclaimable = section.id === 'clean' ? scanStore.reclaimableBytes : 0}
+          {@const reclaimable = section.id === 'clean' ? scanStore.reclaimableBytes + projectCleanupStore.selectedBytes : 0}
           <button
             type="button"
             onclick={() => selectSection(section)}
@@ -341,7 +343,7 @@
                 ? 'text-muted-foreground hover:text-foreground hover:bg-card'
                 : 'text-muted-foreground/50 cursor-not-allowed'}"
           >
-                        <Icon size={17} strokeWidth={1.75} class="shrink-0" />
+            <Icon size={17} strokeWidth={1.75} class="shrink-0" />
             {#if !sidebarCollapsed}
               <span class="truncate">{section.label}</span>
             {/if}
@@ -373,6 +375,7 @@
             Preferences
           </div>
         {/if}
+        <nav class="no-drag" aria-label="Preferences">
         <button
           type="button"
           onclick={() => selectTab('settings')}
@@ -384,11 +387,12 @@
             ? 'bg-accent text-primary font-semibold'
             : 'text-muted-foreground hover:text-foreground hover:bg-card'}"
         >
-                    <Settings size={17} strokeWidth={1.75} class="shrink-0" />
+          <Settings size={17} strokeWidth={1.75} class="shrink-0" />
           {#if !sidebarCollapsed}
             <span>Settings</span>
           {/if}
         </button>
+        </nav>
       </div>
       <div
         class="{sidebarCollapsed ? 'justify-center px-0' : 'px-2.5'} py-2 rounded-lg bg-card/70 border border-border text-meta text-muted-foreground flex items-center gap-2"
@@ -410,7 +414,7 @@
   </aside>
 
   <!-- Main Content Area with fluid native transition -->
-  <main bind:this={contentColumn} class="@container min-w-0 flex-1 h-full overflow-y-auto scroll-stable scroll-pb-24 {overlayTitleBar ? 'pt-10' : ''}">
+  <main bind:this={contentColumn} class="@container min-w-0 flex-1 h-full overflow-y-auto scroll-stable scroll-pb-24 {overlayTitleBar ? 'pt-7' : ''}">
     {#if !capabilitiesReady}
       <div class="flex h-full items-center justify-center text-body text-muted-foreground p-4 @2xl:p-6">Loading platform capabilities…</div>
     {:else if capabilitiesFailed}
@@ -444,14 +448,15 @@
     {:else}
       <div class="p-4 @2xl:p-6">
         {#if showSectionTabs}
-          <div class="mb-4 flex items-end gap-2">
+          <!-- The rule spans the strip, so More reads as part of it. -->
+          <div class="mb-5 flex items-center gap-4 border-b border-border">
             <SegmentedTabs
               tabs={sectionTabs}
               activeTab={currentSectionTab}
               onSelect={(route) => selectTab(route)}
               ariaLabel={`${currentSection.label} views`}
               appearance="underline"
-              class="min-w-0 flex-1"
+              class="min-w-0 !border-b-0"
             />
             {#if sectionMoreItems.length > 0}
               <SectionMoreMenu

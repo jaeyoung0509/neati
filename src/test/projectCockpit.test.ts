@@ -131,7 +131,8 @@ describe('Project Cockpit', () => {
     expect(rendered.body).toContain('aria-orientation="horizontal"');
     expect(rendered.body).toContain('id="ai-activity-tab-usage" role="tab" aria-selected="true"');
     expect(rendered.body).toContain('Usage');
-    expect(rendered.body).toContain('Projects');
+    // "Projects" is Clean's view; this tab lists observed workspaces (#548).
+    expect(rendered.body).toContain('Workspaces');
     expect(rendered.body).not.toContain('Tool Adapters');
     expect(rendered.body).not.toContain('Local only');
     expect(rendered.body).not.toContain('Canonical projects');

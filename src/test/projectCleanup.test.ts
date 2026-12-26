@@ -72,6 +72,38 @@ describe('one-button Clean with project build output (#494)', () => {
     });
   });
 
+  it('removes exactly what was approved, whatever is selected afterwards (#547)', async () => {
+    stubPreviewSettings(['/Users/mock/Myproject']);
+    await withProjectFolders(['/Users/mock/Myproject'], async () => {
+      const store = new ProjectCleanupStore(() => null);
+      await store.refresh();
+      const approved = store.items.slice(0, 1).map((item) => item.id);
+      store.selectedIds = [];
+      const removal = await store.clean(approved);
+      expect(removal?.items.map((item) => item.item_id)).toEqual(approved);
+    });
+  });
+
+  it('removes nothing when a new check replaced the reviewed folders (#547)', async () => {
+    stubPreviewSettings(['/Users/mock/Myproject']);
+    await withProjectFolders(['/Users/mock/Myproject'], async () => {
+      const store = new ProjectCleanupStore(() => null);
+      await store.refresh();
+      const before = store.items.length;
+      expect(await store.clean(['an-id-from-an-older-scan'])).toBeNull();
+      expect(store.error).toContain('changed after you reviewed them');
+      expect(store.items).toHaveLength(before);
+    });
+  });
+
+  it('asks for a new check after another view changed the folders (#548)', async () => {
+    const store = new ProjectCleanupStore(() => null);
+    await store.refresh();
+    expect(store.needsRefresh).toBe(false);
+    store.invalidate();
+    expect(store.needsRefresh).toBe(true);
+  });
+
   it('refuses to delete while neati shows preview data', async () => {
     stubPreviewSettings(['/Users/mock/Myproject']);
     await withProjectFolders(['/Users/mock/Myproject'], async () => {
@@ -85,7 +117,7 @@ describe('one-button Clean with project build output (#494)', () => {
 
   it('renders the not-scanned, scanning and ready states', () => {
     withProjectFolders([], () => {
-      expect(render(ProjectBuildOutputCard).body).toContain('Not scanned');
+      expect(render(ProjectBuildOutputCard).body).toContain('Add the folder that holds your projects');
     });
     withProjectFolders(['/Users/mock/Myproject'], () => {
       projectCleanupStore.phase = 'scanning';

@@ -127,8 +127,6 @@
 </div>
 
 <style>
-  .category-row { padding: 8px 12px 8px 8px; }
-  .category-row + :global(.category-row) { border-top: 1px solid hsl(var(--border)); }
   .category-detail { min-height: 44px; padding: 4px; scroll-margin-block: 16px 112px; }
   .category-amount { width: 112px; }
   @container (max-width: 560px) {

@@ -66,9 +66,7 @@
       <span>{tab.label}</span>
       {#if tab.badge !== undefined}
         <span
-          class="ml-1 px-1.5 py-0.5 rounded-full text-micro font-mono {isSelected
-            ? "bg-card text-foreground"
-            : "bg-secondary text-muted-foreground"}"
+          class="rounded border border-border px-1 text-caption font-normal text-muted-foreground"
         >
           {tab.badge}
         </span>

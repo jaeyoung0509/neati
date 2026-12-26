@@ -5,7 +5,7 @@
 //! the backend to consume that lease with an explicit graceful/force mode.
 
 use crate::process_owner::ProcessOwner;
-use std::collections::{HashMap, VecDeque};
+use neati_core::domain::LeaseStore;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -26,22 +26,11 @@ pub struct MemoryTerminationLease {
     pub id: String,
     pub group: String,
     pub members: Vec<MemoryLeaseMember>,
-    pub created_at: Instant,
     pub can_terminate: bool,
     pub force_authorized: bool,
 }
 
-impl MemoryTerminationLease {
-    pub fn is_expired(&self, now: Instant) -> bool {
-        now.saturating_duration_since(self.created_at) >= LEASE_TTL
-    }
-}
-
-pub struct MemoryTerminationStore {
-    capacity: usize,
-    leases: HashMap<String, MemoryTerminationLease>,
-    order: VecDeque<String>,
-}
+pub struct MemoryTerminationStore(LeaseStore<MemoryTerminationLease, Instant, Duration>);
 
 impl Default for MemoryTerminationStore {
     fn default() -> Self {
@@ -59,80 +48,38 @@ pub struct CreateMemoryLeaseParams {
 
 impl MemoryTerminationStore {
     pub fn new(capacity: usize) -> Self {
-        Self {
-            capacity: capacity.max(1),
-            leases: HashMap::new(),
-            order: VecDeque::new(),
-        }
+        Self(LeaseStore::new(capacity, LEASE_TTL))
     }
 
     pub fn create_lease(&mut self, params: CreateMemoryLeaseParams) -> String {
-        self.prune_stale(params.now);
         let id = uuid::Uuid::new_v4().to_string();
         let lease = MemoryTerminationLease {
             id: id.clone(),
             group: params.group,
             members: params.members,
-            created_at: params.now,
             can_terminate: params.can_terminate,
             force_authorized: params.force_authorized,
         };
-        while self.leases.len() >= self.capacity {
-            if let Some(oldest) = self.order.pop_front() {
-                self.leases.remove(&oldest);
-            } else {
-                break;
-            }
-        }
-        self.leases.insert(id.clone(), lease);
-        self.order.push_back(id.clone());
+        self.0.insert(id.clone(), lease, params.now);
         id
     }
 
     /// One-shot consumption. Expired or missing leases return `None` and are
     /// removed so storage never grows without bound.
     pub fn take_lease(&mut self, id: &str, now: Instant) -> Option<MemoryTerminationLease> {
-        self.prune_stale(now);
-        let lease = self.leases.remove(id)?;
-        self.order.retain(|item| item != id);
-        if lease.is_expired(now) {
-            return None;
-        }
-        Some(lease)
+        self.0.take(id, now)
     }
 
     pub fn peek_lease(&self, id: &str, now: Instant) -> Option<&MemoryTerminationLease> {
-        let lease = self.leases.get(id)?;
-        if lease.is_expired(now) {
-            return None;
-        }
-        Some(lease)
-    }
-
-    pub fn prune_stale(&mut self, now: Instant) {
-        let expired: Vec<String> = self
-            .leases
-            .iter()
-            .filter_map(|(id, lease)| {
-                if lease.is_expired(now) {
-                    Some(id.clone())
-                } else {
-                    None
-                }
-            })
-            .collect();
-        for id in expired {
-            self.leases.remove(&id);
-            self.order.retain(|item| item != &id);
-        }
+        self.0.peek(id, now)
     }
 
     pub fn len(&self) -> usize {
-        self.leases.len()
+        self.0.len()
     }
 
     pub fn is_empty(&self) -> bool {
-        self.leases.is_empty()
+        self.0.is_empty()
     }
 }
 

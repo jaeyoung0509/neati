@@ -17,11 +17,13 @@
 //! - [`identity`] — whether a path still names the file that was measured
 //! - [`paths`] — path values whose invariants are enforced at construction
 //! - [`observation`] — how far a reading may be trusted, and how long
+//! - [`lease`] — how long, and how often, something shown may be acted on
 
 pub mod category;
 pub mod cleanup;
 pub mod error;
 pub mod identity;
+pub mod lease;
 pub mod observation;
 pub mod paths;
 pub mod platform;
@@ -35,6 +37,7 @@ pub use cleanup::{
 };
 pub use error::{NeatiError, NeatiResult};
 pub use identity::{CleanupIdentity, FileIdentity, ModifiedStamp, ReviewedFileIdentity};
+pub use lease::LeaseStore;
 pub use observation::{is_within_window, ObservationQuality};
 pub use paths::{AbsolutePath, CanonicalPath, PathViolation};
 pub use platform::{

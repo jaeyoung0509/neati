@@ -7,7 +7,7 @@
   import CpuPanel from '../../lib/components/performance/CpuPanel.svelte';
   import MemoryPanel from '../../lib/components/performance/MemoryPanel.svelte';
   import BatteryPanel from '../../lib/components/performance/BatteryPanel.svelte';
-  import { Activity, Battery, Cpu, MemoryStick } from '@lucide/svelte';
+  import { Battery, Cpu, MemoryStick } from '@lucide/svelte';
 
   type PerformanceTab = 'cpu' | 'memory' | 'battery';
 
@@ -97,7 +97,6 @@
   <PageHeader
     title={standaloneMemory ? 'Memory' : 'Performance'}
     subtitle={standaloneMemory ? undefined : 'CPU, memory, and battery readings measured on this machine.'}
-    icon={standaloneMemory ? MemoryStick : Activity}
   />
 
   {#if !standaloneMemory}

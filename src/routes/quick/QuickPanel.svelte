@@ -497,7 +497,7 @@
         onclick={() => {
           if (cleanupAvailable) void scanStore.runScan();
         }}
-        class="p-1 rounded-md hover:bg-accent text-muted-foreground hover:text-foreground transition-colors duration-fast disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        class="flex h-7 w-7 items-center justify-center rounded-md hover:bg-accent text-muted-foreground hover:text-foreground transition-colors duration-fast disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         aria-label="Refresh storage scan"
         title={cleanupAvailable ? 'Rescan storage' : (cleanupCapability?.reason ?? 'Storage cleanup is unavailable on this platform.')}
       >
@@ -559,7 +559,9 @@
                 {/if}
               </p>
             {:else if cleanupState === 'ready' || (cleanupState === 'partial' && quickCleanableBytes > 0)}
-              <p class="mt-0.5 text-caption text-muted-foreground"><span class="font-semibold tabular-nums text-foreground"><AnimatedValue value={cleanupValue} active={panelActive} /></span> available{projectBuildBytes > 0 ? ` · ${formatBytes(projectBuildBytes)} from projects` : ''}{cleanupState === 'partial' ? ' · Partial scan' : ''}</p>
+              <!-- The panel's one headline (#548): what Clean would free. -->
+              <p class="quick-cleanup-value font-semibold tabular-nums text-foreground"><AnimatedValue value={cleanupValue} active={panelActive} /></p>
+              <p class="text-caption text-muted-foreground">Ready to clean{projectBuildBytes > 0 ? ` · ${formatBytes(projectBuildBytes)} from projects` : ''}{cleanupState === 'partial' ? ' · Partial scan' : ''}</p>
             {:else}
               <p class="mt-0.5 text-caption text-muted-foreground">{cleanupState === 'clean' ? 'No caches to clean' : cleanupState === 'failed' ? 'Scan failed' : cleanupState === 'stopped' ? 'Scan stopped' : cleanupState === 'paused' ? 'Scan incomplete' : cleanupState === 'unavailable' ? (capabilitiesPending ? 'Checking…' : 'Unavailable') : cleanupState === 'partial' ? 'Partial scan · No eligible caches' : 'Scan needed'}</p>
             {/if}
@@ -573,7 +575,7 @@
         {:else if cleanupState === 'ready' || (cleanupState === 'partial' && quickItemCount > 0)}
           <Button variant="primary" size="sm" disabled={!scanStore.canClean || oneButton.phase !== 'ready'} onclick={handleCleanSafe} title={cleanupDetail} class="shrink-0 gap-1.5"><Trash2 size={14} /><span>Clean</span></Button>
         {:else if cleanupState === 'partial' || cleanupState === 'clean'}
-          <Button variant="primary" size="sm" disabled title={scan ? quickCleanupUnavailableReason(scan) : cleanupDetail} class="shrink-0 gap-1.5"><Trash2 size={14} /><span>Clean</span></Button>
+          <Button variant="secondary" size="sm" disabled title={scan ? quickCleanupUnavailableReason(scan) : cleanupDetail} class="shrink-0 gap-1.5"><Trash2 size={14} /><span>Clean</span></Button>
         {:else}
           <Button variant="ghost" size="sm" class="gap-1 shrink-0 text-meta text-primary" disabled={!cleanupAvailable} onclick={() => handleOpenRoute('storage')} aria-label={`${cleanupActionLabel} in the main window`} title={cleanupDetail}>
             <span>{cleanupActionLabel}</span>
@@ -581,19 +583,27 @@
           </Button>
         {/if}
       </div>
-      {#if projectFoldersUnscanned && !cleanupBusy}
-        <!-- After the row's actions, so the summary's first control stays its action. -->
-        <button
-          type="button"
-          class="quick-project-folders-hint mt-1 block rounded text-left text-caption text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          onclick={() => handleOpenRoute('developer_artifacts')}
-        >Project folders not scanned · Add one</button>
+      {#if !cleanupBusy && (cleanupState === 'ready' || (cleanupState === 'partial' && quickItemCount > 0))}
+        <!-- One click deletes, so the consequence and the way to look first sit
+             beside it rather than in a tooltip (#548). -->
+        <div class="mt-1.5 flex min-h-7 items-center justify-between gap-2 text-caption text-muted-foreground">
+          <p>Clean deletes permanently.</p>
+          <Button variant="ghost" size="xs" class="shrink-0" onclick={() => handleOpenRoute('storage')} aria-label="Review what Clean deletes in the main window">Review first</Button>
+        </div>
       {/if}
       {#if scan && !cleanupBusy && quickItemCount === 0 && (cleanupState === 'partial' || cleanupState === 'clean')}
         <div class="mt-2 flex items-center justify-between gap-2 text-caption text-muted-foreground">
           <p>{quickCleanupUnavailableReason(scan)}</p>
           <Button variant="ghost" size="xs" onclick={() => (showCleanupDetails = true)} class="shrink-0">Details</Button>
         </div>
+      {/if}
+      {#if projectFoldersUnscanned && !cleanupBusy}
+        <!-- After the row's actions, so the summary's first control stays its action. -->
+        <button
+          type="button"
+          class="quick-project-folders-hint mt-1 inline-flex min-h-7 items-center rounded text-left text-caption text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          onclick={() => handleOpenRoute('developer_artifacts')}
+        >Add your projects folder to clean build output</button>
       {/if}
       {#if (scanStore.error || oneButton.error) && !cleanupBusy}
         <p class="mt-2 text-caption leading-snug text-destructive" role="alert">{scanStore.error ?? oneButton.error}</p>
@@ -680,7 +690,7 @@
         </span>
         <button
           type="button"
-          class="inline-flex shrink-0 items-center gap-1 rounded text-caption text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          class="inline-flex min-h-7 shrink-0 items-center gap-1 rounded px-1 text-caption text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           onclick={() => handleOpenRoute('projects')}
           aria-label="Open AI Activity in the main window"
         >
@@ -697,7 +707,7 @@
       {:else if aiRows.length === 0}
         <p class="px-1 text-caption text-muted-foreground">No connected providers or observed sessions.</p>
       {:else}
-        <ul class="divide-y divide-border">
+        <ul class="quick-ai-list">
           {#each visibleAiRows as row (row.id)}
             {@const loading = row.provider ? usageStore.isProviderLoading(row.provider.id) : false}
             {@const stale = row.provider ? usageStore.isProviderUsageStale(row.provider.id, usageNow) : false}
@@ -728,7 +738,7 @@
                           type="button"
                           disabled={usageStore.isLoading}
                           onclick={() => void usageStore.refresh(true)}
-                          class="rounded p-0.5 text-primary hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+                          class="-my-1 flex h-7 w-7 items-center justify-center rounded text-primary hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
                           aria-label="Refresh AI usage"
                           title="Refresh AI usage"
                         ><RefreshCw size={12} aria-hidden="true" /></button>
@@ -749,7 +759,7 @@
                       aria-valuetext={`${usageWindow.used_percent}% used`}
                       title={`${usageWindow.label} · ${usageWindow.used_percent}% used`}
                     >
-                      <ProgressBar value={usageWindow.used_percent} height="h-1" />
+                      <ProgressBar value={usageWindow.used_percent} height="h-1" color={usageWindow.used_percent >= 100 ? 'bg-warning' : 'bg-primary'} />
                     </div>
                   {/if}
                 </div>

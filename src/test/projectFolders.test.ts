@@ -72,7 +72,7 @@ describe('saved project folders (#486)', () => {
   it('tells Home and the Quick Panel that project folders are not scanned until one is saved', () => {
     withSettings([], () => {
       const overview = markupDocument(render(OverviewView).body);
-      expect(overview.body.textContent).toContain('Project build folders are not scanned yet.');
+      expect(overview.body.textContent).toContain('Build output in your projects isn’t counted yet.');
       expect(
         Array.from(overview.querySelectorAll('button')).some(
           (button) => button.textContent?.trim() === 'Add a projects folder'
@@ -82,14 +82,14 @@ describe('saved project folders (#486)', () => {
       const quick = markupDocument(render(QuickPanel).body);
       const summary = quick.querySelector('#quick-cleanup-summary')!;
       const hint = summary.querySelector('.quick-project-folders-hint');
-      expect(hint?.textContent).toContain('Project folders not scanned');
+      expect(hint?.textContent).toContain('Add your projects folder');
       // The summary's first control stays its cleanup action.
       expect(summary.querySelector('button')).not.toBe(hint);
     });
 
     withSettings(['/Users/mock/Myproject'], () => {
-      expect(render(OverviewView).body).not.toContain('Project build folders are not scanned yet.');
-      expect(render(QuickPanel).body).not.toContain('Project folders not scanned');
+      expect(render(OverviewView).body).not.toContain('Build output in your projects isn’t counted yet.');
+      expect(render(QuickPanel).body).not.toContain('Add your projects folder');
     });
   });
 });

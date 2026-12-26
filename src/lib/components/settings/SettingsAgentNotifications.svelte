@@ -49,9 +49,9 @@
     </h3>
     <Badge variant="outline">Privacy Safe</Badge>
   </div>
-  <Card class="p-4 space-y-4 bg-card divide-y divide-border/60">
+  <Card class="px-4 py-0 bg-card divide-y divide-border/60">
     <!-- Master toggle -->
-    <div class="flex items-center justify-between text-meta pt-3 first:pt-0">
+    <div class="flex items-center justify-between text-meta py-3.5">
       <div>
         <div class="font-medium text-foreground">Enable Desktop Notifications</div>
         <div class="text-meta text-muted-foreground">Opt-in notifications for agent lifecycle and user attention events.</div>
@@ -65,7 +65,7 @@
 
     {#if settings.agent_notifications?.enabled}
       <!-- Turn completed -->
-      <div class="flex items-center justify-between text-meta pt-3">
+      <div class="flex items-center justify-between text-meta py-3.5">
         <div>
           <div class="font-medium text-foreground">Turn Completed</div>
           <div class="text-meta text-muted-foreground">Notify when an agent finishes its active response turn.</div>
@@ -78,7 +78,7 @@
       </div>
 
       <!-- Approval or input needed -->
-      <div class="flex items-center justify-between text-meta pt-3">
+      <div class="flex items-center justify-between text-meta py-3.5">
         <div>
           <div class="font-medium text-foreground">Needs Approval or Input</div>
           <div class="text-meta text-muted-foreground">Notify when an agent is waiting for confirmation, tool permission, or user input.</div>
@@ -91,7 +91,7 @@
       </div>
 
       <!-- Possibly inactive -->
-      <div class="flex items-center justify-between text-meta pt-3">
+      <div class="flex items-center justify-between text-meta py-3.5">
         <div>
           <div class="font-medium text-foreground">Possibly Inactive</div>
           <div class="text-meta text-muted-foreground">Notify if an agent has been running with no observable activity past the threshold.</div>
@@ -104,7 +104,7 @@
       </div>
 
       <!-- Hide project basename -->
-      <div class="flex items-center justify-between text-meta pt-3">
+      <div class="flex items-center justify-between text-meta py-3.5">
         <div>
           <div class="font-medium text-foreground">Hide Project Name in Notifications</div>
           <div class="text-meta text-muted-foreground">Replaces the project folder name with "an active project" in notification body text.</div>

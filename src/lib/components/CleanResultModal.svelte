@@ -1,7 +1,8 @@
 <script lang="ts">
   import type { CleanResult } from '../models/types';
   import { formatBytes } from '../utils/format';
-  import { cleanOutcome, cleanItemAmounts, diskFreeChange } from '../utils/cleanResult';
+  import { cleanItemAmounts, combinedCleanOutcome, diskFreeChange, type ProjectCleanOutcome } from '../utils/cleanResult';
+  import ProjectCleanReceipt from './ProjectCleanReceipt.svelte';
   import Button from './Button.svelte';
   import { CheckCircle2, AlertTriangle, X, AlertCircle, CircleMinus } from '@lucide/svelte';
   import Dialog from './Dialog.svelte';
@@ -9,15 +10,18 @@
 
   interface Props {
     result: CleanResult;
+    /** Project build output removed by the same Clean (#547). */
+    projects?: ProjectCleanOutcome | null;
     onClose: () => void;
     returnFocusTarget?: HTMLElement | null;
     returnFocusTargetId?: string;
   }
 
-  let { result, onClose, returnFocusTarget, returnFocusTargetId }: Props = $props();
+  let { result, projects = null, onClose, returnFocusTarget, returnFocusTargetId }: Props = $props();
   const id = $props.id();
 
-  let outcome = $derived(cleanOutcome(result));
+  let outcome = $derived(combinedCleanOutcome(result, projects));
+  let projectBytes = $derived(projects?.removal?.removed_allocated_size ?? 0);
   let freeChange = $derived(diskFreeChange(result));
   // A skipped target was not removed and did not fail, so it belongs to
   // neither the failure list nor the cleaned list.
@@ -40,7 +44,8 @@
     result.total_moved_to_trash_bytes ??
       result.items.reduce((total, item) => total + (item.moved_to_trash_bytes ?? 0), 0)
   );
-  let movedOnly = $derived(movedToTrashBytes > 0 && result.total_reclaimed_bytes === 0);
+  let removedBytes = $derived(result.total_reclaimed_bytes + projectBytes);
+  let movedOnly = $derived(movedToTrashBytes > 0 && removedBytes === 0);
   // One string, so the summary line reads as a single sentence rather than
   // three fragments stitched by conditional markup.
   let targetCounts = $derived(
@@ -110,7 +115,7 @@
           {outcome === 'success'
             ? 'Cleanup complete'
             : outcome === 'partial'
-              ? 'Some items could not be cleaned'
+              ? 'Some items were kept'
               : 'Cleanup failed'}
         </h3>
         <p id={id + '-description'} class="text-meta text-muted-foreground">
@@ -119,7 +124,7 @@
               ? `Items were moved to ${platformContextStore.trashLabel}`
               : movedToTrashBytes > 0
                 ? `Items were cleaned or moved to ${platformContextStore.trashLabel}`
-                : 'Selected cleanup actions finished'
+                : 'Everything you selected was permanently removed'
             : outcome === 'partial'
               ? movedToTrashBytes > 0
                 ? `Some items were cleaned or moved to ${platformContextStore.trashLabel}; review the remaining items`
@@ -136,10 +141,10 @@
   <div class="py-4 space-y-4">
     <div class="rounded-xl bg-secondary p-3 text-center">
       <div class="text-metric font-semibold tabular-nums text-foreground">
-        {formatBytes(movedOnly ? movedToTrashBytes : result.total_reclaimed_bytes)}
+        {formatBytes(movedOnly ? movedToTrashBytes : removedBytes)}
       </div>
       <div class="mt-0.5 text-meta text-muted-foreground">
-        {movedOnly ? `Moved to ${platformContextStore.trashLabel}` : 'Removed from storage'}
+        {movedOnly ? `Moved to ${platformContextStore.trashLabel}` : projects ? `Permanently removed · Caches ${formatBytes(result.total_reclaimed_bytes)} · Projects ${formatBytes(projectBytes)}` : 'Permanently removed'}
       </div>
       {#if freeChange !== null}
         <p class="mt-2 text-meta text-muted-foreground">Disk free space change: {freeChange > 0 ? '+' : freeChange < 0 ? '−' : ''}{formatBytes(Math.abs(freeChange))}. Other activity can affect this reading.</p>
@@ -165,6 +170,10 @@
           Moved to {platformContextStore.trashLabel}; disk space is freed when it is emptied
         </div>
       </div>
+    {/if}
+
+    {#if projects}
+      <ProjectCleanReceipt outcome={projects} />
     {/if}
 
     <!-- Failed Items -->
@@ -234,9 +243,10 @@
 
     <!-- Fully Cleaned Items -->
     {#if fullSuccessItems.length > 0}
-      <div class="space-y-1.5">
-        <span class="text-meta font-medium text-muted-foreground">Completed items ({fullSuccessItems.length})</span>
-        <div class="divide-y divide-border rounded-xl border border-border">
+      <!-- What was kept needs attention; the finished list folds away beside it. -->
+      <details class="space-y-1.5" open={outcome === 'success'}>
+        <summary class="w-fit cursor-pointer rounded-sm text-meta font-medium text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Completed items ({fullSuccessItems.length})</summary>
+        <div class="mt-1.5 divide-y divide-border rounded-xl border border-border">
           {#each fullSuccessItems as item}
             <div class="px-2.5 py-2 text-meta">
               <div class="flex items-center justify-between gap-2">
@@ -255,7 +265,7 @@
             </div>
           {/each}
         </div>
-      </div>
+      </details>
     {/if}
   </div>
 

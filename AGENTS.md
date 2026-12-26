@@ -383,6 +383,11 @@ safety conventions below when changing neati.
   Trash. Preview, observation-only entries and protected state remain unchanged.
 - Permanent removal is irreversible; reviewed workflows name that consequence
   before execution. Preserve their explicit selection/confirmation boundaries.
+- A confirmation names every unit it deletes and executes exactly those
+  (#547): freeze the approved ids when the person is asked, never read the
+  live selection afterwards, and never add a unit to a dialog that authorized
+  something else, such as quitting apps. One result reports every part of a
+  run with the backend's reasons for what it kept.
 - Use the existing validated generic deleter or the identity-bound
   `neati_platform::RemovalBackend`, never an interpolated shell `rm -rf`.
   Tool/runtime operations retain their typed owner adapters and fixed arguments.

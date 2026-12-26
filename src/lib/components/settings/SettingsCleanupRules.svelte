@@ -39,8 +39,8 @@
       project rebuilds or reinstalls it when needed. Anything a process has open is always left alone.
     </p>
   </div>
-  <Card class="p-4 space-y-4 bg-card divide-y divide-border/60">
-    <div class="flex items-start justify-between gap-5 text-meta">
+  <Card class="px-4 py-0 bg-card divide-y divide-border/60">
+    <div class="flex items-start justify-between gap-5 text-meta py-3.5">
       <div class="min-w-0">
         <label for="cleanup-build-output-days" class="font-medium text-foreground">Build output</label>
         <div class="text-meta text-muted-foreground mt-0.5">
@@ -60,7 +60,7 @@
       </select>
     </div>
 
-    <div class="flex items-start justify-between gap-5 text-meta pt-3">
+    <div class="flex items-start justify-between gap-5 text-meta py-3.5">
       <div class="min-w-0">
         <div class="font-medium text-foreground">Old Cargo build units</div>
         <div class="text-meta text-muted-foreground mt-0.5">
@@ -97,7 +97,7 @@
       />
     </div>
 
-    <div class="flex items-start justify-between gap-5 text-meta pt-3">
+    <div class="flex items-start justify-between gap-5 text-meta py-3.5">
       <div class="min-w-0">
         <div class="font-medium text-foreground">Dependency folders of inactive projects</div>
         <div class="text-meta text-muted-foreground mt-0.5">
@@ -134,7 +134,7 @@
       />
     </div>
 
-    <div class="flex items-start justify-between gap-5 text-meta pt-3">
+    <div class="flex items-start justify-between gap-5 text-meta py-3.5">
       <div class="min-w-0">
         <div class="font-medium text-foreground">Finished Git worktrees</div>
         <div class="text-meta text-muted-foreground mt-0.5">

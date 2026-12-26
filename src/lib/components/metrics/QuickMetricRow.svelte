@@ -39,7 +39,7 @@
 <button
   type="button"
   {onclick}
-  aria-label={actionLabel}
+  aria-label={[label, value, detail, actionLabel].filter(Boolean).join(', ')}
   class="quick-data-row group flex w-full min-w-0 items-center gap-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
 >
   <span class="quick-metric-icon metric-icon-surface flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-primary" aria-hidden="true">

@@ -32,6 +32,8 @@ export class ProjectCleanupStore {
   activity = $state('');
   error = $state<string | null>(null);
   lastRemoval = $state<RemovalResult | null>(null);
+  /** The saved folders or their contents changed since the last check (#548). */
+  needsRefresh = $state(true);
   private generation = 0;
 
   /** The preview must never pretend to delete; tests may state otherwise. */
@@ -61,6 +63,7 @@ export class ProjectCleanupStore {
   async refresh(): Promise<void> {
     const generation = ++this.generation;
     this.error = null;
+    this.needsRefresh = false;
     if (!this.hasSavedFolders) {
       this.reset();
       return;
@@ -91,17 +94,30 @@ export class ProjectCleanupStore {
     }
   }
 
+  /** Another view changed the folders; the next visit to Clean checks again. */
+  invalidate() {
+    if (this.phase !== 'cleaning') this.needsRefresh = true;
+  }
+
   toggle(id: string, selected: boolean) {
     const others = this.selectedIds.filter((candidate) => candidate !== id);
     this.selectedIds = selected ? [...others, id] : others;
   }
 
   /**
-   * Permanently removes the selected build outputs. The backend re-derives
+   * Permanently removes exactly `ids`: what the person saw when they asked
+   * (#547). A selection made afterwards never joins, and if a new check
+   * replaced the reviewed folders nothing is removed. The backend re-derives
    * ownership and repeats the open-file check right before each removal.
    */
-  async clean(): Promise<RemovalResult | null> {
-    if (!this.result || this.selectedIds.length === 0 || this.phase === 'cleaning') return null;
+  async clean(ids: readonly string[] = this.selectedIds): Promise<RemovalResult | null> {
+    if (!this.result || ids.length === 0 || this.phase === 'cleaning') return null;
+    const offered = new Set(this.items.map((item) => item.id));
+    if (!ids.every((id) => offered.has(id))) {
+      this.error = 'The project folders changed after you reviewed them, so none were removed. Check the list and clean again.';
+      return null;
+    }
+    const approved = [...ids];
     const refused = this.refusal('Deleting project build output');
     if (refused) {
       this.error = refused;
@@ -111,7 +127,7 @@ export class ProjectCleanupStore {
     this.phase = 'cleaning';
     this.error = null;
     try {
-      const plan = await tauriPrepareDeveloperArtifactCleanup(this.result.scan_id, this.selectedIds);
+      const plan = await tauriPrepareDeveloperArtifactCleanup(this.result.scan_id, approved);
       const removal = await tauriExecuteRemovalPlan(plan.id);
       if (generation !== this.generation) return removal;
       this.lastRemoval = removal;

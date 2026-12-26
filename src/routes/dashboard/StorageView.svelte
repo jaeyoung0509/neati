@@ -5,8 +5,8 @@
   import CleanupReviewDialog from '../../lib/components/CleanupReviewDialog.svelte';
   import InlineNotice from '../../lib/components/InlineNotice.svelte';
   import ScanFreshnessNotice from '../../lib/components/ScanFreshnessNotice.svelte';
-  import { onMount, tick } from 'svelte';
-  import type { CategoryResult, DashboardTab, PlanPreview, CleanupQuitPreview } from '../../lib/models/types';
+  import { onMount, tick, untrack } from 'svelte';
+  import type { CategoryResult, DashboardTab, PlanPreview, CleanupQuitPreview, DeveloperArtifact } from '../../lib/models/types';
   import { scanStore } from '../../lib/stores/scan.svelte';
   import { platformContextStore } from '../../lib/stores/platformContext.svelte';
   import { platformCapabilitiesStore } from '../../lib/stores/platformCapabilities.svelte';
@@ -25,6 +25,8 @@
   import EmptyState from '../../lib/components/EmptyState.svelte';
   import { cleanupView } from '../../lib/utils/cleanupView';
   import CleanResultModal from '../../lib/components/CleanResultModal.svelte';
+  import ProjectCleanReceipt from '../../lib/components/ProjectCleanReceipt.svelte';
+  import type { ProjectCleanOutcome } from '../../lib/utils/cleanResult';
   import LoadingActionContent from '../../lib/components/LoadingActionContent.svelte';
   import SelectionToolbar from '../../lib/components/SelectionToolbar.svelte';
   import ProjectBuildOutputCard from '../../lib/components/ProjectBuildOutputCard.svelte';
@@ -35,12 +37,7 @@
   import LazyView from '../../lib/components/LazyView.svelte';
   import { lazyStorageViews } from './dashboardViews';
   import { isActionable, summarizeCategory } from '../../lib/utils/cleanup';
-  import {
-    RotateCw,
-    HardDrive,
-    ExternalLink,
-    Square,
-  } from '@lucide/svelte';
+  import { RotateCw, HardDrive, ExternalLink } from '@lucide/svelte';
 
   interface Props {
     onSelectCategory: (category: CategoryResult) => void;
@@ -69,8 +66,6 @@
   onMount(() => {
     void platformCapabilitiesStore.load();
     void platformContextStore.load();
-    // Project build output is part of Clean (#494); scan saved folders once.
-    if (projectCleanupStore.phase === 'idle') void projectCleanupStore.refresh();
     return () => { quitCancelled = true; };
   });
 
@@ -83,6 +78,13 @@
       activeSecondaryTab = 'cleanup';
     } else {
       activeSecondaryTab = initialTab;
+    }
+  });
+  // Project build output is part of Clean (#494): check the saved folders when
+  // Clean is shown and Projects changed them since the last check (#548).
+  $effect(() => {
+    if (activeSecondaryTab === 'cleanup' && projectCleanupStore.needsRefresh && projectCleanupStore.hasSavedFolders) {
+      untrack(() => void projectCleanupStore.refresh());
     }
   });
   let scan = $derived(scanStore.lastScan);
@@ -98,27 +100,28 @@
     )) ?? false
   );
   let projectSelection = $derived(projectCleanupStore.selectedItems);
-  let projectNotice = $state<string | null>(null);
+  /** What happened to project build output in the last Clean (#547). */
+  let projectOutcome = $state<ProjectCleanOutcome | null>(null);
 
   function rescanAll() {
     void scanStore.runScan();
     void projectCleanupStore.refresh();
   }
 
-  /** The one Clean action also removes the selected project build output (#494). */
-  async function cleanProjectBuildOutput() {
-    if (projectCleanupStore.selectedIds.length === 0) return;
-    const removal = await projectCleanupStore.clean();
-    if (!removal) {
-      projectNotice = projectCleanupStore.error;
-      return;
-    }
-    const kept = removal.failed_count + removal.skipped_count;
-    projectNotice = `Removed ${formatBytes(removal.removed_allocated_size)} of project build output`
-      + (kept > 0 ? ` · ${kept} kept (in use or changed)` : '') + '.';
+  /**
+   * The one Clean action also removes project build output (#494): exactly the
+   * units that were on screen when the person asked, never the selection at
+   * the moment the caches finish (#547).
+   */
+  async function cleanProjects(items: readonly DeveloperArtifact[]): Promise<void> {
+    if (items.length === 0) return;
+    const removal = await projectCleanupStore.clean(items.map((item) => item.id));
+    projectOutcome = removal
+      ? { removal, error: null }
+      : { removal: null, error: projectCleanupStore.error ?? 'Project build output was not removed.' };
   }
   let showResultModal = $state(false);
-  let review = $state<{ scanId: string; plan: PlanPreview } | null>(null);
+  let review = $state<{ scanId: string; plan: PlanPreview; projects: DeveloperArtifact[] } | null>(null);
   let isPreparingReview = $state(false);
   let quitPreview = $state<CleanupQuitPreview | null>(null);
   let quitBusy = $state(false);
@@ -172,8 +175,9 @@
       if (plan && scanId && scanStore.lastScan?.scan_id === scanId && scanStore.canClean) {
         quitPreview = null;
         // Always review newly available targets after a quit; the original
-        // dialog authorized app shutdown, not an unseen deletion plan.
-        review = { scanId, plan };
+        // dialog authorized app shutdown, not an unseen deletion plan. It named
+        // only these apps' caches, so project output never joins here (#547).
+        review = { scanId, plan, projects: [] };
       } else { quitProgress = scanStore.error ?? 'The caches changed. Close this dialog and check the latest scan.'; }
     } catch (error) { quitProgress = String(error); }
     finally { quitBusy = false; }
@@ -201,9 +205,10 @@
 
   async function handleCleanSelected() {
     if (!scan || !scanStore.canClean) return;
-    projectNotice = null;
+    projectOutcome = null;
+    const projects = [...projectSelection];
     if (!hasSelectedAction) {
-      await cleanProjectBuildOutput();
+      await cleanProjects(projects);
       return;
     }
     const scanId = scan.scan_id;
@@ -214,11 +219,9 @@
       const plan = await scanStore.prepareCleanup(items);
       if (plan && scanStore.lastScan?.scan_id === scanId && scanStore.canClean) {
         if (plan.requires_confirmation) {
-          review = { scanId, plan };
+          review = { scanId, plan, projects };
         } else {
-          const result = await scanStore.executePreparedPlan(plan, false);
-          if (result) showResultModal = true;
-          await cleanProjectBuildOutput();
+          await runClean(plan, false, projects);
         }
       }
     } finally {
@@ -226,23 +229,28 @@
     }
   }
 
+  /** Caches first, then project output, then one result for both. */
+  async function runClean(plan: PlanPreview, confirmed: boolean, projects: readonly DeveloperArtifact[]) {
+    const result = await scanStore.executePreparedPlan(plan, confirmed);
+    if (!result) return false;
+    await cleanProjects(projects);
+    showResultModal = true;
+    return true;
+  }
+
   function confirmCleanup() {
     if (!review || review.scanId !== scan?.scan_id || !scanStore.canClean) return;
-    const plan = review.plan;
+    const { plan, projects } = review;
     review = null;
+    projectOutcome = null;
     // The review trigger becomes disabled during cleanup. Focus the active
     // panel itself while work runs; restoring to the tab made WebKit draw a
     // prominent blue focus rectangle around a tab the user had not selected.
     queueMicrotask(() => document.getElementById(storagePanelId)?.focus());
     // Execute only the reviewed selection, even if another consumer selected
     // additional items while the review was open. Backend plans revalidate it.
-    scanStore.executePreparedPlan(plan, true).then((res) => {
-      if (res) {
-        showResultModal = true;
-        void cleanProjectBuildOutput();
-      } else {
-        document.getElementById(storagePanelId)?.focus();
-      }
+    void runClean(plan, true, projects).then((finished) => {
+      if (!finished) document.getElementById(storagePanelId)?.focus();
     });
   }
 
@@ -279,7 +287,7 @@
 
 <div class="storage-workspace space-y-4">
   {#if activeSecondaryTab === 'cleanup'}
-  <PageHeader title="Caches" icon={HardDrive} class="storage-header">
+  <PageHeader title="Caches" class="storage-header">
     {#snippet actions()}
       {#if platformContextStore.context?.platform === "macos"}
         <EmptyTrashAction disabled={scanStore.isScanning || scanStore.isCleaning} />
@@ -371,7 +379,12 @@
     {#if (scanStore.freshness !== 'fresh' && scanStore.freshness !== 'failed') || scanStore.discovery.status !== 'exhausted'}
       <ScanFreshnessNotice compact showRetry={false} />
     {/if}
-      <StorageScanDetails {scan} discovery={scanStore.discovery} />
+      <div class="flex flex-wrap items-start justify-between gap-2">
+        <div class="min-w-0 flex-1"><StorageScanDetails {scan} discovery={scanStore.discovery} /></div>
+        <Button variant="ghost" size="xs" onclick={() => tauriOpenStorageSettings()} class="shrink-0 gap-1.5 text-muted-foreground">
+          <ExternalLink size={12} aria-hidden="true" />Storage Settings
+        </Button>
+      </div>
     </div>
     {/if}
 
@@ -379,9 +392,9 @@
     {#if !scanStore.isScanning && !scanStore.isCleaning && !scanStore.isRefreshingAfterClean}
     <div class="space-y-3">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <h2 class="text-sm font-semibold text-foreground">Caches</h2>
+        <h2 class="text-sm font-semibold text-foreground">Choose what to clean</h2>
         {#if scan}
-          <span class="text-meta text-muted-foreground">Largest cleanup first</span>
+          <span class="text-meta text-muted-foreground">Largest first</span>
         {/if}
       </div>
 
@@ -389,9 +402,9 @@
         {#if presentation.kind === 'retained'}
           <p class="text-body text-muted-foreground">{presentation.description}</p>
         {/if}
-        <div class="category-list rounded-xl border border-border bg-card">
+        <div class="category-list surface-raised overflow-hidden rounded-xl border border-border bg-card">
           {#if scanStore.canClean && scanStore.bulkSelection.count > 0}
-          <div class="flex flex-wrap items-center gap-x-2 border-b border-border px-1 py-2">
+          <div class="flex flex-wrap items-center gap-x-2 border-b border-border px-3 py-2">
             <Checkbox
               class="min-h-8 gap-3 px-2"
               label="Select all"
@@ -415,13 +428,13 @@
             onOpenProjects={() => handleTabClick('developer-artifacts')}
           />
         </div>
-        {#if projectNotice}
-          <p class="mt-2 text-meta text-muted-foreground" role="status">{projectNotice}</p>
-        {/if}
       {:else}
         <EmptyState icon={HardDrive} title={presentation.title} description={presentation.description} class="border-solid bg-card py-6" />
       {/if}
     </div>
+    {/if}
+    {#if projectOutcome && !showResultModal && projectCleanupStore.phase !== 'cleaning'}
+      <ProjectCleanReceipt outcome={projectOutcome} />
     {/if}
     {#if scan && !scanStore.isScanning && !scanStore.isCleaning && !scanStore.isRefreshingAfterClean}
       <CleanupGuidanceList {scan} bind:open={itemDetailsOpen} summaryId={`${storagePanelId}-item-details`} onCategory={onSelectCategory} onQuit={platformContextStore.context?.platform === 'macos' ? previewQuit : undefined} onNavigate={onNavigateTab} current={scanStore.canClean} />
@@ -440,19 +453,6 @@
         isActionLoading={scanStore.isCleaning || isPreparingReview || projectCleanupStore.phase === 'cleaning'}
         isSelectionDisabled={!scanStore.canClean}
       >
-        {#snippet extraActions()}
-          <Button
-            variant="ghost"
-            size="xs"
-            onclick={() => tauriOpenStorageSettings()}
-            class="text-muted-foreground"
-            title="Open storage settings"
-            aria-label="Open storage settings"
-          >
-            <ExternalLink size={12} />
-            <span class="hidden lg:inline">Storage Settings</span>
-          </Button>
-        {/snippet}
       </SelectionToolbar>
       </div>
       {/if}
@@ -465,6 +465,7 @@
     <CleanupReviewDialog
       plan={review.plan}
       items={scan?.categories.flatMap(category => category.items) ?? []}
+      projects={review.projects}
       disabled={review.scanId !== scan?.scan_id || !scanStore.canClean}
       onCancel={() => (review = null)}
       onConfirm={confirmCleanup}
@@ -474,6 +475,7 @@
   {#if showResultModal && scanStore.lastCleanResult}
     <CleanResultModal
       result={scanStore.lastCleanResult}
+      projects={projectOutcome}
       onClose={() => (showResultModal = false)}
       returnFocusTargetId="storage-scan-button"
     />
@@ -486,14 +488,25 @@
   @container (min-width: 480px) {
     .storage-workspace :global(.storage-header) { flex-direction: row; align-items: center; }
   }
-  .category-list { padding: 0 4px; }
+  /* A dock over the list, not another card in it (#548): it stays in reach
+     while the rows it acts on scroll beneath. */
   .storage-selection {
     position: sticky;
-    bottom: 0;
+    bottom: 12px;
     z-index: 2;
-    padding: 8px 0;
-    background: hsl(var(--background));
+    border-radius: var(--radius-2xl);
+    box-shadow: 0 1px 2px hsl(var(--foreground) / 0.06), 0 10px 30px -10px hsl(var(--foreground) / 0.24);
   }
+  /* Rows fade out behind the dock instead of being cut by its edge. */
+  .storage-selection::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: -20px 0 -12px;
+    background: linear-gradient(transparent, hsl(var(--background)) 20px);
+    pointer-events: none;
+  }
+  :global(.dark) .storage-selection { box-shadow: 0 10px 30px -8px hsl(0 0% 0% / 0.6); }
 </style>
 
 {#if quitPreview}

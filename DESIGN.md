@@ -159,11 +159,11 @@ targets ≥ 4.5:1 and meaningful controls, boundaries, and focus target ≥ 3:1.
 
 | Token | Light | Dark | Role |
 | --- | --- | --- | --- |
-| `--background` | `230 35% 97%` | `222 24% 8%` | Cool window / page |
-| `--card` | `230 40% 99%` | `222 20% 13%` | Solid working surface |
+| `--background` | `228 26% 95.5%` | `222 24% 8%` | Cool window / page |
+| `--card` | `0 0% 100%` | `222 20% 13%` | Solid working surface |
 | `--secondary` | `230 35% 94%` | `222 20% 12%` | Sidebar and grouped surface |
 | `--accent` | `223 82% 94%` | `219 42% 24%` | Selected / quiet blue surface, icon tiles |
-| `--border` | `230 24% 87%` | `220 18% 25%` | Decorative hairline separator |
+| `--border` | `228 22% 89.5%` | `220 16% 21%` | Decorative hairline separator |
 | `--border-strong` | `225 13% 49%` | `220 20% 49%` | Essential boundary (inputs, interactive chrome) |
 | `--foreground` | `225 24% 17%` | `230 35% 95%` | Ink-blue primary text |
 | `--muted-foreground` | `222 10% 39%` | `220 14% 74%` | Supporting text |
@@ -348,12 +348,17 @@ feedback remain. Nothing animates in a hidden window.
 
 ### Navigation
 
+The tab strip and its More menu share one rule across the content width (#548).
+More sits right after the tabs and says what each view is for in a few words. A
+section never shows a strip with a single tab. Tabs inside a page use the
+segmented appearance, so they never repeat the section's underline strip.
+
 Owner direction #519 (November 24, 2026, superseding #450): the sidebar holds
 three sections and Settings. Each section shows at most two primary tabs; the
 rest sit in one More menu. Every feature is still reachable; none was removed.
 
 ```text
-Home              Overview                    More: Performance · Disks
+Home              Overview · Performance      More: Disks
 Clean             Caches · Projects           More: Large Files · Apps · Containers · Models
 Agents            Activity · Sessions         More: Ports · Keep Awake · Controls
 
@@ -503,8 +508,17 @@ inventory is still valid.
   delta.
 - **AnimatedValue**: brief reveal for headline readings only; no row-list replay,
   no interpolated totals, no motion while hidden or under reduced motion/transparency.
-- **SelectionToolbar**: reserved space in the content column; count, measured
-  bytes, and risk summary, with one primary action.
+- **SelectionToolbar**: a dock that floats over the list it acts on (#548):
+  opaque card, `rounded-2xl`, one soft shadow, 12 px above the window edge, with
+  rows fading out behind it. Count, measured bytes, the permanence note, and one
+  primary action; no unrelated action sits beside it.
+- **PageHeader**: title, one sentence, and the page's actions, on every view
+  (#548). No icon tile: the sidebar and tab already carry identity.
+- **Focus**: a surface that sets its own `box-shadow` outside Tailwind's layers
+  (`.neati-action`, the sidebar pill) also sets an `outline` for
+  `:focus-visible`, because the shadow hides the ring utilities (#548).
+- **Contrast**: `prefers-contrast: more` strengthens `--border` and
+  `--muted-foreground`. Glass material is unchanged.
 - **SegmentedTabs**: `role="tablist"` with one `tabindex="0"`, `aria-selected`
   on the active tab, and `aria-controls` pointing at the panel; the selected
   tab uses the pale blue `--accent` surface rather than a dark pill.
@@ -578,17 +592,18 @@ inventory is still valid.
 
 ### Overview (control tower)
 
-Compact heading, a cleanup summary with `Review resources` and a storage review
-action, CPU / memory / disk tiles showing real measurements, a compact battery
+Compact heading, a cleanup summary with one primary action (#548), CPU / memory / disk tiles showing real measurements, a compact battery
 reading, a
 compact list of active tools and services, and a compact Keep Awake control. At
 960 × 660 the next action and the core metrics are visible without scrolling;
 secondary detail scrolls. Each tile opens its exact detail page.
 
-`Review resources` expands a storage review shortcut and the existing running-app
-list in place. The compact list omits duplicate memory gauges. Application quit
-uses the same lease-backed confirmation and graceful-before-force flow as
-Performance. It is never advertised as an automatic CPU or RAM cleanup.
+The primary action follows the state: `Review and clean` opens Caches when there
+is a current estimate, `Scan storage` / `Scan again` starts a scan when there is
+not, and `Open Clean` continues a paused one. `Running apps…` opens the Memory
+page, which owns the lease-backed, graceful-before-force quit flow. The amount is
+stated once; a selection line appears only when it differs. Home never advertises
+an automatic CPU or RAM cleanup.
 Overview subscribes to the shared memory collector only while visible.
 
 ### Quick Panel
@@ -642,6 +657,10 @@ Overview subscribes to the shared memory collector only while visible.
 - On macOS the Quick Panel follows the protected native glass contract above:
   Liquid Glass where available, Popover only as the older-macOS fallback. The
   surface must reveal the desktop behind it. Respect Reduce Transparency.
+- The reclaimable amount is the panel's headline (`quick-cleanup-value`). Beside
+  the one-click Clean, the panel states that it deletes permanently and offers
+  `Review first`; that consequence never lives only in a tooltip (#548). When
+  nothing is eligible, the disabled Clean is a quiet secondary button.
 - Cleanup and Keep Awake keep their actions within the same flat row hierarchy.
   The storage safety and freshness rules do not change with the presentation.
 - Memory leads with the measured used amount. Pressure is a smaller explicit
@@ -651,11 +670,12 @@ Overview subscribes to the shared memory collector only while visible.
 
 ### Gauge And Accent Treatment
 
-Normal gauges share a static royal-blue, azure, and cyan gradient with a subtle
-top-edge highlight and a neutral track. Quick Panel disk readings, main-window
-disk/memory readings, and AI usage bars use the same tokens. Warning and error
-fills retain their semantic colors. Primary actions and metric icon surfaces use
-a quieter blue-to-cyan blend; labels and numbers remain solid, readable colors.
+Normal gauges are one flat `--action` fill on a neutral track (#548); a gradient
+that rescaled with every fill looked like a scale without being one. Quick Panel
+disk readings, main-window disk/memory readings, and AI usage bars use the same
+fill. A spent limit uses `--warning` and reads "Limit reached"; other warning and
+error fills retain their semantic colors. Labels and numbers remain solid,
+readable colors.
 Quick Panel text uses zero tracking and tabular numerals; metric values use
 medium weight. None of these accents changes native glass tint or opacity.
 
@@ -663,7 +683,9 @@ Quick Panel AI rows add a compact usage gauge beneath their usage/reset text.
 Configured providers keep their row and gauge slot when absent from a partial
 response. Reserve the gauge space while data loads; render a meter only for a
 verified finite usage window. Longer status copy can use the body scroller.
-The gauge and text refer to the same first finite percentage window. Loading,
+The gauge and text refer to the same window: the one closest to its limit, or the
+credit limit while a spent window continues on credits (#548). The window is
+always named, so a model-specific limit never reads as the whole account. Loading,
 stale, disconnected, unavailable, and session-only rows never imply a quota.
 Freshness follows each streamed provider independently until the aggregate
 snapshot completes. Visible Quick Panels subscribe to the shared TTL refresh;
@@ -677,6 +699,13 @@ must not suggest that the account has exhausted its quota.
   require confirmation; running owners and protected rows are excluded. The
   estimate explains ready-now, close-app-first and review-required bytes rather
   than implying that every candidate is immediately removable.
+- The confirmation lists every unit it deletes, project build output included,
+  and executes exactly those (#547). Caches and projects finish before one result
+  reports both, with the backend's reason for anything kept. A quit review never
+  adds project output.
+- Projects with no saved folder asks one question, "Where do you keep your
+  projects?", with the best suggestion as the primary action (#548). Adding a
+  folder scans it, and Caches checks the folders again when they changed.
 - Cleanup reads in task order: scan summary, freshness, category selection,
   then `Clean selected`. The primary figure is the cleanup estimate; observed bytes use
   a smaller secondary figure and respect ambiguous overlap ranges. Selected

@@ -5,6 +5,7 @@
   import AnimatedValue from './AnimatedValue.svelte';
   import RippleScene from './RippleScene.svelte';
   import { scanStore } from '../stores/scan.svelte';
+  import { projectCleanupStore } from '../stores/projectCleanup.svelte';
   import { cleanupAvailability, observedByteRange, summarizeCategory } from '../utils/cleanup';
   import { formatBytes } from '../utils/format';
   import { cleanupView } from '../utils/cleanupView';
@@ -25,7 +26,7 @@
   let isCurrent = $derived(presentation.current);
 </script>
 
-<section class="storage-summary" aria-label="Storage scan summary">
+<section class="storage-summary surface-raised" aria-label="Storage scan summary">
   <div class="summary-ripples"><RippleScene /></div>
   <div class="summary-primary">
     <div class="flex flex-wrap items-center gap-2">
@@ -35,6 +36,10 @@
     <p class="mt-1 text-metric-lg font-semibold tracking-tight tabular-nums text-foreground">
       <AnimatedValue value={scan && presentation.hasMeasuredResults ? formatBytes(availability.ready) : '—'} />
     </p>
+    {#if projectCleanupStore.phase === 'ready' && projectCleanupStore.selectedBytes > 0}
+      <!-- Clean also removes these, so the summary and the dock agree (#548). -->
+      <p class="mt-1 text-meta text-muted-foreground">Caches · plus <span class="font-medium tabular-nums text-foreground">{formatBytes(projectCleanupStore.selectedBytes)}</span> in project folders</p>
+    {/if}
     {#if !scan || !presentation.hasMeasuredResults || (!isCurrent && scanStore.discovery.status === 'exhausted')}
       <p class="mt-1 text-meta text-muted-foreground">
         {#if !scan}Scan caches to see what can be cleaned.

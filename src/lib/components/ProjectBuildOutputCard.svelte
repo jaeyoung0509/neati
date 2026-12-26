@@ -30,7 +30,7 @@
 </script>
 
 <div class="category-row" data-project-build-output>
-  <div class="flex min-w-0 items-center gap-3">
+  <div class="flex min-h-11 min-w-0 items-center gap-3">
     {#if store.phase === 'ready' && items.length > 0}
       <div class="shrink-0">
       <Checkbox
@@ -45,13 +45,13 @@
     {:else}
       <div class="flex h-8 w-8 shrink-0 items-center justify-center text-meta text-muted-foreground" aria-hidden="true">-</div>
     {/if}
-    <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-secondary text-muted-foreground" aria-hidden="true">
-      <Hammer size={16} />
+    <div class="ml-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-secondary text-muted-foreground" aria-hidden="true">
+      <Hammer size={18} />
     </div>
     <div class="min-w-0 flex-1">
       <p class="text-body font-medium text-foreground">Project folders</p>
       {#if !store.hasSavedFolders}
-        <p class="text-meta text-muted-foreground">Not scanned · add your projects folder once and Clean includes what your cleanup rules allow there.</p>
+        <p class="text-meta text-muted-foreground">Add the folder that holds your projects to clean its build output too.</p>
       {:else if store.phase === 'scanning'}
         <p class="flex items-center gap-1.5 text-meta text-muted-foreground" role="status" aria-live="polite">
           <LoadingIndicator size="xs" word="scanning" class="text-primary" />

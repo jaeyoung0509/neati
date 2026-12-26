@@ -154,19 +154,20 @@ describe('developer artifact review workflow', () => {
     expect(result.items.some((item) => item.ecosystem === 'kotlin')).toBe(true);
   });
 
-  it('renders the review-only copy and supported ecosystem guidance', () => {
-    const rendered = render(DeveloperArtifactsView, {
-      props: { onBack: () => undefined },
-    });
+  it('asks for the projects folder first, and nothing else, until there is one (#548)', () => {
+    const body = render(DeveloperArtifactsView, { props: { onBack: () => undefined } }).body;
+    expect(body).toMatch(/<h1[^>]*>Projects<\/h1>/);
+    expect(body).toContain('Source code, manifests and lockfiles are never removed.');
+    // Preselection exists since #494; the old "nothing selected" badge was untrue.
+    expect(body).not.toContain('nothing selected by default');
+    expect(body).not.toContain('Incomplete · blocked');
+  });
 
-    expect(rendered.body).toContain('>Projects<');
-    expect(rendered.body).toContain('nothing selected by default');
-    expect(rendered.body).toContain('Scan this computer');
-    expect(rendered.body).toContain('System, credential, media, and installed-application paths are bypassed');
-    expect(rendered.body).toContain('Project source, manifests, lockfiles, and project roots are never cleanup targets');
-    expect(rendered.body).toContain('Java/Kotlin');
-    expect(rendered.body).toContain('Terraform');
-    expect(rendered.body).not.toContain('Incomplete · blocked');
+  it('says what is preselected, supported and out of scope once folders are scanned', async () => {
+    const result = await mockStorageApi.startDeveloperArtifactScan(['workspace-myproject'], () => undefined);
+    const body = render(DeveloperArtifactsView, { props: { onBack: () => undefined, initialResult: result } }).body;
+    expect(body).toContain('Idle build output is preselected. You review before anything is deleted.');
+    expect(body).toContain('System, credential and media folders are never scanned.');
   });
 
   it('aligns artifact sizes and keeps evidence behind a disclosure', async () => {

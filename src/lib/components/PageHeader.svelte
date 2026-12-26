@@ -1,12 +1,10 @@
 <script lang="ts">
-  import type { IconComponent } from '../models/icons';
   import type { Snippet } from "svelte";
   import Badge from "./Badge.svelte";
 
   interface Props {
     title: string;
     subtitle?: string;
-    icon?: IconComponent;
     badge?:
       | string
       | {
@@ -21,7 +19,6 @@
   let {
     title,
     subtitle,
-    icon: Icon,
     badge,
     class: className = "",
     actions,
@@ -30,11 +27,6 @@
 
 <header class="page-header flex flex-col @2xl:flex-row @2xl:items-center justify-between gap-4 pb-1 {className}">
   <div class="flex items-center gap-3 min-w-0">
-    {#if Icon}
-      <div class="h-9 w-9 rounded-xl metric-icon-surface text-primary flex items-center justify-center shrink-0">
-        <Icon size={18} strokeWidth={1.75} aria-hidden="true" />
-      </div>
-    {/if}
     <div class="min-w-0">
       <div class="flex flex-wrap items-center gap-2">
         <h1 class="text-title font-semibold text-foreground tracking-[-0.02em] break-words">{title}</h1>

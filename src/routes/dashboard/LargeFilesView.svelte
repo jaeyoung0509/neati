@@ -11,6 +11,7 @@
   import LoadingActionContent from '../../lib/components/LoadingActionContent.svelte';
   import Button from '../../lib/components/Button.svelte';
   import Card from '../../lib/components/Card.svelte';
+  import PageHeader from '../../lib/components/PageHeader.svelte';
   import RemovalOutcomeCard from '../../lib/components/RemovalOutcomeCard.svelte';
   import LoadingState from '../../lib/components/LoadingState.svelte';
   import RemovalPlanCard from '../../lib/components/RemovalPlanCard.svelte';
@@ -35,17 +36,7 @@
   } from '../../lib/utils/tauri';
   import { platformContextStore } from '../../lib/stores/platformContext.svelte';
   import { canReveal, revealUnavailableReason, runReveal } from '../../lib/utils/reveal';
-  import {
-    AlertCircle,
-    CheckSquare,
-    FileSearch,
-    FolderOpen,
-    RefreshCw,
-    ShieldCheck,
-    Square,
-    Trash2,
-    X,
-  } from '@lucide/svelte';
+  import { AlertCircle, CheckSquare, FileSearch, FolderOpen, RefreshCw, Square, Trash2, X } from '@lucide/svelte';
 
   interface Props {
     onBack: () => void;
@@ -285,22 +276,12 @@
 </script>
 
 <div class="space-y-5">
-  <div class="flex items-start gap-3">
-    <div class="min-w-0 flex-1">
-      <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <h1 class="text-title font-semibold tracking-tight">Large Files</h1>
-        <div class="flex shrink-0 items-center gap-1.5 text-meta text-muted-foreground">
-          <ShieldCheck size={14} class="text-success" />
-          <span>Identity rechecked before permanent deletion</span>
-        </div>
-      </div>
-      <p class="mt-1 text-meta text-muted-foreground">
-        {scanFilter === 'installers'
-          ? `Review disk images and installer packages in approved personal folders. Nothing is selected automatically and selected items are permanently deleted and cannot be restored from Trash.`
-          : `Inspect large personal files. Nothing is selected automatically and selected files are permanently deleted and cannot be restored from Trash.`}
-      </p>
-    </div>
-  </div>
+  <PageHeader
+    title="Large Files"
+    subtitle={scanFilter === 'installers'
+      ? 'Disk images and installers in your folders. Nothing is preselected, and deleting is permanent.'
+      : 'Big files in your own folders. Nothing is preselected, and deleting is permanent.'}
+  />
 
   <Card class="p-5 space-y-4">
     <div class="grid grid-cols-1 lg:grid-cols-[1fr_auto] gap-5 items-end">
@@ -355,7 +336,7 @@
             <option value={5120}>5 GB</option>
           </select>
           <span class="text-meta text-muted-foreground">
-            Backend safety floor: {scanFilter === 'installers' ? '10 MB for approved extensions' : '100 MB'}
+            Smallest size: {scanFilter === 'installers' ? '10 MB' : '100 MB'}
           </span>
         </div>
       </div>

@@ -12,7 +12,7 @@
   import ProgressBar from '../../lib/components/ProgressBar.svelte';
   import SegmentedTabs from '../../lib/components/SegmentedTabs.svelte';
   import Switch from '../../lib/components/Switch.svelte';
-  import { Activity, Battery, Bot, GitBranch, RefreshCw, ShieldCheck, X } from '@lucide/svelte';
+  import { Battery, GitBranch, RefreshCw, ShieldCheck, X } from '@lucide/svelte';
 
   interface Props { onNavigateTab?: (tab: DashboardRoute) => void }
   let { onNavigateTab }: Props = $props();
@@ -126,7 +126,6 @@
   <PageHeader
     title="Controls"
     subtitle="Verified sessions, account usage, and advisory controls."
-    icon={Activity}
   >
     {#snippet actions()}
       <Button variant="outline" size="sm" class="gap-1.5" disabled={aiControlStore.isLoading} onclick={() => aiControlStore.refresh(true)}><LoadingActionContent busy={aiControlStore.isLoading} busyLabel="Refreshing…"><RefreshCw size={13} aria-hidden="true" />Refresh</LoadingActionContent></Button>

@@ -15,12 +15,15 @@
     singular,
     plural,
     sizeNote = '',
+    reasonsOpen = false,
     children,
   }: {
     result: RemovalResult;
     singular: string;
     plural: string;
     sizeNote?: string;
+    /** Show why items were kept without a click, where that is the news. */
+    reasonsOpen?: boolean;
     children?: Snippet;
   } = $props();
 
@@ -51,7 +54,7 @@
         </ul>
       </div>
     {:else}
-      <details class="mt-2 text-meta text-muted-foreground">
+      <details class="mt-2 text-meta text-muted-foreground" open={reasonsOpen}>
         <summary class="w-fit cursor-pointer rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Why {outcome.keptCount === 1 ? 'one was' : `${outcome.keptCount} were`} kept</summary>
         <ul class="mt-1 space-y-1">
           {#each outcome.reasons as reason (reason.message)}

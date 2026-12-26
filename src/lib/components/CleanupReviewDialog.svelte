@@ -1,5 +1,6 @@
 <script lang="ts">
-  import type { PlanPreview, ScanItem } from '../models/types';
+  import type { DeveloperArtifact, PlanPreview, ScanItem } from '../models/types';
+  import { developerArtifactKindLabel } from '../utils/developerArtifactKinds';
   import { summarizeCleanupReview } from '../utils/cleanupReview';
   import { formatBytes } from '../utils/format';
   import Button from './Button.svelte';
@@ -7,9 +8,11 @@
   import { isFocusable } from '../utils/focus';
   import { platformContextStore } from '../stores/platformContext.svelte';
 
-  let { plan, items = [], disabled = false, onCancel, onConfirm, returnFocusTarget }: {
+  let { plan, items = [], projects = [], disabled = false, onCancel, onConfirm, returnFocusTarget }: {
     plan: PlanPreview;
     items?: ScanItem[];
+    /** Project build output the same confirmation deletes (#547). */
+    projects?: DeveloperArtifact[];
     disabled?: boolean;
     onCancel: () => void;
     onConfirm: () => void;
@@ -17,11 +20,15 @@
   } = $props();
   const id = $props.id();
   let summary = $derived(summarizeCleanupReview(plan, items));
+  let projectBytes = $derived(projects.reduce((total, item) => total + item.allocated_bytes, 0));
+  let deletedBytes = $derived(summary.deletedBytes + projectBytes);
+  let count = $derived(plan.targets.length + projects.length);
+  let deletesEverything = $derived(plan.mode !== 'trash' && plan.mode !== 'mixed');
   let hasRebuild = $derived(summary.groups.some(group => !group.consequence
     && group.targets.some(target => target.risk === 'rebuild')));
-  let actionSummary = $derived(plan.mode === 'trash'
+  let actionSummary = $derived(plan.mode === 'trash' && projects.length === 0
     ? `Move to ${platformContextStore.trashLabel}`
-    : plan.mode === 'mixed'
+    : plan.mode === 'mixed' || plan.mode === 'trash'
       ? `Some items move to ${platformContextStore.trashLabel}; others are deleted`
       : 'Delete permanently');
   let isConfirmed = false;
@@ -46,15 +53,15 @@
   aria-describedby={id + '-description'}
 >
   <header class="shrink-0 border-b border-border p-5">
-  <h2 id={id + '-title'} class="text-title font-semibold tracking-tight">Clean {plan.targets.length} {plan.targets.length === 1 ? 'item' : 'items'}?</h2>
+  <h2 id={id + '-title'} class="text-title font-semibold tracking-tight">{deletesEverything ? 'Delete' : 'Clean'} {count} {count === 1 ? 'item' : 'items'}?</h2>
   <p id={id + '-description'} class="mt-2 text-body text-muted-foreground">
-    {actionSummary}.
+    {#if deletesEverything}Deletes permanently. neati can't restore these items.{:else}{actionSummary}.{/if}
   </p>
   </header>
   <div class="min-h-0 overflow-y-auto scroll-stable px-5 py-4">
   <dl class="space-y-2 text-body">
-    {#if plan.targets.some(target => target.mode === 'permanent_delete')}
-      <div class="flex flex-wrap justify-between gap-2"><dt>Delete permanently</dt><dd class="tabular-nums">{summary.deletedBytes > 0 ? formatBytes(summary.deletedBytes) + ' estimated' : 'Not estimated'}</dd></div>
+    {#if projects.length > 0 || plan.targets.some(target => target.mode === 'permanent_delete')}
+      <div class="flex flex-wrap justify-between gap-2"><dt>Delete permanently</dt><dd class="tabular-nums">{deletedBytes > 0 ? formatBytes(deletedBytes) + ' estimated' : 'Not estimated'}</dd></div>
     {/if}
     {#if plan.targets.some(target => target.mode === 'trash')}
       <div class="flex flex-wrap justify-between gap-2"><dt>Move to {platformContextStore.trashLabel}</dt><dd class="tabular-nums">{summary.trashBytes > 0 ? formatBytes(summary.trashBytes) + ' estimated' : 'Not estimated'}</dd></div>
@@ -91,6 +98,27 @@
         </details>
       </li>
     {/each}
+    {#if projects.length > 0}
+      <li class="py-3 text-body" data-review-projects>
+        <div class="flex flex-wrap justify-between gap-2">
+          <span class="min-w-0 break-words font-medium">Project build output</span>
+          <span class="tabular-nums">{formatBytes(projectBytes)}</span>
+        </div>
+        <p class="mt-1 text-meta text-muted-foreground">Delete permanently</p>
+        <p class="mt-1 text-meta text-muted-foreground">Your tools rebuild or reinstall it the next time you work on the project.</p>
+        <details class="mt-2">
+          <summary class="w-fit cursor-pointer rounded text-meta text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">View {projects.length} {projects.length === 1 ? 'folder' : 'folders'} and locations</summary>
+          <ul class="mt-2 space-y-3 rounded-lg bg-secondary p-3">
+            {#each projects as item (item.id)}
+              <li class="min-w-0 text-meta">
+                <div class="flex flex-wrap justify-between gap-2"><span class="break-words">{item.project_name} · {developerArtifactKindLabel(item.kind)}</span><span class="tabular-nums">{formatBytes(item.allocated_bytes)}</span></div>
+                <code class="mt-1 block text-muted-foreground [overflow-wrap:anywhere]">{item.path}</code>
+              </li>
+            {/each}
+          </ul>
+        </details>
+      </li>
+    {/if}
   </ul>
   </div>
   <footer class="shrink-0 border-t border-border bg-card px-5 py-4">
@@ -99,7 +127,7 @@
   {/if}
   <div class="flex flex-wrap justify-end gap-2">
     <Button variant="secondary" onclick={handleCancel}>Cancel</Button>
-    <Button variant="destructive" disabled={disabled || plan.targets.length === 0} onclick={handleConfirm}>Clean items</Button>
+    <Button variant="destructive" disabled={disabled || plan.targets.length === 0} onclick={handleConfirm}>{deletesEverything ? 'Delete permanently' : 'Clean items'}</Button>
   </div>
   </footer>
 </Dialog>

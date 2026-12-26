@@ -89,7 +89,6 @@
   <PageHeader
     title="Settings"
     subtitle="Choose how neati looks, cleans, and works with your tools."
-    icon={Settings}
   />
 
   {#if settingsStore.error}
@@ -118,9 +117,9 @@
     <h3 class="text-meta font-semibold text-muted-foreground tracking-normal">
       Quick Clean categories
     </h3>
-    <Card class="p-4 space-y-4 bg-card divide-y divide-border/60">
+    <Card class="px-4 py-0 bg-card divide-y divide-border/60">
       <!-- AI Tools -->
-      <div class="flex items-center justify-between text-meta pt-3 first:pt-0">
+      <div class="flex items-center justify-between text-meta py-3.5">
         <div>
           <div class="font-medium text-foreground">AI Assistant Caches & Logs</div>
           <div class="text-meta text-muted-foreground">Claude Code, Cursor, Gemini CLI, Codex, Aider.</div>
@@ -133,7 +132,7 @@
       </div>
 
       <!-- Developer Tools -->
-      <div class="flex items-center justify-between text-meta pt-3">
+      <div class="flex items-center justify-between text-meta py-3.5">
         <div>
           <div class="font-medium text-foreground">Developer Compilers & Package Managers</div>
           <div class="text-meta text-muted-foreground">Go build, Cargo cache, npm, pnpm, uv, Xcode DerivedData.</div>
@@ -146,7 +145,7 @@
       </div>
 
       <!-- Docker -->
-      <div class="flex items-center justify-between text-meta pt-3">
+      <div class="flex items-center justify-between text-meta py-3.5">
         <div>
           <div class="font-medium text-foreground">Docker Dangling Images & BuildKit Cache</div>
           <div class="text-meta text-muted-foreground">Clean safe Docker cache layers via official Docker CLI.</div>

@@ -18,7 +18,7 @@
   import Card from '../../lib/components/Card.svelte';
   import ProgressBar from '../../lib/components/ProgressBar.svelte';
   import PageHeader from '../../lib/components/PageHeader.svelte';
-  import { ExternalLink, FolderOpen, HardDrive, RefreshCw } from '@lucide/svelte';
+  import { ExternalLink, FolderOpen, RefreshCw } from '@lucide/svelte';
 
   interface Props {
     onReviewCategory: (category: CategoryResult) => void;
@@ -80,7 +80,6 @@
   <PageHeader
     title="Disks"
     subtitle="Volumes, free space, and cleanup opportunities"
-    icon={HardDrive}
     badge="Disks"
   >
     {#snippet actions()}

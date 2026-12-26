@@ -85,9 +85,11 @@
 
 @layer base {
   :root {
-    --background: 228 30% 97.5%;
+    /* White working cards on a tinted page, so surfaces separate by tone
+       before any line is drawn (#548). */
+    --background: 228 26% 95.5%;
     --foreground: 225 24% 17%;
-    --card: 230 40% 99%;
+    --card: 0 0% 100%;
     --card-foreground: 225 24% 17%;
     --primary: 221 64% 42%;
     --primary-foreground: 0 0% 100%;
@@ -193,11 +195,10 @@
   box-shadow: inset 0 1px 2px hsl(var(--foreground) / 0.06);
 }
 
-.meter-fill {
-  background-color: hsl(var(--primary));
-  background-image: linear-gradient(105deg, hsl(var(--meter-start)), hsl(var(--meter-middle)) 54%, hsl(var(--meter-end)));
-  box-shadow: inset 0 1px 0 hsl(var(--glass-edge) / 0.22);
-}
+/* One flat hue for an ordinary amount (#548). A gradient that rescales with
+   every fill looked like a scale without being one; a spent limit is the only
+   gauge that changes color. */
+.meter-fill { background-color: hsl(var(--action)); }
 
 .accent-marker {
   background-image: linear-gradient(180deg, hsl(var(--meter-start)), hsl(var(--meter-end)));
@@ -214,6 +215,17 @@
     0 2px 8px hsl(var(--action) / 0.16);
   font-weight: 600;
   letter-spacing: -0.005em;
+}
+
+/* These surfaces own their box-shadow outside any layer, which hides Tailwind's
+   shadow-based focus ring; the outline keeps keyboard focus visible (#548). */
+.neati-action:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+}
+.liquid-sidebar nav button:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: -2px;
 }
 
 .neati-action:hover:not(:disabled) {
@@ -408,7 +420,8 @@ html.native-material-window #app {
 }
 
 .overview-hero-value {
-  font-size: clamp(1.75rem, 3vw, 2.25rem);
+  font-size: clamp(2.25rem, 4vw, 2.75rem);
+  font-weight: 600;
   line-height: 1.1;
   letter-spacing: -0.035em;
 }
@@ -477,9 +490,10 @@ html.native-material-window #app {
 .quick-data-row {
   min-height: 48px;
   padding: 8px;
-  border-radius: var(--radius-md);
   transition: background-color var(--duration-fast);
 }
+
+.quick-ai-list > li + li { border-top: 1px solid hsl(var(--foreground) / 0.1); }
 
 .quick-data-value {
   font-size: 1rem;
@@ -539,7 +553,7 @@ html.native-material-window #app {
 /* A reading's unit is quieter than its number (#541): `9.7 GB`, `49%`. Only
    headline sizes shrink it; inline values keep one size. */
 :is(.text-metric, .text-metric-lg, .overview-hero-value, .quick-cleanup-value, .quick-data-value) .metric-unit {
-  font-size: 0.6em;
+  font-size: max(0.6em, var(--text-caption));
   font-weight: 500;
   letter-spacing: 0;
   color: hsl(var(--muted-foreground));
@@ -582,6 +596,15 @@ html.native-material-window #app {
   height: 5px;
   border-radius: 50%;
   background: currentColor;
+}
+
+/* Rows of the Clean list, shared by cache categories and project folders. */
+.category-row { padding: 8px 16px 8px 12px; }
+.category-row + .category-row { border-top: 1px solid hsl(var(--border)); }
+
+@media (prefers-contrast: more) {
+  :root { --border: 228 14% 60%; --muted-foreground: 222 18% 26%; }
+  .dark { --border: 220 14% 52%; --muted-foreground: 220 16% 88%; }
 }
 
 @media (prefers-reduced-transparency: reduce) {

@@ -121,7 +121,6 @@
   <PageHeader
     title="Ports"
     subtitle="Inspect local development and testing ports, then release one verified listener at a time."
-    icon={Server}
     badge="TCP Listeners"
   >
     {#snippet actions()}

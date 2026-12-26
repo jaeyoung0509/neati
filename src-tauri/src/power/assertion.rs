@@ -152,6 +152,25 @@ impl Drop for PowerAssertion {
     }
 }
 
+pub trait PowerAssertionProvider: Send + Sync {
+    fn acquire(&self, behavior: AwakeBehavior, reason: &str) -> Result<PowerAssertion, NeatiError>;
+}
+
+#[derive(Default, Clone, Copy)]
+pub struct NativeAssertionProvider;
+
+impl NativeAssertionProvider {
+    pub fn new() -> Self {
+        Self
+    }
+}
+
+impl PowerAssertionProvider for NativeAssertionProvider {
+    fn acquire(&self, behavior: AwakeBehavior, reason: &str) -> Result<PowerAssertion, NeatiError> {
+        PowerAssertion::acquire(behavior, reason)
+    }
+}
+
 #[cfg(all(test, not(any(target_os = "macos", target_os = "windows"))))]
 mod unsupported_tests {
     use super::PowerAssertion;
@@ -201,24 +220,5 @@ mod native_tests {
         let a2 = PowerAssertion::acquire(AwakeBehavior::KeepDisplayAwake, "Test Display").unwrap();
         assert!(a2._request.is_some());
         drop(a2);
-    }
-}
-
-pub trait PowerAssertionProvider: Send + Sync {
-    fn acquire(&self, behavior: AwakeBehavior, reason: &str) -> Result<PowerAssertion, NeatiError>;
-}
-
-#[derive(Default, Clone, Copy)]
-pub struct NativeAssertionProvider;
-
-impl NativeAssertionProvider {
-    pub fn new() -> Self {
-        Self
-    }
-}
-
-impl PowerAssertionProvider for NativeAssertionProvider {
-    fn acquire(&self, behavior: AwakeBehavior, reason: &str) -> Result<PowerAssertion, NeatiError> {
-        PowerAssertion::acquire(behavior, reason)
     }
 }

@@ -97,6 +97,13 @@ pub(crate) fn digest_hex(bytes: impl AsRef<[u8]>) -> String {
     encoded
 }
 
+pub mod open_files;
+
+pub mod empty_trash;
+
+pub mod removal;
+pub use removal::{MockRemovalBackend, NativeRemovalBackend, RemovalBackend};
+
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
@@ -150,10 +157,3 @@ mod tests {
         );
     }
 }
-
-pub mod open_files;
-
-pub mod empty_trash;
-
-pub mod removal;
-pub use removal::{MockRemovalBackend, NativeRemovalBackend, RemovalBackend};

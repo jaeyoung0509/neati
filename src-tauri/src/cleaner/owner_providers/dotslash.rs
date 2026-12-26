@@ -6,11 +6,11 @@
 //! Missing owner locks are created only at execution, not during discovery.
 //! A modification timestamp means "unchanged", not "unused".
 
+use super::prepare::{authorize_selections, require_ready, PrepareWording};
 use super::OwnerScopedProvider;
 use crate::models::{
-    CleanFailureReason, OwnerProviderRefusal, OwnerProviderSelection, OwnerProviderUnit,
-    OwnerStoreObservation, OwnerUnitObservation, OwnerUnitOutcome, OwnerUnitState, PlatformKind,
-    ProviderStatus,
+    OwnerProviderRefusal, OwnerProviderSelection, OwnerProviderUnit, OwnerStoreObservation,
+    OwnerUnitObservation, OwnerUnitOutcome, OwnerUnitState, PlatformKind, ProviderStatus,
 };
 use crate::safety::owner_lock::OwnerFileLock;
 use crate::safety::{Blacklist, SymlinkGuard, ToctouGuard};
@@ -289,73 +289,30 @@ impl DotSlashArtifactsProvider {
         guard: &RunningProcessPolicy,
         selections: &[OwnerProviderSelection],
     ) -> Result<OwnerProviderAuthorization, OwnerProviderRefusal> {
-        let observed = self.read_store(environment, guard);
-        if !observed.status.is_ready() {
-            return Err(OwnerProviderRefusal::for_selections(
-                observed.status,
-                observed
-                    .detail
-                    .unwrap_or_else(|| "DotSlash cache unavailable".into()),
-                Vec::new(),
-            ));
-        }
-        let root = observed.root.expect("ready DotSlash observation has root");
-        let mut plan = OwnerProviderAuthorization {
-            deletion_disposition: neati_core::domain::cleanup::DeletionDisposition::PermanentDelete,
-            signature_id: String::new(),
-            provider_id: self.id().into(),
-            risk: crate::models::RiskTier::Rebuild,
-            units: Vec::new(),
-            refusals: Vec::new(),
-            process_guard: guard.clone(),
-            requires_confirmation: false,
-        };
-        for selection in selections {
-            let found = observed.units.iter().find(|unit| {
+        let observation = require_ready(
+            self.read_store(environment, guard),
+            "DotSlash cache unavailable",
+        )?;
+        let root = observation
+            .root
+            .expect("ready DotSlash observation has root");
+        authorize_selections(
+            self,
+            guard,
+            &observation.units,
+            selections,
+            |unit, selection| {
                 unit.path == selection.path
                     && unit.state == OwnerUnitState::Ready
                     && unit.allocated_bytes == selection.expected_bytes
-            });
-            let Some(unit) = found else {
-                plan.refusals.push(crate::models::OwnerUnitRefusal {
-                    item_id: selection.item_id.clone(),
-                    item_name: selection.name.clone(),
-                    status: ProviderStatus::Blocked,
-                    reason: CleanFailureReason::ProviderRefused,
-                    detail: "The DotSlash artifact changed or is no longer eligible; scan again"
-                        .into(),
-                });
-                continue;
-            };
-            let Some(identity) = ToctouGuard::capture(&unit.path) else {
-                plan.refusals.push(crate::models::OwnerUnitRefusal {
-                    item_id: selection.item_id.clone(),
-                    item_name: selection.name.clone(),
-                    status: ProviderStatus::Blocked,
-                    reason: CleanFailureReason::ProviderRefused,
-                    detail: "The artifact's filesystem identity could not be captured".into(),
-                });
-                continue;
-            };
-            plan.units.push(OwnerProviderUnit {
-                item_id: selection.item_id.clone(),
-                unit_key: unit.unit_key.clone(),
-                name: selection.name.clone(),
-                root: root.clone(),
-                path: unit.path.clone(),
-                identity,
-                expected_bytes: unit.allocated_bytes,
-                entry_count: unit.entry_count,
-            });
-        }
-        if plan.units.is_empty() {
-            return Err(OwnerProviderRefusal::for_selections(
-                ProviderStatus::Blocked,
-                "No selected DotSlash artifact is still eligible",
-                plan.refusals,
-            ));
-        }
-        Ok(plan)
+            },
+            |_| Ok(root.clone()),
+            PrepareWording {
+                changed: "The DotSlash artifact changed or is no longer eligible; scan again",
+                identity: "The artifact's filesystem identity could not be captured",
+                none_left: "No selected DotSlash artifact is still eligible",
+            },
+        )
     }
 
     fn move_unit(

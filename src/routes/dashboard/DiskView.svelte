@@ -22,10 +22,9 @@
 
   interface Props {
     onReviewCategory: (category: CategoryResult) => void;
-    onBack?: () => void;
   }
 
-  let { onReviewCategory, onBack }: Props = $props();
+  let { onReviewCategory }: Props = $props();
   let volumes = $state<DiskVolume[]>([]);
   let isLoading = $state(false);
   let error = $state<string | null>(null);

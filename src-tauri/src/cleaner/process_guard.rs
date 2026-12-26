@@ -31,85 +31,16 @@ impl RunningProcessProbe for SysinfoProcessProbe {
     }
 }
 
-/// The executables from `policy` that are running right now.
-///
-/// Returns every match, not just the first, so the message can name what the
-/// user has to close.
-pub fn running_executables(policy: &RunningProcessPolicy) -> Vec<String> {
-    running_executables_if_known(policy).unwrap_or_default()
-}
-
-/// The executables from `policy` that are running, if the process table is
-/// available. Owner-scoped whole-cache deletion uses this form because an
-/// unreadable table cannot prove the cache owner is idle.
-pub fn running_executables_if_known(policy: &RunningProcessPolicy) -> Option<Vec<String>> {
-    if policy.is_empty() {
-        return Some(Vec::new());
-    }
-
-    SysinfoProcessProbe.running(policy)
-}
-
-#[cfg(test)]
-fn matching_running_names(
-    policy: &RunningProcessPolicy,
-    process_names: Vec<String>,
-) -> Option<Vec<String>> {
-    if policy.is_empty() {
-        return Some(Vec::new());
-    }
-    if process_names.is_empty() {
-        return None;
-    }
-    let mut matched: Vec<String> = process_names
-        .into_iter()
-        .filter(|name| policy.matches(name))
-        .collect();
-    matched.sort();
-    matched.dedup();
-    Some(matched)
-}
-
-/// Whether a running process matches the target's guard.
-pub fn blocked_by_running_process(policy: &RunningProcessPolicy) -> bool {
-    if policy.is_empty() {
-        return false;
-    }
-    SysinfoProcessProbe
-        .running(policy)
-        .is_none_or(|names| !names.is_empty())
-}
-
-/// The decision, given a process list. Split out so the rule is testable
-/// without depending on which processes the test runner happens to see.
-#[cfg(test)]
-fn blocked_by(policy: &RunningProcessPolicy, running: &[String]) -> bool {
-    policy.matches_any(running.iter().map(String::as_str))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn an_empty_policy_never_blocks() {
-        assert!(!blocked_by_running_process(&RunningProcessPolicy::none()));
-        assert!(running_executables(&RunningProcessPolicy::none()).is_empty());
-        assert!(!blocked_by(
-            &RunningProcessPolicy::none(),
-            &["cargo".to_string()]
-        ));
-    }
-
-    #[test]
-    fn the_rule_matches_a_running_executable_by_name() {
-        let policy = RunningProcessPolicy::guarding(vec!["cargo".into(), "python3".into()]);
-        let running = vec!["zsh".to_string(), "PYTHON3".to_string()];
-        assert!(blocked_by(&policy, &running));
-        assert!(!blocked_by(
-            &policy,
-            &["zsh".to_string(), "node".to_string()]
-        ));
+        assert_eq!(
+            SysinfoProcessProbe.running(&RunningProcessPolicy::none()),
+            Some(Vec::new())
+        );
     }
 
     /// The probe reads the live process table: a guard naming something that
@@ -118,24 +49,6 @@ mod tests {
     fn the_live_probe_answers_without_a_false_positive() {
         let policy =
             RunningProcessPolicy::guarding(vec!["neati-guard-fixture-never-running".into()]);
-        assert!(!blocked_by_running_process(&policy));
-        assert!(running_executables(&policy).is_empty());
-    }
-
-    #[test]
-    fn a_guarded_cache_requires_a_readable_nonempty_process_table() {
-        let policy = RunningProcessPolicy::guarding(vec!["Cursor Helper (Renderer)".into()]);
-        assert_eq!(matching_running_names(&policy, Vec::new()), None);
-        assert_eq!(
-            matching_running_names(
-                &policy,
-                vec!["Finder".into(), "Cursor Helper (Renderer)".into()]
-            ),
-            Some(vec!["Cursor Helper (Renderer)".into()])
-        );
-        assert_eq!(
-            matching_running_names(&RunningProcessPolicy::none(), Vec::new()),
-            Some(Vec::new())
-        );
+        assert_eq!(SysinfoProcessProbe.running(&policy), Some(Vec::new()));
     }
 }

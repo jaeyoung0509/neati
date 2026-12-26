@@ -229,6 +229,7 @@ mod tests {
         PlatformEnvironment::simulated(PathFlavor::Posix)
             .with_platform(PlatformKind::Macos)
             .with_home(home)
+            .with_only_stated_tools()
     }
 
     fn profile(tool: AiProfileTool, path: &Path) -> AiToolProfile {

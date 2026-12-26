@@ -717,7 +717,6 @@ impl ChromiumCacheProvider {
             selections,
             |unit, selection| {
                 unit.path == selection.path
-                    && selection.item_id.ends_with(&unit.unit_key)
                     && unit.state == OwnerUnitState::Ready
                     && unit.allocated_bytes == selection.expected_bytes
             },

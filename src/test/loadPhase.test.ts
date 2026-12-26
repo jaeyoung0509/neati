@@ -31,15 +31,15 @@ describe('load phases', () => {
   });
 
   it('shows Apps as loading until capabilities and the inventory answer', async () => {
-    const pending = render(ApplicationsView, { props: { onBack: vi.fn() } }).body;
+    const pending = render(ApplicationsView).body;
     expect(pending).toContain('Loading applications…');
     expect(pending).not.toContain('No applications found.');
 
     platformCapabilitiesStore.capabilities = await mockApi.getPlatformCapabilities();
-    const reading = render(ApplicationsView, { props: { onBack: vi.fn() } }).body;
+    const reading = render(ApplicationsView).body;
     expect(reading).toContain('Loading applications…');
 
-    const answered = render(ApplicationsView, { props: { onBack: vi.fn(), initialApps: [] } }).body;
+    const answered = render(ApplicationsView, { props: { initialApps: [] } }).body;
     expect(answered).toContain('No applications found.');
     expect(answered).not.toContain('Loading applications…');
   });
@@ -49,7 +49,7 @@ describe('load phases', () => {
       ...await mockApi.getPlatformCapabilities(),
       installed_apps: { status: 'unavailable', reason: 'Inventory is not supported here.' },
     };
-    const body = render(ApplicationsView, { props: { onBack: vi.fn() } }).body;
+    const body = render(ApplicationsView).body;
     expect(body).not.toContain('Loading applications…');
     expect(body).not.toContain('No applications found.');
     expect(body).toContain('Inventory is not supported here.');
@@ -77,7 +77,7 @@ describe('load phases', () => {
   });
 
   it('shows Large Files as not yet scanned before a scan starts', () => {
-    const body = render(LargeFilesView, { props: { onBack: vi.fn() } }).body;
+    const body = render(LargeFilesView).body;
     expect(body).toContain('No large-file scan yet.');
     expect(body).not.toContain('No files matched this size threshold.');
   });

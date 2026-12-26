@@ -1,6 +1,4 @@
-use super::super::prepare_cases::{
-    assert_only_selection_refused, selection_of, ItemIdRule, PrepareCases,
-};
+use super::super::prepare_cases::{assert_only_selection_refused, selection_of, PrepareCases};
 use super::*;
 use crate::scanner::SizeCalculatorMeasurement;
 use std::sync::Mutex;
@@ -1146,7 +1144,6 @@ fn prepare_answers_every_shared_case() {
             guard: &guard,
             unit: &observation.units[0],
             root: &root,
-            item_ids: ItemIdRule::EndsWithUnitKey,
             requires_confirmation: kind == BrowserCacheKind::OfflineCacheStorage,
             changed: CHANGED,
             none_left: NONE_LEFT,

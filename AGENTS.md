@@ -192,6 +192,8 @@ safety conventions below when changing neati.
 - Quick Panel bounds follow saved layout and display changes, not streamed
   readings. Reserve configured provider/gauge slots, measure the shell's border
   box, serialize size calls and discard measurements from obsolete activations.
+  `attachQuickPanel` owns every window listener and releases them all (#564);
+  the cleanup and AI sections are their own components.
 - Never expose arbitrary PID kill commands. Memory actions must resolve a fresh
   process snapshot from an allowlisted user-app group (including executables in
   installed `.app` bundles), protect system/terminal/neati processes, and
@@ -309,6 +311,11 @@ safety conventions below when changing neati.
   place of asserting, and must not accept every variant of the value it is
   handed. `src-tauri/tests/test_hygiene.rs` fails new instances and keeps
   documented exceptions in `tests/hygiene_allowlist.txt`.
+- A test states the processes and tools it runs against (#563): integration
+  tests use `tests/support/machine.rs` with `ScanEngine::scan_observing` and the
+  `*_with_process_probe` entry points, and a fixture environment that names no
+  tools uses `PlatformEnvironment::with_only_stated_tools`. A result must not
+  depend on what the machine running the tests has open or installed.
 
 ## Svelte conventions
 
@@ -349,6 +356,8 @@ safety conventions below when changing neati.
 - Recurring store work must be owned by explicit subscribers. Use reference
   counting so one consumer cannot stop another, start no timer in constructors,
   and cover start/stop/idempotency with fake-timer tests.
+- Text that shows for a while uses `TimedValue`, disposed with its component;
+  a component does not call `setTimeout` itself (#566).
 
 ## CI boundaries
 
@@ -395,7 +404,11 @@ safety conventions below when changing neati.
   (#547): freeze the approved ids when the person is asked, never read the
   live selection afterwards, and never add a unit to a dialog that authorized
   something else, such as quitting apps. One result reports every part of a
-  run with the backend's reasons for what it kept.
+  run with the backend's reasons for what it kept. Reviewed workflows keep the
+  planned items in their store and list them with `PlanScopeList` (#561).
+- An owner-provider item id is `<signature id>.<unit key>`. The rule is checked
+  for every provider in `owner_providers::prepare` (#562); a provider does not
+  repeat or relax it.
 - Use the existing validated generic deleter or the identity-bound
   `neati_platform::RemovalBackend`, never an interpolated shell `rm -rf`.
   Tool/runtime operations retain their typed owner adapters and fixed arguments.

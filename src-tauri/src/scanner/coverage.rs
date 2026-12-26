@@ -193,7 +193,8 @@ mod tests {
         std::fs::write(root.join("state.db"), vec![1; 8192]).unwrap();
         let environment = PlatformEnvironment::simulated(PathFlavor::current())
             .with_platform(PlatformKind::Macos)
-            .with_home(fixture.path());
+            .with_home(fixture.path())
+            .with_only_stated_tools();
         let registry = SignatureRegistry::load_embedded_with(&environment).unwrap();
         let signature = registry.get("system.intensive.user_app_caches").unwrap();
         let counters = TraversalCounters::default();
@@ -231,7 +232,8 @@ mod tests {
         std::fs::write(root.join("nested/data"), b"kept").unwrap();
         let environment = PlatformEnvironment::simulated(PathFlavor::current())
             .with_platform(PlatformKind::Macos)
-            .with_home(fixture.path());
+            .with_home(fixture.path())
+            .with_only_stated_tools();
         let registry = SignatureRegistry::load_embedded_with(&environment).unwrap();
         let counters = TraversalCounters::default();
         let context = WalkContext::new(
@@ -280,7 +282,8 @@ mod routing_tests {
         }
         let environment = PlatformEnvironment::simulated(PathFlavor::current())
             .with_platform(PlatformKind::Macos)
-            .with_home(fixture.path());
+            .with_home(fixture.path())
+            .with_only_stated_tools();
         let embedded = SignatureRegistry::load_embedded_with(&environment).unwrap();
         let mut broad = embedded
             .get("system.intensive.user_app_caches")

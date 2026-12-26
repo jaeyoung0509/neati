@@ -103,6 +103,8 @@ pub struct PlatformEnvironment {
     path_entries: Vec<PathBuf>,
     volumes: Option<Vec<VolumeIdentity>>,
     tools: BTreeMap<String, ToolResolution>,
+    /// What an unstated tool resolves to; `None` lets the caller search.
+    unstated_tools: Option<ToolResolution>,
     /// Allowlisted owner-CLI cache path settings captured at composition.
     cache_path_overrides: BTreeMap<String, PathBuf>,
     /// A stated Cargo home. `None` means the default below the user profile.
@@ -161,6 +163,7 @@ impl PlatformEnvironment {
             volumes: None,
             // `None` entries mean "resolve through the platform tool search".
             tools: BTreeMap::new(),
+            unstated_tools: None,
             cache_path_overrides: [
                 "CP_CACHE_DIR",
                 "CP_HOME_DIR",
@@ -221,6 +224,7 @@ impl PlatformEnvironment {
             path_entries: Vec::new(),
             volumes: None,
             tools: BTreeMap::new(),
+            unstated_tools: None,
             cache_path_overrides: BTreeMap::new(),
             cargo_home: None,
         }
@@ -366,6 +370,14 @@ impl PlatformEnvironment {
         self
     }
 
+    /// Every tool this environment does not state is absent. A fixture that
+    /// scans needs this: a tool installed on the machine would otherwise add
+    /// its real cache to the result.
+    pub fn with_only_stated_tools(mut self) -> Self {
+        self.unstated_tools = Some(ToolResolution::NotFound);
+        self
+    }
+
     pub fn with_cache_path_override(mut self, name: &str, path: impl Into<PathBuf>) -> Self {
         self.cache_path_overrides
             .insert(name.to_string(), path.into());
@@ -405,7 +417,7 @@ impl PlatformEnvironment {
     /// Tool resolution when the description states it, otherwise `None` so the
     /// caller uses the platform tool search.
     pub fn tool(&self, name: &str) -> Option<&ToolResolution> {
-        self.tools.get(name)
+        self.tools.get(name).or(self.unstated_tools.as_ref())
     }
 
     // Accessors for callers that already hold the concrete environment, so
@@ -1141,6 +1153,9 @@ mod tests {
             Some(Path::new("/usr/local/bin/podman"))
         );
         assert_eq!(environment.tool("kubectl"), None);
+        let closed = environment.with_only_stated_tools();
+        assert_eq!(closed.tool("kubectl"), Some(&ToolResolution::NotFound));
+        assert!(closed.tool("podman").expect("stated").is_found());
     }
 
     fn shape_fixture(

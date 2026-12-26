@@ -1,4 +1,5 @@
 use super::observation::{RootProgressSink, ScanLimits, TraversalCounters, WalkContext};
+use crate::applications::RunningApplications;
 use crate::cache_providers::{CacheProviderRegistry, CacheProviderScanner};
 use crate::cleaner::LifecycleProviderRegistry;
 use crate::docker::DockerAdapter;
@@ -429,6 +430,39 @@ impl ScanEngine {
     where
         F: FnMut(ScanEvent),
     {
+        Self::scan_observing(
+            registry,
+            lifecycle_providers,
+            owner_providers,
+            categories_filter,
+            excluded_signatures,
+            intensive_cleanup,
+            environment,
+            cancellation,
+            &RunningApplications::probe,
+            on_event,
+        )
+    }
+
+    /// [`Self::scan`] with a stated process table instead of this machine's.
+    /// Tests use it so that an open application cannot change their result
+    /// (#563); it scans the same way and authorizes nothing.
+    #[allow(clippy::too_many_arguments)]
+    pub fn scan_observing<F>(
+        registry: &SignatureRegistry,
+        lifecycle_providers: &LifecycleProviderRegistry,
+        owner_providers: &crate::cleaner::OwnerProviderRegistry,
+        categories_filter: Option<&[Category]>,
+        excluded_signatures: &[String],
+        intensive_cleanup: bool,
+        environment: &PlatformEnvironment,
+        cancellation: &dyn crate::models::CancellationProbe,
+        observe_applications: &dyn Fn() -> RunningApplications,
+        on_event: F,
+    ) -> ScanResult
+    where
+        F: FnMut(ScanEvent),
+    {
         Self::scan_with_cache_providers(
             registry,
             lifecycle_providers,
@@ -439,6 +473,7 @@ impl ScanEngine {
             environment,
             cancellation,
             &CacheProviderRegistry,
+            observe_applications,
             on_event,
         )
     }
@@ -454,6 +489,7 @@ impl ScanEngine {
         environment: &PlatformEnvironment,
         cancellation: &dyn crate::models::CancellationProbe,
         cache_providers: &dyn CacheProviderScanner,
+        observe_applications: &dyn Fn() -> RunningApplications,
         mut on_event: F,
     ) -> ScanResult
     where
@@ -507,7 +543,7 @@ impl ScanEngine {
         // application bundles are running, and every signature sees the same
         // answer.
         let process_started = Instant::now();
-        let running_apps = crate::applications::RunningApplications::probe();
+        let running_apps = observe_applications();
         spans.push(ScanSpan {
             source_id: "scan.process_snapshot".into(),
             duration_ms: process_started

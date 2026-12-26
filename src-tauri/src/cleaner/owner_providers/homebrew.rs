@@ -391,9 +391,7 @@ fn single_link(_metadata: &fs::Metadata) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::super::prepare_cases::{
-        assert_only_selection_refused, selection_of, ItemIdRule, PrepareCases,
-    };
+    use super::super::prepare_cases::{assert_only_selection_refused, selection_of, PrepareCases};
     use super::*;
     use crate::scanner::SizeCalculatorMeasurement;
     use neati_core::domain::cleanup::RunningProcessProbe;
@@ -447,12 +445,7 @@ mod tests {
             .units
             .iter()
             .any(|unit| unit.state == OwnerUnitState::Advisory));
-        let selection = OwnerProviderSelection {
-            item_id: "download-1".into(),
-            name: "archive".into(),
-            path: valid.clone(),
-            expected_bytes: ready.allocated_bytes,
-        };
+        let selection = selection_of(ready);
         let plan = provider
             .prepare(&environment, &guard, &[selection])
             .unwrap();
@@ -523,12 +516,7 @@ mod tests {
         let valid = root.join(format!("{}--archive.tar.gz", "a".repeat(64)));
         fs::write(&valid, b"first").unwrap();
         let ready = provider.scan(&environment, &guard).units.remove(0);
-        let selection = OwnerProviderSelection {
-            item_id: "download-1".into(),
-            name: "archive".into(),
-            path: valid.clone(),
-            expected_bytes: ready.allocated_bytes,
-        };
+        let selection = selection_of(&ready);
         let plan = provider
             .prepare(&environment, &guard, &[selection])
             .unwrap();
@@ -586,7 +574,6 @@ mod tests {
             guard: &guard,
             unit: &observation.units[0],
             root: &HomebrewDownloadsProvider::root(&environment).unwrap(),
-            item_ids: ItemIdRule::NotCompared,
             requires_confirmation: false,
             changed: CHANGED,
             none_left: NONE_LEFT,

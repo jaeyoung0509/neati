@@ -32,6 +32,25 @@ describe('one-button Clean through the backend use case (#500)', () => {
     expect(store.itemCount).toBe(store.preview?.items.length);
   });
 
+  it('asks for one preview per scan until the panel hides or a clean finishes', async () => {
+    const ask = vi.spyOn(tauri, 'tauriPreviewOneButtonClean').mockImplementation(async () => preview('p'));
+    const execute = vi.spyOn(tauri, 'tauriExecuteOneButtonClean').mockResolvedValue({
+      reclaimed_bytes: 1, removed: 1, skipped: 0, failed: [],
+    });
+    const store = new OneButtonCleanStore(allowed);
+    await store.previewScan('scan-1');
+    await store.previewScan('scan-1');
+    expect(ask).toHaveBeenCalledTimes(1);
+    store.reset();
+    await store.previewScan('scan-1');
+    expect(ask).toHaveBeenCalledTimes(2);
+    await store.clean();
+    await store.previewScan('scan-1');
+    expect(ask).toHaveBeenCalledTimes(3);
+    ask.mockRestore();
+    execute.mockRestore();
+  });
+
   it('submits only the preview id, once, and drops it before the work starts', async () => {
     const execute = vi.spyOn(tauri, 'tauriExecuteOneButtonClean').mockResolvedValue({
       reclaimed_bytes: 2048, removed: 1, skipped: 0, failed: [],

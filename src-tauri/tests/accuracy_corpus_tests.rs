@@ -18,6 +18,9 @@
 //! declared missing, so the verdicts do not depend on what happens to be
 //! running on the machine that executes the test.
 
+#[path = "support/machine.rs"]
+mod machine;
+
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -382,16 +385,7 @@ fn fixture() -> Fixture {
         .with_platform(PlatformKind::Macos)
         .with_home(home.path())
         .with_temp_dir(&temp)
-        .with_missing_tool("docker")
-        .with_missing_tool("npm")
-        .with_missing_tool("pnpm")
-        .with_missing_tool("uv")
-        .with_missing_tool("brew")
-        .with_missing_tool("cargo")
-        .with_missing_tool("go")
-        .with_missing_tool("pip")
-        .with_missing_tool("pod")
-        .with_missing_tool("xcrun");
+        .with_only_stated_tools();
     let registry = SignatureRegistry::load_embedded_with(&environment).expect("embedded catalog");
     Fixture {
         home,
@@ -420,7 +414,7 @@ fn age_directories(root: &Path, when: SystemTime) {
 }
 
 fn scan(fixture: &Fixture) -> ScanResult {
-    ScanEngine::scan(
+    ScanEngine::scan_observing(
         &fixture.registry,
         &LifecycleProviderRegistry::new(Vec::new()),
         &OwnerProviderRegistry::new(Vec::new()),
@@ -429,6 +423,7 @@ fn scan(fixture: &Fixture) -> ScanResult {
         true,
         &fixture.environment,
         &NeverCancelled,
+        &machine::idle,
         |_| {},
     )
 }
@@ -450,11 +445,12 @@ fn clean(fixture: &Fixture, selected: &[ScanItem]) -> Vec<String> {
     let owner_providers = OwnerProviderRegistry::new(Vec::new());
     let mut refused = Vec::new();
     for item in selected {
-        let plan = match SafetyPlanner::create_plan_with_environment(
+        let plan = match SafetyPlanner::create_plan_with_process_probe(
             std::slice::from_ref(item),
             &fixture.registry,
             &fixture.environment,
             &owner_providers,
+            &machine::idle(),
         ) {
             Ok(plan) => plan,
             Err(_) => {
@@ -462,12 +458,13 @@ fn clean(fixture: &Fixture, selected: &[ScanItem]) -> Vec<String> {
                 continue;
             }
         };
-        CleanExecutor::execute(
+        CleanExecutor::execute_with_process_probe(
             plan,
             &fixture.environment,
             &LifecycleProviderRegistry::new(Vec::new()),
             &owner_providers,
             &neati_platform::MockTrashBackend::new(),
+            &machine::idle(),
             |_| {},
         );
     }

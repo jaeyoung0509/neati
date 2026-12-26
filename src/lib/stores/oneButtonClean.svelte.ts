@@ -25,6 +25,7 @@ export class OneButtonCleanStore {
   /** When the current check or removal started, for elapsed time (#491). */
   startedAt = $state<number | null>(null);
   private generation = 0;
+  private previewedScanId = '';
 
   /** The browser preview must never pretend to delete; tests may state otherwise. */
   constructor(private readonly refusal: (action: string) => string | null = refusalForPreview) {}
@@ -35,6 +36,16 @@ export class OneButtonCleanStore {
 
   get itemCount(): number {
     return this.preview?.items.length ?? 0;
+  }
+
+  /**
+   * Asks for one preview per scan, however often the panel re-renders. A
+   * hidden panel (`reset`) and a finished Clean both allow the next one.
+   */
+  async previewScan(scanId: string): Promise<void> {
+    if (scanId === this.previewedScanId) return;
+    this.previewedScanId = scanId;
+    await this.refresh();
   }
 
   /** Asks the backend for the current one-button set. */
@@ -85,6 +96,7 @@ export class OneButtonCleanStore {
         this.outcome = outcome;
         this.phase = 'idle';
       }
+      this.previewedScanId = '';
       return outcome;
     } catch (cause) {
       if (generation === this.generation) {
@@ -99,6 +111,7 @@ export class OneButtonCleanStore {
 
   /** Forgets the preview, e.g. when the panel hides. */
   reset() {
+    this.previewedScanId = '';
     if (this.phase === 'cleaning') return;
     this.generation += 1;
     this.preview = null;

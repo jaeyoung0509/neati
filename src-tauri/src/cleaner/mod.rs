@@ -8,8 +8,5 @@ pub use executor::CleanExecutor;
 pub use owner_providers::{
     OwnerProviderRegistry, OwnerScan, OwnerScanContext, OwnerScopedProvider, ProcessView,
 };
-pub use process_guard::{
-    blocked_by_running_process, running_executables, running_executables_if_known,
-    SysinfoProcessProbe,
-};
+pub use process_guard::SysinfoProcessProbe;
 pub use providers::{LifecycleProvider, LifecycleProviderRegistry};

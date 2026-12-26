@@ -18,6 +18,7 @@
   import CleanResultModal from '../../lib/components/CleanResultModal.svelte';
   import CleanupReviewDialog from '../../lib/components/CleanupReviewDialog.svelte';
   import LoadingActionContent from '../../lib/components/LoadingActionContent.svelte';
+  import InlineNotice from '../../lib/components/InlineNotice.svelte';
   import ScanFreshnessNotice from '../../lib/components/ScanFreshnessNotice.svelte';
   import {
     ArrowLeft,
@@ -27,7 +28,6 @@
     ListChecks,
     Boxes,
     Container,
-    AlertCircle,
   } from '@lucide/svelte';
 
   interface Props {
@@ -219,10 +219,7 @@
 
   <!-- Error Alert -->
   {#if scanStore.error}
-    <div class="p-3 rounded-xl bg-destructive/15 border border-destructive/30 text-destructive flex items-center gap-2.5 text-meta">
-      <AlertCircle size={15} class="shrink-0" />
-      <span>{scanStore.error}</span>
-    </div>
+    <InlineNotice variant="destructive" message={scanStore.error} />
   {/if}
 
   <!-- Filter & Search Toolbar -->

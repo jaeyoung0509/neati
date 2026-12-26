@@ -1,24 +1,17 @@
 <script lang="ts">
-  import { describeError } from '../../lib/utils/errors';
   import { onMount } from 'svelte';
-  import type {
-    LargeFileItem,
-    LargeFileFilter,
-    LargeFileScanEvent,
-    LargeFileScanResult,
-    RemovalPlanPreview,
-    RemovalResult,
-  } from '../../lib/models/types';
+  import type { LargeFileFilter } from '../../lib/models/types';
   import LoadingActionContent from '../../lib/components/LoadingActionContent.svelte';
   import Button from '../../lib/components/Button.svelte';
   import Card from '../../lib/components/Card.svelte';
   import PageHeader from '../../lib/components/PageHeader.svelte';
+  import InlineNotice from '../../lib/components/InlineNotice.svelte';
   import RemovalOutcomeCard from '../../lib/components/RemovalOutcomeCard.svelte';
   import LoadingState from '../../lib/components/LoadingState.svelte';
+  import PlanScopeList from '../../lib/components/PlanScopeList.svelte';
   import RemovalPlanCard from '../../lib/components/RemovalPlanCard.svelte';
   import { formatBytes, formatTimeAgo } from '../../lib/utils/format';
   import { countLabel, planSizeLabel } from '../../lib/utils/removalPlan';
-  import type { LoadPhase } from '../../lib/utils/loadPhase';
   import { getVirtualWindow } from '../../lib/utils/virtualList';
   import {
     LARGE_FILE_DEFAULT_THRESHOLD_BYTES,
@@ -27,23 +20,11 @@
     clampLargeFileThreshold,
     largeFileKindLabel,
   } from '../../lib/utils/storageManagement';
-  import {
-    refusalForPreview,
-    tauriCancelLargeFileScan,
-    tauriExecuteRemovalPlan,
-    tauriPrepareLargeFileRemoval,
-    tauriRevealLargeFile,
-    tauriStartLargeFileScan,
-  } from '../../lib/utils/tauri';
+  import { LargeFilesStore } from '../../lib/stores/largeFiles.svelte';
+  import { tauriRevealLargeFile } from '../../lib/utils/tauri';
   import { platformContextStore } from '../../lib/stores/platformContext.svelte';
   import { canReveal, revealUnavailableReason, runReveal } from '../../lib/utils/reveal';
-  import { AlertCircle, CheckSquare, FileSearch, FolderOpen, RefreshCw, Square, Trash2, X } from '@lucide/svelte';
-
-  interface Props {
-    onBack: () => void;
-  }
-
-  let { onBack }: Props = $props();
+  import { CheckSquare, FileSearch, FolderOpen, RefreshCw, Square, Trash2, X } from '@lucide/svelte';
 
   onMount(() => {
     void platformContextStore.load();
@@ -51,43 +32,27 @@
 
   const MIB = 1024 * 1024;
 
+  const review = new LargeFilesStore();
   let selectedRoots = $state<string[]>(LARGE_FILE_ROOTS.map((root) => root.id));
   let scanFilter = $state<LargeFileFilter>('all');
   let thresholdMb = $state(LARGE_FILE_DEFAULT_THRESHOLD_BYTES / MIB);
-  let items = $state<LargeFileItem[]>([]);
-  // Streaming scans can report thousands of matches; a Set keeps duplicate
-  // suppression O(1) per event instead of rescanning the whole array.
-  let seenItemIds = new Set<string>();
-  let itemBytesById = new Map<string, number>();
-  let selectedIds = $state<string[]>([]);
-  let scanResult = $state<LargeFileScanResult | null>(null);
-  let plan = $state<RemovalPlanPreview | null>(null);
-  let removalResult = $state<RemovalResult | null>(null);
-  let isScanning = $state(false);
-  /** Each scan replaces the inventory, so only a finished one is a result (#491). */
-  let scanPhase = $state<LoadPhase>('idle');
-  let isPreparing = $state(false);
-  let isExecuting = $state(false);
-  let activeScanId = $state<string | null>(null);
-  let activeRoot = $state('');
-  let entriesScanned = $state(0);
-  let matchesFound = $state(0);
-  let error = $state<string | null>(null);
-  let selectedBytes = $state(0);
-  let selectedIdSet = $derived(new Set(selectedIds));
   let thresholdBytes = $derived(clampLargeFileThreshold(thresholdMb * MIB, scanFilter));
+  let revealError = $state<string | null>(null);
+  let error = $derived(review.error ?? revealError);
+
   const RESULT_ROW_HEIGHT = 72;
   let resultsScrollTop = $state(0);
   let resultsViewportHeight = $state(480);
   let resultWindow = $derived(
-    getVirtualWindow(items.length, RESULT_ROW_HEIGHT, resultsScrollTop, resultsViewportHeight)
+    getVirtualWindow(review.items.length, RESULT_ROW_HEIGHT, resultsScrollTop, resultsViewportHeight)
   );
-  let visibleItems = $derived(items.slice(resultWindow.start, resultWindow.end));
+  let visibleItems = $derived(review.items.slice(resultWindow.start, resultWindow.end));
+  let plannedRows = $derived(review.plannedItems.map((item) => ({
+    id: item.id,
+    path: `${item.name} · ${item.display_parent}`,
+    size: formatBytes(item.allocated_size),
+  })));
 
-  function resetReview() {
-    plan = null;
-    removalResult = null;
-  }
   function toggleRoot(root: string) {
     selectedRoots = selectedRoots.includes(root)
       ? selectedRoots.filter((candidate) => candidate !== root)
@@ -99,180 +64,15 @@
     thresholdMb = value === 'installers'
       ? INSTALLER_FILE_MIN_BYTES / MIB
       : LARGE_FILE_DEFAULT_THRESHOLD_BYTES / MIB;
-    resetReview();
-    error = null;
-    scanResult = null;
-    scanPhase = 'idle';
-    items = [];
-    selectedIds = [];
-    selectedBytes = 0;
-    seenItemIds.clear();
-    itemBytesById.clear();
+    revealError = null;
     resultsScrollTop = 0;
-    entriesScanned = 0;
-    matchesFound = 0;
+    review.clear();
   }
 
-  function toggleItem(id: string) {
-    if (selectedIdSet.has(id)) {
-      selectedIds = selectedIds.filter((candidate) => candidate !== id);
-      selectedBytes = Math.max(0, selectedBytes - (itemBytesById.get(id) ?? 0));
-    } else {
-      selectedIds = [...selectedIds, id];
-      selectedBytes += itemBytesById.get(id) ?? 0;
-    }
-    resetReview();
-  }
-
-  function selectAll() {
-    selectedIds = items.map((item) => item.id);
-    selectedBytes = items.reduce((sum, item) => sum + item.allocated_size, 0);
-    resetReview();
-  }
-
-  function deselectAll() {
-    selectedIds = [];
-    selectedBytes = 0;
-    resetReview();
-  }
-
-  function handleScanEvent(event: LargeFileScanEvent) {
-    switch (event.type) {
-      case 'started':
-        activeScanId = event.scan_id;
-        break;
-      case 'root_started':
-        activeRoot = event.root;
-        break;
-      case 'progress':
-        activeRoot = event.root;
-        entriesScanned = event.entries_scanned;
-        matchesFound = event.matches_found;
-        break;
-      case 'item_found':
-        if (!seenItemIds.has(event.item.id)) {
-          seenItemIds.add(event.item.id);
-          itemBytesById.set(event.item.id, event.item.allocated_size);
-          items.push(event.item);
-          matchesFound = items.length;
-        }
-        break;
-      case 'root_finished':
-        activeRoot = event.root;
-        break;
-      case 'finished':
-        scanResult = event.result;
-        items = event.result.items;
-        itemBytesById = new Map(items.map((item) => [item.id, item.allocated_size]));
-        entriesScanned = event.result.entries_scanned;
-        matchesFound = event.result.items.length;
-        break;
-      case 'cancelled':
-        activeScanId = event.scan_id;
-        break;
-    }
-  }
-
-  async function scanFiles() {
-    if (selectedRoots.length === 0) {
-      error = 'Select at least one folder to scan.';
-      return;
-    }
-
-    isScanning = true;
-    scanPhase = 'loading';
-    error = null;
-    plan = null;
-    removalResult = null;
-    scanResult = null;
-    selectedIds = [];
-    selectedBytes = 0;
-    items = [];
-    seenItemIds.clear();
-    itemBytesById.clear();
+  function scanFiles() {
+    revealError = null;
     resultsScrollTop = 0;
-    activeScanId = null;
-    activeRoot = '';
-    entriesScanned = 0;
-    matchesFound = 0;
-
-    try {
-      const result = await tauriStartLargeFileScan(
-        { roots: selectedRoots, min_size_bytes: thresholdBytes, filter: scanFilter },
-        handleScanEvent
-      );
-      scanResult = result;
-      items = result.items;
-      itemBytesById = new Map(items.map((item) => [item.id, item.allocated_size]));
-      entriesScanned = result.entries_scanned;
-      matchesFound = result.items.length;
-      scanPhase = 'ready';
-    } catch (cause) {
-      error = describeError(cause);
-      scanPhase = 'error';
-    } finally {
-      isScanning = false;
-      isStopping = false;
-      activeScanId = null;
-      activeRoot = '';
-    }
-  }
-
-  // Stop is acknowledged at once; the scan ends when the backend confirms.
-  let isStopping = $state(false);
-
-  async function cancelScan() {
-    if (!activeScanId || isStopping) return;
-    isStopping = true;
-    try {
-      await tauriCancelLargeFileScan(activeScanId);
-    } catch (cause) {
-      error = describeError(cause);
-    }
-  }
-
-  async function reviewRemoval() {
-    if (!scanResult || selectedIds.length === 0) return;
-    isPreparing = true;
-    error = null;
-    removalResult = null;
-    try {
-      plan = await tauriPrepareLargeFileRemoval(scanResult.scan_id, selectedIds);
-    } catch (cause) {
-      error = describeError(cause);
-    } finally {
-      isPreparing = false;
-    }
-  }
-
-  async function executeRemoval() {
-    if (!plan) return;
-    const refusal = refusalForPreview('Deleting files');
-    if (refusal) {
-      error = refusal;
-      return;
-    }
-    isExecuting = true;
-    error = null;
-    try {
-      const result = await tauriExecuteRemovalPlan(plan.id);
-      removalResult = result;
-      const movedIds = new Set(
-        result.items.filter((item) => item.success).map((item) => item.item_id)
-      );
-      items = items.filter((item) => !movedIds.has(item.id));
-      selectedIds = selectedIds.filter((id) => !movedIds.has(id));
-      selectedBytes = selectedIds.reduce(
-        (sum, id) => sum + (itemBytesById.get(id) ?? 0),
-        0
-      );
-      for (const id of movedIds) itemBytesById.delete(id);
-      plan = null;
-    } catch (cause) {
-      error = describeError(cause);
-    } finally {
-      isExecuting = false;
-    }
+    void review.scan({ roots: selectedRoots, min_size_bytes: thresholdBytes, filter: scanFilter });
   }
 </script>
 
@@ -296,6 +96,7 @@
                   type="checkbox"
                   checked={selectedRoots.includes(root.id)}
                   onchange={() => toggleRoot(root.id)}
+                  disabled={review.busy}
                   class="accent-control"
                 />
                 <span>{root.label}</span>
@@ -310,7 +111,7 @@
             id="large-file-filter"
             value={scanFilter}
             onchange={(event) => changeScanFilter((event.currentTarget as HTMLSelectElement).value as LargeFileFilter)}
-            disabled={isScanning}
+            disabled={review.busy}
             class="h-8 rounded-lg border border-border bg-background px-2.5 text-meta"
           >
             <option value="all">All large files</option>
@@ -320,7 +121,7 @@
           <select
             id="large-file-threshold"
             bind:value={thresholdMb}
-            disabled={isScanning}
+            disabled={review.busy}
             class="h-8 rounded-lg border border-border bg-background px-2.5 text-meta"
           >
             {#if scanFilter === 'installers'}
@@ -343,9 +144,9 @@
       </div>
 
       <div class="flex items-center gap-2">
-        {#if isScanning && activeScanId}
-          <Button variant="outline" size="md" onclick={cancelScan} disabled={isStopping} class="gap-1.5">
-            <LoadingActionContent busy={isStopping} busyLabel="Stopping…" word="working">
+        {#if review.isScanning && review.activeScanId}
+          <Button variant="outline" size="md" onclick={() => review.cancel()} disabled={review.isStopping} class="gap-1.5">
+            <LoadingActionContent busy={review.isStopping} busyLabel="Stopping…" word="working">
               <X size={14} />
               Cancel
             </LoadingActionContent>
@@ -355,103 +156,99 @@
           variant="primary"
           size="md"
           onclick={scanFiles}
-          disabled={isScanning || selectedRoots.length === 0}
+          disabled={review.busy || selectedRoots.length === 0}
           class="gap-1.5 min-w-[120px]"
         >
-          <LoadingActionContent busy={isScanning} busyLabel="Scanning…" word="scanning">
+          <LoadingActionContent busy={review.isScanning} busyLabel="Scanning…" word="scanning">
             <RefreshCw size={14} aria-hidden="true" />Scan Files
           </LoadingActionContent>
         </Button>
       </div>
     </div>
 
-    {#if isScanning}
+    {#if review.isScanning}
       <div class="pt-3 border-t border-border/60 flex flex-wrap items-center justify-between gap-2 text-meta text-muted-foreground">
-        <span>Scanning {activeRoot || 'selected folders'}…</span>
-        <span class="font-mono">{entriesScanned.toLocaleString()} entries · {matchesFound} matches</span>
+        <span>Scanning {review.activeRoot || 'selected folders'}…</span>
+        <span class="font-mono">{review.entriesScanned.toLocaleString()} entries · {review.matchesFound} matches</span>
       </div>
     {/if}
   </Card>
 
   {#if error}
-    <div class="p-3.5 rounded-xl bg-destructive/15 border border-destructive/30 text-destructive flex items-center gap-2.5 text-meta">
-      <AlertCircle size={16} class="shrink-0" />
-      <span>{error}</span>
-    </div>
+    <InlineNotice variant="destructive" message={error} />
   {/if}
 
-  {#if removalResult}
-    <RemovalOutcomeCard result={removalResult} singular="item" plural="items" />
+  {#if review.removal}
+    <RemovalOutcomeCard result={review.removal} singular="item" plural="items" />
   {/if}
 
-  {#if scanResult?.truncated}
-    <div class="p-3.5 rounded-xl bg-warning/10 border border-warning/30 text-warning flex items-center gap-2.5 text-meta">
-      <AlertCircle size={16} class="shrink-0" />
-      <span>More than 10,000 files matched. Results show the 10,000 largest files.</span>
-    </div>
+  {#if review.result?.truncated}
+    <InlineNotice variant="warning" title="More than 10,000 files matched" message="Results show the 10,000 largest files." />
   {/if}
 
-  {#if plan}
+  {#if review.plan}
     <RemovalPlanCard
-      {plan}
+      plan={review.plan}
       title="Permanent deletion review ready"
-      summary={`These files cannot be restored from Trash. ${countLabel(plan.item_count, 'selected item')} · ${planSizeLabel(plan)} allocated`}
+      summary={`These files cannot be restored from Trash. ${countLabel(review.plan.item_count, 'selected item')} · ${planSizeLabel(review.plan)} allocated`}
       confirmLabel="Permanently delete files"
       note="neati revalidates file identity and scope before each permanent deletion."
       showExpiryTime
       expiredMessage="Plan expired. Inventory is valid for 15 min — scan again to refresh."
       expiryActionId="large-files-expiry-action"
       expiryActionLabel="Scan again"
-      onExpiryAction={() => { plan = null; void scanFiles(); }}
-      onDismiss={() => (plan = null)}
+      onExpiryAction={() => { review.dismissPlan(); scanFiles(); }}
+      onDismiss={() => review.dismissPlan()}
       expiredTitle="Plan expired — prepare again"
-      executing={isExecuting}
-      onConfirm={executeRemoval}
-      onCancel={() => (plan = null)}
-    />
+      executing={review.isExecuting}
+      onConfirm={() => review.execute()}
+      onCancel={() => review.dismissPlan()}
+    >
+      <PlanScopeList rows={plannedRows} label="Files this deletes" />
+    </RemovalPlanCard>
   {/if}
 
   <div class="flex flex-wrap items-center justify-between gap-3">
     <div>
       <h2 class="text-sm font-semibold">Results</h2>
       <p class="text-meta text-muted-foreground mt-0.5">
-        {#if scanResult}
-          {items.length} files · {entriesScanned.toLocaleString()} entries inspected
-          {scanResult.cancelled ? ' · scan cancelled' : ''}
-        {:else if scanPhase === 'loading'}
-          Scanning · {matchesFound} {matchesFound === 1 ? 'match' : 'matches'} so far
+        {#if review.result}
+          {review.items.length} files · {review.entriesScanned.toLocaleString()} entries inspected
+          {review.result.cancelled ? ' · scan cancelled' : ''}
+        {:else if review.phase === 'loading'}
+          Scanning · {review.matchesFound} {review.matchesFound === 1 ? 'match' : 'matches'} so far
         {:else}
           Run a scan to inspect large files in approved personal folders.
         {/if}
       </p>
     </div>
 
-    {#if items.length > 0}
+    {#if review.items.length > 0}
       <div class="flex items-center gap-1.5">
-        <Button variant="ghost" size="sm" onclick={selectAll} disabled={isScanning || isExecuting}>
+        <Button variant="ghost" size="sm" onclick={() => review.selectAll()} disabled={review.busy}>
           <CheckSquare size={13} />
           Select all
         </Button>
-        <Button variant="ghost" size="sm" onclick={deselectAll} disabled={isScanning || isExecuting}>
+        <Button variant="ghost" size="sm" onclick={() => review.deselectAll()} disabled={review.busy}>
           <Square size={13} />
           Clear
         </Button>
         <Button
           variant="primary"
           size="md"
-          onclick={reviewRemoval}
-          disabled={isScanning || selectedIds.length === 0 || isPreparing || isExecuting}
+          onclick={() => review.prepare()}
+          disabled={review.busy || review.selectedIds.length === 0}
           class="gap-1.5 ml-1"
         >
-          <LoadingActionContent busy={isPreparing} busyLabel="Reviewing…" word="working">
-            <Trash2 size={14} aria-hidden="true" />Review {formatBytes(selectedBytes)}
+          <LoadingActionContent busy={review.isPreparing} busyLabel="Reviewing…" word="working">
+            <Trash2 size={14} aria-hidden="true" />Review {formatBytes(review.selectedBytes)}
           </LoadingActionContent>
         </Button>
       </div>
     {/if}
   </div>
 
-  {#if items.length > 0}
+  {#if review.items.length > 0}
     <!-- svelte-ignore a11y_no_noninteractive_tabindex (keyboard users must be able to scroll the virtualized region) -->
     <div
       class="max-h-[min(60vh,640px)] overflow-y-auto scroll-stable"
@@ -468,9 +265,9 @@
             <div class="flex items-center gap-3">
               <input
                 type="checkbox"
-                checked={selectedIdSet.has(item.id)}
-                onchange={() => toggleItem(item.id)}
-                disabled={isScanning || isExecuting}
+                checked={review.selectedIdSet.has(item.id)}
+                onchange={() => review.toggle(item.id)}
+                disabled={review.busy}
                 aria-label={`Select ${item.name}`}
                 class="accent-control shrink-0"
               />
@@ -501,7 +298,7 @@
                 variant="ghost"
                 size="icon"
                 disabled={!canReveal()}
-                onclick={() => void runReveal(() => tauriRevealLargeFile(item.id), (message) => (error = message))}
+                onclick={() => { revealError = null; void runReveal(() => tauriRevealLargeFile(item.id), (message) => (revealError = message)); }}
                 aria-label={`Show ${item.name} in file manager`}
                 title={canReveal() ? platformContextStore.revealLabel : revealUnavailableReason()}
               >
@@ -513,14 +310,14 @@
       </div>
       <div style={`height: ${resultWindow.offsetBottom}px`}></div>
     </div>
-  {:else if scanPhase === 'loading'}
+  {:else if review.phase === 'loading'}
     <!-- No match yet is not "no files matched" until the scan finishes (#491). -->
-    <LoadingState word="scanning" message={`Looking for large files in ${activeRoot || 'the selected folders'}…`} detail="Matches appear here as they are found." />
+    <LoadingState word="scanning" message={`Looking for large files in ${review.activeRoot || 'the selected folders'}…`} detail="Matches appear here as they are found." />
   {:else}
     <Card class="py-14 text-center">
       <FileSearch size={26} class="mx-auto text-muted-foreground/50" />
       <p class="mt-3 text-meta text-muted-foreground">
-        {scanPhase === 'error' ? 'The scan did not finish, so there are no results to show.' : scanResult ? 'No files matched this size threshold.' : 'No large-file scan yet.'}
+        {review.phase === 'error' ? 'The scan did not finish, so there are no results to show.' : review.result ? 'No files matched this size threshold.' : 'No large-file scan yet.'}
       </p>
     </Card>
   {/if}

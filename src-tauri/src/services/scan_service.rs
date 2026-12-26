@@ -68,6 +68,7 @@ impl ScanService {
             &self.environment,
             cancellation,
             self.cache_providers.as_ref(),
+            &crate::applications::RunningApplications::probe,
             move |event| progress.emit(event),
         )
     }

@@ -5,6 +5,9 @@
 //! default rule. These tests pin both halves of the fix: the unit is now
 //! cleaned, and the relaxed rule reaches nothing else.
 
+#[path = "support/machine.rs"]
+mod machine;
+
 use std::fs;
 use std::path::Path;
 use std::time::{Duration, SystemTime};
@@ -26,8 +29,7 @@ fn environment(home: &Path) -> PlatformEnvironment {
         .with_platform(PlatformKind::Macos)
         .with_home(home)
         .with_temp_dir(home.join("private-tmp"))
-        .with_missing_tool("docker")
-        .with_missing_tool("xcrun")
+        .with_only_stated_tools()
 }
 
 fn write(home: &Path, relative: &str) {
@@ -54,7 +56,7 @@ const BUILD_OUTPUT: [&str; 7] = [
 ];
 
 fn derived_data_item(home: &Path, registry: &SignatureRegistry) -> ScanItem {
-    let result = ScanEngine::scan(
+    let result = ScanEngine::scan_observing(
         registry,
         &LifecycleProviderRegistry::new(Vec::new()),
         &OwnerProviderRegistry::new(Vec::new()),
@@ -63,6 +65,7 @@ fn derived_data_item(home: &Path, registry: &SignatureRegistry) -> ScanItem {
         true,
         &environment(home),
         &NeverCancelled,
+        &machine::idle,
         |_| {},
     );
     result
@@ -142,19 +145,21 @@ fn derived_data_with_objects_bundles_and_index_databases_is_cleaned_by_content()
     assert!(item.disposition.is_cleanable(), "{:?}", item.disposition);
 
     let owner_providers = OwnerProviderRegistry::new(Vec::new());
-    let plan = SafetyPlanner::create_plan_with_environment(
+    let plan = SafetyPlanner::create_plan_with_process_probe(
         std::slice::from_ref(&item),
         &registry,
         &env,
         &owner_providers,
+        &machine::idle(),
     )
     .expect("the scan and the planner now agree on DerivedData");
-    let result = CleanExecutor::execute(
+    let result = CleanExecutor::execute_with_process_probe(
         plan,
         &env,
         &LifecycleProviderRegistry::new(Vec::new()),
         &owner_providers,
         &neati_platform::MockTrashBackend::new(),
+        &machine::idle(),
         |_| {},
     );
     assert!(
@@ -179,6 +184,47 @@ fn derived_data_with_objects_bundles_and_index_databases_is_cleaned_by_content()
         .is_file());
 }
 
+/// The process that writes DerivedData blocks it at both steps: a plan made
+/// while the machine was idle still removes nothing once it has started.
+#[test]
+fn a_running_compiler_blocks_the_plan_and_an_earlier_plan() {
+    let home = tempfile::tempdir().unwrap();
+    for file in BUILD_OUTPUT {
+        write(home.path(), &format!("{DERIVED_DATA}/{file}"));
+    }
+    let env = environment(home.path());
+    let registry = SignatureRegistry::load_embedded_with(&env).unwrap();
+    let item = derived_data_item(home.path(), &registry);
+    let owner_providers = OwnerProviderRegistry::new(Vec::new());
+    let compiling = machine::running(&["launchd", "swift-frontend"]);
+    let plan_with = |processes: &neati_lib::applications::RunningApplications| {
+        SafetyPlanner::create_plan_with_process_probe(
+            std::slice::from_ref(&item),
+            &registry,
+            &env,
+            &owner_providers,
+            processes,
+        )
+    };
+
+    assert!(plan_with(&compiling).is_err());
+    let plan = plan_with(&machine::idle()).expect("an idle machine may clean DerivedData");
+    let result = CleanExecutor::execute_with_process_probe(
+        plan,
+        &env,
+        &LifecycleProviderRegistry::new(Vec::new()),
+        &owner_providers,
+        &neati_platform::MockTrashBackend::new(),
+        &compiling,
+        |_| {},
+    );
+    assert!(!result.items.is_empty());
+    assert!(result.items.iter().all(|item| !item.success));
+    for file in BUILD_OUTPUT {
+        assert!(home.path().join(DERIVED_DATA).join(file).is_file());
+    }
+}
+
 #[test]
 fn a_credential_inside_derived_data_still_refuses_the_whole_unit() {
     let home = tempfile::tempdir().unwrap();
@@ -193,11 +239,12 @@ fn a_credential_inside_derived_data_still_refuses_the_whole_unit() {
     let env = environment(home.path());
     let registry = SignatureRegistry::load_embedded_with(&env).unwrap();
     let item = derived_data_item(home.path(), &registry);
-    let refusal = SafetyPlanner::create_plan_with_environment(
+    let refusal = SafetyPlanner::create_plan_with_process_probe(
         std::slice::from_ref(&item),
         &registry,
         &env,
         &OwnerProviderRegistry::new(Vec::new()),
+        &machine::idle(),
     )
     .expect_err("a credential is never build output");
     assert!(refusal.to_string().contains("credential"), "{refusal}");
@@ -214,7 +261,7 @@ fn a_credential_inside_derived_data_still_refuses_the_whole_unit() {
 const DEVICE_SUPPORT: &str = "Library/Developer/Xcode/iOS DeviceSupport";
 
 fn device_support_items(home: &Path, registry: &SignatureRegistry) -> Vec<ScanItem> {
-    ScanEngine::scan(
+    ScanEngine::scan_observing(
         registry,
         &LifecycleProviderRegistry::new(Vec::new()),
         &OwnerProviderRegistry::new(Vec::new()),
@@ -223,6 +270,7 @@ fn device_support_items(home: &Path, registry: &SignatureRegistry) -> Vec<ScanIt
         true,
         &environment(home),
         &NeverCancelled,
+        &machine::idle,
         |_| {},
     )
     .categories
@@ -280,19 +328,21 @@ fn an_old_device_support_symbol_set_is_removed_as_one_named_unit() {
     );
 
     let owner_providers = OwnerProviderRegistry::new(Vec::new());
-    let plan = SafetyPlanner::create_plan_with_environment(
+    let plan = SafetyPlanner::create_plan_with_process_probe(
         std::slice::from_ref(target),
         &registry,
         &env,
         &owner_providers,
+        &machine::idle(),
     )
     .expect("a symbol set made of dylibs is plannable");
-    let result = CleanExecutor::execute(
+    let result = CleanExecutor::execute_with_process_probe(
         plan,
         &env,
         &LifecycleProviderRegistry::new(Vec::new()),
         &owner_providers,
         &neati_platform::MockTrashBackend::new(),
+        &machine::idle(),
         |_| {},
     );
     assert!(

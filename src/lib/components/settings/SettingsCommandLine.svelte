@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { onMount, untrack } from 'svelte';
+  import { onDestroy, onMount, untrack } from 'svelte';
   import { Check, Copy, Terminal } from '@lucide/svelte';
   import type { AgentSkillTarget, CommandLineStatus } from '../../models/types';
   import { describeError } from '../../utils/errors';
+  import { TimedValue } from '../../utils/timedValue.svelte';
   import { tauriGetCommandLineStatus, tauriInstallAgentSkill } from '../../utils/tauri';
   import { AGENT_SKILL_LABELS, agentSkillPresentation, commandLineSummary } from '../../utils/commandLine';
   import Badge from '../Badge.svelte';
@@ -26,7 +27,8 @@
   let error = $state<string | null>(null);
   let installing = $state<AgentSkillTarget | null>(null);
   let installMessage = $state<string | null>(null);
-  let copied = $state(false);
+  const copied = new TimedValue<true>(2000);
+  onDestroy(() => copied.dispose());
 
   onMount(() => {
     if (!seeded) void load();
@@ -62,8 +64,7 @@
   async function copyLink() {
     if (!status?.link_command || typeof navigator === 'undefined' || !navigator.clipboard) return;
     await navigator.clipboard.writeText(status.link_command);
-    copied = true;
-    setTimeout(() => (copied = false), 2000);
+    copied.show(true);
   }
 </script>
 
@@ -93,7 +94,7 @@
           <div class="flex items-center gap-2">
             <code class="min-w-0 flex-1 truncate rounded-md bg-secondary px-2 py-1 font-mono text-caption text-foreground" title={status.link_command}>{status.link_command}</code>
             <Button size="sm" variant="outline" onclick={() => void copyLink()} aria-label="Copy the link command" title="Copy the link command">
-              {#if copied}<Check size={14} aria-hidden="true" />{:else}<Copy size={14} aria-hidden="true" />{/if}
+              {#if copied.current}<Check size={14} aria-hidden="true" />{:else}<Copy size={14} aria-hidden="true" />{/if}
             </Button>
           </div>
           <p class="text-caption text-muted-foreground">Run it in Terminal, or install with Homebrew, which links it for you.</p>

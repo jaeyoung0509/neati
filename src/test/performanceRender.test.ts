@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
 import CpuPanel from '../lib/components/performance/CpuPanel.svelte';
 import BatteryPanel from '../lib/components/performance/BatteryPanel.svelte';
-import MemoryPanel from '../lib/components/performance/MemoryPanel.svelte';
 import PerformanceView from '../routes/dashboard/PerformanceView.svelte';
 import OverviewView from '../routes/dashboard/OverviewView.svelte';
 import { platformCapabilitiesStore } from '../lib/stores/platformCapabilities.svelte';

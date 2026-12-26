@@ -227,7 +227,9 @@ impl CleanExecutor {
         )
     }
 
-    pub(crate) fn execute_with_process_probe<F>(
+    /// Executes against a stated process table (#563). [`Self::execute`], the
+    /// production entry point, passes the live one.
+    pub fn execute_with_process_probe<F>(
         plan: DeletePlan,
         environment: &PlatformEnvironment,
         providers: &crate::cleaner::LifecycleProviderRegistry,

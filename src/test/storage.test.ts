@@ -794,8 +794,8 @@ describe('StorageView CTA and responsive toolbar layout', () => {
       new URL('../routes/dashboard/StorageView.svelte', import.meta.url),
       'utf-8'
     );
-    const quickPanel = readFileSync(
-      new URL('../routes/quick/QuickPanel.svelte', import.meta.url),
+    const quickCleanup = readFileSync(
+      new URL('../routes/quick/QuickCleanup.svelte', import.meta.url),
       'utf-8'
     );
 
@@ -808,7 +808,7 @@ describe('StorageView CTA and responsive toolbar layout', () => {
     expect(storageView).toContain('<CleanProgressCard');
     expect(cleanProgressCard).toContain('<LoadingIndicator');
     expect(cleanProgressCard).not.toContain('animate-gentle-spin');
-    expect(quickPanel).toContain('<LoadingIndicator');
+    expect(quickCleanup).toContain('<LoadingIndicator');
     expect(storageView).not.toContain('animate-gentle-spin');
   });
 

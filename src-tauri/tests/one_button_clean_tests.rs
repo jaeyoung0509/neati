@@ -58,15 +58,11 @@ fn fixture() -> Fixture {
     let temp = root.join("private-tmp");
     fs::create_dir_all(&temp).expect("fixture temp");
 
-    let mut environment = PlatformEnvironment::simulated(PathFlavor::Posix)
+    let environment = PlatformEnvironment::simulated(PathFlavor::Posix)
         .with_platform(PlatformKind::Macos)
         .with_home(&root)
-        .with_temp_dir(&temp);
-    for tool in [
-        "docker", "npm", "pnpm", "uv", "brew", "cargo", "go", "pip", "pod", "xcrun",
-    ] {
-        environment = environment.with_missing_tool(tool);
-    }
+        .with_temp_dir(&temp)
+        .with_only_stated_tools();
     let state = desktop_state(Arc::new(environment), ContainerHost::from_value(None));
     state
         .settings

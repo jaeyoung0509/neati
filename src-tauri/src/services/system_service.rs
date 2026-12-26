@@ -26,11 +26,10 @@ use crate::metrics::{
     CpuSampler, DiskMetricsCollector, MemoryInspector, MemorySampler, MemoryTerminationStore,
 };
 use crate::models::{
-    AwakeBehavior, AwakeRule, AwakeState, BatteryMetrics, CapabilityAccess, CpuMetrics,
-    DevelopmentListener, DiagnosticsSnapshot, DiskMetrics, DiskVolume, DockerStatus,
-    LocalModelInventory, MemoryMetrics, MemoryTerminationMode, MemoryTerminationResult,
-    NeatiSettings, PlatformCapabilities, PlatformFeature, ReleaseDevelopmentListenerResult,
-    ReleaseMode,
+    AwakeBehavior, AwakeState, BatteryMetrics, CapabilityAccess, CpuMetrics, DevelopmentListener,
+    DiagnosticsSnapshot, DiskMetrics, DiskVolume, DockerStatus, LocalModelInventory, MemoryMetrics,
+    MemoryTerminationMode, MemoryTerminationResult, NeatiSettings, PlatformCapabilities,
+    PlatformFeature, ReleaseDevelopmentListenerResult, ReleaseMode,
 };
 use crate::models_inventory::{LocalModelManager, LocalModelScanner};
 use crate::operation_gate::StorageOperationGate;
@@ -432,16 +431,6 @@ impl SystemService {
         self.awake.get_state()
     }
 
-    pub async fn set_awake_rules(&self, rules: Vec<AwakeRule>) -> Result<(), String> {
-        self.require(PlatformFeature::KeepAwake, CapabilityAccess::Mutate)?;
-        let awake = self.awake.clone();
-        crate::blocking::run_blocking(
-            move || awake.set_rules(rules),
-            "Keep Awake rule worker panicked",
-        )
-        .await
-    }
-
     pub async fn set_manual_awake(
         &self,
         duration_secs: Option<u64>,
@@ -829,8 +818,6 @@ mod tests {
         );
 
         let keep_awake_errors = [
-            tauri::async_runtime::block_on(service.set_awake_rules(Vec::new()))
-                .expect_err("rules require Keep Awake"),
             tauri::async_runtime::block_on(
                 service.set_manual_awake(None, AwakeBehavior::PreventSystemSleep),
             )

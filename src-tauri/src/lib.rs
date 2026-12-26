@@ -216,18 +216,6 @@ fn hide_quick_panel<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
-/// Toggles the quick panel in response to an interface request.
-///
-/// The interface toggle resolves the same tray anchor as a tray click, so the
-/// panel is positioned where the menu-bar or notification-area icon is instead
-/// of wherever it was last left.
-pub fn toggle_quick_panel_from_app(app: &AppHandle) {
-    let tray_rect = app
-        .tray_by_id("main-tray")
-        .and_then(|tray| tray.rect().ok().flatten());
-    toggle_quick_panel(app, tray_rect);
-}
-
 /// Toggles the quick panel between shown and hidden.
 fn toggle_quick_panel(app: &AppHandle, tray_rect: Option<Rect>) {
     let window = match ensure_window(app, "quick") {
@@ -697,7 +685,6 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::open_project_in_terminal,
             commands::get_ai_control_center,
             commands::get_ai_runtime_health,
-            commands::get_ai_control_quick_summary,
             commands::save_ai_control_preferences,
             commands::run_ai_safety_scan,
             commands::dismiss_ai_safety_finding,
@@ -715,8 +702,6 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::execute_empty_trash,
             commands::cancel_empty_trash,
             commands::execute_clean,
-            commands::quick_clean_safe,
-            commands::reviewed_quick_clean_safe,
             commands::preview_one_button_clean,
             commands::get_automatic_clean_status,
             commands::execute_one_button_clean,
@@ -734,7 +719,6 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::get_battery_metrics,
             commands::terminate_memory_group,
             commands::pick_keep_awake_application,
-            commands::get_disk_metrics,
             commands::get_disk_volumes,
             commands::open_storage_settings,
             commands::open_full_disk_access_settings,
@@ -743,7 +727,6 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::get_local_models,
             commands::delete_local_model,
             commands::get_awake_state,
-            commands::set_awake_rules,
             commands::set_manual_awake,
             commands::disable_manual_awake,
             commands::get_settings,
@@ -751,7 +734,6 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::show_in_file_manager,
             commands::open_dashboard_window,
             commands::take_pending_navigation,
-            commands::get_app_version,
             commands::check_for_update,
             commands::get_launch_at_login,
             commands::suggest_ai_tool_profiles,
@@ -761,7 +743,6 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::get_platform_capabilities,
             commands::get_platform_context,
             commands::run_environment_self_check,
-            commands::toggle_quick_panel,
             commands::get_diagnostics,
             commands::open_logs_folder,
             commands::list_development_listeners,

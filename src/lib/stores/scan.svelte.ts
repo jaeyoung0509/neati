@@ -18,8 +18,6 @@ import {
   tauriCreatePlan,
   tauriExecuteClean,
   tauriGetLastScan,
-  tauriQuickCleanSafe,
-  tauriReviewedQuickCleanSafe,
   tauriResumeScan,
   tauriScan,
   tauriScanDiscovery,
@@ -675,91 +673,6 @@ export class ScanStore {
     } catch (cause: unknown) {
       this.isCancelling = false;
       this.error = `Could not stop the scan: ${cause instanceof Error ? cause.message : String(cause)}`;
-    }
-  }
-
-  quickCleanSafe(): Promise<CleanResult | null> {
-    return this.runQuickCleanup(tauriQuickCleanSafe);
-  }
-
-  reviewedQuickCleanSafe(scanId: string, selectedItemIds: string[]): Promise<CleanResult | null> {
-    if (!this.lastScan || this.lastScan.scan_id !== scanId || selectedItemIds.length === 0) {
-      this.error = 'The reviewed scan has changed. Scan again before cleaning.';
-      return Promise.resolve(null);
-    }
-    return this.runQuickCleanup((onEvent) =>
-      tauriReviewedQuickCleanSafe(scanId, selectedItemIds, onEvent)
-    );
-  }
-
-  private async runQuickCleanup(
-    execute: (onEvent: (event: CleanEvent) => void) => Promise<CleanResult>
-  ): Promise<CleanResult | null> {
-    if (this.isCleaning || this.isScanning) return null;
-    const refusal = refusalForPreview('Cleaning');
-    if (refusal) {
-      this.error = refusal;
-      return null;
-    }
-    this.updateFreshness();
-    if (!this.canClean) {
-      this.error = 'Scan results are out of date. Scan again and review the new results before cleaning.';
-      return null;
-    }
-
-    this.isCleaning = true;
-    this.error = null;
-    this.lastCleanResult = null;
-
-    try {
-      const result = await execute((event: CleanEvent) => {
-        switch (event.type) {
-          case 'Started':
-            this.cleanProgress = {
-              currentItem: 'Starting cleanup...',
-              index: 0,
-              total: event.total_targets,
-              percent: 0,
-            };
-            break;
-          case 'ItemStarted':
-            this.cleanProgress = {
-              currentItem: event.name,
-              index: event.index,
-              total: event.total,
-              percent: Math.round((event.index / event.total) * 100),
-            };
-            break;
-          case 'ItemFinished':
-            break;
-          case 'Finished':
-            this.lastCleanResult = event.result;
-            break;
-          case 'Error':
-            this.error = event.message;
-            break;
-        }
-      });
-
-      this.lastCleanResult = result;
-      this.invalidate();
-
-      // Give the completed cleanup and the follow-up measurement distinct UI
-      // phases. Keeping isCleaning true during this scan showed both progress
-      // cards and made the review action read as "Working…" after deletion.
-      this.isCleaning = false;
-      this.isRefreshingAfterClean = true;
-      // Show the measured cleanup result as soon as execution finishes. The
-      // follow-up scan runs independently and refreshes future candidates.
-      void this.runScan(undefined, 'auto').finally(() => {
-        this.isRefreshingAfterClean = false;
-      });
-
-      return result;
-    } catch (cause: unknown) {
-      return this.refuseCleanup(cause, true);
-    } finally {
-      this.isCleaning = false;
     }
   }
 

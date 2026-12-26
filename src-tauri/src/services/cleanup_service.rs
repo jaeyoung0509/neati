@@ -125,7 +125,6 @@ enum CleanupIntent {
         plan_id: Uuid,
         confirmed: bool,
     },
-    QuickSafe,
     ReviewedQuickSafe {
         scan_id: String,
         selected_item_ids: Vec<String>,
@@ -558,20 +557,9 @@ impl CleanupService {
         .await
     }
 
-    /// Executes the verified cache subset of a current scan. The legacy IPC
-    /// name is retained; AutoCleanable includes regenerable Rebuild caches.
-    pub async fn quick_clean_safe(
-        &self,
-        settings: &NeatiSettings,
-        progress: Arc<dyn CleanupProgressSink>,
-    ) -> Result<CleanResult, CleanupFailure> {
-        self.execute_intent(CleanupIntent::QuickSafe, Some(settings.clone()), progress)
-            .await
-    }
-
     /// Executes exactly the cache identities displayed when Clean was pressed.
-    /// The legacy IPC name remains compatible. The backend re-derives each
-    /// candidate; the panel never supplies paths or strategies.
+    /// The backend re-derives each candidate; a caller never supplies paths or
+    /// strategies.
     pub async fn reviewed_quick_clean_safe(
         &self,
         scan_id: String,
@@ -654,7 +642,10 @@ impl CleanupService {
                             scan_store.validate_and_invalidate_for_cleanup(&plan.scan_id, now)?;
                             plan
                         }
-                        CleanupIntent::QuickSafe | CleanupIntent::ReviewedQuickSafe { .. } => {
+                        CleanupIntent::ReviewedQuickSafe {
+                            scan_id,
+                            selected_item_ids,
+                        } => {
                             let settings = settings
                                 .ok_or_else(|| "Settings required for Quick Clean".to_string())?;
                             let scan = scan_store.get().ok_or_else(|| {
@@ -668,7 +659,6 @@ impl CleanupService {
                                     CleanupFailure::inventory_stale(error.to_string())
                                 })?;
 
-                            let reviewed = matches!(&intent, CleanupIntent::ReviewedQuickSafe { .. });
                             if !matches!(scan.quality, ObservationQuality::Fresh | ObservationQuality::Partial) {
                                 return Err(CleanupFailure::inventory_stale(
                                     "Quick Clean needs a current scan. Scan again before cleaning.",
@@ -676,58 +666,34 @@ impl CleanupService {
                             }
 
                             let eligible_ids = select_quick_clean_safe_candidates(&scan, &settings);
-                            let selected_ids = match &intent {
-                                CleanupIntent::ReviewedQuickSafe {
-                                    scan_id,
-                                    selected_item_ids,
-                                } => {
-                                    if scan_id != &scan.scan_id {
-                                        return Err(CleanupFailure::inventory_stale(
-                                            "The reviewed scan has changed. Scan again before cleaning.",
-                                        ));
-                                    }
-                                    let eligible: HashSet<_> = eligible_ids.iter().collect();
-                                    let unique: HashSet<_> = selected_item_ids.iter().collect();
-                                    if selected_item_ids.is_empty()
-                                        || unique.len() != selected_item_ids.len()
-                                        || !unique.is_subset(&eligible)
-                                    {
-                                        return Err(CleanupFailure::items(
-                                            "The selection contains a cache that is not ready to clean. Scan again.",
-                                            Vec::new(),
-                                        ));
-                                    }
-                                    selected_item_ids.clone()
-                                }
-                                _ => eligible_ids,
-                            };
-                            if selected_ids.is_empty() {
-                                return Ok(CleanResult {
-                                    plan_id: Uuid::new_v4(),
-                                    started_at: now,
-                                    finished_at: now,
-                                    total_reclaimed_bytes: 0,
-                                    total_moved_to_trash_bytes: 0,
-                                    total_failed_bytes: 0,
-                                    partial_count: 0,
-                                    failed_count: 0,
-                                    skipped_count: 0,
-                                    items: vec![],
-                                    actual_disk_free_delta: Some(0),
-                                });
+                            if scan_id != &scan.scan_id {
+                                return Err(CleanupFailure::inventory_stale(
+                                    "The reviewed scan has changed. Scan again before cleaning.",
+                                ));
+                            }
+                            let eligible: HashSet<_> = eligible_ids.iter().collect();
+                            let unique: HashSet<_> = selected_item_ids.iter().collect();
+                            if selected_item_ids.is_empty()
+                                || unique.len() != selected_item_ids.len()
+                                || !unique.is_subset(&eligible)
+                            {
+                                return Err(CleanupFailure::items(
+                                    "The selection contains a cache that is not ready to clean. Scan again.",
+                                    Vec::new(),
+                                ));
                             }
 
                             let plan = SafetyPlanner::create_plan_from_scan(
                                 &scan,
                                 &scan.scan_id,
-                                &selected_ids,
+                                selected_item_ids,
                                 &registry,
                                 &environment,
                                 &owner_providers,
                             )
                             .map_err(plan_failure)?;
 
-                            if reviewed && !plan.refusals.is_empty() {
+                            if !plan.refusals.is_empty() {
                                 return Err(CleanupFailure::items(
                                     "Some caches changed before cleanup. Scan again.",
                                     plan.refusals.iter().map(refusal_preview).collect(),

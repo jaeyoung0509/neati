@@ -27,7 +27,7 @@ describe('shared disk snapshot', () => {
     await second;
     expect(store.disk?.mount_point).toBe('D:\\');
     expect(store.disk?.used_bytes).toBe(store.volumes[1].used_bytes);
-    expect(store.disk?.free_bytes).toBe(store.volumes[1].available_bytes);
+    expect(store.disk?.available_bytes).toBe(store.volumes[1].available_bytes);
     expect(store.isDiskLoading).toBe(false);
   });
 

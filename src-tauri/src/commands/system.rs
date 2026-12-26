@@ -14,11 +14,11 @@ use super::state::DesktopState;
 use crate::blocking::run_blocking;
 use crate::events::notifications::TauriNotifications;
 use crate::models::{
-    AiToolProfileSuggestion, AwakeBehavior, AwakeRule, AwakeState, BatteryMetrics, CpuMetrics,
-    DashboardRoute, DevelopmentListener, DiagnosticsSnapshot, DiskMetrics, DiskVolume,
-    DockerStatus, LaunchAtLogin, LocalModelInventory, MemoryMetrics, MemoryTerminationMode,
-    MemoryTerminationResult, NeatiSettings, PlatformCapabilities, PlatformContext,
-    ReleaseDevelopmentListenerResult, ReleaseMode, SelectedApplication, UpdateCheck,
+    AiToolProfileSuggestion, AwakeBehavior, AwakeState, BatteryMetrics, CpuMetrics, DashboardRoute,
+    DevelopmentListener, DiagnosticsSnapshot, DiskVolume, DockerStatus, LaunchAtLogin,
+    LocalModelInventory, MemoryMetrics, MemoryTerminationMode, MemoryTerminationResult,
+    NeatiSettings, PlatformCapabilities, PlatformContext, ReleaseDevelopmentListenerResult,
+    ReleaseMode, SelectedApplication, UpdateCheck,
 };
 
 #[tauri::command]
@@ -59,12 +59,6 @@ pub async fn pick_keep_awake_application() -> Result<Option<SelectedApplication>
         "Keep Awake application picker worker panicked",
     )
     .await
-}
-
-#[tauri::command]
-#[specta::specta]
-pub async fn get_disk_metrics(state: State<'_, DesktopState>) -> Result<DiskMetrics, String> {
-    state.system.disk_metrics().await
 }
 
 #[tauri::command]
@@ -141,15 +135,6 @@ pub async fn delete_local_model(
 #[specta::specta]
 pub fn get_awake_state(state: State<'_, DesktopState>) -> Result<AwakeState, String> {
     Ok(state.system.awake_state())
-}
-
-#[tauri::command]
-#[specta::specta]
-pub async fn set_awake_rules(
-    rules: Vec<AwakeRule>,
-    state: State<'_, DesktopState>,
-) -> Result<(), String> {
-    state.system.set_awake_rules(rules).await
 }
 
 #[tauri::command]
@@ -319,12 +304,6 @@ pub async fn install_update(
 
 #[tauri::command]
 #[specta::specta]
-pub fn get_app_version() -> String {
-    env!("CARGO_PKG_VERSION").to_string()
-}
-
-#[tauri::command]
-#[specta::specta]
 pub fn get_platform_capabilities(state: State<'_, DesktopState>) -> PlatformCapabilities {
     state.system.capabilities()
 }
@@ -349,13 +328,6 @@ pub async fn run_environment_self_check(
 #[specta::specta]
 pub fn get_platform_context() -> PlatformContext {
     PlatformContext::current(crate::diagnostics::log_directory_display())
-}
-
-#[tauri::command]
-#[specta::specta]
-pub fn toggle_quick_panel(app_handle: AppHandle) -> Result<(), String> {
-    crate::toggle_quick_panel_from_app(&app_handle);
-    Ok(())
 }
 
 #[tauri::command]
@@ -402,20 +374,6 @@ pub async fn release_development_listener(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn app_version_is_semver_formatted() {
-        let version = get_app_version();
-        assert!(!version.is_empty());
-        let parts: Vec<&str> = version.split('.').collect();
-        assert_eq!(parts.len(), 3, "Expected major.minor.patch semver format");
-        for part in parts {
-            assert!(
-                part.chars().all(|c| c.is_ascii_digit()),
-                "Expected numeric version segments"
-            );
-        }
-    }
 
     /// The destination is stored before the window is asked for, so the page
     /// that mounts later can pull it. A mock application cannot create the

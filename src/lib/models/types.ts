@@ -98,7 +98,6 @@ export type {
   DiagnosticsSnapshot,
   EnvironmentReport,
   SelfCheckRow,
-  DiskMetrics,
   DiskVolume,
   DockerContainerItem,
   DockerImageItem,
@@ -280,3 +279,6 @@ export type CleanStrategy =
   | 'external_command'
   | 'docker_prune'
   | 'manual';
+
+/** The primary volume's reading, which Home and the Quick Panel show. */
+export type PrimaryDisk = Pick<import('../bindings/tauri').DiskVolume, 'mount_point' | 'total_bytes' | 'used_bytes' | 'available_bytes' | 'percent_used'>;

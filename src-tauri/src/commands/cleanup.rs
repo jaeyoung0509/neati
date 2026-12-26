@@ -121,35 +121,6 @@ pub async fn execute_clean(
         .await
 }
 
-#[tauri::command]
-#[specta::specta]
-pub async fn quick_clean_safe(
-    on_event: Channel<CleanEvent>,
-    state: State<'_, DesktopState>,
-) -> Result<CleanResult, CleanupFailure> {
-    let settings = state.settings.snapshot()?;
-    let progress: Arc<dyn CleanupProgressSink> = Arc::new(TauriCleanupProgress::new(on_event));
-    state.cleanup.quick_clean_safe(&settings, progress).await
-}
-
-/// Executes backend-verified cache identities from the displayed scan.
-/// The panel cannot submit a path or a cleanup strategy.
-#[tauri::command]
-#[specta::specta]
-pub async fn reviewed_quick_clean_safe(
-    scan_id: String,
-    selected_item_ids: Vec<String>,
-    on_event: Channel<CleanEvent>,
-    state: State<'_, DesktopState>,
-) -> Result<CleanResult, CleanupFailure> {
-    let settings = state.settings.snapshot()?;
-    let progress: Arc<dyn CleanupProgressSink> = Arc::new(TauriCleanupProgress::new(on_event));
-    state
-        .cleanup
-        .reviewed_quick_clean_safe(scan_id, selected_item_ids, &settings, progress)
-        .await
-}
-
 /// Previews the one-button set (#500): the verified caches of the current
 /// scan plus the idle, verified build output in saved project folders. The
 /// preview is held backend-side; the window receives it with an opaque id.

@@ -725,14 +725,6 @@ impl AiService {
         .await
     }
 
-    /// The last published Control Center summary, without observing anything.
-    pub fn control_quick_summary(&self) -> Option<ControlCenterQuickSummary> {
-        self.control()
-            .last_snapshot
-            .as_ref()
-            .map(|value| value.quick_summary.clone())
-    }
-
     /// Persists AI Control preferences, applies the native policy, and
     /// invalidates the published snapshot and the audit store it belongs to.
     pub async fn save_control_preferences(

@@ -74,8 +74,6 @@ describe('browser preview scan cancellation', () => {
         (event) => event.type === 'Finished' && event.result.cancelled === true
       )).toBe(true);
       expect(result.total_bytes).toBe(result.categories[0].total_bytes);
-      await expect(mockApi.reviewedQuickCleanSafe(result.scan_id, [result.categories[0].items[0].id], () => {}))
-        .rejects.toThrow('The reviewed scan is no longer available.');
     });
   });
 

@@ -21,13 +21,6 @@ export const commands = {
 	openProjectInTerminal: (projectId: string) => typedError<null, string>(__TAURI_INVOKE("open_project_in_terminal", { projectId })),
 	getAiControlCenter: (force: boolean | null) => typedError<AiControlCenterSnapshot_Serialize, string>(__TAURI_INVOKE("get_ai_control_center", { force })),
 	getAiRuntimeHealth: () => __TAURI_INVOKE<BackgroundLoopHealth_Serialize>("get_ai_runtime_health"),
-	getAiControlQuickSummary: () => __TAURI_INVOKE<{
-	observed_at: number,
-	active_sessions: number,
-	budget_alerts: number,
-	safety_findings: number,
-	quality: ObservationQuality,
-} | null>("get_ai_control_quick_summary"),
 	saveAiControlPreferences: (preferences: AiControlPreferences_Deserialize) => typedError<null, string>(__TAURI_INVOKE("save_ai_control_preferences", { preferences })),
 	runAiSafetyScan: () => typedError<SafetySnapshot_Serialize, string>(__TAURI_INVOKE("run_ai_safety_scan")),
 	dismissAiSafetyFinding: (findingId: string) => typedError<null, string>(__TAURI_INVOKE("dismiss_ai_safety_finding", { findingId })),
@@ -57,12 +50,6 @@ export const commands = {
 	executeEmptyTrash: (planId: string, confirmed: boolean) => typedError<EmptyTrashResult_Serialize, string>(__TAURI_INVOKE("execute_empty_trash", { planId, confirmed })),
 	cancelEmptyTrash: (planId: string) => __TAURI_INVOKE<void>("cancel_empty_trash", { planId }),
 	executeClean: (planId: string, confirmed: boolean, onEvent: Channel<CleanEvent_Deserialize>) => typedError<CleanResult_Serialize, CleanupFailure>(__TAURI_INVOKE("execute_clean", { planId, confirmed, onEvent })),
-	quickCleanSafe: (onEvent: Channel<CleanEvent_Deserialize>) => typedError<CleanResult_Serialize, CleanupFailure>(__TAURI_INVOKE("quick_clean_safe", { onEvent })),
-	/**
-	 *  Executes backend-verified cache identities from the displayed scan.
-	 *  The panel cannot submit a path or a cleanup strategy.
-	 */
-	reviewedQuickCleanSafe: (scanId: string, selectedItemIds: string[], onEvent: Channel<CleanEvent_Deserialize>) => typedError<CleanResult_Serialize, CleanupFailure>(__TAURI_INVOKE("reviewed_quick_clean_safe", { scanId, selectedItemIds, onEvent })),
 	/**
 	 *  Previews the one-button set (#500): the verified caches of the current
 	 *  scan plus the idle, verified build output in saved project folders. The
@@ -127,7 +114,6 @@ export const commands = {
 	executable_pattern: string,
 	path: string,
 } | null, string>(__TAURI_INVOKE("pick_keep_awake_application")),
-	getDiskMetrics: () => typedError<DiskMetrics_Serialize, string>(__TAURI_INVOKE("get_disk_metrics")),
 	getDiskVolumes: () => typedError<DiskVolume_Serialize[], string>(__TAURI_INVOKE("get_disk_volumes")),
 	openStorageSettings: () => typedError<null, string>(__TAURI_INVOKE("open_storage_settings")),
 	/**
@@ -146,7 +132,6 @@ export const commands = {
 	 */
 	deleteLocalModel: (modelId: string) => typedError<IpcOptionalU64_Serialize, string>(__TAURI_INVOKE("delete_local_model", { modelId })),
 	getAwakeState: () => typedError<AwakeState_Serialize, string>(__TAURI_INVOKE("get_awake_state")),
-	setAwakeRules: (rules: AwakeRule_Deserialize[]) => typedError<null, string>(__TAURI_INVOKE("set_awake_rules", { rules })),
 	setManualAwake: (durationSecs: number | null, behavior: AwakeBehavior) => typedError<null, string>(__TAURI_INVOKE("set_manual_awake", { durationSecs, behavior })),
 	disableManualAwake: () => typedError<null, string>(__TAURI_INVOKE("disable_manual_awake")),
 	getSettings: () => typedError<NeatiSettings_Serialize, string>(__TAURI_INVOKE("get_settings")),
@@ -188,7 +173,6 @@ export const commands = {
  *  tabs because a summary click must land on the exact destination.
  */
 "cpu" | "battery" | "docker" | "models" | "projects" | "development_servers" | "usage" | "ai_control" | "awake" | "developer_artifacts" | "large_files" | "applications" | "settings" | null>("take_pending_navigation"),
-	getAppVersion: () => __TAURI_INVOKE<string>("get_app_version"),
 	/**
 	 *  Reads the signed release manifest. Started by the person, or once at launch
 	 *  when they opted in; never on a timer.
@@ -220,7 +204,6 @@ export const commands = {
 	 *  cannot open a terminal can still see which invariant failed.
 	 */
 	runEnvironmentSelfCheck: () => typedError<EnvironmentReport, string>(__TAURI_INVOKE("run_environment_self_check")),
-	toggleQuickPanel: () => typedError<null, string>(__TAURI_INVOKE("toggle_quick_panel")),
 	getDiagnostics: () => typedError<DiagnosticsSnapshot, string>(__TAURI_INVOKE("get_diagnostics")),
 	openLogsFolder: () => typedError<null, string>(__TAURI_INVOKE("open_logs_folder")),
 	listDevelopmentListeners: () => typedError<DevelopmentListener_Serialize[], string>(__TAURI_INVOKE("list_development_listeners")),
@@ -2318,26 +2301,6 @@ export type DiagnosticsSnapshot = {
 	enabled_features: string[],
 	recent_errors: string[],
 	settings_corrupt_recovered: boolean,
-};
-
-export type DiskMetrics = DiskMetrics_Serialize | DiskMetrics_Deserialize;
-
-export type DiskMetrics_Deserialize = {
-	mount_point: string,
-	total_bytes: number,
-	used_bytes: number,
-	free_bytes: number,
-	available_bytes: number,
-	percent_used: number | null,
-};
-
-export type DiskMetrics_Serialize = {
-	mount_point: string,
-	total_bytes: number,
-	used_bytes: number,
-	free_bytes: number,
-	available_bytes: number,
-	percent_used: number | null,
 };
 
 export type DiskVolume = DiskVolume_Serialize | DiskVolume_Deserialize;

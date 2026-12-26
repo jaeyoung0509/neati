@@ -1,6 +1,7 @@
 pub mod cpu;
 pub mod disk;
 pub mod memory;
+mod memory_processes;
 pub mod memory_termination;
 
 pub use cpu::{CpuSampler, CPU_STALE_AFTER_MS};

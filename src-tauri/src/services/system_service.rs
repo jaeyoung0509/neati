@@ -272,7 +272,7 @@ impl SystemService {
         let lease_store = self.memory_leases.clone();
         crate::blocking::run_blocking(
             move || {
-                let system = crate::metrics::memory::RealMemorySystem::default();
+                let system = crate::metrics::memory_termination::RealMemorySystem::default();
                 MemoryInspector::execute_termination(&lease_id, mode, &lease_store, &system)
             },
             "Process termination worker panicked",

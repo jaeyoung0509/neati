@@ -106,8 +106,12 @@ mod release_integration {
                 self.real.get_process_info(pid)
             }
 
-            fn send_signal(&self, pid: u32, signal: i32) -> Result<(), String> {
-                self.real.send_signal(pid, signal)
+            fn send_signal(
+                &self,
+                pid: u32,
+                mode: neati_platform::TerminationMode,
+            ) -> Result<(), String> {
+                self.real.send_signal(pid, mode)
             }
 
             fn sleep(&self, duration: Duration) {

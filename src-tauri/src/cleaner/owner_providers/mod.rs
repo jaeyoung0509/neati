@@ -47,6 +47,8 @@ pub mod homebrew;
 #[cfg(target_os = "macos")]
 pub mod homebrew_cleanup;
 mod node_temp;
+#[cfg(test)]
+mod prepare_cases;
 pub mod reviewed_cache;
 mod scan_context;
 mod scan_run;

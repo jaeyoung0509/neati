@@ -1348,6 +1348,9 @@ mod tests {
         assert_ne!(before.finalize(), after.finalize());
     }
 
+    use super::super::prepare_cases::{
+        assert_only_selection_refused, selection_of, ItemIdRule, PrepareCases,
+    };
     use super::*;
     use std::sync::{
         atomic::{AtomicUsize, Ordering},
@@ -1906,5 +1909,136 @@ mod tests {
             assert_eq!(process.changed.load(Ordering::SeqCst), 1);
             assert_eq!(std::fs::read(outside).unwrap(), b"outside scope");
         }
+    }
+
+    const CHANGED: &str = "The tool's cleanup candidates changed; scan again";
+    const NONE_LEFT: &str = "No reviewed tool cleanup is still eligible";
+
+    /// A Conda whose preview the test controls. The previewed executable is a
+    /// file of its own, so removing it leaves the tool itself installed.
+    fn conda() -> (
+        tempfile::TempDir,
+        PlatformEnvironment,
+        Arc<Runner>,
+        ToolCleanupProvider,
+        RunningProcessPolicy,
+    ) {
+        let temp = tempfile::tempdir().unwrap();
+        let installed = temp.path().join("installed-conda");
+        let executable = temp.path().join("bin/conda");
+        std::fs::create_dir(temp.path().join("bin")).unwrap();
+        std::fs::write(&installed, b"fixture").unwrap();
+        std::fs::write(&executable, b"fixture").unwrap();
+        let environment = PlatformEnvironment::simulated(neati_platform::PathFlavor::current())
+            .with_home(temp.path())
+            .with_tool("conda", &installed);
+        let runner = Arc::new(Runner {
+            preview: Mutex::new(ToolPreview {
+                executable_identity: ToctouGuard::capture(&executable).unwrap(),
+                executable,
+                prefix: temp.path().to_path_buf(),
+                candidates: vec![temp.path().join("one.conda"), temp.path().join("two.conda")],
+                estimated_bytes: 4096,
+                fingerprint: "reviewed-fingerprint".into(),
+            }),
+            calls: AtomicUsize::new(0),
+        });
+        let provider = ToolCleanupProvider::with_runner(Arc::new(Idle), runner.clone());
+        let guard = RunningProcessPolicy::guarding(vec!["conda".into()]);
+        (temp, environment, runner, provider, guard)
+    }
+
+    #[test]
+    fn prepare_answers_every_shared_case() {
+        let (temp, environment, runner, provider, guard) = conda();
+        let observation = provider.scan(&environment, &guard);
+        assert_eq!(observation.units[0].entry_count, 2);
+        PrepareCases {
+            provider: &provider,
+            environment: &environment,
+            guard: &guard,
+            unit: &observation.units[0],
+            root: temp.path(),
+            item_ids: ItemIdRule::EndsWithUnitKey,
+            requires_confirmation: true,
+            changed: CHANGED,
+            none_left: NONE_LEFT,
+        }
+        .run();
+        assert_eq!(runner.calls.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn prepare_reads_the_preview_again_and_refuses_what_changed() {
+        type Change = fn(&mut ToolPreview);
+        let cases: [(&str, Change); 3] = [
+            ("changed bytes", |preview| preview.estimated_bytes = 8192),
+            // Same path and bytes: only the key in the item id can tell.
+            ("changed candidates", |preview| {
+                preview.fingerprint = "another-fingerprint".into()
+            }),
+            // A tool preview has no advisory unit: a cleanup that is not ready
+            // is one with nothing to remove.
+            ("nothing left to remove", |preview| {
+                preview.candidates.clear()
+            }),
+        ];
+        for (case, change) in cases {
+            let (_temp, environment, runner, provider, guard) = conda();
+            let selection = selection_of(&provider.scan(&environment, &guard).units[0]);
+            change(&mut runner.preview.lock().unwrap());
+            assert_only_selection_refused(
+                case,
+                provider.prepare(&environment, &guard, std::slice::from_ref(&selection)),
+                &selection,
+                CHANGED,
+                NONE_LEFT,
+            );
+        }
+    }
+
+    #[test]
+    fn prepare_refuses_an_operation_whose_identity_is_gone() {
+        let (temp, environment, _runner, provider, guard) = conda();
+        let selection = selection_of(&provider.scan(&environment, &guard).units[0]);
+        std::fs::remove_file(temp.path().join("bin/conda")).unwrap();
+        assert_only_selection_refused(
+            "lost identity",
+            provider.prepare(&environment, &guard, std::slice::from_ref(&selection)),
+            &selection,
+            "The reviewed operation identity could not be captured",
+            NONE_LEFT,
+        );
+    }
+
+    #[test]
+    fn prepare_states_why_there_is_no_ready_store() {
+        struct Busy;
+        impl RunningProcessProbe for Busy {
+            fn running(&self, _: &RunningProcessPolicy) -> Option<Vec<String>> {
+                Some(vec!["conda".into()])
+            }
+        }
+        let (temp, environment, runner, provider, guard) = conda();
+        let selection = selection_of(&provider.scan(&environment, &guard).units[0]);
+        let busy = ToolCleanupProvider::with_runner(Arc::new(Busy), runner);
+        assert_eq!(
+            busy.prepare(&environment, &guard, std::slice::from_ref(&selection)),
+            Err(OwnerProviderRefusal::new(
+                ProviderStatus::PrerequisiteNotMet,
+                "Close conda before previewing tool cleanup",
+            ))
+        );
+        // A tool that is gone reports a ready store without a root.
+        let uninstalled = PlatformEnvironment::simulated(neati_platform::PathFlavor::current())
+            .with_home(temp.path())
+            .with_missing_tool("conda");
+        assert_eq!(
+            provider.prepare(&uninstalled, &guard, &[selection]),
+            Err(OwnerProviderRefusal::new(
+                ProviderStatus::Blocked,
+                "The tool is no longer installed; scan again",
+            ))
+        );
     }
 }

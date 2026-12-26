@@ -687,6 +687,9 @@ fn parse_size(value: &str) -> Result<u64, String> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::prepare_cases::{
+        assert_only_selection_refused, selection_of, ItemIdRule, PrepareCases,
+    };
     use super::*;
     use std::collections::VecDeque;
     use std::fs;
@@ -941,5 +944,109 @@ mod tests {
         assert_eq!(result.units[0].status, ProviderStatus::PartiallyCleaned);
         assert_eq!(result.units[0].reclaimed_bytes, 4_000_000);
         assert_eq!(result.units[0].remaining_bytes, Some(4_000_000));
+    }
+
+    const CHANGED: &str = "Homebrew's cleanup candidates changed; scan again";
+    const NONE_LEFT: &str = "No reviewed Homebrew cleanup is still eligible";
+
+    /// A provider whose Homebrew answers with exactly these previews, in order.
+    fn answering(
+        previews: impl IntoIterator<Item = BrewPreview>,
+    ) -> (HomebrewCleanupProvider, RunningProcessPolicy) {
+        let runner = Arc::new(FakeRunner {
+            previews: Mutex::new(previews.into_iter().collect()),
+            cleanup_calls: Mutex::new(0),
+            cleanup_error: None,
+        });
+        (
+            HomebrewCleanupProvider::with_runner(Arc::new(Idle), runner),
+            RunningProcessPolicy::guarding(vec!["brew".into()]),
+        )
+    }
+
+    #[test]
+    fn prepare_answers_every_shared_case() {
+        let (_temp, environment, executable, prefix) = fixture();
+        let reviewed = preview(
+            &executable,
+            &prefix,
+            &["Cellar/tool/1.0", "Cellar/tool/1.1"],
+            8_000_000,
+        );
+        let (provider, guard) = answering(vec![reviewed; 16]);
+        let observation = provider.scan(&environment, &guard);
+        assert_eq!(observation.units[0].entry_count, 2);
+        PrepareCases {
+            provider: &provider,
+            environment: &environment,
+            guard: &guard,
+            unit: &observation.units[0],
+            root: &prefix,
+            item_ids: ItemIdRule::NotCompared,
+            requires_confirmation: true,
+            changed: CHANGED,
+            none_left: NONE_LEFT,
+        }
+        .run();
+    }
+
+    #[test]
+    fn prepare_reads_the_preview_again_and_refuses_what_changed() {
+        let (_temp, environment, executable, prefix) = fixture();
+        let reviewed = preview(&executable, &prefix, &["Cellar/tool/1.0"], 8_000_000);
+        let cases = [
+            (
+                "changed bytes",
+                preview(&executable, &prefix, &["Cellar/tool/1.0"], 9_000_000),
+            ),
+            // Homebrew's preview has no advisory unit: a cleanup that is not
+            // ready is one with nothing to remove.
+            (
+                "nothing left to remove",
+                preview(&executable, &prefix, &[], 0),
+            ),
+        ];
+        for (case, now) in cases {
+            let (provider, guard) = answering([reviewed.clone(), now]);
+            let selection = selection_of(&provider.scan(&environment, &guard).units[0]);
+            assert_only_selection_refused(
+                case,
+                provider.prepare(&environment, &guard, std::slice::from_ref(&selection)),
+                &selection,
+                CHANGED,
+                NONE_LEFT,
+            );
+        }
+    }
+
+    #[test]
+    fn prepare_refuses_an_executable_whose_identity_is_gone() {
+        let (_temp, environment, executable, prefix) = fixture();
+        let reviewed = preview(&executable, &prefix, &["Cellar/tool/1.0"], 8_000_000);
+        let (provider, guard) = answering([reviewed.clone(), reviewed]);
+        let selection = selection_of(&provider.scan(&environment, &guard).units[0]);
+        fs::remove_file(&executable).unwrap();
+        assert_only_selection_refused(
+            "lost identity",
+            provider.prepare(&environment, &guard, std::slice::from_ref(&selection)),
+            &selection,
+            "The Homebrew executable identity could not be captured",
+            NONE_LEFT,
+        );
+    }
+
+    #[test]
+    fn prepare_states_why_the_preview_is_not_ready() {
+        let (_temp, environment, executable, prefix) = fixture();
+        let reviewed = preview(&executable, &prefix, &["Cellar/tool/1.0"], 8_000_000);
+        let (provider, guard) = answering([reviewed]);
+        let selection = selection_of(&provider.scan(&environment, &guard).units[0]);
+        assert_eq!(
+            provider.prepare(&environment, &guard, &[selection]),
+            Err(OwnerProviderRefusal::new(
+                ProviderStatus::Blocked,
+                "no preview"
+            ))
+        );
     }
 }

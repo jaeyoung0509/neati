@@ -780,6 +780,9 @@ fn single_link(_metadata: &fs::Metadata) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use super::super::prepare_cases::{
+        assert_only_selection_refused, refusal_of, selection_of, ItemIdRule, PrepareCases,
+    };
     use super::*;
     use crate::scanner::SizeCalculatorMeasurement;
 
@@ -1268,5 +1271,129 @@ mod tests {
             .iter()
             .all(|item| item.disposition.eligibility.is_auto_cleanable()));
         assert!(on.is_selected);
+    }
+
+    const CHANGED: &str = "The DotSlash artifact changed or is no longer eligible; scan again";
+    const NONE_LEFT: &str = "No selected DotSlash artifact is still eligible";
+
+    #[test]
+    fn prepare_answers_every_shared_case() {
+        let (_temp, environment, provider, guard, _) = fixture();
+        artifact(&environment, "ab", &"c".repeat(38), true);
+        let observation = provider.scan(&environment, &guard);
+        PrepareCases {
+            provider: &provider,
+            environment: &environment,
+            guard: &guard,
+            unit: &observation.units[0],
+            root: &DotSlashArtifactsProvider::root(&environment).unwrap(),
+            item_ids: ItemIdRule::NotCompared,
+            requires_confirmation: false,
+            changed: CHANGED,
+            none_left: NONE_LEFT,
+        }
+        .run();
+    }
+
+    #[test]
+    fn prepare_reads_the_store_again_and_refuses_an_artifact_that_grew() {
+        let (_temp, environment, provider, guard, _) = fixture();
+        let path = artifact(&environment, "ab", &"c".repeat(38), true);
+        let selection = selection_of(&provider.scan(&environment, &guard).units[0]);
+        fs::write(path.join("tool"), vec![1; 65_536]).unwrap();
+        assert_only_selection_refused(
+            "grown artifact",
+            provider.prepare(&environment, &guard, std::slice::from_ref(&selection)),
+            &selection,
+            CHANGED,
+            NONE_LEFT,
+        );
+    }
+
+    #[test]
+    fn prepare_refuses_an_entry_that_is_not_ready() {
+        let (_temp, environment, provider, guard, _) = fixture();
+        let foreign = DotSlashArtifactsProvider::root(&environment)
+            .unwrap()
+            .join("in-progress");
+        fs::create_dir_all(&foreign).unwrap();
+        fs::write(foreign.join("partial"), vec![1; 4096]).unwrap();
+        let observation = provider.scan(&environment, &guard);
+        assert_eq!(observation.units[0].state, OwnerUnitState::Advisory);
+        let selection = selection_of(&observation.units[0]);
+        assert_only_selection_refused(
+            "advisory entry",
+            provider.prepare(&environment, &guard, std::slice::from_ref(&selection)),
+            &selection,
+            CHANGED,
+            NONE_LEFT,
+        );
+    }
+
+    #[test]
+    fn prepare_refuses_only_the_artifact_whose_identity_is_gone() {
+        /// Removes the artifact measured before this one. That one was already
+        /// inspected as ready, so only its identity capture can notice.
+        #[derive(Default)]
+        struct RemovesThePreviousArtifact(std::sync::Mutex<Option<PathBuf>>);
+        impl OwnerUnitMeasurer for RemovesThePreviousArtifact {
+            fn measure(&self, path: &Path) -> neati_core::domain::cleanup::OwnerUnitMeasurement {
+                let measurement = SizeCalculatorMeasurement.measure(path);
+                let previous = self.0.lock().unwrap().replace(path.to_path_buf());
+                if let Some(previous) = previous {
+                    fs::remove_dir_all(previous).unwrap();
+                }
+                measurement
+            }
+        }
+        let (_temp, environment, provider, guard, _) = fixture();
+        artifact(&environment, "ab", &"c".repeat(38), true);
+        artifact(&environment, "cd", &"e".repeat(38), true);
+        let selections: Vec<_> = provider
+            .scan(&environment, &guard)
+            .units
+            .iter()
+            .map(selection_of)
+            .collect();
+        assert_eq!(selections.len(), 2);
+        let removing = DotSlashArtifactsProvider::new(
+            Arc::new(Idle),
+            Arc::new(RemovesThePreviousArtifact::default()),
+            provider.removal.clone(),
+        );
+        let plan = removing.prepare(&environment, &guard, &selections).unwrap();
+        // The listing order is the filesystem's, so the test asks which is gone.
+        let (gone, kept): (Vec<_>, Vec<_>) = selections
+            .iter()
+            .partition(|selection| !selection.path.exists());
+        assert_eq!((gone.len(), kept.len()), (1, 1));
+        assert_eq!(
+            plan.refusals,
+            [refusal_of(
+                gone[0],
+                "The artifact's filesystem identity could not be captured"
+            )]
+        );
+        assert_eq!(plan.units.len(), 1);
+        assert_eq!(plan.units[0].path, kept[0].path);
+    }
+
+    #[test]
+    fn prepare_states_why_the_store_is_not_ready() {
+        let (_temp, environment, provider, guard, _) = fixture();
+        artifact(&environment, "ab", &"c".repeat(38), true);
+        let selection = selection_of(&provider.scan(&environment, &guard).units[0]);
+        let busy = DotSlashArtifactsProvider::new(
+            Arc::new(Busy),
+            Arc::new(SizeCalculatorMeasurement),
+            provider.removal.clone(),
+        );
+        assert_eq!(
+            busy.prepare(&environment, &guard, &[selection]),
+            Err(OwnerProviderRefusal::new(
+                ProviderStatus::PrerequisiteNotMet,
+                "Close DotSlash before reviewing its cache",
+            ))
+        );
     }
 }

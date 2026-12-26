@@ -434,9 +434,13 @@ fn single_link(_metadata: &fs::Metadata) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use super::super::prepare_cases::{
+        assert_only_selection_refused, selection_of, ItemIdRule, PrepareCases,
+    };
     use super::*;
     use crate::scanner::SizeCalculatorMeasurement;
     use neati_core::domain::cleanup::RunningProcessProbe;
+    use std::path::Path;
 
     struct Idle;
     impl RunningProcessProbe for Idle {
@@ -600,5 +604,109 @@ mod tests {
         assert_eq!(observation.units.len(), 1);
         assert_ne!(observation.units[0].state, OwnerUnitState::Ready);
         assert_eq!(fs::read(outside).unwrap(), b"protected");
+    }
+
+    const CHANGED: &str =
+        "The selected Homebrew download changed or is no longer eligible; scan again";
+    const NONE_LEFT: &str = "No selected Homebrew download is still eligible";
+
+    fn download(environment: &PlatformEnvironment) -> PathBuf {
+        let root = HomebrewDownloadsProvider::root(environment).unwrap();
+        fs::create_dir_all(&root).unwrap();
+        let path = root.join(format!("{}--archive.tar.gz", "a".repeat(64)));
+        fs::write(&path, vec![1; 4096]).unwrap();
+        path
+    }
+
+    #[test]
+    fn prepare_answers_every_shared_case() {
+        let (_temp, environment, provider, guard) = fixture();
+        download(&environment);
+        let observation = provider.scan(&environment, &guard);
+        PrepareCases {
+            provider: &provider,
+            environment: &environment,
+            guard: &guard,
+            unit: &observation.units[0],
+            root: &HomebrewDownloadsProvider::root(&environment).unwrap(),
+            item_ids: ItemIdRule::NotCompared,
+            requires_confirmation: false,
+            changed: CHANGED,
+            none_left: NONE_LEFT,
+        }
+        .run();
+    }
+
+    #[test]
+    fn prepare_reads_the_store_again_and_refuses_a_download_that_grew() {
+        let (_temp, environment, provider, guard) = fixture();
+        let path = download(&environment);
+        let selection = selection_of(&provider.scan(&environment, &guard).units[0]);
+        fs::write(path, vec![1; 65_536]).unwrap();
+        assert_only_selection_refused(
+            "grown download",
+            provider.prepare(&environment, &guard, std::slice::from_ref(&selection)),
+            &selection,
+            CHANGED,
+            NONE_LEFT,
+        );
+    }
+
+    #[test]
+    fn prepare_refuses_an_entry_that_is_not_ready() {
+        let (_temp, environment, provider, guard) = fixture();
+        let path = download(&environment);
+        fs::rename(&path, path.with_file_name("unexpected.txt")).unwrap();
+        let observation = provider.scan(&environment, &guard);
+        assert_eq!(observation.units[0].state, OwnerUnitState::Advisory);
+        let selection = selection_of(&observation.units[0]);
+        assert_only_selection_refused(
+            "advisory entry",
+            provider.prepare(&environment, &guard, std::slice::from_ref(&selection)),
+            &selection,
+            CHANGED,
+            NONE_LEFT,
+        );
+    }
+
+    #[test]
+    fn prepare_refuses_a_download_whose_identity_is_gone() {
+        /// Measures the entry, then removes it before its identity is captured.
+        struct RemovedAfterMeasurement;
+        impl OwnerUnitMeasurer for RemovedAfterMeasurement {
+            fn measure(&self, path: &Path) -> neati_core::domain::cleanup::OwnerUnitMeasurement {
+                let measurement = SizeCalculatorMeasurement.measure(path);
+                fs::remove_file(path).unwrap();
+                measurement
+            }
+        }
+        let (_temp, environment, provider, guard) = fixture();
+        download(&environment);
+        let selection = selection_of(&provider.scan(&environment, &guard).units[0]);
+        let provider =
+            HomebrewDownloadsProvider::new(Arc::new(Idle), Arc::new(RemovedAfterMeasurement));
+        assert_only_selection_refused(
+            "lost identity",
+            provider.prepare(&environment, &guard, std::slice::from_ref(&selection)),
+            &selection,
+            "The download's filesystem identity could not be captured",
+            NONE_LEFT,
+        );
+    }
+
+    #[test]
+    fn prepare_states_why_the_store_is_not_ready() {
+        let (_temp, environment, provider, guard) = fixture();
+        download(&environment);
+        let selection = selection_of(&provider.scan(&environment, &guard).units[0]);
+        let busy =
+            HomebrewDownloadsProvider::new(Arc::new(Busy), Arc::new(SizeCalculatorMeasurement));
+        assert_eq!(
+            busy.prepare(&environment, &guard, &[selection]),
+            Err(OwnerProviderRefusal::new(
+                ProviderStatus::PrerequisiteNotMet,
+                "Close brew before reviewing Homebrew downloads",
+            ))
+        );
     }
 }

@@ -76,7 +76,7 @@ mod tests {
     #[test]
     fn both_windows_use_glass_without_stacked_vibrancy_when_available() {
         for label in ["main", "quick"] {
-            let mut config = crate::platform_window_config(
+            let mut config = crate::window_placement::platform_window_config(
                 WindowConfig {
                     label: label.into(),
                     transparent: true,
@@ -107,7 +107,7 @@ mod tests {
             ("main", WindowEffect::Sidebar, None),
             ("quick", WindowEffect::Popover, Some(20.0)),
         ] {
-            let mut config = crate::platform_window_config(
+            let mut config = crate::window_placement::platform_window_config(
                 WindowConfig {
                     label: label.into(),
                     transparent: true,

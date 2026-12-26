@@ -144,6 +144,8 @@ safety conventions below when changing neati.
   persistence, tools, MCP servers, setting sources or hooks, run from `/`
   under a timeout. neati never reads Claude's Keychain item or credential
   files, and an unreadable answer is a typed failure, never a percentage.
+  Only when `/usage` states no limit, `claude auth status` is asked whether the
+  CLI is signed out (#577); neati reads `loggedIn` and nothing else from it.
 - Usage alerts (#536, owner direction November 29, 2026) are opt-in
   notifications (`NeatiSettings.usage_alerts`, off by default) from the
   cached usage snapshot only: a window at or above 90% (once per provider,
@@ -480,6 +482,11 @@ safety conventions below when changing neati.
   bytes are pinned in `baseline()`; a catalog or policy change that moves them
   updates the baseline and says why in the same commit. Add a row when a real
   layout is found that neati gets wrong in either direction.
+- A unit that is already gone is done, not failed (#574): the planner leaves it
+  out with `NotFound` and plans the rest, and execution counts it as neither
+  failed nor skipped. `safety::is_already_absent` alone decides absence. A
+  per-entry policy promises nothing about folders, so one that keeps a file is
+  not an error; a folder authorized as a whole that remains still is.
 - Add a regression test for every safety boundary change. Tests must use
   temporary fixtures and must never clean real user directories.
 - Do not include nonexistent or zero-byte signature paths in scan results.
@@ -724,6 +731,10 @@ safety conventions below when changing neati.
   project-use probe (framework output) runs alone and in order, before the
   rest; the others never probe use and are measured in parallel on the shared
   scan pool. Do not let anything else of a group run beside such a probe.
+- A scan runs at most `SCAN_LANES` (4) of its steps at once (#575). Lanes are
+  the scan's own threads and only coordinate; tree walks stay on the shared
+  pool, and a lane is never a pool worker. Accumulate outcomes in catalog order
+  and send events through `ScanEvents`; nothing reported may depend on timing.
 - Owner-provider inventories run by a scan (#493) read the scan's process
   snapshot and batched open-file verdicts through `OwnerScanContext`, and run at
   most four at a time on the shared scan pool. Results keep catalog order and

@@ -1305,33 +1305,27 @@ fn category_totals_separate_observed_and_cleanable_bytes_and_emit_no_error_event
     assert_eq!(system.manual_bytes, 0);
     assert_eq!(system.incomplete_item_count, 1);
 
-    let kinds: Vec<&str> = events
-        .iter()
-        .map(|event| match event {
-            ScanEvent::RootStarted { .. } => "root_started",
-            ScanEvent::Started { .. } => "started",
-            ScanEvent::CategoryStarted { .. } => "category_started",
-            ScanEvent::ItemFound { .. } => "item_found",
-            ScanEvent::CategoryFinished { .. } => "category_finished",
-            ScanEvent::Finished { .. } => "finished",
-        })
-        .collect();
-    assert_eq!(
-        kinds,
-        [
-            "started",
-            "category_started",
-            // Each root is named before it is read, which is what lets the
-            // interface show where a long scan is.
-            "root_started",
-            "item_found",
-            "root_started",
-            "item_found",
-            "category_finished",
-            "finished",
-        ],
-        "an item-level measurement gap is never a destructive scan event"
-    );
+    // Two rules are read side by side, so their events may alternate; the scan
+    // still opens and closes in order, and no item precedes its own root.
+    assert!(matches!(events[0], ScanEvent::Started { .. }));
+    assert!(matches!(events[1], ScanEvent::CategoryStarted { .. }));
+    let tail = &events[events.len() - 2..];
+    assert!(matches!(tail[0], ScanEvent::CategoryFinished { .. }));
+    assert!(matches!(tail[1], ScanEvent::Finished { .. }));
+    for id in ["test.consistency.plain", "test.consistency.aged"] {
+        // Each root is named before it is read, which is what lets the
+        // interface show where a long scan is.
+        let named = events.iter().position(
+            |event| matches!(event, ScanEvent::RootStarted { signature_id, .. } if signature_id == id),
+        );
+        let found = events.iter().position(
+            |event| matches!(event, ScanEvent::ItemFound { item } if item.signature_id == id),
+        );
+        assert!(
+            named.is_some() && named < found,
+            "{id}: {named:?} before {found:?}"
+        );
+    }
 }
 
 /// A subtree the walk cannot read is reported rather than silently

@@ -8,8 +8,8 @@
 use std::sync::Arc;
 
 use crate::models::{
-    CleanEvent, CleanStatus, CleanupProgressSink, DeveloperArtifactScanEvent, ScanEvent,
-    ScanProgressSink, ScanRequest, ScanResult,
+    CleanEvent, CleanFailureReason, CleanStatus, CleanupProgressSink, DeveloperArtifactScanEvent,
+    ScanEvent, ScanProgressSink, ScanRequest, ScanResult,
 };
 use crate::services::ports::{Activity, ActivityPort, PortFuture};
 use crate::services::progress::DeveloperArtifactScanSink;
@@ -115,6 +115,9 @@ impl CacheCleanup for ServiceCacheCleanup {
                     CleanStatus::Success | CleanStatus::Partial => {
                         report.removed.push(item.item_id)
                     }
+                    // Already gone is what the run was for, not something kept.
+                    CleanStatus::Skipped
+                        if item.failure_reason == Some(CleanFailureReason::NotFound) => {}
                     CleanStatus::Skipped => report.skipped += 1,
                     CleanStatus::Failed => report.failed.push((
                         item.item_id,

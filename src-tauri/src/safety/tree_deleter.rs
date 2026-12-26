@@ -1635,10 +1635,7 @@ impl SafeTreeDeleter {
                     report.skipped_files += 1;
                 }
                 Err(error) if error.kind() == io::ErrorKind::DirectoryNotEmpty => {
-                    report.errors.push(format!(
-                        "{}: directory remains after cleanup; retained entries were not removed",
-                        child_path.display()
-                    ));
+                    Self::record_remaining_directory(&child_path, stale_policy, report);
                     Self::restore_directory_permissions(&child_path, child_permissions, report);
                 }
                 Err(error) => {
@@ -1672,6 +1669,26 @@ impl SafeTreeDeleter {
     }
 
     #[allow(clippy::too_many_arguments)]
+    /// Records a directory that still holds entries after its walk (#574).
+    ///
+    /// A per-entry policy judges files one by one and promises nothing about
+    /// the folders around them: a folder goes only when it ends up empty, and
+    /// an entry that could not be removed has already recorded its own error.
+    /// Without such a policy the whole directory was authorized, so one that
+    /// remains is an incomplete removal.
+    fn record_remaining_directory(
+        path: &Path,
+        stale_policy: Option<super::StaleEntryPolicy>,
+        report: &mut TreeDeleteReport,
+    ) {
+        if stale_policy.is_none() {
+            report.errors.push(format!(
+                "{}: directory remains after cleanup; retained entries were not removed",
+                path.display()
+            ));
+        }
+    }
+
     fn delete_entry(
         path: &Path,
         verified_scope: &VerifiedCleanupScope,
@@ -1879,10 +1896,7 @@ impl SafeTreeDeleter {
                     report.skipped_files += 1;
                 }
                 Err(error) if error.kind() == io::ErrorKind::DirectoryNotEmpty => {
-                    report.errors.push(format!(
-                        "{}: directory remains after cleanup; retained entries were not removed",
-                        path.display()
-                    ));
+                    Self::record_remaining_directory(path, stale_policy, report);
                     Self::restore_directory_permissions(path, permissions, report);
                 }
                 Err(error) => {
@@ -1945,10 +1959,7 @@ impl SafeTreeDeleter {
             match remove_result {
                 Ok(()) => {}
                 Err(error) if error.kind() == io::ErrorKind::DirectoryNotEmpty => {
-                    report.errors.push(format!(
-                        "{}: directory remains after cleanup; retained entries were not removed",
-                        path.display()
-                    ));
+                    Self::record_remaining_directory(path, stale_policy, report);
                     Self::restore_directory_permissions(path, permissions, report);
                 }
                 Err(error) => {
@@ -1962,10 +1973,7 @@ impl SafeTreeDeleter {
         match fs::remove_dir(path) {
             Ok(()) => {}
             Err(error) if error.kind() == io::ErrorKind::DirectoryNotEmpty => {
-                report.errors.push(format!(
-                    "{}: directory remains after cleanup; retained entries were not removed",
-                    path.display()
-                ));
+                Self::record_remaining_directory(path, stale_policy, report);
                 Self::restore_directory_permissions(path, permissions, report);
             }
             Err(error) => {

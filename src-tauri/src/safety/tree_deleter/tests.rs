@@ -571,8 +571,9 @@ fn the_path_walker_refuses_recent_files_and_keeps_recent_directories() {
     );
     assert!(recent_only.exists(), "its recent entry stays");
     assert_eq!(report.skipped_files, 2);
-    assert!(!report.is_success());
-    assert_eq!(report.errors.len(), 3);
+    // The folders around a kept file stay with it; that is the policy at work
+    // and not three failures (#574).
+    assert!(report.is_success(), "{:?}", report.errors);
     assert!(root.is_dir());
     assert!(report.reclaimed_bytes > 0);
 }

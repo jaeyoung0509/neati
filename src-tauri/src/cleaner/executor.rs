@@ -77,13 +77,17 @@ fn trash_item_result(
 /// `(partial, failed, skipped)`.
 ///
 /// A skip is its own answer: the target is no longer the object the plan
-/// authorized, or was already gone. Counting it as a failure would report a
-/// protected outcome as a broken run.
+/// authorized. Counting it as a failure would report a protected outcome as a
+/// broken run. A target that was already gone is in the state the plan asked
+/// for, so it is not incomplete at all (#574).
 fn count_incomplete_items(items: &[CleanItemResult]) -> (u64, u64, u64) {
     items.iter().fold(
         (0u64, 0u64, 0u64),
         |(partial, failed, skipped), item| match item.status {
             CleanStatus::Success => (partial, failed, skipped),
+            CleanStatus::Skipped if item.failure_reason == Some(CleanFailureReason::NotFound) => {
+                (partial, failed, skipped)
+            }
             CleanStatus::Partial => (partial + 1, failed, skipped),
             CleanStatus::Failed => (partial, failed + 1, skipped),
             CleanStatus::Skipped => (partial, failed, skipped + 1),
@@ -536,6 +540,13 @@ impl CleanExecutor {
                     Ok(Some(reclaimed)) => {
                         item_result(target, CleanStatus::Success, None, reclaimed, None)
                     }
+                    Err(crate::cache_providers::CacheProviderPruneFailure::AlreadyGone) => item_result(
+                        target,
+                        CleanStatus::Skipped,
+                        Some(CleanFailureReason::NotFound),
+                        0,
+                        Some("Already gone; there was nothing left to remove.".to_string()),
+                    ),
                     Err(crate::cache_providers::CacheProviderPruneFailure::OwnerRunning(
                         executable,
                     )) => item_result(
@@ -662,7 +673,7 @@ impl CleanExecutor {
         } else if report.is_success() {
             let preserved = (report.skipped_files > 0).then(|| {
                 format!(
-                    "{} entries kept by cleanup policy or already absent",
+                    "{} protected, recent or already gone entries were left alone",
                     report.skipped_files
                 )
             });
@@ -685,30 +696,26 @@ impl CleanExecutor {
             }
         } else if report.reclaimed_bytes > 0 {
             // Partial success: accurately record partial status and reclaimed bytes
-            let error_msg = if report.errors.is_empty() {
-                "Some file(s) could not be removed (e.g. locked or permission denied)".to_string()
-            } else {
-                format!(
-                    "{} file(s) could not be removed: {}",
-                    report.errors.len(),
-                    report.errors.join("; ")
-                )
-            };
+            let reason = classify_cleanup_failure_with_codes(
+                &report.os_error_codes,
+                &report.errors.join("; "),
+            );
+            let message = Some(remaining_files_message(&report.errors));
             if moves_to_trash {
                 trash_item_result(
                     target,
                     CleanStatus::Partial,
-                    None,
+                    Some(reason),
                     report.reclaimed_bytes,
-                    Some(error_msg),
+                    message,
                 )
             } else {
                 item_result(
                     target,
                     CleanStatus::Partial,
-                    None,
+                    Some(reason),
                     report.reclaimed_bytes,
-                    Some(error_msg),
+                    message,
                 )
             }
         } else {
@@ -731,6 +738,33 @@ impl CleanExecutor {
             )
         }
     }
+}
+
+/// The entries named in one result; the rest are counted.
+const NAMED_REMAINING_FILES: usize = 3;
+
+/// What a partly cleaned target could not remove, bounded so that one busy
+/// folder never fills the result with paths.
+fn remaining_files_message(errors: &[String]) -> String {
+    if errors.is_empty() {
+        return "Some file(s) could not be removed (e.g. locked or permission denied)".to_string();
+    }
+    let named = errors
+        .iter()
+        .take(NAMED_REMAINING_FILES)
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .join("; ");
+    let unnamed = errors.len().saturating_sub(NAMED_REMAINING_FILES);
+    let rest = if unnamed > 0 {
+        format!("; and {unnamed} more")
+    } else {
+        String::new()
+    };
+    format!(
+        "{} file(s) could not be removed: {named}{rest}",
+        errors.len()
+    )
 }
 
 pub fn classify_cleanup_failure(error_str: &str) -> CleanFailureReason {
@@ -1271,6 +1305,19 @@ mod tests {
     }
 
     #[test]
+    fn a_busy_folder_names_a_few_files_and_counts_the_rest() {
+        let errors: Vec<String> = (1..=5).map(|n| format!("/cache/{n}: busy")).collect();
+        assert_eq!(
+            remaining_files_message(&errors),
+            "5 file(s) could not be removed: /cache/1: busy; /cache/2: busy; /cache/3: busy; and 2 more"
+        );
+        assert_eq!(
+            remaining_files_message(&errors[..1]),
+            "1 file(s) could not be removed: /cache/1: busy"
+        );
+    }
+
+    #[test]
     fn classifies_sharing_violation_as_in_use() {
         assert_eq!(
             classify_cleanup_failure(
@@ -1502,7 +1549,7 @@ mod tests {
         );
         assert_eq!(result.failed_count, 0);
         assert_eq!(result.partial_count, 0);
-        assert_eq!(result.skipped_count, 1);
+        assert_eq!(result.skipped_count, 0, "gone is what was asked for");
         let item = &result.items[0];
         assert_eq!(item.status, CleanStatus::Skipped);
         assert!(
@@ -1533,7 +1580,7 @@ mod tests {
             |_| {},
         );
         assert_eq!(result.failed_count, 0);
-        assert_eq!(result.skipped_count, 1);
+        assert_eq!(result.skipped_count, 0, "gone is what was asked for");
         let item = &result.items[0];
         assert_eq!(item.status, CleanStatus::Skipped);
         assert!(!item.success);

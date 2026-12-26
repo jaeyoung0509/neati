@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { describeError } from '../../lib/utils/errors';
   import LoadingState from '../../lib/components/LoadingState.svelte';
   import { onMount, untrack } from 'svelte';
   import TemporaryStorageView from './TemporaryStorageView.svelte';
@@ -273,7 +274,7 @@
         restored = true;
       }
     } catch (cause) {
-      error = cause instanceof Error ? cause.message : String(cause);
+      error = describeError(cause);
     } finally {
       isRestoring = false;
     }
@@ -291,7 +292,7 @@
       await refreshSuggestions();
       await runScan(selectedWorkspaceIds);
     } catch (cause) {
-      error = cause instanceof Error ? cause.message : String(cause);
+      error = describeError(cause);
     }
   }
 
@@ -304,7 +305,7 @@
       await refreshSuggestions();
       await runScan(selectedWorkspaceIds);
     } catch (cause) {
-      error = cause instanceof Error ? cause.message : String(cause);
+      error = describeError(cause);
     }
   }
 
@@ -428,7 +429,7 @@
       measuredCount = result.measured_count;
       skippedEntries = result.skipped_entries;
     } catch (cause) {
-      error = cause instanceof Error ? cause.message : String(cause);
+      error = describeError(cause);
     } finally {
       isScanning = false;
       isStopping = false;
@@ -450,7 +451,7 @@
       selectedWorkspaceIds = [workspace.id];
       await runScan([workspace.id]);
     } catch (cause) {
-      error = cause instanceof Error ? cause.message : String(cause);
+      error = describeError(cause);
     }
   }
 
@@ -468,7 +469,7 @@
     try {
       await tauriCancelDeveloperArtifactScan(activeScanId);
     } catch (cause) {
-      error = cause instanceof Error ? cause.message : String(cause);
+      error = describeError(cause);
     }
   }
 
@@ -496,7 +497,7 @@
     try {
       plan = await tauriPrepareDeveloperArtifactCleanup(scanResult.scan_id, selectedIds);
     } catch (cause) {
-      error = cause instanceof Error ? cause.message : String(cause);
+      error = describeError(cause);
     } finally {
       isPreparing = false;
     }
@@ -527,7 +528,7 @@
       selectedIds = selectedIds.filter((id) => remainingIds.has(id));
       plan = null;
     } catch (cause) {
-      error = cause instanceof Error ? cause.message : String(cause);
+      error = describeError(cause);
     } finally {
       isExecuting = false;
     }

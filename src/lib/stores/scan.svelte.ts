@@ -370,7 +370,7 @@ export class ScanStore {
     } catch (error) {
       if (generation !== this.generation || this.isScanning || this.isCleaning) return;
       this.invalidate();
-      this.error = `Could not verify scan. Scan again before cleaning. ${String(error)}`;
+      this.error = `Could not verify scan. Scan again before cleaning. ${describeError(error)}`;
     }
   }
 
@@ -640,7 +640,7 @@ export class ScanStore {
     } catch (cause: unknown) {
       this.discovery = {
         status: 'stopped',
-        reason: cause instanceof Error ? cause.message : String(cause),
+        reason: describeError(cause),
       };
       this.error = this.discovery.reason;
       return null;
@@ -672,7 +672,7 @@ export class ScanStore {
       await tauriCancelScan(scanId);
     } catch (cause: unknown) {
       this.isCancelling = false;
-      this.error = `Could not stop the scan: ${cause instanceof Error ? cause.message : String(cause)}`;
+      this.error = `Could not stop the scan: ${describeError(cause)}`;
     }
   }
 

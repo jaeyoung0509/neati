@@ -1,3 +1,4 @@
+import { describeError } from '../utils/errors';
 import type { LaunchAtLogin } from '../models/types';
 import { tauriGetLaunchAtLogin, tauriSetLaunchAtLogin } from '../utils/tauri';
 
@@ -27,7 +28,7 @@ export class LaunchAtLoginStore {
     try {
       this.state = await this.read();
     } catch (cause) {
-      this.state = { status: 'unavailable', reason: String(cause) };
+      this.state = { status: 'unavailable', reason: describeError(cause) };
     }
   }
 
@@ -38,7 +39,7 @@ export class LaunchAtLoginStore {
     try {
       this.state = await this.write(enabled);
     } catch (cause) {
-      this.error = String(cause);
+      this.error = describeError(cause);
     } finally {
       this.busy = false;
     }

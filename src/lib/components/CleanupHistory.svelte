@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { describeError } from '../utils/errors';
   import { onMount } from 'svelte';
   import type { CleanupHistoryEntry } from '../models/types';
   import { tauriGetCleanupHistory } from '../utils/tauri';
@@ -19,7 +20,7 @@
       entries = await tauriGetCleanupHistory();
     } catch (cause) {
       entries = null;
-      error = String(cause);
+      error = describeError(cause);
     }
   }
   onMount(() => { void load(); });

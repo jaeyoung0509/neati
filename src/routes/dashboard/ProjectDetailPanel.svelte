@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { describeError } from '../../lib/utils/errors';
   import {
     ArrowLeft,
     Bot,
@@ -102,7 +103,7 @@
         ? `Requested forced stop for ${session.tool_name}. Windows termination cannot be guaranteed graceful.`
         : `Sent graceful stop (SIGTERM) to ${session.tool_name}.`;
     } catch (err) {
-      actionFeedback = `Stop failed: ${err instanceof Error ? err.message : String(err)}`;
+      actionFeedback = `Stop failed: ${describeError(err)}`;
     } finally {
       stoppingSessionIds.delete(session.id);
       stoppingSessionIds = new Set(stoppingSessionIds);

@@ -1,3 +1,4 @@
+import { describeError } from '../utils/errors';
 import type { TemporaryReviewPreview, TemporaryStorageInventory, RemovalResult } from '../models/types';
 import { tauriStartTemporaryStorageScan, tauriCancelTemporaryStorageScan, tauriPrepareTemporaryStorageReview, tauriExecuteTemporaryStorageReview, tauriCancelTemporaryStorageReview } from '../utils/tauri';
 
@@ -31,7 +32,7 @@ export class TemporaryReviewStore {
         }
       });
       if (!this.disposed) this.inventory = result;
-    } catch (cause) { if (!this.disposed) this.error = String(cause); }
+    } catch (cause) { if (!this.disposed) this.error = describeError(cause); }
     finally { this.busy = null; this.activeScanId = null; }
   }
   async prepare() {
@@ -42,7 +43,7 @@ export class TemporaryReviewStore {
       if (!this.disposed) this.preview = preview;
       else void tauriCancelTemporaryStorageReview(preview.id).catch(() => {});
     }
-    catch (cause) { if (!this.disposed) this.error = String(cause); }
+    catch (cause) { if (!this.disposed) this.error = describeError(cause); }
     finally { this.busy = null; }
   }
   async execute(acceptUnknown: boolean, acceptSource: boolean) {
@@ -51,7 +52,7 @@ export class TemporaryReviewStore {
     try {
       const result = await tauriExecuteTemporaryStorageReview(this.preview.id, { confirmed: true, accept_unknown_usage: acceptUnknown, accept_source_loss: acceptSource });
       if (!this.disposed) { this.result = result; this.selectedIds = []; }
-    } catch (cause) { if (!this.disposed) this.error = String(cause); }
+    } catch (cause) { if (!this.disposed) this.error = describeError(cause); }
     finally { this.busy = null; }
   }
   async stop() {
@@ -59,7 +60,7 @@ export class TemporaryReviewStore {
       if (this.busy === 'scan') this.stopRequested = true;
       if (this.busy === 'scan' && this.activeScanId) await tauriCancelTemporaryStorageScan(this.activeScanId);
       if (this.busy === 'execute' && this.preview) await tauriCancelTemporaryStorageReview(this.preview.id);
-    } catch (cause) { if (!this.disposed && this.busy) this.error = String(cause); }
+    } catch (cause) { if (!this.disposed && this.busy) this.error = describeError(cause); }
   }
   dismiss() {
     const id = this.preview?.id;

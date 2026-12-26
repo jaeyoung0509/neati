@@ -1,12 +1,12 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { describeError, describeErrorMessage } from '../lib/utils/errors';
+import { describeError } from '../lib/utils/errors';
 
 describe('describeError', () => {
   it('keeps the text of whatever was thrown', () => {
     expect(describeError('offline')).toBe('offline');
-    expect(describeError(new Error('offline'))).toBe('Error: offline');
+    expect(describeError(new Error('offline'))).toBe('offline');
     expect(describeError(42)).toBe('42');
   });
 
@@ -18,11 +18,11 @@ describe('describeError', () => {
     expect(describeError(null)).toBe('');
   });
 
-  it('prefers a bare message when one exists', () => {
-    expect(describeErrorMessage(new Error('port busy'))).toBe('port busy');
-    expect(describeErrorMessage({ message: 'refused' })).toBe('refused');
-    expect(describeErrorMessage('plain')).toBe('plain');
-    expect(describeErrorMessage({ message: '' })).toBe('[object Object]');
+  it('reads a message from any object that carries one', () => {
+    expect(describeError({ message: 'refused' })).toBe('refused');
+    expect(describeError({ message: '' }, 'Scan failed')).toBe('Scan failed');
+    expect(describeError({ code: 7 }, 'Scan failed')).toBe('Scan failed');
+    expect(describeError({ code: 7 })).toBe('[object Object]');
   });
 });
 
@@ -36,6 +36,16 @@ describe('type hygiene (#432)', () => {
     const offenders = files.filter((path) =>
       /(?::\s*any\b|\bas any\b|<any>)/.test(readFileSync(`${srcRoot}/${path}`, 'utf8'))
     );
+    expect(offenders).toEqual([]);
+  });
+
+  it('turns a thrown value into text in one place (#553)', () => {
+    const srcRoot = fileURLToPath(new URL('../', import.meta.url));
+    const offenders = readdirSync(srcRoot, { recursive: true })
+      .filter((path): path is string => typeof path === 'string')
+      .filter((path) => /\.(ts|svelte)$/.test(path))
+      .filter((path) => !path.startsWith('test/') && !path.startsWith('lib/bindings/') && path !== 'lib/utils/errors.ts')
+      .filter((path) => /instanceof Error \?|(?:[=:] |\$\{)String\((?:cause|error|err|e)\)/.test(readFileSync(`${srcRoot}/${path}`, 'utf8')));
     expect(offenders).toEqual([]);
   });
 });

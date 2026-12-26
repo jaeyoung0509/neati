@@ -1,3 +1,4 @@
+import { describeError } from '../utils/errors';
 import type {
   DeveloperArtifact,
   DeveloperArtifactScanEvent,
@@ -87,7 +88,7 @@ export class ProjectCleanupStore {
       this.phase = 'ready';
     } catch (cause) {
       if (generation !== this.generation) return;
-      this.error = cause instanceof Error ? cause.message : String(cause);
+      this.error = describeError(cause);
       this.phase = 'error';
     } finally {
       if (generation === this.generation) this.activity = '';
@@ -141,7 +142,7 @@ export class ProjectCleanupStore {
       return removal;
     } catch (cause) {
       if (generation === this.generation) {
-        this.error = cause instanceof Error ? cause.message : String(cause);
+        this.error = describeError(cause);
         this.phase = 'error';
       }
       return null;

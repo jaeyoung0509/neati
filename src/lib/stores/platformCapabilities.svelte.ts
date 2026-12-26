@@ -1,3 +1,4 @@
+import { describeError } from '../utils/errors';
 import type {
   PlatformCapabilities,
   PlatformFeatureCapability,
@@ -43,7 +44,7 @@ export class PlatformCapabilitiesStore {
       if (generation !== this.loadGeneration) return;
       // Keep the null state: action gates fail closed while the UI can surface
       // this error through the store if a platform query cannot be completed.
-      this.error = error instanceof Error ? error.message : String(error);
+      this.error = describeError(error);
     } finally {
       if (generation === this.loadGeneration) this.isLoading = false;
     }

@@ -1,3 +1,4 @@
+import { describeError } from '../utils/errors';
 import type {
   AiControlCenterSnapshot,
   AiControlPreferences,
@@ -39,7 +40,7 @@ export class AiControlStore {
       this.runtimeHealth = this.snapshot.runtime_health;
       this.error = null;
     } catch (error) {
-      this.error = error instanceof Error ? error.message : 'AI Control Center is unavailable.';
+      this.error = describeError(error, 'AI Control Center is unavailable.');
     } finally {
       this.isLoading = false;
     }
@@ -102,7 +103,7 @@ export class AiControlStore {
       }
       this.error = null;
     } catch (error) {
-      this.error = error instanceof Error ? error.message : 'Safety inspection failed.';
+      this.error = describeError(error, 'Safety inspection failed.');
     } finally {
       this.isScanning = false;
     }

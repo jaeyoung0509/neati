@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { describeError } from '../../lib/utils/errors';
   import LoadingState from '../../lib/components/LoadingState.svelte';
   import { onMount } from 'svelte';
   import type {
@@ -189,7 +190,7 @@
       incompleteReasons = inventory.incomplete_reasons;
       appsPhase = 'ready';
     } catch (cause) {
-      error = cause instanceof Error ? cause.message : String(cause);
+      error = describeError(cause);
       appsPhase = loadFailed(appsPhase);
     } finally {
       isLoading = false;
@@ -209,7 +210,7 @@
       inspection = result;
       selectedRelatedIds = defaultRelatedIds(result);
     } catch (cause) {
-      error = cause instanceof Error ? cause.message : String(cause);
+      error = describeError(cause);
     } finally {
       isInspecting = false;
     }
@@ -234,7 +235,7 @@
         selectedRelatedIds
       );
     } catch (cause) {
-      error = cause instanceof Error ? cause.message : String(cause);
+      error = describeError(cause);
     } finally {
       isPreparing = false;
     }
@@ -274,7 +275,7 @@
       }
       plan = null;
     } catch (cause) {
-      error = cause instanceof Error ? cause.message : String(cause);
+      error = describeError(cause);
     } finally {
       isExecuting = false;
     }

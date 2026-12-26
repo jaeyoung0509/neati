@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { describeError } from '../utils/errors';
   import { untrack } from 'svelte';
   import { awakeStore } from '../stores/awake.svelte';
   import { settingsStore } from '../stores/settings.svelte';
@@ -76,7 +77,7 @@
         newExecutable = selection.executable_pattern;
       }
     } catch (error: unknown) {
-      pickerError = error instanceof Error ? error.message : String(error);
+      pickerError = describeError(error);
     } finally {
       isPickingApp = false;
     }
@@ -132,7 +133,7 @@
       }
       closeRuleEditor();
     } catch (error: unknown) {
-      pickerError = error instanceof Error ? error.message : String(error);
+      pickerError = describeError(error);
     } finally {
       isSavingRule = false;
     }

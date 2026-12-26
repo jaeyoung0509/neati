@@ -1,4 +1,4 @@
-import { describeErrorMessage } from '../utils/errors';
+import { describeError } from '../utils/errors';
 import {
   refusalForPreview,
   tauriListDevelopmentListeners,
@@ -36,7 +36,7 @@ export class DevelopmentPortsStore {
         this.listeners = data;
         this.error = null;
       } catch (err) {
-        this.error = describeErrorMessage(err);
+        this.error = describeError(err);
       } finally {
         this.isLoading = false;
         this.hasLoaded = true;
@@ -87,7 +87,7 @@ export class DevelopmentPortsStore {
 
       return result;
     } catch (err) {
-      this.error = describeErrorMessage(err);
+      this.error = describeError(err);
       throw err;
     } finally {
       this.releasingId = null;

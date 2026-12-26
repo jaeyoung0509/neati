@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { describeError } from '../utils/errors';
   import { onDestroy } from 'svelte';
   import Button from './Button.svelte';
   import Dialog from './Dialog.svelte';
@@ -22,18 +23,18 @@
       const next = await tauriPreviewEmptyTrash();
       if (disposed) { void tauriCancelEmptyTrash(next.plan_id).catch(() => {}); return; }
       preview = next;
-    } catch (cause) { error = String(cause); }
+    } catch (cause) { error = describeError(cause); }
     finally { loading = false; }
   }
   async function execute() {
     if (!preview || busy) return;
     busy = true; error = '';
     try { result = await emptyReviewedTrash(preview); }
-    catch (cause) { error = String(cause); }
+    catch (cause) { error = describeError(cause); }
     finally { busy = false; }
   }
   function close() {
-    if (preview) void tauriCancelEmptyTrash(preview.plan_id).catch(cause => { error = String(cause); });
+    if (preview) void tauriCancelEmptyTrash(preview.plan_id).catch(cause => { error = describeError(cause); });
     if (busy) return;
     preview = null; result = null;
   }

@@ -1,3 +1,4 @@
+import { describeError } from './errors';
 import { platformCapabilitiesStore } from '../stores/platformCapabilities.svelte';
 
 const REVEAL_UNAVAILABLE_FALLBACK = 'Revealing files is unavailable on this platform.';
@@ -26,6 +27,6 @@ export async function runReveal(
   try {
     await reveal();
   } catch (cause) {
-    reportError(cause instanceof Error ? cause.message : String(cause));
+    reportError(describeError(cause));
   }
 }

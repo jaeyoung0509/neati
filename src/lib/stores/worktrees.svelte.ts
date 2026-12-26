@@ -1,3 +1,4 @@
+import { describeError } from '../utils/errors';
 import type {
   WorktreeInventory,
   WorktreeItem,
@@ -12,10 +13,6 @@ type WorktreeApi = Pick<
   StorageManagementApi,
   'scanWorktrees' | 'prepareWorktreeRemoval' | 'executeWorktreeRemoval' | 'forgetMissingWorktrees'
 >;
-
-function message(cause: unknown): string {
-  return cause instanceof Error ? cause.message : String(cause);
-}
 
 /**
  * Finished Git worktrees (#505). The backend decides each worktree's state and
@@ -61,7 +58,7 @@ export class WorktreeStore {
       this.phase = 'ready';
       await this.scan();
     } catch (cause) {
-      this.error = message(cause);
+      this.error = describeError(cause);
       this.phase = 'ready';
     }
   }
@@ -91,7 +88,7 @@ export class WorktreeStore {
       this.phase = 'ready';
     } catch (cause) {
       if (generation !== this.generation) return;
-      this.error = message(cause);
+      this.error = describeError(cause);
       this.phase = 'error';
     }
   }
@@ -114,7 +111,7 @@ export class WorktreeStore {
       );
       this.phase = 'confirming';
     } catch (cause) {
-      this.error = message(cause);
+      this.error = describeError(cause);
     }
   }
 
@@ -140,7 +137,7 @@ export class WorktreeStore {
       await this.scan();
       return result;
     } catch (cause) {
-      this.error = message(cause);
+      this.error = describeError(cause);
       this.phase = 'ready';
       return null;
     }

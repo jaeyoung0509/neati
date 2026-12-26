@@ -1,3 +1,4 @@
+import { describeError } from '../utils/errors';
 import type { BatteryMetrics, CpuMetrics } from '../models/types';
 import { tauriGetBatteryMetrics, tauriGetCpuMetrics } from '../utils/tauri';
 import { CPU_HISTORY_EXPECTED_INTERVAL_MS, recentCpuSamples, type CpuSample } from '../utils/cpuHistory';
@@ -56,7 +57,7 @@ export class SystemMetricsStore {
         this.recordSample({ at: metrics.sampled_at, percent: metrics.usage_percent });
       }
     } catch (error) {
-      this.cpuError = error instanceof Error ? error.message : String(error);
+      this.cpuError = describeError(error);
       if (this.cpu) this.cpu = { ...this.cpu, state: 'failed', reason: this.cpuError };
     } finally {
       this.expireHistory();
@@ -81,7 +82,7 @@ export class SystemMetricsStore {
       this.battery = await this.getBatteryFn();
       this.batteryError = null;
     } catch (error) {
-      this.batteryError = error instanceof Error ? error.message : String(error);
+      this.batteryError = describeError(error);
     }
   }
 

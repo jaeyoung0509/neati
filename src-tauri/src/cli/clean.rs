@@ -8,6 +8,7 @@
 use std::io::{BufRead, IsTerminal, Write};
 use std::sync::Arc;
 
+use neati_core::byte_format::format_bytes;
 use serde::Serialize;
 
 use crate::services::one_button_clean::ports::{
@@ -16,7 +17,7 @@ use crate::services::one_button_clean::ports::{
 use crate::services::one_button_clean::selection::{Candidate, Source};
 
 use super::args::CleanOptions;
-use super::output::{display_path, format_bytes, print_json, Progress};
+use super::output::{display_path, print_json, Progress};
 
 /// How this run may be approved, beyond `--yes`.
 pub trait Approval {

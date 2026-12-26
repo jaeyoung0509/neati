@@ -1,5 +1,5 @@
 import { describeError } from '../utils/errors';
-import type { DiskMetrics, DiskVolume, MemoryMetrics, MemoryTerminationMode } from '../models/types';
+import type { DiskVolume, MemoryMetrics, MemoryTerminationMode, PrimaryDisk } from '../models/types';
 import {
   refusalForPreview,
   tauriGetDiskVolumes,
@@ -9,7 +9,7 @@ import {
 
 export class MemoryStore {
   memory = $state<MemoryMetrics | null>(null);
-  disk = $state<DiskMetrics | null>(null);
+  disk = $state<PrimaryDisk | null>(null);
   volumes = $state<DiskVolume[]>([]);
   isLoading = $state(false);
   isDiskLoading = $state(false);
@@ -65,7 +65,6 @@ export class MemoryStore {
         mount_point: primary.mount_point,
         total_bytes: primary.total_bytes,
         used_bytes: primary.used_bytes,
-        free_bytes: primary.available_bytes,
         available_bytes: primary.available_bytes,
         percent_used: primary.percent_used,
       } : null;

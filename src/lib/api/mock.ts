@@ -5,7 +5,6 @@ import type {
   AiProviderUsage,
   AiUsageSnapshot,
   AwakeBehavior,
-  AwakeRule,
   AwakeState,
   BackgroundLoopHealth,
   BatteryMetrics,
@@ -27,7 +26,6 @@ import type {
   OneButtonPreview,
   CleanItemResult,
   CleanResult,
-  ControlCenterQuickSummary,
   CpuMetrics,
   DashboardRoute,
   AgentIntegrationInfo,
@@ -36,10 +34,8 @@ import type {
   IngestedAgentEvent,
   DiagnosticsSnapshot,
   EnvironmentReport,
-  DiskMetrics,
   DiskVolume,
   DockerStatus,
-  LocalModelItem,
   LocalModelInventory,
   MemoryMetrics,
   PlanPreview,
@@ -782,10 +778,6 @@ export const mockApi = {
     return mockControlSnapshot().runtime_health;
   },
 
-  async getAiControlQuickSummary(): Promise<ControlCenterQuickSummary | null> {
-    return mockControlSnapshot().quick_summary;
-  },
-
   async saveAiControlPreferences(preferences: AiControlPreferences): Promise<void> {
     mockControlPreferences = structuredClone(preferences);
   },
@@ -1476,90 +1468,6 @@ export const mockApi = {
     });
   },
 
-  async quickCleanSafe(
-    onEvent: (event: CleanEvent) => void
-  ): Promise<CleanResult> {
-    const planId = 'mock-quick-clean-plan';
-    return new Promise((resolve) => {
-      onEvent({
-        type: 'Started',
-        plan_id: planId,
-        total_targets: 1,
-        expected_bytes: 500 * 1024 * 1024,
-      });
-
-      setTimeout(() => {
-        onEvent({
-          type: 'ItemStarted',
-          item_id: 'mock-safe-item',
-          name: 'System Logs',
-          index: 1,
-          total: 1,
-        });
-
-        setTimeout(() => {
-          onEvent({
-            type: 'ItemFinished',
-            item_id: 'mock-safe-item',
-            name: 'System Logs',
-            status: 'success',
-            success: true,
-            reclaimed_bytes: 500 * 1024 * 1024,
-            error: null,
-          });
-
-          const res: CleanResult = {
-            plan_id: planId,
-            started_at: Math.floor(Date.now() / 1000) - 1,
-            finished_at: Math.floor(Date.now() / 1000),
-            total_reclaimed_bytes: 500 * 1024 * 1024,
-            total_moved_to_trash_bytes: 0,
-            total_failed_bytes: 0,
-            partial_count: 0,
-            failed_count: 0,
-            skipped_count: 0,
-            items: [
-              {
-                item_id: 'mock-safe-item',
-                name: 'System Logs',
-                path: '/tmp/logs',
-                status: 'success',
-                success: true,
-                estimated_bytes: 500 * 1024 * 1024,
-                bytes_reclaimed: 500 * 1024 * 1024,
-                moved_to_trash_bytes: 0,
-                failure_reason: null,
-                error_message: null,
-              },
-            ],
-            actual_disk_free_delta: 500 * 1024 * 1024,
-          };
-          onEvent({ type: 'Finished', result: res });
-          resolve(res);
-        }, 50);
-      }, 50);
-    });
-  },
-
-  async reviewedQuickCleanSafe(
-    scanId: string,
-    selectedItemIds: string[],
-    onEvent: (event: CleanEvent) => void
-  ): Promise<CleanResult> {
-    if (!lastMockScan || lastMockScan.discovery.status !== 'exhausted'
-      || lastMockScan.result.scan_id !== scanId || selectedItemIds.length === 0) {
-      throw new Error('The reviewed scan is no longer available.');
-    }
-    const allowed = lastMockScan.result.categories.flatMap((category) => category.items)
-      .filter(isAutoCleanable);
-    const selected = allowed.filter((item) => selectedItemIds.includes(item.id));
-    if (selected.length !== selectedItemIds.length || new Set(selectedItemIds).size !== selectedItemIds.length) {
-      throw new Error('The reviewed selection contains an item that is not Safe.');
-    }
-    const plan = await this.createPlan(scanId, selected);
-    return this.executeClean(plan, true, onEvent);
-  },
-
   async previewOneButtonClean(
     onEvent: (event: OneButtonActivity) => void
   ): Promise<OneButtonPreview> {
@@ -1649,17 +1557,6 @@ export const mockApi = {
       name: 'Blender',
       executable_pattern: 'Blender',
       path: '/Applications/Blender.app',
-    };
-  },
-
-  async getDiskMetrics(): Promise<DiskMetrics> {
-    return {
-      mount_point: '/',
-      total_bytes: 494 * 1024 * 1024 * 1024,
-      used_bytes: 341 * 1024 * 1024 * 1024,
-      free_bytes: 153 * 1024 * 1024 * 1024,
-      available_bytes: 153 * 1024 * 1024 * 1024,
-      percent_used: 69.0,
     };
   },
 
@@ -1785,7 +1682,7 @@ export const mockApi = {
     return {
       is_active: false,
       behavior: null,
-      trigger_source: null,
+      trigger: null,
       active_process_name: null,
       active_rule_id: null,
       manual_expires_at: null,
@@ -1807,10 +1704,6 @@ export const mockApi = {
         },
       ],
     };
-  },
-
-  async setAwakeRules(_rules: AwakeRule[]): Promise<void> {
-    // No-op in browser mock
   },
 
   async setManualAwake(
@@ -1922,14 +1815,6 @@ export const mockApi = {
     const route = window.sessionStorage?.getItem('neati.pending-navigation') ?? null;
     window.sessionStorage?.removeItem('neati.pending-navigation');
     return (route as DashboardRoute | null) ?? null;
-  },
-
-  async toggleQuick(): Promise<void> {
-    // No-op in browser mock
-  },
-
-  async getAppVersion(): Promise<string> {
-    return typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.1.0';
   },
 
   async getDiagnostics(): Promise<DiagnosticsSnapshot> {

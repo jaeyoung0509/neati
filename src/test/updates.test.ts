@@ -49,7 +49,7 @@ describe('UpdateStore', () => {
   it('reports a thrown check as a failed result instead of a stale one', async () => {
     const store = new UpdateStore(async () => { throw new Error('offline'); }, vi.fn());
     await store.checkNow();
-    expect(store.result).toEqual({ status: 'failed', message: 'Error: offline' });
+    expect(store.result).toEqual({ status: 'failed', message: 'offline' });
   });
 });
 

@@ -7,9 +7,8 @@ use std::sync::atomic::AtomicBool;
 use std::sync::atomic::Ordering;
 #[cfg(unix)]
 use std::time::{Duration, Instant};
-use std::time::{SystemTime, UNIX_EPOCH};
 
-use crate::PlatformEnvironment;
+use crate::{unix_timestamp, PlatformEnvironment};
 use neati_core::application::dto::temporary_storage::TemporaryUsageObservation;
 use neati_core::domain::identity::FileIdentity;
 use neati_core::domain::platform::PlatformKind;
@@ -40,13 +39,6 @@ pub struct TemporaryUnitSnapshot {
     pub partial: bool,
     pub blocked_reason: Option<String>,
     pub contents: Vec<TemporaryContentKind>,
-}
-
-pub fn unix_timestamp() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs()
 }
 
 pub fn unknown_usage(reason: impl Into<String>) -> TemporaryUsageObservation {
@@ -413,25 +405,8 @@ pub fn native_final_use_probe(
     observe_with_inspection_handles(environment, path, inspection_fds)
 }
 
-pub fn remove_reviewed_framework_unit(
-    environment: &PlatformEnvironment,
-    reviewed: &TemporaryUnitSnapshot,
-    backend: &dyn crate::removal::RemovalBackend,
-    final_provenance: &dyn Fn(&Path) -> Result<(), String>,
-    final_metadata: &dyn Fn() -> Result<(), String>,
-) -> Result<(), String> {
-    remove_reviewed_framework_unit_with_probe(
-        environment,
-        reviewed,
-        backend,
-        &native_final_use_probe,
-        final_provenance,
-        final_metadata,
-    )
-}
-
-/// As [`remove_reviewed_framework_unit`], with the final use probe supplied by
-/// the caller. Production passes [`native_final_use_probe`].
+/// Permanently removes one reviewed framework unit after the final provenance,
+/// metadata and use checks. Production passes [`native_final_use_probe`].
 pub fn remove_reviewed_framework_unit_with_probe(
     environment: &PlatformEnvironment,
     reviewed: &TemporaryUnitSnapshot,

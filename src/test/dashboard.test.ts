@@ -6,7 +6,6 @@ import PerformanceView from '../routes/dashboard/PerformanceView.svelte';
 import { scanStore } from '../lib/stores/scan.svelte';
 import { platformCapabilitiesStore } from '../lib/stores/platformCapabilities.svelte';
 import { platformContextStore } from '../lib/stores/platformContext.svelte';
-import { settingsStore } from '../lib/stores/settings.svelte';
 import { goldenCapabilitiesByPlatform } from '../lib/models/platformCapabilities';
 import { mockApi } from '../lib/api/mock';
 import { MAX_PRIMARY_TABS, SECTIONS, dashboardNavigationOwner, initialDashboardRoute, moreSectionRoutes, sectionEntryRoute, sectionForRoute, sectionTabForRoute, visibleSectionRoutes } from '../lib/utils/dashboardNavigation';

@@ -159,13 +159,24 @@ pub struct AwakeRuleEvaluation {
     pub is_power_eligible: bool,
 }
 
+/// What keeps the computer awake right now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub enum AwakeTrigger {
+    /// A session the person started; `manual_expires_at` is unset when it has no end.
+    Manual,
+    /// An enabled rule that matches; `active_process_name` names what matched.
+    Rule,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
 pub struct AwakeState {
     pub is_active: bool,
     pub behavior: Option<AwakeBehavior>,
-    pub trigger_source: Option<String>,
+    pub trigger: Option<AwakeTrigger>,
     pub active_process_name: Option<String>,
     pub active_rule_id: Option<String>,
+    /// Epoch **seconds**.
     #[serde(with = "crate::ipc_numeric::option_u64")]
     #[specta(type = Option<u64>)]
     pub manual_expires_at: Option<u64>,

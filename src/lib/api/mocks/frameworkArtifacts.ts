@@ -4,7 +4,7 @@ import type { PreviewPlatform } from '../../models/platformContext';
 const MIB = 1024 * 1024;
 const base = {
   workspace_id: 'workspace-myproject', ecosystem: 'node' as const,
-  ownership: { state: 'verified_generated' as const }, selected_by_default: false,
+  ownership: { state: 'verified_generated' as const }, selected_by_default: false, reviewable: true,
   project_last_activity: null, clean_inclusion: 'not_offered' as const,
   newest_mtime: null, incomplete_reason: null, status: 'complete' as const,
 };
@@ -29,7 +29,7 @@ export const frameworkArtifactFixtures: DeveloperArtifact[] = [
   }),
   { ...base, id: 'custom-next-output', project_name: 'custom-layout', kind: 'next_output',
     path: '/Users/mock/Myproject/custom-layout/generated/site', logical_bytes: 12 * MIB,
-    allocated_bytes: 10 * MIB, file_count: 4, status: 'observation_only',
+    allocated_bytes: 10 * MIB, file_count: 4, status: 'observation_only', reviewable: false,
     evidence: ['Bounded distDir string observed in config; project JavaScript was not executed.'],
     incomplete_reason: 'Custom or unknown configuration grants no cleanup authority.',
     rebuild_hint: 'Observed custom output. Rebuild and deployment/offline ownership are unverified; cleanup is unavailable.',
@@ -40,7 +40,7 @@ export function frameworkArtifactForPreview(artifact: DeveloperArtifact, platfor
   if (platform === 'macos' || artifact.status !== 'complete') return artifact;
   const parent = artifact.kind === 'svelte_kit_output' || artifact.kind === 'next_output';
   if (!parent && artifact.kind !== 'svelte_kit_types' && artifact.kind !== 'next_webpack_cache') return artifact;
-  return { ...artifact, status: parent ? 'observation_only' : 'safety_blocked',
+  return { ...artifact, status: parent ? 'observation_only' : 'safety_blocked', reviewable: false,
     incomplete_reason: 'This platform has no implementing framework project-use and removal adapter.',
     evidence: [...artifact.evidence, 'Browser fixture: native framework mutation is unavailable on this platform.'],
   };

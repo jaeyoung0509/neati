@@ -12,7 +12,6 @@ import type {
   AgentActivitySnapshot,
   AppUninstallInspection,
   AwakeBehavior,
-  AwakeRule,
   AwakeState,
   Category,
   CleanEvent,
@@ -30,7 +29,6 @@ import type {
   SessionRemap,
   OneButtonOutcome,
   OneButtonPreview,
-  ControlCenterQuickSummary,
   DevelopmentListener,
   DeveloperArtifactScanEvent,
   DeveloperArtifactScanResult,
@@ -42,16 +40,13 @@ import type {
   BatteryMetrics,
   CpuMetrics,
   DashboardRoute,
-  DiskMetrics,
   DiskVolume,
   DockerStatus,
-  InstalledApp,
   AppLeftoverInventory,
   InstalledAppInventory,
   LargeFileScanEvent,
   LargeFileScanRequest,
   LargeFileScanResult,
-  LocalModelItem,
   LocalModelInventory,
   MemoryMetrics,
   MemoryTerminationMode,
@@ -165,10 +160,6 @@ export function tauriGetAiRuntimeHealth(): Promise<BackgroundLoopHealth> {
   return api.getAiRuntimeHealth();
 }
 
-export function tauriGetAiControlQuickSummary(): Promise<ControlCenterQuickSummary | null> {
-  return api.getAiControlQuickSummary();
-}
-
 export function tauriSaveAiControlPreferences(preferences: AiControlPreferences): Promise<void> {
   return api.saveAiControlPreferences(preferences);
 }
@@ -247,20 +238,6 @@ export function tauriExecuteClean(
   return api.executeClean(plan, confirmed, onEvent);
 }
 
-export function tauriQuickCleanSafe(
-  onEvent: (event: CleanEvent) => void
-): Promise<CleanResult> {
-  return api.quickCleanSafe(onEvent);
-}
-
-export function tauriReviewedQuickCleanSafe(
-  scanId: string,
-  selectedItemIds: string[],
-  onEvent: (event: CleanEvent) => void
-): Promise<CleanResult> {
-  return api.reviewedQuickCleanSafe(scanId, selectedItemIds, onEvent);
-}
-
 /** Previews the one-button set; the backend holds it behind the returned id. */
 export function tauriPreviewOneButtonClean(
   onEvent: (event: OneButtonActivity) => void
@@ -310,10 +287,6 @@ export function tauriPickKeepAwakeApplication(): Promise<SelectedApplication | n
   return api.pickKeepAwakeApplication();
 }
 
-export function tauriGetDiskMetrics(): Promise<DiskMetrics> {
-  return api.getDiskMetrics();
-}
-
 export function tauriGetDiskVolumes(): Promise<DiskVolume[]> {
   return api.getDiskVolumes();
 }
@@ -345,10 +318,6 @@ export function tauriDeleteLocalModel(modelId: string): Promise<number | null> {
 
 export function tauriGetAwakeState(): Promise<AwakeState> {
   return api.getAwakeState();
-}
-
-export function tauriSetAwakeRules(rules: AwakeRule[]): Promise<void> {
-  return api.setAwakeRules(rules);
 }
 
 export function tauriSetManualAwake(
@@ -390,14 +359,6 @@ export async function observeDashboardNavigation(onPending: () => void): Promise
   if (!isTauri()) return () => {};
   const { listen } = await import('@tauri-apps/api/event');
   return listen('dashboard-navigation-pending', onPending);
-}
-
-export function tauriToggleQuick(): Promise<void> {
-  return api.toggleQuick();
-}
-
-export function tauriGetAppVersion(): Promise<string> {
-  return api.getAppVersion();
 }
 
 export function tauriGetPlatformCapabilities(): Promise<PlatformCapabilities> {

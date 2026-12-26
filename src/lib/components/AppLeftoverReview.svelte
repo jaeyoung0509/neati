@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { describeError } from '../utils/errors';
   import type { AppLeftoverClassification, AppLeftoverInventory } from '../models/types';
   import Button from './Button.svelte';
   import Checkbox from './Checkbox.svelte';
@@ -32,7 +33,7 @@
     loading = true;
     error = null;
     try { inventory = await tauriGetAppLeftovers(); }
-    catch (cause) { error = cause instanceof Error ? cause.message : String(cause); }
+    catch (cause) { error = describeError(cause); }
     finally { loading = false; }
   }
 </script>

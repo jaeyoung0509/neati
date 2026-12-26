@@ -18,7 +18,7 @@ use neati_core::domain::storage::{
     require_temporary_consent, TemporaryRemovalMode, TemporaryReviewConsent, TemporaryUsageState,
 };
 use neati_platform::temporary_storage::{self as native, TemporaryUnitSnapshot};
-use neati_platform::PlatformEnvironment;
+use neati_platform::{unix_timestamp, PlatformEnvironment};
 
 const INVENTORY_TTL: u64 = 900;
 const SCAN_BUDGET: Duration = Duration::from_secs(90);
@@ -251,7 +251,7 @@ impl TemporaryStorageService {
                         && inventory.inserted_at.elapsed() < Duration::from_secs(INVENTORY_TTL)
                         && neati_core::domain::is_within_window(
                             inventory.created_at,
-                            native::unix_timestamp(),
+                            unix_timestamp(),
                             INVENTORY_TTL,
                         )
                 })
@@ -283,7 +283,7 @@ impl TemporaryStorageService {
             "Temporary review planning worker panicked",
         )
         .await?;
-        let now = native::unix_timestamp();
+        let now = unix_timestamp();
         let preview = TemporaryReviewPreview {
             id: uuid::Uuid::new_v4(), selected: units.iter().map(|unit| unit.option.clone()).collect(),
             known_allocated_bytes: units.iter().filter_map(|unit| unit.option.allocated_bytes).fold(0u64, u64::saturating_add),
@@ -331,7 +331,7 @@ impl TemporaryStorageService {
                     // Check expiration after waiting for the write gate, consume
                     // on every outcome, and bind consent to this exact draft.
                     let draft = plans
-                        .take_valid(id, native::unix_timestamp())
+                        .take_valid(id, unix_timestamp())
                         .map_err(|e| e.to_string())?;
                     let accepted = draft.accept(consent)?;
                     Ok(execute_accepted(
@@ -373,13 +373,13 @@ impl TemporaryStorageService {
 
     pub(crate) fn cancel_execution(&self, id: uuid::Uuid) -> Result<(), String> {
         if self.executions.request(&id.to_string()) {
-            let _ = self.plans.take_valid(id, native::unix_timestamp());
+            let _ = self.plans.take_valid(id, unix_timestamp());
             return Ok(());
         }
         // Cancel also consumes a prepared draft or an execution still queued
         // for a budget. There is no dormant authority after a dismissed review.
         self.plans
-            .take_valid(id, native::unix_timestamp())
+            .take_valid(id, unix_timestamp())
             .map(|_| ())
             .map_err(|error| error.to_string())
     }
@@ -559,7 +559,7 @@ fn scan_inventory(
     use_port: &dyn TemporaryUsePort,
     sink: &dyn TemporaryStorageSink,
 ) -> (TemporaryStorageInventory, Inventory) {
-    let now = native::unix_timestamp();
+    let now = unix_timestamp();
     let started = Instant::now();
     let available = environment.platform() == PlatformKind::Macos;
     let mut result = TemporaryStorageInventory { scan_id: scan_id.into(), roots: environment.temporary_roots().iter().map(|path| path.to_string_lossy().into()).collect(),
@@ -1004,7 +1004,7 @@ mod tests {
             .unwrap()
             .as_mut()
             .unwrap()
-            .created_at = native::unix_timestamp().saturating_sub(INVENTORY_TTL + 1);
+            .created_at = unix_timestamp().saturating_sub(INVENTORY_TTL + 1);
         assert!(service
             .prepare(&result.scan_id, &[result.items[0].options[0].id.clone()])
             .await
@@ -1039,7 +1039,7 @@ mod tests {
         assert!(cancelled.cancelled && cancelled.partial);
         assert!(cancelled_inventory.units.is_empty());
         let id = uuid::Uuid::new_v4();
-        let now = native::unix_timestamp();
+        let now = unix_timestamp();
         service
             .plans
             .insert(

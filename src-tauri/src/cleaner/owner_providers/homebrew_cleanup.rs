@@ -5,11 +5,11 @@
 //! those candidates, repeats that preview immediately before execution, and
 //! refuses the action if Homebrew's answer changed.
 
+use super::prepare::{authorize_selections, require_ready, PrepareWording};
 use super::OwnerScopedProvider;
 use crate::models::{
-    CleanFailureReason, OwnerProviderRefusal, OwnerProviderSelection, OwnerProviderUnit,
-    OwnerStoreObservation, OwnerUnitObservation, OwnerUnitOutcome, OwnerUnitState, PlatformKind,
-    ProviderStatus,
+    OwnerProviderRefusal, OwnerProviderSelection, OwnerProviderUnit, OwnerStoreObservation,
+    OwnerUnitObservation, OwnerUnitOutcome, OwnerUnitState, PlatformKind, ProviderStatus,
 };
 use crate::safety::ToctouGuard;
 use neati_core::domain::cleanup::{
@@ -338,72 +338,29 @@ impl HomebrewCleanupProvider {
         guard: &RunningProcessPolicy,
         selections: &[OwnerProviderSelection],
     ) -> Result<OwnerProviderAuthorization, OwnerProviderRefusal> {
-        let observation = self.read_store(environment, guard);
-        if !observation.status.is_ready() {
-            return Err(OwnerProviderRefusal::for_selections(
-                observation.status,
-                observation
-                    .detail
-                    .unwrap_or_else(|| "Homebrew cleanup is unavailable".into()),
-                Vec::new(),
-            ));
-        }
+        let observation = require_ready(
+            self.read_store(environment, guard),
+            "Homebrew cleanup is unavailable",
+        )?;
         let root = observation.root.expect("ready Homebrew preview has a root");
-        let mut plan = OwnerProviderAuthorization {
-            deletion_disposition: neati_core::domain::cleanup::DeletionDisposition::PermanentDelete,
-            signature_id: String::new(),
-            provider_id: self.id().into(),
-            risk: crate::models::RiskTier::Rebuild,
-            units: Vec::new(),
-            refusals: Vec::new(),
-            process_guard: guard.clone(),
-            requires_confirmation: true,
-        };
-        for selection in selections {
-            let found = observation.units.iter().find(|unit| {
+        authorize_selections(
+            self,
+            guard,
+            &observation.units,
+            selections,
+            |unit, selection| {
                 unit.path == selection.path
+                    && selection.item_id.ends_with(&unit.unit_key)
                     && unit.state == OwnerUnitState::Ready
                     && unit.allocated_bytes == selection.expected_bytes
-            });
-            let Some(unit) = found else {
-                plan.refusals.push(crate::models::OwnerUnitRefusal {
-                    item_id: selection.item_id.clone(),
-                    item_name: selection.name.clone(),
-                    status: ProviderStatus::Blocked,
-                    reason: CleanFailureReason::ProviderRefused,
-                    detail: "Homebrew's cleanup candidates changed; scan again".into(),
-                });
-                continue;
-            };
-            let Some(identity) = ToctouGuard::capture(&unit.path) else {
-                plan.refusals.push(crate::models::OwnerUnitRefusal {
-                    item_id: selection.item_id.clone(),
-                    item_name: selection.name.clone(),
-                    status: ProviderStatus::Blocked,
-                    reason: CleanFailureReason::ProviderRefused,
-                    detail: "The Homebrew executable identity could not be captured".into(),
-                });
-                continue;
-            };
-            plan.units.push(OwnerProviderUnit {
-                item_id: selection.item_id.clone(),
-                unit_key: unit.unit_key.clone(),
-                name: selection.name.clone(),
-                root: root.clone(),
-                path: unit.path.clone(),
-                identity,
-                expected_bytes: unit.allocated_bytes,
-                entry_count: unit.entry_count,
-            });
-        }
-        if plan.units.is_empty() {
-            return Err(OwnerProviderRefusal::for_selections(
-                ProviderStatus::Blocked,
-                "No reviewed Homebrew cleanup is still eligible",
-                plan.refusals,
-            ));
-        }
-        Ok(plan)
+            },
+            |_| Ok(root.clone()),
+            PrepareWording {
+                changed: "Homebrew's cleanup candidates changed; scan again",
+                identity: "The Homebrew executable identity could not be captured",
+                none_left: "No reviewed Homebrew cleanup is still eligible",
+            },
+        )
     }
 
     fn execute_unit(
@@ -687,6 +644,9 @@ fn parse_size(value: &str) -> Result<u64, String> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::prepare_cases::{
+        assert_only_selection_refused, selection_of, ItemIdRule, PrepareCases,
+    };
     use super::*;
     use std::collections::VecDeque;
     use std::fs;
@@ -836,7 +796,7 @@ mod tests {
         let observation = provider.scan(&environment, &guard);
         let unit = &observation.units[0];
         let selection = OwnerProviderSelection {
-            item_id: "brew-cleanup".into(),
+            item_id: format!("brew-cleanup.{}", unit.unit_key),
             name: "Homebrew cleanup".into(),
             path: unit.path.clone(),
             expected_bytes: unit.allocated_bytes,
@@ -865,7 +825,7 @@ mod tests {
         let observation = provider.scan(&environment, &guard);
         let unit = &observation.units[0];
         let selection = OwnerProviderSelection {
-            item_id: "brew-cleanup".into(),
+            item_id: format!("brew-cleanup.{}", unit.unit_key),
             name: "Homebrew cleanup".into(),
             path: unit.path.clone(),
             expected_bytes: unit.allocated_bytes,
@@ -930,7 +890,7 @@ mod tests {
                 &environment,
                 &guard,
                 &[OwnerProviderSelection {
-                    item_id: "brew-cleanup".into(),
+                    item_id: format!("brew-cleanup.{}", unit.unit_key),
                     name: "Homebrew cleanup".into(),
                     path: unit.path.clone(),
                     expected_bytes: unit.allocated_bytes,
@@ -941,5 +901,115 @@ mod tests {
         assert_eq!(result.units[0].status, ProviderStatus::PartiallyCleaned);
         assert_eq!(result.units[0].reclaimed_bytes, 4_000_000);
         assert_eq!(result.units[0].remaining_bytes, Some(4_000_000));
+    }
+
+    const CHANGED: &str = "Homebrew's cleanup candidates changed; scan again";
+    const NONE_LEFT: &str = "No reviewed Homebrew cleanup is still eligible";
+
+    /// A provider whose Homebrew answers with exactly these previews, in order.
+    fn answering(
+        previews: impl IntoIterator<Item = BrewPreview>,
+    ) -> (HomebrewCleanupProvider, RunningProcessPolicy) {
+        let runner = Arc::new(FakeRunner {
+            previews: Mutex::new(previews.into_iter().collect()),
+            cleanup_calls: Mutex::new(0),
+            cleanup_error: None,
+        });
+        (
+            HomebrewCleanupProvider::with_runner(Arc::new(Idle), runner),
+            RunningProcessPolicy::guarding(vec!["brew".into()]),
+        )
+    }
+
+    #[test]
+    fn prepare_answers_every_shared_case() {
+        let (_temp, environment, executable, prefix) = fixture();
+        let reviewed = preview(
+            &executable,
+            &prefix,
+            &["Cellar/tool/1.0", "Cellar/tool/1.1"],
+            8_000_000,
+        );
+        let (provider, guard) = answering(vec![reviewed; 16]);
+        let observation = provider.scan(&environment, &guard);
+        assert_eq!(observation.units[0].entry_count, 2);
+        PrepareCases {
+            provider: &provider,
+            environment: &environment,
+            guard: &guard,
+            unit: &observation.units[0],
+            root: &prefix,
+            item_ids: ItemIdRule::EndsWithUnitKey,
+            requires_confirmation: true,
+            changed: CHANGED,
+            none_left: NONE_LEFT,
+        }
+        .run();
+    }
+
+    #[test]
+    fn prepare_reads_the_preview_again_and_refuses_what_changed() {
+        let (_temp, environment, executable, prefix) = fixture();
+        let reviewed = preview(&executable, &prefix, &["Cellar/tool/1.0"], 8_000_000);
+        let cases = [
+            (
+                "changed bytes",
+                preview(&executable, &prefix, &["Cellar/tool/1.0"], 9_000_000),
+            ),
+            // The unit's path is always the executable, so only its key can
+            // tell another set of the same size apart.
+            (
+                "other candidates of the same size",
+                preview(&executable, &prefix, &["Cellar/tool/1.1"], 8_000_000),
+            ),
+            // Homebrew's preview has no advisory unit: a cleanup that is not
+            // ready is one with nothing to remove.
+            (
+                "nothing left to remove",
+                preview(&executable, &prefix, &[], 0),
+            ),
+        ];
+        for (case, now) in cases {
+            let (provider, guard) = answering([reviewed.clone(), now]);
+            let selection = selection_of(&provider.scan(&environment, &guard).units[0]);
+            assert_only_selection_refused(
+                case,
+                provider.prepare(&environment, &guard, std::slice::from_ref(&selection)),
+                &selection,
+                CHANGED,
+                NONE_LEFT,
+            );
+        }
+    }
+
+    #[test]
+    fn prepare_refuses_an_executable_whose_identity_is_gone() {
+        let (_temp, environment, executable, prefix) = fixture();
+        let reviewed = preview(&executable, &prefix, &["Cellar/tool/1.0"], 8_000_000);
+        let (provider, guard) = answering([reviewed.clone(), reviewed]);
+        let selection = selection_of(&provider.scan(&environment, &guard).units[0]);
+        fs::remove_file(&executable).unwrap();
+        assert_only_selection_refused(
+            "lost identity",
+            provider.prepare(&environment, &guard, std::slice::from_ref(&selection)),
+            &selection,
+            "The Homebrew executable identity could not be captured",
+            NONE_LEFT,
+        );
+    }
+
+    #[test]
+    fn prepare_states_why_the_preview_is_not_ready() {
+        let (_temp, environment, executable, prefix) = fixture();
+        let reviewed = preview(&executable, &prefix, &["Cellar/tool/1.0"], 8_000_000);
+        let (provider, guard) = answering([reviewed]);
+        let selection = selection_of(&provider.scan(&environment, &guard).units[0]);
+        assert_eq!(
+            provider.prepare(&environment, &guard, &[selection]),
+            Err(OwnerProviderRefusal::new(
+                ProviderStatus::Blocked,
+                "no preview"
+            ))
+        );
     }
 }

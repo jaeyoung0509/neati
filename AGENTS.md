@@ -330,6 +330,14 @@ safety conventions below when changing neati.
   keep copy in a presentation helper where several views share it. Extract a
   shared helper only after confirming the callers have the same semantics, and
   keep deliberately different limits or platform contracts separate.
+- Turn a thrown value into text only with `describeError`
+  (`src/lib/utils/errors.ts`, #553); it returns the bare message. Every wrapper
+  in `src/lib/utils/tauri.ts` and every command needs a caller, or it is
+  deleted together with its permission and mock (`ipcCallers.test.ts`, #551).
+- A plan freezes the items it was made from when it is requested, and the
+  confirmation lists those, never the live selection (#547, #556). Whether an
+  item may be selected at all is the backend's answer (`reviewable`), not a
+  status rule restated in a view.
 - Keep browser-preview fixtures in domain files under `src/lib/api/mocks` and
   preserve exact top-level key parity with the native API via contract tests.
   Fixtures load on first use (`lazyPreviewApi`); never import one statically
@@ -697,6 +705,11 @@ safety conventions below when changing neati.
   most four at a time on the shared scan pool. Results keep catalog order and
   the serial cancellation rule. `prepare` and `execute` never receive the
   context and keep their live, fresh checks.
+- Reviewed providers whose `prepare` matches a selection against a fresh store
+  use `owner_providers::prepare` (#557). The helper owns only the order of the
+  checks and how a refusal is recorded; each provider keeps its own store read,
+  full predicate, root and wording. A provider whose units share one path must
+  compare the unit key in the item id.
 
 - Developer temporary observations cover allowlisted direct children of the
   platform-stated user and shared temporary roots. The exact default

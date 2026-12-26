@@ -1,8 +1,9 @@
 use super::credentials::CredentialStore;
 use super::registry::ProviderRegistry;
-use super::support::{base_provider, failed_provider, now_secs};
+use super::support::{base_provider, failed_provider};
 use super::{CollectionContext, ProviderAdapter, ProviderDescriptor, ProviderError};
 use crate::models::{AiProviderUsage, AiUsageSnapshot, ProviderId, UsageSupport};
+use neati_platform::unix_timestamp;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -119,7 +120,7 @@ impl ProviderCollectionService {
         if provider_ids.is_empty() {
             return AiUsageSnapshot {
                 providers: vec![],
-                fetched_at: now_secs(),
+                fetched_at: unix_timestamp(),
             };
         }
 
@@ -235,7 +236,7 @@ impl ProviderCollectionService {
 
         AiUsageSnapshot {
             providers,
-            fetched_at: now_secs(),
+            fetched_at: unix_timestamp(),
         }
     }
 }

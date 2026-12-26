@@ -1,13 +1,20 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import type { AwakeRule, AwakeState } from '../lib/models/types';
-import { awakeRuleSummary, toggleAwakeAgent } from '../lib/utils/awake';
+import { render } from 'svelte/server';
+import { awakeRuleSummary, awakeSessionLabel, awakeSessionRemaining, toggleAwakeAgent } from '../lib/utils/awake';
+import { awakeStore } from '../lib/stores/awake.svelte';
+import { platformCapabilitiesStore } from '../lib/stores/platformCapabilities.svelte';
+import { goldenCapabilitiesByPlatform } from '../lib/models/platformCapabilities';
+import OverviewView from '../routes/dashboard/OverviewView.svelte';
+import AwakeView from '../routes/dashboard/AwakeView.svelte';
+import QuickPanel from '../routes/quick/QuickPanel.svelte';
 
 describe('awake models and state handling', () => {
   it('correctly models power conditions and evaluations', () => {
     const state: AwakeState = {
       is_active: true,
       behavior: 'prevent_system_sleep',
-      trigger_source: 'Triggered by Codex',
+      trigger: 'rule',
       active_process_name: 'Codex',
       active_rule_id: 'rule.codex',
       manual_expires_at: null,
@@ -67,7 +74,7 @@ describe('awake models and state handling', () => {
     const state: AwakeState = {
       is_active: true,
       behavior: 'prevent_system_sleep',
-      trigger_source: 'Triggered by Codex',
+      trigger: 'rule',
       active_process_name: 'Codex',
       active_rule_id: 'rule.codex',
       manual_expires_at: null,
@@ -99,7 +106,7 @@ describe('awake models and state handling', () => {
     const failedState: AwakeState = {
       is_active: false,
       behavior: null,
-      trigger_source: null,
+      trigger: null,
       active_process_name: null,
       active_rule_id: null,
       manual_expires_at: null,
@@ -144,5 +151,49 @@ describe('awake models and state handling', () => {
     expect(summary).toContain('only while plugged in');
     expect(summary).toContain('display may sleep');
     expect(summary).not.toContain('|');
+  });
+});
+
+describe('one reading of the Keep Awake session (#549)', () => {
+  const idle: AwakeState = awakeStore.state;
+  const session = (extra: Partial<AwakeState>): AwakeState => ({
+    ...idle, is_active: true, behavior: 'prevent_system_sleep', trigger: 'manual', manual_expires_at: null, ...extra,
+  });
+  const text = (html: string) => html.replace(/<!--.*?-->/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+
+  afterEach(() => {
+    awakeStore.state = idle;
+    awakeStore.loadPhase = 'idle';
+    platformCapabilitiesStore.reset();
+  });
+
+  it('reads the end of a session in epoch seconds', () => {
+    const nowMs = 1_800_000_000_000;
+    const endsIn = (seconds: number) => awakeSessionRemaining(session({ manual_expires_at: nowMs / 1000 + seconds }), nowMs);
+    expect(endsIn(5400)).toBe('1h 30m left');
+    expect(endsIn(45)).toBe('45s left');
+    expect(endsIn(0)).toBe('ending now');
+    expect(awakeSessionRemaining(session({}), nowMs)).toBeNull();
+  });
+
+  it('names a manual session even while a rule also matches', () => {
+    expect(awakeSessionLabel(session({ active_process_name: 'Codex' }))).toBe('Manual session');
+    expect(awakeSessionLabel(session({ trigger: 'rule', active_process_name: 'Codex' }))).toBe('Codex');
+    expect(awakeSessionLabel(session({ trigger: 'rule' }))).toBe('Rule matched');
+  });
+
+  it('shows the same time left on Home, in the Quick Panel and on its own page', () => {
+    platformCapabilitiesStore.capabilities = goldenCapabilitiesByPlatform.macos;
+    awakeStore.loadPhase = 'ready';
+    // Half a minute of slack, so a slow render cannot cross a minute.
+    awakeStore.state = session({ manual_expires_at: Math.floor(Date.now() / 1000) + 3630 });
+    for (const View of [OverviewView, QuickPanel, AwakeView]) {
+      const body = text(render(View as typeof OverviewView).body);
+      expect(body).toContain('Manual');
+      expect(body).toContain('1h left');
+      expect(body).not.toContain('expired');
+    }
+    awakeStore.state = session({});
+    expect(text(render(OverviewView).body)).not.toContain(' left');
   });
 });

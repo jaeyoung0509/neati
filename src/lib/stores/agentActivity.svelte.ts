@@ -1,3 +1,4 @@
+import { describeError } from '../utils/errors';
 import type {
   AgentActivitySnapshot,
   AgentIntegrationInfo,
@@ -102,7 +103,7 @@ export class AgentActivityStore {
       this.error = null;
     } catch (error) {
       // Keep last successful observation visible
-      this.error = error instanceof Error ? error.message : String(error);
+      this.error = describeError(error);
     } finally {
       this.isLoading = false;
     }
@@ -125,7 +126,7 @@ export class AgentActivityStore {
       this.integrations = await this.getAgentIntegrationsFn();
     } catch (error) {
       // Keep the last successful integration state visible and expose a scoped error.
-      this.integrationsError = error instanceof Error ? error.message : String(error);
+      this.integrationsError = describeError(error);
     } finally {
       this.isIntegrationsLoading = false;
     }

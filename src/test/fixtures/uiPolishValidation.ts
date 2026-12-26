@@ -51,7 +51,7 @@ settingsStore.save = async (preferences) => {
   return true;
 };
 memoryStore.memory = await mockApi.getMemoryMetrics();
-memoryStore.disk = await mockApi.getDiskMetrics();
+await memoryStore.refreshDisk();
 systemMetricsStore.cpu = await mockApi.getCpuMetrics();
 systemMetricsStore.battery = await mockApi.getBatteryMetrics();
 awakeStore.state = await mockApi.getAwakeState();

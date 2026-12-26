@@ -3,7 +3,7 @@ import { ScanStore } from '../lib/stores/scan.svelte';
 import { CleanupRefusalError } from '../lib/api/native';
 import type { ScanEvent, ScanResult } from '../lib/models/types';
 import type { ScanResult_Deserialize } from '../lib/bindings/tauri';
-import { tauriCancelScan, tauriCreatePlan, tauriExecuteClean, tauriGetLastScan, tauriQuickCleanSafe, tauriResumeScan, tauriScan, tauriScanDiscovery } from '../lib/utils/tauri';
+import { tauriCancelScan, tauriCreatePlan, tauriExecuteClean, tauriGetLastScan, tauriResumeScan, tauriScan, tauriScanDiscovery } from '../lib/utils/tauri';
 
 vi.mock('../lib/utils/tauri', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../lib/utils/tauri')>();
@@ -13,7 +13,6 @@ vi.mock('../lib/utils/tauri', async (importOriginal) => {
     tauriCreatePlan: vi.fn(),
     tauriExecuteClean: vi.fn(),
     tauriGetLastScan: vi.fn(),
-    tauriQuickCleanSafe: vi.fn(),
     tauriResumeScan: vi.fn(),
     tauriScan: vi.fn(),
     tauriScanDiscovery: vi.fn(),
@@ -825,9 +824,14 @@ describe('cleanup refusal scope', () => {
     expect(store.refusedItems).toEqual({});
   });
 
-  it('keeps the scan when a quick clean is refused for the rows it names', async () => {
+  it('keeps the scan when execution is refused for the rows it names', async () => {
     const store = await loaded();
-    vi.mocked(tauriQuickCleanSafe).mockRejectedValue(
+    vi.mocked(tauriCreatePlan).mockResolvedValue({
+      id: 'plan', targets: [], refused: [], expected_reclaim_bytes: 10,
+      risk: { safe_count: 1, rebuild_count: 0, manual_count: 0, safe_bytes: 10, rebuild_bytes: 0, manual_bytes: 0 },
+      requires_confirmation: false, expires_at: 1600, mode: 'permanent_delete',
+    });
+    vi.mocked(tauriExecuteClean).mockRejectedValue(
       new CleanupRefusalError({
         scope: 'items',
         reason: 'in_use',
@@ -838,7 +842,7 @@ describe('cleanup refusal scope', () => {
       })
     );
 
-    await expect(store.quickCleanSafe()).resolves.toBeNull();
+    await expect(store.cleanItems(store.lastScan!.categories[0].items, true)).resolves.toBeNull();
 
     expect(store.canClean).toBe(true);
     expect(store.error).toBe('Fixture is in use.');

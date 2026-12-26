@@ -134,6 +134,7 @@ const mockDeveloperArtifacts: DeveloperArtifact[] = [
     status: 'complete',
     incomplete_reason: null,
     selected_by_default: true,
+    reviewable: true,
 
     project_last_activity: null,
 
@@ -156,6 +157,7 @@ const mockDeveloperArtifacts: DeveloperArtifact[] = [
     status: 'complete',
     incomplete_reason: null,
     selected_by_default: false,
+    reviewable: true,
 
     project_last_activity: null,
 
@@ -178,6 +180,7 @@ const mockDeveloperArtifacts: DeveloperArtifact[] = [
     status: 'complete',
     incomplete_reason: null,
     selected_by_default: true,
+    reviewable: true,
 
     project_last_activity: null,
 
@@ -200,6 +203,7 @@ const mockDeveloperArtifacts: DeveloperArtifact[] = [
     status: 'complete',
     incomplete_reason: null,
     selected_by_default: false,
+    reviewable: true,
 
     project_last_activity: null,
 
@@ -222,6 +226,7 @@ const mockDeveloperArtifacts: DeveloperArtifact[] = [
     status: 'measurement_incomplete',
     incomplete_reason: 'Permission denied while reading one or more entries',
     selected_by_default: false,
+    reviewable: true,
 
     project_last_activity: null,
 
@@ -244,6 +249,7 @@ const mockDeveloperArtifacts: DeveloperArtifact[] = [
     status: 'safety_blocked',
     incomplete_reason: 'Project markers could not be verified; cleanup is blocked.',
     selected_by_default: false,
+    reviewable: false,
 
     project_last_activity: null,
 
@@ -266,6 +272,7 @@ const mockDeveloperArtifacts: DeveloperArtifact[] = [
     status: 'observation_only',
     incomplete_reason: 'Framework output is observed only; cleanup is unavailable until build/dev use and deployment/offline ownership can be verified.',
     selected_by_default: false,
+    reviewable: false,
 
     project_last_activity: null,
 
@@ -278,7 +285,7 @@ const mockDeveloperArtifacts: DeveloperArtifact[] = [
     logical_bytes: 16 * MIB, allocated_bytes: 15 * MIB, file_count: 80, newest_mtime: Math.floor(Date.now() / 1000),
     rebuild_hint: 'Only this verified generated subtree is permanently removed; parent deployment and offline output stay. The framework regenerates it.',
     evidence: ['Browser fixture: positive supported file contract and completed negative project-use observation; native execution rechecks both.'],
-    ownership: { state: 'verified_generated' }, status: 'complete', incomplete_reason: null, selected_by_default: false,
+    ownership: { state: 'verified_generated' }, status: 'complete', incomplete_reason: null, selected_by_default: false, reviewable: true,
     project_last_activity: null, clean_inclusion: 'not_offered',
   })),
 ];

@@ -31,6 +31,7 @@ use crate::models::{
 use crate::safety::{Blacklist, SymlinkGuard};
 use neati_platform::description::PlatformEnvironment;
 use neati_platform::path_algebra;
+use neati_platform::unix_timestamp;
 use rayon::prelude::*;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs;
@@ -518,7 +519,7 @@ impl DeveloperArtifactScanner {
                     if record.artifact.status != DeveloperArtifactStatus::Complete {
                         skipped_entries = skipped_entries.saturating_add(1);
                     }
-                    let artifact = record.artifact.clone();
+                    let artifact = record.artifact.clone().with_review_state();
                     let workspace_id = artifact.workspace_id.clone();
                     records.insert(artifact.id.clone(), record);
                     on_event(DeveloperArtifactScanEvent::ArtifactFound { artifact });
@@ -615,7 +616,7 @@ pub fn result_from_inventory(
     let mut items = inventory
         .records
         .values()
-        .map(|record| record.artifact.clone())
+        .map(|record| record.artifact.clone().with_review_state())
         .collect::<Vec<_>>();
     items.sort_by(|left, right| {
         right
@@ -979,13 +980,6 @@ fn should_skip_protected_discovery_path(
             | ".vscode"
             | ".vscode-insiders"
     )
-}
-
-fn unix_timestamp() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs()
 }
 
 #[cfg(test)]

@@ -105,7 +105,7 @@ describe('OpenRouter sign-in wait', () => {
 });
 
 const awakeIdle: AwakeState = {
-  is_active: false, behavior: null, trigger_source: null, active_process_name: null, active_rule_id: null,
+  is_active: false, behavior: null, trigger: null, active_process_name: null, active_rule_id: null,
   manual_expires_at: null, active_rules_count: 0, power_source: 'ac', last_error: null, rule_evaluations: [],
   evaluation_health: { status: 'healthy', last_completed_at: null, last_failed_at: null, last_failure_reason: null },
 };

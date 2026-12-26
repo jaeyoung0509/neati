@@ -2,7 +2,6 @@
   import { onMount } from 'svelte';
   import { awakeStore } from '../../lib/stores/awake.svelte';
   import { settingsStore } from '../../lib/stores/settings.svelte';
-  import { formatTimeUntil } from '../../lib/utils/format';
   import AwakeRuleEditor from '../../lib/components/AwakeRuleEditor.svelte';
   import AwakeRuleActions from '../../lib/components/AwakeRuleActions.svelte';
   import AwakeManualDurations from '../../lib/components/AwakeManualDurations.svelte';
@@ -13,6 +12,7 @@
   import {
     awakeAgentLabel,
     awakeRuleSummary,
+    awakeSessionRemaining,
     typedAwakeRule,
   } from '../../lib/utils/awake';
   import type { AwakeRule, AwakeRuleStatus } from '../../lib/models/types';
@@ -49,6 +49,7 @@
   let checking = $derived(awaitingFirstAnswer(awakeStore.loadPhase));
   let unread = $derived(awakeStore.loadPhase === 'error');
   let pending = $derived(awakeStore.pending);
+  let remaining = $derived(awakeSessionRemaining(awakeState, now));
 
   function openBasicEditor(rule?: AwakeRule) {
     editor = { mode: 'basic', rule: rule ?? null };
@@ -60,13 +61,6 @@
 
   function getRuleEvaluation(ruleId: string) {
     return awakeState.rule_evaluations?.find((evaluation) => evaluation.rule_id === ruleId);
-  }
-
-  function formatCountdown(expiresAt: number) {
-    const diffSeconds = Math.max(0, expiresAt - Math.floor(now / 1000));
-    if (diffSeconds <= 0) return 'expiring now';
-    const timeUntil = formatTimeUntil(expiresAt);
-    return timeUntil ? `${timeUntil} remaining` : `${diffSeconds}s remaining`;
   }
 
   function statusLabel(status: AwakeRuleStatus): string {
@@ -183,7 +177,7 @@
             {:else if unread}
               Keep Awake state unknown
             {:else if awakeState.is_active}
-              {#if awakeState.manual_expires_at != null || awakeState.trigger_source?.includes('Manual')}
+              {#if awakeState.trigger === 'manual'}
                 Keep Awake Active (Manual Session)
               {:else if activeRule}
                 Keep Awake Active ({activeRule.app_name})
@@ -202,14 +196,14 @@
           {:else if unread}
             {awakeStore.readError ?? 'The current session could not be read.'} neati tries again while this page is open.
           {:else if awakeState.is_active}
-            {#if awakeState.manual_expires_at != null}
-              Manual session · <strong class="text-foreground font-mono">{formatCountdown(awakeState.manual_expires_at)}</strong> · {awakeState.behavior === 'keep_display_awake' ? 'Display stays awake.' : 'Display may sleep.'}
-            {:else if awakeState.trigger_source?.includes('Manual')}
+            {#if remaining}
+              Manual session · <strong class="text-foreground font-mono">{remaining}</strong> · {awakeState.behavior === 'keep_display_awake' ? 'Display stays awake.' : 'Display may sleep.'}
+            {:else if awakeState.trigger === 'manual'}
               Manual indefinite session active · {awakeState.behavior === 'keep_display_awake' ? 'Display stays awake.' : 'Display may sleep.'}
             {:else if activeRule}
               {awakeRuleSummary(activeRule)}
             {:else}
-              {awakeState.trigger_source || 'System sleep is currently prevented by neati.'}
+              {awakeState.active_process_name ? `Triggered by ${awakeState.active_process_name}` : 'System sleep is currently prevented by neati.'}
             {/if}
           {:else}
             Watching {awakeState.active_rules_count} enabled {awakeState.active_rules_count === 1 ? 'automatic rule' : 'automatic rules'}. Manual Keep Awake always takes priority.
@@ -218,7 +212,7 @@
       </div>
 
       {#if !checking && !unread && awakeState.is_active}
-        {#if awakeState.manual_expires_at != null || awakeState.trigger_source?.includes('Manual')}
+        {#if awakeState.trigger === 'manual'}
           <Button variant="destructive" size="sm" disabled={pending !== null} aria-busy={pending?.kind === 'stop-manual'} onclick={() => void awakeStore.disableManual()}>
             <LoadingActionContent busy={pending?.kind === 'stop-manual'} busyLabel="Stopping…">Stop Manual Session</LoadingActionContent>
           </Button>

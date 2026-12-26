@@ -1,3 +1,4 @@
+import { describeError } from '../utils/errors';
 import type { OneButtonOutcome, OneButtonPreview } from '../models/types';
 import {
   refusalForPreview,
@@ -54,7 +55,7 @@ export class OneButtonCleanStore {
     } catch (cause) {
       if (generation !== this.generation) return;
       this.preview = null;
-      this.error = cause instanceof Error ? cause.message : String(cause);
+      this.error = describeError(cause);
       this.phase = 'error';
     } finally {
       if (generation === this.generation) this.activity = '';
@@ -87,7 +88,7 @@ export class OneButtonCleanStore {
       return outcome;
     } catch (cause) {
       if (generation === this.generation) {
-        this.error = cause instanceof Error ? cause.message : String(cause);
+        this.error = describeError(cause);
         this.phase = 'error';
       }
       return null;

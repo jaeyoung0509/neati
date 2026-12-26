@@ -25,7 +25,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use neati_platform::PlatformEnvironment;
+use neati_platform::{unix_timestamp, PlatformEnvironment};
 
 use super::cancellation::CancellationRegistry;
 use super::plan_store::{PlanLifecycle, PlanStore};
@@ -885,13 +885,6 @@ impl StorageWorkflowState {
     fn developer_artifact_cancel_signal(&self, scan_id: &str) -> Option<Arc<AtomicBool>> {
         self.developer_artifact_cancel.signal(scan_id)
     }
-}
-
-fn unix_timestamp() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs()
 }
 
 #[cfg(test)]

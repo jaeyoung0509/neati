@@ -351,12 +351,6 @@
           "markdownDescription": "Enables the get_ai_control_git_diff command without any pre-configured scope."
         },
         {
-          "description": "Enables the get_ai_control_quick_summary command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-get-ai-control-quick-summary",
-          "markdownDescription": "Enables the get_ai_control_quick_summary command without any pre-configured scope."
-        },
-        {
           "description": "Enables the get_ai_provider_descriptors command without any pre-configured scope.",
           "type": "string",
           "const": "allow-get-ai-provider-descriptors",
@@ -379,12 +373,6 @@
           "type": "string",
           "const": "allow-get-app-leftovers",
           "markdownDescription": "Enables the get_app_leftovers command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the get_app_version command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-get-app-version",
-          "markdownDescription": "Enables the get_app_version command without any pre-configured scope."
         },
         {
           "description": "Enables the get_automatic_clean_status command without any pre-configured scope.",
@@ -427,12 +415,6 @@
           "type": "string",
           "const": "allow-get-diagnostics",
           "markdownDescription": "Enables the get_diagnostics command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the get_disk_metrics command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-get-disk-metrics",
-          "markdownDescription": "Enables the get_disk_metrics command without any pre-configured scope."
         },
         {
           "description": "Enables the get_disk_volumes command without any pre-configured scope.",
@@ -657,12 +639,6 @@
           "markdownDescription": "Enables the prune_docker_target command without any pre-configured scope."
         },
         {
-          "description": "Enables the quick_clean_safe command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-quick-clean-safe",
-          "markdownDescription": "Enables the quick_clean_safe command without any pre-configured scope."
-        },
-        {
           "description": "Enables the register_developer_home_workspace command without any pre-configured scope.",
           "type": "string",
           "const": "allow-register-developer-home-workspace",
@@ -705,12 +681,6 @@
           "markdownDescription": "Enables the reveal_large_file command without any pre-configured scope."
         },
         {
-          "description": "Enables the reviewed_quick_clean_safe command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-reviewed-quick-clean-safe",
-          "markdownDescription": "Enables the reviewed_quick_clean_safe command without any pre-configured scope."
-        },
-        {
           "description": "Enables the run_ai_safety_scan command without any pre-configured scope.",
           "type": "string",
           "const": "allow-run-ai-safety-scan",
@@ -739,12 +709,6 @@
           "type": "string",
           "const": "allow-scan-worktrees",
           "markdownDescription": "Enables the scan_worktrees command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the set_awake_rules command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-set-awake-rules",
-          "markdownDescription": "Enables the set_awake_rules command without any pre-configured scope."
         },
         {
           "description": "Enables the set_launch_at_login command without any pre-configured scope.",
@@ -817,12 +781,6 @@
           "type": "string",
           "const": "allow-terminate-memory-group",
           "markdownDescription": "Enables the terminate_memory_group command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the toggle_quick_panel command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-toggle-quick-panel",
-          "markdownDescription": "Enables the toggle_quick_panel command without any pre-configured scope."
         },
         {
           "description": "Denies the add_suggested_developer_workspace command without any pre-configured scope.",
@@ -999,12 +957,6 @@
           "markdownDescription": "Denies the get_ai_control_git_diff command without any pre-configured scope."
         },
         {
-          "description": "Denies the get_ai_control_quick_summary command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-get-ai-control-quick-summary",
-          "markdownDescription": "Denies the get_ai_control_quick_summary command without any pre-configured scope."
-        },
-        {
           "description": "Denies the get_ai_provider_descriptors command without any pre-configured scope.",
           "type": "string",
           "const": "deny-get-ai-provider-descriptors",
@@ -1027,12 +979,6 @@
           "type": "string",
           "const": "deny-get-app-leftovers",
           "markdownDescription": "Denies the get_app_leftovers command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the get_app_version command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-get-app-version",
-          "markdownDescription": "Denies the get_app_version command without any pre-configured scope."
         },
         {
           "description": "Denies the get_automatic_clean_status command without any pre-configured scope.",
@@ -1075,12 +1021,6 @@
           "type": "string",
           "const": "deny-get-diagnostics",
           "markdownDescription": "Denies the get_diagnostics command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the get_disk_metrics command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-get-disk-metrics",
-          "markdownDescription": "Denies the get_disk_metrics command without any pre-configured scope."
         },
         {
           "description": "Denies the get_disk_volumes command without any pre-configured scope.",
@@ -1305,12 +1245,6 @@
           "markdownDescription": "Denies the prune_docker_target command without any pre-configured scope."
         },
         {
-          "description": "Denies the quick_clean_safe command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-quick-clean-safe",
-          "markdownDescription": "Denies the quick_clean_safe command without any pre-configured scope."
-        },
-        {
           "description": "Denies the register_developer_home_workspace command without any pre-configured scope.",
           "type": "string",
           "const": "deny-register-developer-home-workspace",
@@ -1353,12 +1287,6 @@
           "markdownDescription": "Denies the reveal_large_file command without any pre-configured scope."
         },
         {
-          "description": "Denies the reviewed_quick_clean_safe command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-reviewed-quick-clean-safe",
-          "markdownDescription": "Denies the reviewed_quick_clean_safe command without any pre-configured scope."
-        },
-        {
           "description": "Denies the run_ai_safety_scan command without any pre-configured scope.",
           "type": "string",
           "const": "deny-run-ai-safety-scan",
@@ -1387,12 +1315,6 @@
           "type": "string",
           "const": "deny-scan-worktrees",
           "markdownDescription": "Denies the scan_worktrees command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the set_awake_rules command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-set-awake-rules",
-          "markdownDescription": "Denies the set_awake_rules command without any pre-configured scope."
         },
         {
           "description": "Denies the set_launch_at_login command without any pre-configured scope.",
@@ -1465,12 +1387,6 @@
           "type": "string",
           "const": "deny-terminate-memory-group",
           "markdownDescription": "Denies the terminate_memory_group command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the toggle_quick_panel command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-toggle-quick-panel",
-          "markdownDescription": "Denies the toggle_quick_panel command without any pre-configured scope."
         },
         {
           "description": "Default core plugins set.\n#### This default permission set includes:\n\n- `core:path:default`\n- `core:event:default`\n- `core:window:default`\n- `core:webview:default`\n- `core:app:default`\n- `core:image:default`\n- `core:resources:default`\n- `core:menu:default`\n- `core:tray:default`",

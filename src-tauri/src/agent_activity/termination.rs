@@ -1,6 +1,6 @@
 use crate::process_owner::ProcessOwner;
+use neati_core::domain::LeaseStore;
 use neati_platform::GracefulStopOutcome;
-use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 
 pub const LEASE_TTL_SECS: u64 = 30;
@@ -15,13 +15,16 @@ pub struct StopLease {
     pub executable: PathBuf,
     pub cwd: Option<PathBuf>,
     pub owner: ProcessOwner,
-    pub expires_at: u64,
 }
 
-#[derive(Debug, Default)]
-pub struct StopLeaseStore {
-    leases: HashMap<String, StopLease>, // keyed by session_id
-    order: VecDeque<String>,
+/// Stop leases keyed by session, so a refresh replaces the session's lease.
+#[derive(Debug)]
+pub struct StopLeaseStore(LeaseStore<StopLease, u64, u64>);
+
+impl Default for StopLeaseStore {
+    fn default() -> Self {
+        Self(LeaseStore::new(MAX_STOP_LEASES, LEASE_TTL_SECS))
+    }
 }
 
 impl StopLeaseStore {
@@ -45,19 +48,8 @@ impl StopLeaseStore {
             executable,
             cwd,
             owner,
-            expires_at: now + LEASE_TTL_SECS,
         };
-        self.leases.retain(|_, l| l.expires_at > now);
-        self.order.retain(|id| self.leases.contains_key(id));
-        while self.leases.len() >= MAX_STOP_LEASES {
-            if let Some(oldest) = self.order.pop_front() {
-                self.leases.remove(&oldest);
-            } else {
-                break;
-            }
-        }
-        self.order.push_back(session_id.to_string());
-        self.leases.insert(session_id.to_string(), lease);
+        self.0.insert(session_id.to_string(), lease, now);
         lease_id
     }
 
@@ -67,21 +59,18 @@ impl StopLeaseStore {
         lease_id: &str,
         now: u64,
     ) -> Result<StopLease, String> {
-        self.leases.retain(|_, l| l.expires_at > now);
-        self.order.retain(|id| self.leases.contains_key(id));
-        let lease = self.leases.get(session_id).ok_or_else(|| {
+        self.0.prune(now);
+        let lease = self.0.peek(session_id, now).ok_or_else(|| {
             "Stop lease expired or not found. Please refresh and try again.".to_string()
         })?;
 
+        // A wrong token leaves the lease in place for the caller that holds it.
         if lease.lease_id != lease_id {
             return Err("Invalid stop lease token.".to_string());
         }
-        let lease = self
-            .leases
-            .remove(session_id)
-            .ok_or_else(|| "Stop lease is no longer available.".to_string())?;
-        self.order.retain(|id| id != session_id);
-        Ok(lease)
+        self.0
+            .take(session_id, now)
+            .ok_or_else(|| "Stop lease is no longer available.".to_string())
     }
 }
 
@@ -324,6 +313,7 @@ fn same_lease_identity(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::VecDeque;
     use std::sync::Mutex;
 
     /// The host machine these termination fixtures describe.
@@ -383,7 +373,6 @@ mod tests {
             executable: PathBuf::from(exe),
             cwd: cwd.map(PathBuf::from),
             owner: ProcessOwner::Unix(501),
-            expires_at: 1000,
         }
     }
 
@@ -552,6 +541,70 @@ mod tests {
 
         assert!(store.consume_lease("session-1", "wrong-token", 15).is_err());
         assert!(store.consume_lease("session-1", &lease_id, 16).is_ok());
+    }
+
+    fn refresh(store: &mut StopLeaseStore, session_id: &str, now: u64) -> String {
+        store.create_lease(
+            session_id,
+            42,
+            100,
+            PathBuf::from("/usr/local/bin/claude"),
+            None,
+            ProcessOwner::Unix(501),
+            now,
+        )
+    }
+
+    #[test]
+    fn refreshing_one_session_keeps_one_entry() {
+        let mut store = StopLeaseStore::default();
+        let mut latest = String::new();
+        for _ in 0..1_000 {
+            latest = refresh(&mut store, "session-1", 10);
+        }
+
+        assert_eq!(store.0.len(), 1);
+        assert!(store.consume_lease("session-1", &latest, 11).is_ok());
+    }
+
+    #[test]
+    fn the_cap_evicts_the_least_recently_refreshed_session() {
+        let mut store = StopLeaseStore::default();
+        let mut tokens: Vec<String> = (0..MAX_STOP_LEASES - 1)
+            .map(|index| refresh(&mut store, &format!("session-{index}"), 10))
+            .collect();
+        tokens[0] = refresh(&mut store, "session-0", 11);
+        tokens.push(refresh(&mut store, "last-free-slot", 11));
+        assert_eq!(store.0.len(), MAX_STOP_LEASES);
+
+        // One session over the cap. session-0 was first seen but has just been
+        // refreshed, so session-1 is the least recently refreshed.
+        let newcomer = refresh(&mut store, "newcomer", 11);
+
+        assert_eq!(store.0.len(), MAX_STOP_LEASES);
+        assert!(store.consume_lease("session-0", &tokens[0], 12).is_ok());
+        assert!(store.consume_lease("session-1", &tokens[1], 12).is_err());
+        assert!(store.consume_lease("session-2", &tokens[2], 12).is_ok());
+        assert!(store.consume_lease("newcomer", &newcomer, 12).is_ok());
+    }
+
+    #[test]
+    fn refreshing_at_the_cap_evicts_no_other_session() {
+        let mut store = StopLeaseStore::default();
+        let mut tokens: Vec<String> = (0..MAX_STOP_LEASES)
+            .map(|index| refresh(&mut store, &format!("session-{index}"), 10))
+            .collect();
+
+        tokens[5] = refresh(&mut store, "session-5", 11);
+
+        for (index, token) in tokens.iter().enumerate() {
+            assert!(
+                store
+                    .consume_lease(&format!("session-{index}"), token, 12)
+                    .is_ok(),
+                "session-{index} lost its lease"
+            );
+        }
     }
 
     #[cfg(unix)]

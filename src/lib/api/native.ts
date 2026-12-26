@@ -6,14 +6,12 @@ import type {
   AiControlCenterSnapshot,
   AiControlPreferences,
   BackgroundLoopHealth,
-  ControlCenterQuickSummary,
   AgentActivitySnapshot,
   AgentIntegrationInfo,
   AgentIntegrationResult,
   AgentQuickSummary,
   IngestedAgentEvent,
   AwakeBehavior,
-  AwakeRule,
   AwakeState,
   BatteryMetrics,
   Category,
@@ -38,10 +36,8 @@ import type {
   DashboardRoute,
   DiagnosticsSnapshot,
   EnvironmentReport,
-  DiskMetrics,
   DiskVolume,
   DockerStatus,
-  LocalModelItem,
   LocalModelInventory,
   MemoryMetrics,
   MemoryTerminationMode,
@@ -184,10 +180,6 @@ export const nativeApi = {
     return await commands.getAiRuntimeHealth();
   },
 
-  async getAiControlQuickSummary(): Promise<ControlCenterQuickSummary | null> {
-    return await commands.getAiControlQuickSummary();
-  },
-
   async saveAiControlPreferences(preferences: AiControlPreferences): Promise<void> {
     await unwrap(commands.saveAiControlPreferences(preferences));
   },
@@ -285,26 +277,6 @@ export const nativeApi = {
     return await unwrap(commands.executeClean(plan.id, confirmed, channel));
   },
 
-  async quickCleanSafe(
-    onEvent: (event: CleanEvent) => void
-  ): Promise<CleanResult> {
-    const channel = new Channel<CleanEvent>();
-    channel.onmessage = (event) => {
-      onEvent(event);
-    };
-    return await unwrap(commands.quickCleanSafe(channel));
-  },
-
-  async reviewedQuickCleanSafe(
-    scanId: string,
-    selectedItemIds: string[],
-    onEvent: (event: CleanEvent) => void
-  ): Promise<CleanResult> {
-    const channel = new Channel<CleanEvent>();
-    channel.onmessage = onEvent;
-    return await unwrap(commands.reviewedQuickCleanSafe(scanId, selectedItemIds, channel));
-  },
-
   async previewOneButtonClean(
     onEvent: (event: OneButtonActivity) => void
   ): Promise<OneButtonPreview> {
@@ -345,10 +317,6 @@ export const nativeApi = {
     return await unwrap(commands.getBatteryMetrics());
   },
 
-  async getDiskMetrics(): Promise<DiskMetrics> {
-    return await unwrap(commands.getDiskMetrics());
-  },
-
   async getDiskVolumes(): Promise<DiskVolume[]> {
     return await unwrap(commands.getDiskVolumes());
   },
@@ -381,10 +349,6 @@ export const nativeApi = {
     return await unwrap(commands.getAwakeState());
   },
 
-  async setAwakeRules(rules: AwakeRule[]): Promise<void> {
-    await unwrap(commands.setAwakeRules(rules));
-  },
-
   async setManualAwake(
     durationSecs: number | null,
     behavior: AwakeBehavior
@@ -414,18 +378,6 @@ export const nativeApi = {
 
   async takePendingNavigation(): Promise<DashboardRoute | null> {
     return await commands.takePendingNavigation();
-  },
-
-  async toggleQuick(): Promise<void> {
-    await unwrap(commands.toggleQuickPanel());
-  },
-
-  async getAppVersion(): Promise<string> {
-    try {
-      return await commands.getAppVersion();
-    } catch {
-      return typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.1.0';
-    }
   },
 
   async getPlatformCapabilities(): Promise<PlatformCapabilities> {

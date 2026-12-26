@@ -15,7 +15,6 @@ use projects::{opaque_id, resolve_project};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::{SystemTime, UNIX_EPOCH};
 use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
 
 pub const SNAPSHOT_TTL_SECONDS: u64 = 10;
@@ -85,7 +84,7 @@ pub fn collect_registry_with_inactivity_threshold(
     inactivity_threshold_seconds: u64,
     environment: &neati_platform::PlatformEnvironment,
 ) -> AgentActivityRegistry {
-    let observed_at = now();
+    let observed_at = neati_platform::unix_timestamp();
     let current_owner = crate::process_owner::ProcessOwner::current();
     let mut system = System::new();
     system.refresh_processes_specifics(
@@ -415,13 +414,6 @@ fn same_project_or_directory(left: &std::path::Path, right: &std::path::Path) ->
         }
         _ => false,
     }
-}
-
-fn now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs()
 }
 
 #[cfg(test)]

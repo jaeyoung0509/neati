@@ -234,7 +234,7 @@ fn a_due_run_executes_exactly_its_preview_once_per_interval() {
     assert_eq!(clean.previews.load(Ordering::SeqCst), 1);
     assert_eq!(clean.executes.load(Ordering::SeqCst), 1);
     assert_eq!(notes.0.lock().unwrap().len(), 1);
-    assert!(notes.0.lock().unwrap()[0].1.contains("5.0 MB"));
+    assert!(notes.0.lock().unwrap()[0].1.contains("5 MB"));
 
     // The next check in the same week does nothing.
     assert!(tick(&automatic, NOW + DAY).is_none());

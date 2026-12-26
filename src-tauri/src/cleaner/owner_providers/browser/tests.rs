@@ -1,3 +1,6 @@
+use super::super::prepare_cases::{
+    assert_only_selection_refused, selection_of, ItemIdRule, PrepareCases,
+};
 use super::*;
 use crate::scanner::SizeCalculatorMeasurement;
 use std::sync::Mutex;
@@ -1098,4 +1101,175 @@ fn offline_inventory_timing() {
             "{{\"offline_units\":48,\"live_ms\":{live_ms:.1},\"scan_snapshot_ms\":{scan_ms:.1}}}"
         );
     }
+}
+
+const CHANGED: &str = "The selected browser cache changed or is no longer eligible; scan again";
+const NONE_LEFT: &str = "No selected browser cache is still eligible";
+
+/// One store of `kind`, and the browser root that authorizes it. Stable Chrome's
+/// renderer caches belong to the ordinary pipeline, so that kind uses the beta.
+fn single_store(environment: &PlatformEnvironment, kind: BrowserCacheKind) -> (PathBuf, PathBuf) {
+    let root = ChromiumCacheProvider::base(environment)
+        .unwrap()
+        .join(match kind {
+            BrowserCacheKind::RendererCaches => "Google/Chrome Beta",
+            _ => "Google/Chrome",
+        });
+    let store = root.join(match kind {
+        BrowserCacheKind::ComponentDownloads => "component_crx_cache",
+        BrowserCacheKind::OfflineCacheStorage => "Default/Service Worker/CacheStorage/origin/cache",
+        BrowserCacheKind::RendererCaches => "Default/GPUCache",
+    });
+    fs::create_dir_all(&store).unwrap();
+    fs::write(store.join("payload"), vec![1; 4096]).unwrap();
+    (root, store)
+}
+
+const KINDS: [BrowserCacheKind; 3] = [
+    BrowserCacheKind::ComponentDownloads,
+    BrowserCacheKind::OfflineCacheStorage,
+    BrowserCacheKind::RendererCaches,
+];
+
+#[test]
+fn prepare_answers_every_shared_case() {
+    for kind in KINDS {
+        let (_temp, environment, guard) = mac_fixture();
+        let (root, store) = single_store(&environment, kind);
+        let provider = provider(kind, Arc::new(Idle), Arc::new(FixtureTrash::default()));
+        let observation = provider.scan(&environment, &guard);
+        assert_eq!(observation.units.len(), 1, "{kind:?}");
+        assert_eq!(observation.units[0].path, store);
+        PrepareCases {
+            provider: &provider,
+            environment: &environment,
+            guard: &guard,
+            unit: &observation.units[0],
+            root: &root,
+            item_ids: ItemIdRule::EndsWithUnitKey,
+            requires_confirmation: kind == BrowserCacheKind::OfflineCacheStorage,
+            changed: CHANGED,
+            none_left: NONE_LEFT,
+        }
+        .run();
+    }
+}
+
+#[test]
+fn prepare_reads_the_store_again_and_refuses_a_cache_that_grew() {
+    for kind in KINDS {
+        let (_temp, environment, guard) = mac_fixture();
+        let (_, store) = single_store(&environment, kind);
+        let provider = provider(kind, Arc::new(Idle), Arc::new(FixtureTrash::default()));
+        let selection = selection_of(&provider.scan(&environment, &guard).units[0]);
+        fs::write(store.join("payload"), vec![1; 65_536]).unwrap();
+        assert_only_selection_refused(
+            "grown cache",
+            provider.prepare(&environment, &guard, std::slice::from_ref(&selection)),
+            &selection,
+            CHANGED,
+            NONE_LEFT,
+        );
+    }
+}
+
+#[test]
+fn prepare_refuses_a_cache_that_is_not_ready() {
+    for kind in KINDS {
+        let (_temp, environment, guard) = mac_fixture();
+        single_store(&environment, kind);
+        let provider = provider(kind, Arc::new(Unknown), Arc::new(FixtureTrash::default()));
+        let observation = provider.scan(&environment, &guard);
+        // Its key, path and bytes all match, so only its state can refuse it.
+        assert_eq!(observation.units[0].state, OwnerUnitState::Blocked);
+        let selection = selection_of(&observation.units[0]);
+        assert_only_selection_refused(
+            "blocked cache",
+            provider.prepare(&environment, &guard, std::slice::from_ref(&selection)),
+            &selection,
+            CHANGED,
+            NONE_LEFT,
+        );
+    }
+}
+
+#[test]
+fn prepare_refuses_a_cache_whose_identity_is_gone() {
+    /// Answers "idle" to the open-file question that ends a unit's
+    /// observation, and removes the unit before its identity is captured.
+    struct RemovedAfterObservation;
+    impl RunningProcessProbe for RemovedAfterObservation {
+        fn running(&self, guard: &RunningProcessPolicy) -> Option<Vec<String>> {
+            if let Some(path) = guard.open_file_path() {
+                fs::remove_dir_all(path).unwrap();
+            }
+            Some(Vec::new())
+        }
+    }
+    for kind in KINDS {
+        let (_temp, environment, guard) = mac_fixture();
+        let (_, store) = single_store(&environment, kind);
+        let trash = Arc::new(FixtureTrash::default());
+        let selection = selection_of(
+            &provider(kind, Arc::new(Idle), trash.clone())
+                .scan(&environment, &guard)
+                .units[0],
+        );
+        let removing = provider(kind, Arc::new(RemovedAfterObservation), trash);
+        assert_only_selection_refused(
+            "lost identity",
+            removing.prepare(&environment, &guard, std::slice::from_ref(&selection)),
+            &selection,
+            "The browser cache identity could not be captured",
+            NONE_LEFT,
+        );
+        assert!(!store.exists());
+    }
+}
+
+#[test]
+fn a_unit_outside_its_profile_layout_has_no_authorizing_root() {
+    for kind in KINDS {
+        let (_temp, environment, guard) = mac_fixture();
+        let (root, _) = single_store(&environment, kind);
+        let provider = provider(kind, Arc::new(Idle), Arc::new(FixtureTrash::default()));
+        let unit = provider.scan(&environment, &guard).units.remove(0);
+        assert_eq!(provider.browser_root_for(&environment, &unit), Some(root));
+        let moved = OwnerUnitObservation {
+            path: unit.path.with_file_name("another"),
+            ..unit.clone()
+        };
+        assert_eq!(provider.browser_root_for(&environment, &moved), None);
+        let unknown_browser = OwnerUnitObservation {
+            unit_key: format!("unknown-{}", unit.unit_key),
+            ..unit
+        };
+        assert_eq!(
+            provider.browser_root_for(&environment, &unknown_browser),
+            None
+        );
+    }
+}
+
+#[test]
+fn prepare_states_why_the_store_is_not_ready() {
+    let (_temp, environment, guard) = mac_fixture();
+    let nowhere = PlatformEnvironment::simulated(neati_platform::PathFlavor::current())
+        .with_platform(PlatformKind::Linux);
+    let provider = provider(
+        BrowserCacheKind::ComponentDownloads,
+        Arc::new(Idle),
+        Arc::new(FixtureTrash::default()),
+    );
+    single_store(&environment, BrowserCacheKind::ComponentDownloads);
+    let selection = selection_of(&provider.scan(&environment, &guard).units[0]);
+    let observation = provider.scan(&nowhere, &guard);
+    assert!(!observation.status.is_ready());
+    assert_eq!(
+        provider.prepare(&nowhere, &guard, &[selection]),
+        Err(OwnerProviderRefusal::new(
+            observation.status,
+            observation.detail.unwrap(),
+        ))
+    );
 }

@@ -1410,7 +1410,12 @@ async fn quick_clean_executes_verified_items_from_a_partial_scan() {
     assert!(!cache.exists(), "the verified fixture was removed");
     assert!(
         service
-            .quick_clean_safe(&settings, Arc::new(|_| {}))
+            .reviewed_quick_clean_safe(
+                "scan_123".into(),
+                vec!["item1".into()],
+                &settings,
+                Arc::new(|_| {})
+            )
             .await
             .is_err(),
         "a consumed scan cannot authorize another cleanup"
@@ -1418,7 +1423,7 @@ async fn quick_clean_executes_verified_items_from_a_partial_scan() {
 }
 
 #[tokio::test]
-async fn quick_clean_safe_handles_empty_candidates_gracefully() {
+async fn a_reviewed_cache_whose_owner_runs_is_refused() {
     let env = Arc::new(
         PlatformEnvironment::simulated(PathFlavor::current()).with_home(
             if PathFlavor::current().is_windows() {
@@ -1467,8 +1472,14 @@ async fn quick_clean_safe_handles_empty_candidates_gracefully() {
 
     let progress = Arc::new(|_| {});
     let settings = NeatiSettings::default();
-    let result = service.quick_clean_safe(&settings, progress).await.unwrap();
-
-    assert_eq!(result.total_reclaimed_bytes, 0);
-    assert_eq!(result.items.len(), 0);
+    let refused = service
+        .reviewed_quick_clean_safe(
+            "scan_123".into(),
+            vec!["item_rebuild".into()],
+            &settings,
+            progress,
+        )
+        .await
+        .expect_err("a running owner keeps its cache");
+    assert!(refused.to_string().contains("not ready to clean"));
 }

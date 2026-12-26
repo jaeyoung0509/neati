@@ -1,6 +1,6 @@
 use crate::models::ListenerProtocol;
 use crate::process_owner::ProcessOwner;
-use std::collections::{HashMap, VecDeque};
+use neati_core::domain::LeaseStore;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use uuid::Uuid;
@@ -19,23 +19,11 @@ pub struct ListenerLease {
     pub started_at: Option<u64>,
     pub exe_path: Option<PathBuf>,
     pub server_name: String,
-    pub created_at: Instant,
     pub can_release: bool,
     pub force_authorized: bool,
 }
 
-impl ListenerLease {
-    pub fn is_expired(&self, now: Instant, ttl: Duration) -> bool {
-        now.saturating_duration_since(self.created_at) >= ttl
-    }
-}
-
-pub struct DevelopmentPortStore {
-    capacity: usize,
-    ttl: Duration,
-    leases: HashMap<String, ListenerLease>,
-    order: VecDeque<String>,
-}
+pub struct DevelopmentPortStore(LeaseStore<ListenerLease, Instant, Duration>);
 
 impl Default for DevelopmentPortStore {
     fn default() -> Self {
@@ -60,18 +48,11 @@ pub struct CreateLeaseParams {
 
 impl DevelopmentPortStore {
     pub fn new(capacity: usize, ttl: Duration) -> Self {
-        Self {
-            capacity: capacity.max(1),
-            ttl,
-            leases: HashMap::new(),
-            order: VecDeque::new(),
-        }
+        Self(LeaseStore::new(capacity, ttl))
     }
 
     /// Generates a new random lease ID and inserts a lease into the store.
     pub fn create_lease(&mut self, params: CreateLeaseParams) -> String {
-        self.prune_stale(params.now);
-
         let id = Uuid::new_v4().to_string();
         let lease = ListenerLease {
             id: id.clone(),
@@ -83,68 +64,29 @@ impl DevelopmentPortStore {
             started_at: params.started_at,
             exe_path: params.exe_path,
             server_name: params.server_name,
-            created_at: params.now,
             can_release: params.can_release,
             force_authorized: params.force_authorized,
         };
-
-        // Evict oldest if capacity exceeded
-        while self.leases.len() >= self.capacity {
-            if let Some(oldest_id) = self.order.pop_front() {
-                self.leases.remove(&oldest_id);
-            } else {
-                break;
-            }
-        }
-
-        self.leases.insert(id.clone(), lease);
-        self.order.push_back(id.clone());
+        self.0.insert(id.clone(), lease, params.now);
         id
     }
 
     /// One-shot consumption: takes and removes the lease if present and not expired.
     pub fn take_lease(&mut self, id: &str, now: Instant) -> Option<ListenerLease> {
-        self.prune_stale(now);
-        let lease = self.leases.remove(id)?;
-        self.order.retain(|item_id| item_id != id);
-
-        if lease.is_expired(now, self.ttl) {
-            return None;
-        }
-
-        Some(lease)
+        self.0.take(id, now)
     }
 
     /// Checks if a lease exists and is valid without consuming it (read-only peek).
     pub fn peek_lease(&self, id: &str, now: Instant) -> Option<&ListenerLease> {
-        let lease = self.leases.get(id)?;
-        if lease.is_expired(now, self.ttl) {
-            return None;
-        }
-        Some(lease)
-    }
-
-    /// Removes expired leases from the store.
-    pub fn prune_stale(&mut self, now: Instant) {
-        let ttl = self.ttl;
-        let mut expired_ids = Vec::new();
-        for (id, lease) in &self.leases {
-            if lease.is_expired(now, ttl) {
-                expired_ids.push(id.clone());
-            }
-        }
-        for id in expired_ids {
-            self.leases.remove(&id);
-            self.order.retain(|item_id| item_id != &id);
-        }
+        self.0.peek(id, now)
     }
 
     pub fn len(&self) -> usize {
-        self.leases.len()
+        self.0.len()
     }
 
     pub fn is_empty(&self) -> bool {
-        self.leases.is_empty()
+        self.0.is_empty()
     }
 }
 

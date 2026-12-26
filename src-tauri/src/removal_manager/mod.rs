@@ -10,11 +10,11 @@ use crate::models::{
 };
 use crate::safety::{Blacklist, SymlinkGuard};
 use neati_platform::description::PlatformEnvironment;
+use neati_platform::unix_timestamp;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
 use sysinfo::{ProcessesToUpdate, System};
 use uuid::Uuid;
 
@@ -1085,13 +1085,6 @@ fn is_application_running(path: &Path) -> bool {
         })
 }
 
-fn unix_timestamp() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs()
-}
-
 #[cfg(test)]
 mod tests {
     /// An executor whose pre-removal use check states an idle build folder,
@@ -1794,6 +1787,7 @@ mod tests {
             status: crate::models::DeveloperArtifactStatus::Complete,
             incomplete_reason: None,
             selected_by_default: false,
+            reviewable: false,
             project_last_activity: None,
             clean_inclusion: crate::models::CleanInclusion::NotOffered,
         };
@@ -1907,6 +1901,7 @@ mod tests {
                 status: crate::models::DeveloperArtifactStatus::Complete,
                 incomplete_reason: None,
                 selected_by_default: false,
+                reviewable: false,
                 project_last_activity: None,
                 clean_inclusion: crate::models::CleanInclusion::NotOffered,
             },
@@ -1990,6 +1985,7 @@ mod tests {
                 status: crate::models::DeveloperArtifactStatus::Complete,
                 incomplete_reason: None,
                 selected_by_default: false,
+                reviewable: false,
                 project_last_activity: None,
                 clean_inclusion: crate::models::CleanInclusion::NotOffered,
             },

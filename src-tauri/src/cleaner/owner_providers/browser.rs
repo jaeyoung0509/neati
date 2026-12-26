@@ -6,11 +6,11 @@
 //! Every unit is re-enumerated before Trash. On macOS, disposable offline
 //! units use exact open-file checks; coupled component stores require owner exit.
 
+use super::prepare::{authorize_selections, require_ready, PrepareWording};
 use super::{OwnerScanContext, OwnerScopedProvider, ProcessView};
 use crate::models::{
-    CleanFailureReason, OwnerProviderRefusal, OwnerProviderSelection, OwnerProviderUnit,
-    OwnerStoreObservation, OwnerUnitObservation, OwnerUnitOutcome, OwnerUnitState, PlatformKind,
-    ProviderStatus,
+    OwnerProviderRefusal, OwnerProviderSelection, OwnerProviderUnit, OwnerStoreObservation,
+    OwnerUnitObservation, OwnerUnitOutcome, OwnerUnitState, PlatformKind, ProviderStatus,
 };
 use crate::safety::{Blacklist, SymlinkGuard, ToctouGuard};
 use neati_core::domain::cleanup::{
@@ -706,84 +706,31 @@ impl ChromiumCacheProvider {
         guard: &RunningProcessPolicy,
         selections: &[OwnerProviderSelection],
     ) -> Result<OwnerProviderAuthorization, OwnerProviderRefusal> {
-        let observation = self.read_store(environment, guard);
-        if !observation.status.is_ready() {
-            return Err(OwnerProviderRefusal::for_selections(
-                observation.status,
-                observation
-                    .detail
-                    .unwrap_or_else(|| "Browser cache is unavailable".into()),
-                Vec::new(),
-            ));
-        }
-        let mut plan = OwnerProviderAuthorization {
-            deletion_disposition: self.deletion_disposition(),
-            signature_id: String::new(),
-            provider_id: self.id().into(),
-            risk: crate::models::RiskTier::Rebuild,
-            units: Vec::new(),
-            refusals: Vec::new(),
-            process_guard: guard.clone(),
-            requires_confirmation: self.requires_confirmation(),
-        };
-        for selection in selections {
-            let found = observation.units.iter().find(|unit| {
+        let observation = require_ready(
+            self.read_store(environment, guard),
+            "Browser cache is unavailable",
+        )?;
+        authorize_selections(
+            self,
+            guard,
+            &observation.units,
+            selections,
+            |unit, selection| {
                 unit.path == selection.path
                     && selection.item_id.ends_with(&unit.unit_key)
                     && unit.state == OwnerUnitState::Ready
                     && unit.allocated_bytes == selection.expected_bytes
-            });
-            let Some(unit) = found else {
-                plan.refusals.push(crate::models::OwnerUnitRefusal {
-                    item_id: selection.item_id.clone(),
-                    item_name: selection.name.clone(),
-                    status: ProviderStatus::Blocked,
-                    reason: CleanFailureReason::ProviderRefused,
-                    detail:
-                        "The selected browser cache changed or is no longer eligible; scan again"
-                            .into(),
-                });
-                continue;
-            };
-            let Some(identity) = ToctouGuard::capture(&unit.path) else {
-                plan.refusals.push(crate::models::OwnerUnitRefusal {
-                    item_id: selection.item_id.clone(),
-                    item_name: selection.name.clone(),
-                    status: ProviderStatus::Blocked,
-                    reason: CleanFailureReason::ProviderRefused,
-                    detail: "The browser cache identity could not be captured".into(),
-                });
-                continue;
-            };
-            let Some(root) = self.browser_root_for(environment, unit) else {
-                plan.refusals.push(crate::models::OwnerUnitRefusal {
-                    item_id: selection.item_id.clone(),
-                    item_name: selection.name.clone(),
-                    status: ProviderStatus::Blocked,
-                    reason: CleanFailureReason::ProviderRefused,
-                    detail: "The browser cache no longer matches a supported profile layout".into(),
-                });
-                continue;
-            };
-            plan.units.push(OwnerProviderUnit {
-                item_id: selection.item_id.clone(),
-                unit_key: unit.unit_key.clone(),
-                name: selection.name.clone(),
-                root,
-                path: unit.path.clone(),
-                identity,
-                expected_bytes: unit.allocated_bytes,
-                entry_count: unit.entry_count,
-            });
-        }
-        if plan.units.is_empty() {
-            return Err(OwnerProviderRefusal::for_selections(
-                ProviderStatus::Blocked,
-                "No selected browser cache is still eligible",
-                plan.refusals,
-            ));
-        }
-        Ok(plan)
+            },
+            |unit| {
+                self.browser_root_for(environment, unit)
+                    .ok_or("The browser cache no longer matches a supported profile layout")
+            },
+            PrepareWording {
+                changed: "The selected browser cache changed or is no longer eligible; scan again",
+                identity: "The browser cache identity could not be captured",
+                none_left: "No selected browser cache is still eligible",
+            },
+        )
     }
 
     fn browser_root_for(

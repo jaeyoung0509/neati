@@ -24,16 +24,6 @@ export function formatTimeAgo(timestampSeconds?: number): string {
   return `${days} day${days > 1 ? 's' : ''} ago`;
 }
 
-export function formatDuration(seconds: number): string {
-  if (seconds < 60) return `${seconds}s`;
-  const mins = Math.floor(seconds / 60);
-  const secs = seconds % 60;
-  if (mins < 60) return `${mins}m ${secs}s`;
-  const hours = Math.floor(mins / 60);
-  const remainingMins = mins % 60;
-  return `${hours}h ${remainingMins}m`;
-}
-
 export function formatProcessAge(startedAt?: number | null): string {
   if (!startedAt) return '—';
   const now = Math.floor(Date.now() / 1000);
@@ -46,9 +36,9 @@ export function formatProcessAge(startedAt?: number | null): string {
   return remMins > 0 ? `${hours}h ${remMins}m` : `${hours}h`;
 }
 
-export function formatTimeUntil(timestampSeconds?: number): string {
+export function formatTimeUntil(timestampSeconds?: number, nowMs: number = Date.now()): string {
   if (!timestampSeconds) return '';
-  const now = Math.floor(Date.now() / 1000);
+  const now = Math.floor(nowMs / 1000);
   const diff = timestampSeconds - now;
   if (diff <= 0) return 'now';
   if (diff < 60) return `${diff}s`;

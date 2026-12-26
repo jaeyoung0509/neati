@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { AppUninstallInspection, LargeFileItem } from '../lib/models/types';
+import type { AppUninstallInspection } from '../lib/models/types';
 import { mockStorageApi } from '../lib/api/mocks/storage';
 import {
   LARGE_FILE_DEFAULT_THRESHOLD_BYTES,
@@ -9,7 +9,6 @@ import {
   defaultRelatedIds,
   largeFileKindLabel,
   selectedAppTrashBytes,
-  selectedLargeFileBytes,
 } from '../lib/utils/storageManagement';
 
 const MIB = 1024 * 1024;
@@ -21,34 +20,6 @@ describe('storage management helpers', () => {
     expect(clampLargeFileThreshold(50 * MIB, 'installers')).toBe(50 * MIB);
     expect(clampLargeFileThreshold(750 * MIB)).toBe(750 * MIB);
     expect(clampLargeFileThreshold(Number.NaN)).toBe(LARGE_FILE_DEFAULT_THRESHOLD_BYTES);
-  });
-
-  it('counts only explicitly selected large files by allocated size', () => {
-    const items: LargeFileItem[] = [
-      {
-        id: 'one',
-        name: 'one.mov',
-        display_parent: '/tmp',
-        logical_size: 100 * MIB,
-        allocated_size: 80 * MIB,
-        modified_at: null,
-        kind: 'video',
-        extension: 'mov',
-      },
-      {
-        id: 'two',
-        name: 'two.zip',
-        display_parent: '/tmp',
-        logical_size: 200 * MIB,
-        allocated_size: 160 * MIB,
-        modified_at: null,
-        kind: 'archive',
-        extension: 'zip',
-      },
-    ];
-
-    expect(selectedLargeFileBytes(items, ['two'])).toBe(160 * MIB);
-    expect(selectedLargeFileBytes(items, ['missing'])).toBe(0);
   });
 
   it('auto-selects only high-confidence related app data', () => {

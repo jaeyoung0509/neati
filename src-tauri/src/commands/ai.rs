@@ -18,7 +18,7 @@ use crate::events::notifications::TauriNotifications;
 use crate::models::{
     AgentActivitySnapshot, AgentIntegrationInfo, AgentIntegrationResult, AgentQuickSummary,
     AiControlCenterSnapshot, AiControlPreferences, AiProviderUsage, AiUsageSnapshot,
-    ControlCenterQuickSummary, IngestedAgentEvent, RecommendationPreview,
+    IngestedAgentEvent, RecommendationPreview,
 };
 use crate::services::progress::ProviderUsageSink;
 
@@ -143,14 +143,6 @@ pub fn get_ai_runtime_health(
     state: State<'_, DesktopState>,
 ) -> crate::runtime_health::BackgroundLoopHealth {
     state.ai.control_runtime_health()
-}
-
-#[tauri::command]
-#[specta::specta]
-pub fn get_ai_control_quick_summary(
-    state: State<'_, DesktopState>,
-) -> Option<ControlCenterQuickSummary> {
-    state.ai.control_quick_summary()
 }
 
 #[tauri::command]

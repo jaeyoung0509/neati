@@ -12,7 +12,6 @@ vi.mock('../lib/utils/tauri', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../lib/utils/tauri')>();
   return {
     ...actual,
-    tauriQuickCleanSafe: vi.fn(),
     tauriExecuteClean: vi.fn(),
     tauriPruneDocker: vi.fn(),
     tauriTerminateMemoryGroup: vi.fn(),
@@ -54,11 +53,8 @@ afterEach(() => {
 
 describe('destructive dispatches in preview mode', () => {
   it('refuses cleaning without reaching the cleanup command', async () => {
-    await expect(scanStore.quickCleanSafe()).resolves.toBeNull();
-    expect(scanStore.error).toBe(refusalForPreview('Cleaning'));
-    expect(tauriUtils.tauriQuickCleanSafe).not.toHaveBeenCalled();
-
     await expect(scanStore.cleanItems([])).resolves.toBeNull();
+    expect(scanStore.error).toBe(refusalForPreview('Cleaning'));
     expect(tauriUtils.tauriExecuteClean).not.toHaveBeenCalled();
   });
 

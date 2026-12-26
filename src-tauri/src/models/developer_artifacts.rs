@@ -179,6 +179,10 @@ pub struct DeveloperArtifact {
     pub status: DeveloperArtifactStatus,
     pub incomplete_reason: Option<String>,
     pub selected_by_default: bool,
+    /// Whether a person may select this artifact for a reviewed removal. Set
+    /// by [`DeveloperArtifact::with_review_state`] when the artifact leaves
+    /// the scan, so the interface never restates the rule (#556).
+    pub reviewable: bool,
     /// When the project that owns this artifact was last worked on, from
     /// cheap metadata (#504). `None` when it was not observed.
     #[serde(with = "crate::ipc_numeric::option_u64")]
@@ -186,6 +190,20 @@ pub struct DeveloperArtifact {
     pub project_last_activity: Option<u64>,
     /// Why one-button Clean includes this artifact or leaves it for review.
     pub clean_inclusion: CleanInclusion,
+}
+
+impl DeveloperArtifact {
+    /// A verified generated folder whose safety checks passed. A partial size
+    /// is allowed; the plan reports it as a lower bound.
+    pub fn allows_review(&self) -> bool {
+        self.status.allows_manual_cleanup() && self.ownership.allows_cleanup()
+    }
+
+    /// The artifact as the interface receives it.
+    pub fn with_review_state(mut self) -> Self {
+        self.reviewable = self.allows_review();
+        self
+    }
 }
 
 /// Why one-button Clean includes a project artifact or leaves it for review

@@ -4,9 +4,7 @@ import path from 'node:path';
 import { render } from 'svelte/server';
 import type {
   AiControlCenterSnapshot,
-  AiControlPreferences,
   RecommendationPreview,
-  SafetySnapshot,
 } from '../lib/models/types';
 import { AiControlStore, aiControlStore } from '../lib/stores/aiControl.svelte';
 import AiControlCenterView from '../routes/dashboard/AiControlCenterView.svelte';
@@ -559,11 +557,10 @@ describe('AiControlStore logic and transitions', () => {
 });
 
 describe('Tauri Capabilities security boundaries for AI Control Center', () => {
-  it('quick-panel capability grants only the cached quick summary command', () => {
+  it('the quick panel is granted no AI Control Center command', () => {
     const quickCapPath = path.resolve(__dirname, '../../src-tauri/capabilities/quick.json');
     const quickJson = JSON.parse(readFileSync(quickCapPath, 'utf-8'));
 
-    expect(quickJson.permissions).toContain('allow-get-ai-control-quick-summary');
     expect(quickJson.permissions).not.toContain('allow-get-ai-control-center');
     expect(quickJson.permissions).not.toContain('allow-get-ai-runtime-health');
     expect(quickJson.permissions).not.toContain('allow-save-ai-control-preferences');
@@ -580,7 +577,6 @@ describe('Tauri Capabilities security boundaries for AI Control Center', () => {
 
     expect(mainJson.permissions).toContain('allow-get-ai-control-center');
     expect(mainJson.permissions).toContain('allow-get-ai-runtime-health');
-    expect(mainJson.permissions).toContain('allow-get-ai-control-quick-summary');
     expect(mainJson.permissions).toContain('allow-save-ai-control-preferences');
     expect(mainJson.permissions).toContain('allow-run-ai-safety-scan');
     expect(mainJson.permissions).toContain('allow-dismiss-ai-safety-finding');

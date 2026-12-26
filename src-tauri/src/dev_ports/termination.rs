@@ -8,26 +8,10 @@ use crate::models::{
 };
 use crate::process_owner::ProcessOwner;
 use neati_platform::path_algebra::{self, PathFlavor};
+use neati_platform::TerminationMode;
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
-
-#[cfg(unix)]
-const GRACEFUL_TERMINATION_SIGNAL: i32 = libc::SIGTERM;
-#[cfg(unix)]
-const FORCE_TERMINATION_SIGNAL: i32 = libc::SIGKILL;
-
-// Windows graceful release uses the shared platform chain (WM_CLOSE and
-// CTRL_BREAK_EVENT); force release uses TerminateProcess. The signal constants
-// stay local so the lease and test contracts keep their integer values.
-#[cfg(target_os = "windows")]
-const GRACEFUL_TERMINATION_SIGNAL: i32 = 15;
-#[cfg(target_os = "windows")]
-const FORCE_TERMINATION_SIGNAL: i32 = 9;
-#[cfg(not(any(unix, target_os = "windows")))]
-const GRACEFUL_TERMINATION_SIGNAL: i32 = 15;
-#[cfg(not(any(unix, target_os = "windows")))]
-const FORCE_TERMINATION_SIGNAL: i32 = 9;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProcessSnapshot {
@@ -53,7 +37,7 @@ pub trait DevPortSystem: Send + Sync {
     fn own_pid(&self) -> u32;
     fn discover_listeners(&self) -> Result<Vec<RawListenerRecord>, String>;
     fn get_process_info(&self, pid: u32) -> Option<ProcessSnapshot>;
-    fn send_signal(&self, pid: u32, signal: i32) -> Result<(), String>;
+    fn send_signal(&self, pid: u32, mode: TerminationMode) -> Result<(), String>;
     fn sleep(&self, duration: Duration);
     fn now(&self) -> Instant;
 }
@@ -176,45 +160,19 @@ impl DevPortSystem for RealDevPortSystem {
         })
     }
 
-    fn send_signal(&self, pid: u32, signal: i32) -> Result<(), String> {
+    fn send_signal(&self, pid: u32, mode: TerminationMode) -> Result<(), String> {
         if pid <= 1 || pid == std::process::id() {
             return Err("Cannot signal system or neati process".to_string());
         }
 
-        #[cfg(unix)]
-        {
-            let res = unsafe { libc::kill(pid as i32, signal) };
-            if res != 0 {
-                let errno = std::io::Error::last_os_error();
-                if errno.raw_os_error() == Some(libc::ESRCH) {
-                    return Ok(()); // Process already exited
-                }
-                crate::diagnostics::log_error(
-                    "dev_ports",
-                    "neati could not request process termination",
-                );
-                return Err("neati could not request process termination.".to_string());
-            }
-            Ok(())
-        }
-        #[cfg(target_os = "windows")]
-        {
-            // Ownership/identity checks already ran in `release_listener`.
-            // Force terminates; a graceful signal routes through the shared
-            // window-close and console-control chain.
-            if signal != FORCE_TERMINATION_SIGNAL {
-                return neati_platform::terminate_process(
-                    pid,
-                    neati_platform::TerminationMode::Graceful,
-                );
-            }
-            neati_platform::terminate_process(pid, neati_platform::TerminationMode::Force)
-        }
-        #[cfg(not(any(unix, target_os = "windows")))]
-        {
-            let _ = signal;
-            Err("Termination is only supported on Unix or Windows systems".to_string())
-        }
+        // Ownership and identity checks already ran in `release_listener`. The
+        // platform layer treats an already exited process as stopped.
+        neati_platform::terminate_process(pid, mode).inspect_err(|error| {
+            crate::diagnostics::log_error(
+                "dev_ports",
+                &format!("neati could not request process termination: {error}"),
+            );
+        })
     }
 
     fn sleep(&self, duration: Duration) {
@@ -657,23 +615,11 @@ pub fn release_listener(
 
     // 5. Send Signal (graceful attempts the shared platform chain; Windows
     // force uses TerminateProcess through the same helper)
-    let sig = match mode {
-        ReleaseMode::Graceful => {
-            #[cfg(any(unix, target_os = "windows"))]
-            {
-                GRACEFUL_TERMINATION_SIGNAL
-            }
-            #[cfg(not(any(unix, target_os = "windows")))]
-            {
-                return Err(
-                    "Graceful release is only supported on Unix or Windows systems.".to_string(),
-                );
-            }
-        }
-        ReleaseMode::Force => FORCE_TERMINATION_SIGNAL,
+    let termination = match mode {
+        ReleaseMode::Graceful => TerminationMode::Graceful,
+        ReleaseMode::Force => TerminationMode::Force,
     };
-
-    system.send_signal(lease.pid, sig)?;
+    system.send_signal(lease.pid, termination)?;
 
     // 6. Polling grace period (up to 1.5s, 15 x 100ms)
     let poll_interval = Duration::from_millis(100);
@@ -808,7 +754,7 @@ mod tests {
         flavor: PathFlavor,
         listeners: Mutex<Vec<RawListenerRecord>>,
         processes: Mutex<HashMap<u32, ProcessSnapshot>>,
-        signaled_pids: Mutex<Vec<(u32, i32)>>,
+        signaled_pids: Mutex<Vec<(u32, TerminationMode)>>,
         auto_exit_on_signal: AtomicBool,
     }
 
@@ -878,8 +824,8 @@ mod tests {
             self.processes.lock().unwrap().get(&pid).cloned()
         }
 
-        fn send_signal(&self, pid: u32, signal: i32) -> Result<(), String> {
-            self.signaled_pids.lock().unwrap().push((pid, signal));
+        fn send_signal(&self, pid: u32, mode: TerminationMode) -> Result<(), String> {
+            self.signaled_pids.lock().unwrap().push((pid, mode));
             if self.auto_exit_on_signal.load(Ordering::SeqCst) {
                 // Remove from listeners and processes
                 self.listeners.lock().unwrap().retain(|l| l.pid != pid);
@@ -906,13 +852,38 @@ mod tests {
     }
 
     #[cfg(target_os = "windows")]
-    fn initial_termination_signal() -> i32 {
-        FORCE_TERMINATION_SIGNAL
+    fn initial_termination_mode() -> TerminationMode {
+        TerminationMode::Force
     }
 
     #[cfg(not(target_os = "windows"))]
-    fn initial_termination_signal() -> i32 {
-        GRACEFUL_TERMINATION_SIGNAL
+    fn initial_termination_mode() -> TerminationMode {
+        TerminationMode::Graceful
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_real_adapter_treats_an_exited_process_as_stopped() {
+        let mut child = std::process::Command::new("/usr/bin/true").spawn().unwrap();
+        let pid = child.id();
+        child.wait().unwrap();
+
+        let system = RealDevPortSystem::default();
+        assert_eq!(system.send_signal(pid, TerminationMode::Graceful), Ok(()));
+        assert_eq!(system.send_signal(pid, TerminationMode::Force), Ok(()));
+    }
+
+    #[test]
+    fn the_real_adapter_never_signals_the_system_or_neati() {
+        let system = RealDevPortSystem::default();
+        for pid in [1, std::process::id()] {
+            for mode in [TerminationMode::Graceful, TerminationMode::Force] {
+                assert_eq!(
+                    system.send_signal(pid, mode),
+                    Err("Cannot signal system or neati process".to_string())
+                );
+            }
+        }
     }
 
     #[cfg(unix)]
@@ -952,7 +923,7 @@ mod tests {
         // Verify SIGTERM was sent to the exact PID
         let signals = fake.signaled_pids.lock().unwrap();
         assert_eq!(signals.len(), 1);
-        assert_eq!(signals[0], (32892, GRACEFUL_TERMINATION_SIGNAL));
+        assert_eq!(signals[0], (32892, TerminationMode::Graceful));
     }
 
     /// The stated Windows flavor decides the path rules of the whole release
@@ -1114,8 +1085,8 @@ mod tests {
 
         let signals = fake.signaled_pids.lock().unwrap();
         assert_eq!(signals.len(), 2);
-        assert_eq!(signals[0], (40000, GRACEFUL_TERMINATION_SIGNAL));
-        assert_eq!(signals[1], (40000, FORCE_TERMINATION_SIGNAL));
+        assert_eq!(signals[0], (40000, TerminationMode::Graceful));
+        assert_eq!(signals[1], (40000, TerminationMode::Force));
     }
 
     #[test]
@@ -1229,7 +1200,7 @@ mod tests {
         assert_eq!(result.outcome, ReleaseOutcome::OwnershipChanged);
         assert_eq!(
             fake.signaled_pids.lock().unwrap().as_slice(),
-            &[(11111, initial_termination_signal())]
+            &[(11111, initial_termination_mode())]
         );
     }
 
@@ -1443,7 +1414,7 @@ mod tests {
         assert_eq!(graceful.outcome, ReleaseOutcome::Released);
         assert_eq!(
             fake.signaled_pids.lock().unwrap().as_slice(),
-            &[(32892, GRACEFUL_TERMINATION_SIGNAL)]
+            &[(32892, TerminationMode::Graceful)]
         );
 
         // The one-shot lease is consumed by the graceful attempt.

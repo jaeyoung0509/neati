@@ -49,26 +49,6 @@ pub fn print_error(command: &str, json: bool, message: &str) {
     }
 }
 
-/// Bytes the way the app shows them (1024-based, one decimal).
-pub fn format_bytes(bytes: u64) -> String {
-    const UNITS: [&str; 6] = ["B", "KB", "MB", "GB", "TB", "PB"];
-    if bytes < 1024 {
-        return format!("{bytes} B");
-    }
-    let mut value = bytes as f64;
-    let mut unit = 0;
-    while value >= 1024.0 && unit < UNITS.len() - 1 {
-        value /= 1024.0;
-        unit += 1;
-    }
-    let rounded = (value * 10.0).round() / 10.0;
-    if rounded.fract() == 0.0 {
-        format!("{rounded:.0} {}", UNITS[unit])
-    } else {
-        format!("{rounded:.1} {}", UNITS[unit])
-    }
-}
-
 /// Replaces the home prefix with `~` for display.
 pub fn display_path(path: &str, home: Option<&std::path::Path>) -> String {
     if let Some(home) = home.and_then(|home| home.to_str()) {
@@ -151,16 +131,6 @@ impl Drop for Progress {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn bytes_match_the_app_formatter() {
-        assert_eq!(format_bytes(0), "0 B");
-        assert_eq!(format_bytes(512), "512 B");
-        assert_eq!(format_bytes(1024), "1 KB");
-        assert_eq!(format_bytes(1536), "1.5 KB");
-        assert_eq!(format_bytes(78 * 1024 * 1024 * 1024), "78 GB");
-        assert_eq!(format_bytes(u64::MAX), "16384 PB");
-    }
 
     #[test]
     fn home_is_shortened_only_on_a_component_boundary() {

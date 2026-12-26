@@ -100,12 +100,7 @@ pub fn resolve_with(
     None
 }
 
-/// Directories consulted by [`resolve`], in priority order. Used to report
-/// honest "not detected" diagnostics with the locations that were searched.
-pub fn search_locations() -> Vec<PathBuf> {
-    search_candidates(&neati_platform::PlatformEnvironment::native())
-}
-
+/// Directories consulted by [`resolve`], in priority order.
 fn search_candidates(environment: &neati_platform::PlatformEnvironment) -> Vec<PathBuf> {
     // The stated PATH is the primary search path; the OS-owned tool roots below
     // stay host-derived, which is what "fall back to the platform search" means.

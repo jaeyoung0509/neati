@@ -716,7 +716,7 @@ alongside the reviewed-storage inventories, cancellation registries, workspace
 registry, plan store, and permanent-removal executor. Their methods acquire the gate
 themselves, so no command handler decides when a mutation may start:
 `CleanupService::{start_scan, create_delete_plan, execute_clean,
-quick_clean_safe}` and `StorageService::{scan_large_files,
+reviewed_quick_clean_safe}` and `StorageService::{scan_large_files,
 scan_developer_artifacts, installed_apps, inspect_app_uninstall,
 execute_removal_plan}` take it inside the service.
 
@@ -839,11 +839,10 @@ marked as unavailable until a native autostart integration is implemented.
 
 Tauri capabilities are split by window:
 
-- `capabilities/quick.json` grants read-oriented commands plus backend-owned
-  direct cleanup. The compatibility commands `quick_clean_safe` and
-  `reviewed_quick_clean_safe` use the backend's eligible Safe and Rebuild cache
-  set. The panel supplies the displayed scan ID and opaque item IDs, never paths
-  or strategies. Both paths permit verified items from a partial scan.
+- `capabilities/quick.json` grants read-oriented commands plus the one-button
+  Clean (#500): `preview_one_button_clean` holds a preview in the backend and
+  `execute_one_button_clean` runs exactly that preview by its opaque ID. The
+  panel never supplies paths, items or strategies.
 - `capabilities/main.json` additionally grants model deletion, Docker pruning,
   process termination, settings writes, power controls, Large Files inspection,
   app inspection, dedicated removal-plan execution, and development-listener
@@ -852,7 +851,8 @@ Tauri capabilities are split by window:
   below.
 
 `src-tauri/tests/capability_contract_tests.rs` holds the split to a contract
-rather than a convention: every grant must name a permission the build
+rather than a convention (and `src/test/ipcCallers.test.ts` fails when a command
+or its wrapper has no caller in the app, #551): every grant must name a permission the build
 generates, every registered command must be granted to the main window, and the
 quick window must equal a reviewed read-mostly allowlist that contains no
 mutating command. A grant the panel does not need fails the suite until it is

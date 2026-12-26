@@ -8,12 +8,13 @@ use crate::models::{
 };
 use crate::safety::Blacklist;
 use neati_platform::description::PlatformEnvironment;
+use neati_platform::unix_timestamp;
 #[cfg(not(target_os = "windows"))]
 use plist::Value;
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::UNIX_EPOCH;
 use sysinfo::{ProcessesToUpdate, System};
 use uuid::Uuid;
 
@@ -1263,13 +1264,6 @@ fn detect_install_source(path: &Path) -> AppInstallSource {
     } else {
         AppInstallSource::ApplicationBundle
     }
-}
-
-fn unix_timestamp() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs()
 }
 
 #[cfg(test)]

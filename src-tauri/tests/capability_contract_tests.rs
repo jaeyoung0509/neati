@@ -27,15 +27,12 @@ use std::path::{Path, PathBuf};
 /// a permission added to `capabilities/quick.json` has to be added here too —
 /// that edit is the review, and it is the only way past
 /// [`quick_window_grants_only_reviewed_read_mostly_permissions`].
-const QUICK_WINDOW_PERMISSIONS: [&str; 22] = [
+const QUICK_WINDOW_PERMISSIONS: [&str; 16] = [
     "allow-get-ai-usage",
     "allow-get-ai-provider-descriptors",
-    "allow-get-ai-control-quick-summary",
     "allow-get-agent-quick-summary",
     "allow-start-scan",
     "allow-get-last-scan",
-    "allow-quick-clean-safe",
-    "allow-reviewed-quick-clean-safe",
     // One-button Clean through the use case (#500): a backend-held preview,
     // then that preview by opaque id. No path, item id or strategy.
     "allow-preview-one-button-clean",
@@ -43,22 +40,19 @@ const QUICK_WINDOW_PERMISSIONS: [&str; 22] = [
     "allow-get-memory-metrics",
     "allow-get-cpu-metrics",
     "allow-get-battery-metrics",
-    "allow-get-disk-metrics",
     "allow-get-disk-volumes",
     "allow-get-awake-state",
     "allow-get-settings",
     "allow-get-platform-capabilities",
     "allow-get-platform-context",
     "allow-open-dashboard-window",
-    "allow-toggle-quick-panel",
-    "allow-get-app-version",
 ];
 
 /// Permissions that observe state or open a reviewed, non-authorizing shell
 /// surface. Together with [`MUTATING_PERMISSIONS`] this is an exhaustive
 /// partition of the generated command surface, so a new command cannot enter a
 /// capability file before its authority is classified here.
-const READ_ONLY_PERMISSIONS: [&str; 61] = [
+const READ_ONLY_PERMISSIONS: [&str; 57] = [
     "allow-suggest-developer-workspaces",
     "allow-cancel-developer-artifact-scan",
     "allow-cancel-large-file-scan",
@@ -69,16 +63,13 @@ const READ_ONLY_PERMISSIONS: [&str; 61] = [
     "allow-get-agent-quick-summary",
     "allow-get-ai-control-center",
     "allow-get-ai-control-git-diff",
-    "allow-get-ai-control-quick-summary",
     "allow-get-ai-runtime-health",
     "allow-get-ai-provider-descriptors",
     "allow-get-ai-usage",
-    "allow-get-app-version",
     "allow-get-awake-state",
     "allow-get-battery-metrics",
     "allow-get-cpu-metrics",
     "allow-get-diagnostics",
-    "allow-get-disk-metrics",
     "allow-get-disk-volumes",
     "allow-get-docker-status",
     "allow-get-installed-apps",
@@ -109,7 +100,6 @@ const READ_ONLY_PERMISSIONS: [&str; 61] = [
     "allow-start-temporary-storage-scan",
     "allow-start-scan",
     "allow-take-pending-navigation",
-    "allow-toggle-quick-panel",
     "allow-run-ai-safety-scan",
     // Reads the signed release manifest; nothing is downloaded or changed (#434).
     "allow-check-for-update",
@@ -143,7 +133,7 @@ const READ_ONLY_PERMISSIONS: [&str; 61] = [
 /// permission that a rename retires is caught by
 /// [`mutation_guards_name_permissions_the_build_generates`], so the list cannot
 /// rot into an empty set of comparisons.
-const MUTATING_PERMISSIONS: [&str; 47] = [
+const MUTATING_PERMISSIONS: [&str; 44] = [
     "allow-restore-developer-workspaces",
     "allow-add-suggested-developer-workspace",
     "allow-connect-openrouter-oauth",
@@ -170,8 +160,6 @@ const MUTATING_PERMISSIONS: [&str; 47] = [
     "allow-prepare-large-file-removal",
     "allow-preview-ai-recommendation",
     "allow-prune-docker-target",
-    "allow-quick-clean-safe",
-    "allow-reviewed-quick-clean-safe",
     "allow-register-developer-home-workspace",
     "allow-open-project-in-terminal",
     "allow-post-agent-event",
@@ -180,7 +168,6 @@ const MUTATING_PERMISSIONS: [&str; 47] = [
     "allow-request-stop-agent-session",
     "allow-save-ai-control-preferences",
     "allow-save-settings",
-    "allow-set-awake-rules",
     "allow-set-manual-awake",
     "allow-setup-agent-integration",
     "allow-start-large-file-scan",
@@ -200,27 +187,17 @@ const MUTATING_PERMISSIONS: [&str; 47] = [
 ];
 
 /// The quick panel's deliberately narrow mutating use case. The backend
-/// chooses direct-cleanup targets or validates displayed cache identities from
-/// its current scan; the panel cannot submit paths or strategies.
-const QUICK_WINDOW_MUTATING_PERMISSIONS: [&str; 3] = [
-    "allow-quick-clean-safe",
-    "allow-reviewed-quick-clean-safe",
-    "allow-execute-one-button-clean",
-];
+/// runs exactly a preview it holds; the panel cannot submit paths or strategies.
+const QUICK_WINDOW_MUTATING_PERMISSIONS: [&str; 1] = ["allow-execute-one-button-clean"];
 
 /// Registered commands the main window deliberately does not grant.
 ///
 /// The main window owns every workflow, so a command missing from
-/// `capabilities/main.json` is normally a defect — but `quick_clean_safe` has
-/// exactly one caller, the menu-bar panel, and the dashboard has no surface
-/// that reaches it. The identity-bound variant likewise belongs only to the
-/// panel. Granting either to `main` would widen that window's authority for a
-/// caller that does not exist, so the exemptions are recorded here. The
-/// one-button use case (#500) is the panel's too until the dashboard's Clean
-/// moves onto it.
-const MAIN_WINDOW_EXEMPT_PERMISSIONS: [&str; 4] = [
-    "allow-quick-clean-safe",
-    "allow-reviewed-quick-clean-safe",
+/// `capabilities/main.json` is normally a defect. The one-button use case
+/// (#500) is the panel's until the dashboard's Clean moves onto it: granting it
+/// to `main` now would widen that window's authority for a caller that does not
+/// exist.
+const MAIN_WINDOW_EXEMPT_PERMISSIONS: [&str; 2] = [
     "allow-preview-one-button-clean",
     "allow-execute-one-button-clean",
 ];

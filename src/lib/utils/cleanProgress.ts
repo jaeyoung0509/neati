@@ -68,8 +68,3 @@ export function cleanPhaseLabel(name: string, index: number, total: number): str
   if (total > 0) return `Starting cleanup · ${total} item${total === 1 ? '' : 's'}`;
   return 'Starting cleanup';
 }
-
-/** `Removing npm cache · 3 of 12 · 8 s`. */
-export function cleanProgressLabel(progress: CleanProgress, seconds: number): string {
-  return `${cleanPhaseLabel(progress.currentItem, progress.index, progress.total)} · ${formatElapsed(seconds)}`;
-}

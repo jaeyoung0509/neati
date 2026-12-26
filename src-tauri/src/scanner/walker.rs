@@ -156,24 +156,14 @@ impl CandidateFacts {
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_default();
         let structured_state = classify_structured_state(
-            PathFacts::new(&name, entry_kind).executable(is_executable(metadata)),
+            PathFacts::new(&name, entry_kind)
+                .executable(crate::safety::stale::is_executable(metadata)),
         );
         Self {
             entry_kind,
             structured_state,
         }
     }
-}
-
-#[cfg(unix)]
-fn is_executable(metadata: &fs::Metadata) -> bool {
-    use std::os::unix::fs::PermissionsExt;
-    metadata.permissions().mode() & 0o111 != 0
-}
-
-#[cfg(not(unix))]
-fn is_executable(_metadata: &fs::Metadata) -> bool {
-    false
 }
 
 /// Windows may report a missing child when its existing parent is a file.
@@ -1443,7 +1433,7 @@ impl DirectoryScanner {
             Some(stale) => format!(
                 "{} ({} of it has been inactive for at least {} days)",
                 signature.description,
-                format_bytes(stale.stale_bytes),
+                neati_core::byte_format::format_bytes(stale.stale_bytes),
                 min_age_days
             ),
             None if age.satisfied => format!(
@@ -1959,30 +1949,6 @@ pub struct TreeStats {
     /// Entries the walk did not account for: excluded, blacklisted, protected,
     /// unreadable, or beyond the depth limit.
     pub skipped_entries: u64,
-}
-
-fn format_bytes(bytes: u64) -> String {
-    const KIB: f64 = 1024.0;
-    const MIB: f64 = 1024.0 * KIB;
-    const GIB: f64 = 1024.0 * MIB;
-    const TIB: f64 = 1024.0 * GIB;
-
-    let b = bytes as f64;
-    let (val, unit) = if b >= TIB {
-        (b / TIB, "TB")
-    } else if b >= GIB {
-        (b / GIB, "GB")
-    } else if b >= MIB {
-        (b / MIB, "MB")
-    } else if b >= KIB {
-        (b / KIB, "KB")
-    } else {
-        return format!("{bytes} B");
-    };
-
-    let formatted = format!("{val:.1}");
-    let trimmed = formatted.strip_suffix(".0").unwrap_or(&formatted);
-    format!("{trimmed} {unit}")
 }
 
 #[cfg(test)]

@@ -36,6 +36,7 @@
 
 pub mod artifact_ownership;
 pub mod capabilities;
+pub mod clock;
 pub mod description;
 pub mod environment;
 pub mod file_ops;
@@ -52,6 +53,7 @@ pub mod system_actions;
 pub mod temporary_storage;
 pub mod trash;
 pub use capabilities::NativePlatformCapabilities;
+pub use clock::unix_timestamp;
 pub use description::{
     EnvironmentFixture, EnvironmentShape, KnownFolder, PlatformEnvironment, ProfileShape,
     ToolResolution, VolumeIdentity,

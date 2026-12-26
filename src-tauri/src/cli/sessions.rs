@@ -9,6 +9,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use neati_core::byte_format::format_bytes;
 use serde::Serialize;
 
 use crate::agent_sessions::SessionCancel;
@@ -18,7 +19,7 @@ use crate::models::{
 use crate::services::agent_sessions::ports::{SessionLibrary, SessionSelection};
 
 use super::args::{SessionExportOptions, SessionImportOptions};
-use super::output::{display_path, format_bytes, print_json, Progress};
+use super::output::{display_path, print_json, Progress};
 
 /// A path the person typed, made absolute against the working folder.
 pub fn absolute(path: &str, working_directory: Option<&Path>) -> Result<PathBuf, String> {

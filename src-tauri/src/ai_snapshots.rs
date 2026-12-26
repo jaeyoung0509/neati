@@ -22,6 +22,7 @@ use crate::agent_activity::AgentActivityRegistry;
 use crate::collection::{activity_request_key, usage_request_key, Admission, SingleFlight};
 use crate::models::{AiProviderUsage, AiUsageSnapshot, ProviderId};
 use crate::runtime_metrics::RuntimeMetrics;
+use neati_platform::unix_timestamp;
 
 const USAGE_CACHE_TTL_SECS: u64 = 60;
 
@@ -57,13 +58,6 @@ fn supervise_collection<T, P>(
         }
         flight.complete(&entry, result).await;
     });
-}
-
-fn unix_timestamp() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs()
 }
 
 fn usage_cache_hit(

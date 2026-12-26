@@ -254,7 +254,7 @@ impl AutomaticClean {
             "Permanently removed {} {} ({}).",
             run.removed,
             if run.removed == 1 { "item" } else { "items" },
-            format_bytes(run.reclaimed_bytes)
+            neati_core::byte_format::format_bytes(run.reclaimed_bytes)
         );
         if run.failed > 0 {
             body.push_str(&format!(
@@ -277,21 +277,6 @@ fn failed_run(now: u64, error: String) -> AutomaticCleanRun {
     }
 }
 
-fn format_bytes(bytes: u64) -> String {
-    const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
-    let mut value = bytes as f64;
-    let mut unit = 0;
-    while value >= 1024.0 && unit < UNITS.len() - 1 {
-        value /= 1024.0;
-        unit += 1;
-    }
-    if unit == 0 {
-        format!("{bytes} B")
-    } else {
-        format!("{value:.1} {}", UNITS[unit])
-    }
-}
-
 /// How often the app checks. A check reads the settings and, while Automatic
 /// Clean is off, does nothing else.
 pub const CHECK_INTERVAL: Duration = Duration::from_secs(15 * 60);
@@ -304,7 +289,7 @@ pub fn spawn(automatic: Arc<AutomaticClean>) {
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(FIRST_CHECK_DELAY).await;
         loop {
-            automatic.tick(crate::services::ports::unix_now()).await;
+            automatic.tick(neati_platform::unix_timestamp()).await;
             tokio::time::sleep(CHECK_INTERVAL).await;
         }
     });

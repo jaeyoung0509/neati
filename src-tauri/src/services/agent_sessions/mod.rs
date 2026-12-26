@@ -29,7 +29,7 @@ use crate::models::{
     AgentSessionInventory, ProjectFolderState, SessionBundleEntry, SessionBundleProject,
     SessionExportOutcome, SessionImportOutcome, SessionRemap,
 };
-use crate::services::ports::{unix_now, PortFuture};
+use crate::services::ports::PortFuture;
 
 use ports::{BundleReview, ExportSelection, SessionLibrary, SessionSelection};
 
@@ -176,7 +176,11 @@ impl SessionLibrary for AgentSessionLibrary {
             blocking(
                 move || {
                     let discovery = discover(&roots, &limits, &cancel);
-                    Ok(project_inventory(&discovery, unix_now(), &*folder_state))
+                    Ok(project_inventory(
+                        &discovery,
+                        neati_platform::unix_timestamp(),
+                        &*folder_state,
+                    ))
                 },
                 "agent session inventory",
             )

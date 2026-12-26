@@ -36,7 +36,7 @@ use crate::services::settings_service::{
     SettingsAuthority, SettingsChange, SettingsChangeReaction,
 };
 use crate::services::StorageService;
-use neati_platform::{PlatformCapabilitiesProvider, PlatformEnvironment};
+use neati_platform::{unix_timestamp, PlatformCapabilitiesProvider, PlatformEnvironment};
 
 /// Resolves a user root against the environment the process was described by,
 /// never the host's.
@@ -52,13 +52,6 @@ fn lock_control(state: &Arc<Mutex<AiControlCenterState>>) -> MutexGuard<'_, AiCo
     state
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
-}
-
-fn unix_timestamp() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs()
 }
 
 /// How long a freshly observed Control Center snapshot answers without work.

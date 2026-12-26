@@ -167,18 +167,6 @@ fn entry_kind_of(metadata: &std::fs::Metadata) -> EntryKind {
     }
 }
 
-/// Whether the platform marked this entry executable.
-#[cfg(unix)]
-fn is_executable(metadata: &std::fs::Metadata) -> bool {
-    use std::os::unix::fs::PermissionsExt;
-    metadata.permissions().mode() & 0o111 != 0
-}
-
-#[cfg(not(unix))]
-fn is_executable(_metadata: &std::fs::Metadata) -> bool {
-    false
-}
-
 /// Whether `path` sits on a different device than its parent, which makes it a
 /// mount boundary rather than a cache directory.
 ///
@@ -224,7 +212,7 @@ pub(crate) fn structured_descendant_with_policy(
             .map(|name| name.to_string_lossy())
             .unwrap_or_default();
         let facts = PathFacts::new(&name, kind)
-            .executable(kind == EntryKind::File && is_executable(&metadata));
+            .executable(kind == EntryKind::File && super::stale::is_executable(&metadata));
         if let Some(structured) = classify_structured_state(facts) {
             if !policy.permits(structured) {
                 return Ok(Some((current, structured)));
@@ -663,7 +651,7 @@ pub fn structured_state_at(path: &Path) -> Option<(StructuredStateKind, EntryKin
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_default();
     let facts = PathFacts::new(&name, entry_kind)
-        .executable(entry_kind == EntryKind::File && is_executable(&metadata));
+        .executable(entry_kind == EntryKind::File && super::stale::is_executable(&metadata));
     classify_structured_state(facts).map(|kind| (kind, entry_kind))
 }
 

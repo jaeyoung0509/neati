@@ -146,7 +146,7 @@ pub fn spawn(alerts: Arc<UsageAlerts>) {
             let alerts = alerts.clone();
             // The check may write the small state file.
             let _ = tauri::async_runtime::spawn_blocking(move || {
-                alerts.tick(crate::services::ports::unix_now());
+                alerts.tick(neati_platform::unix_timestamp());
             })
             .await;
         }

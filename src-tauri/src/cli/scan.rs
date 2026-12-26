@@ -6,6 +6,7 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
+use neati_core::byte_format::format_bytes;
 use serde::Serialize;
 
 use crate::models::CleanupEligibility;
@@ -17,7 +18,7 @@ use crate::services::one_button_clean::selection::{
 };
 
 use super::clean::{plural, RefusalJson};
-use super::output::{display_path, format_bytes, print_json, Progress};
+use super::output::{display_path, print_json, Progress};
 
 pub struct Inventory<'a> {
     pub use_case: &'a dyn CleanUseCase,

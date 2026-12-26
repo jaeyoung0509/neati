@@ -68,7 +68,7 @@ impl super::CleanupService {
                     .get()
                     .filter(|scan| scan.scan_id == scan_id)
                     .ok_or("The scan changed. Scan again before quitting apps.")?;
-                scan.validate_for_cleanup(&scan_id, super::cleanup_service::unix_timestamp())
+                scan.validate_for_cleanup(&scan_id, neati_platform::unix_timestamp())
                     .map_err(|error| error.to_string())?;
                 let ids: HashSet<_> = item_ids.into_iter().collect();
                 let mut apps: BTreeMap<String, (Vec<MemoryLeaseMember>, Vec<String>)> =

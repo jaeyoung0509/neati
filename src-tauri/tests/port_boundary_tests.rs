@@ -197,7 +197,13 @@ fn usage_alerts_read_only_the_cached_snapshot() {
         .cloned()
         .collect();
     let mut forbidden = CONCRETE_SERVICES.to_vec();
-    forbidden.extend(["tauri", "std::fs", "SystemTime", "unix_now", "notify("]);
+    forbidden.extend([
+        "tauri",
+        "std::fs",
+        "SystemTime",
+        "unix_timestamp",
+        "notify(",
+    ]);
     let found = offenders(&decision, &forbidden);
     assert!(
         found.is_empty(),

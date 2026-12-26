@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
-  import { AlertCircle, CheckSquare, Square, Trash2 } from '@lucide/svelte';
+  import { CheckSquare, Square, Trash2 } from '@lucide/svelte';
   import type { DeveloperArtifactScanResult } from '../../lib/models/types';
   import Button from '../../lib/components/Button.svelte';
   import Card from '../../lib/components/Card.svelte';
@@ -20,10 +20,10 @@
   import { developerArtifactKindLabel, isFrameworkOutput } from '../../lib/utils/developerArtifactKinds';
   import { formatBytes } from '../../lib/utils/format';
   import { countLabel, planSizeLabel } from '../../lib/utils/removalPlan';
+  import InlineNotice from '../../lib/components/InlineNotice.svelte';
   import TemporaryStorageView from './TemporaryStorageView.svelte';
 
   interface Props {
-    onBack: () => void;
     /**
      * The last scan result, when the route reopens this view with one. It seeds
      * the review list and the uninspected notice so a partial scan is explained
@@ -84,17 +84,11 @@
   <ProjectFoldersPanel {folders} {review} {askForFirst} />
 
   {#if review.error}
-    <div class="flex items-center gap-2.5 rounded-xl border status-chip-destructive p-3.5 text-meta text-destructive">
-      <AlertCircle size={16} class="shrink-0" />
-      <span>{review.error}</span>
-    </div>
+    <InlineNotice variant="destructive" message={review.error} />
   {/if}
 
   {#if revealError}
-    <div role="alert" class="flex items-center gap-2.5 rounded-xl border status-chip-destructive p-3.5 text-meta text-destructive">
-      <AlertCircle size={16} class="shrink-0" />
-      <span>{revealError}</span>
-    </div>
+    <InlineNotice variant="destructive" message={revealError} />
   {/if}
 
   {#if review.uninspected.length > 0}

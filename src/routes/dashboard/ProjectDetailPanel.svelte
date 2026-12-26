@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { describeError } from '../../lib/utils/errors';
+  import { onDestroy } from 'svelte';
   import {
     ArrowLeft,
     Bot,
@@ -11,14 +11,10 @@
     Square,
     Terminal,
   } from '@lucide/svelte';
-  import type {
-    AgentActivityStatus,
-    AgentEvidence,
-    AgentSession,
-    AttentionReason,
-    ProjectContext,
-  } from '../../lib/models/types';
+  import type { ProjectContext } from '../../lib/models/types';
   import { agentActivityStore } from '../../lib/stores/agentActivity.svelte';
+  import { SessionStopStore } from '../../lib/stores/sessionStop.svelte';
+  import { attentionBadge, evidenceBadge, sessionDuration, statusBadge } from '../../lib/utils/agentSessionLabels';
   import LoadingActionContent from '../../lib/components/LoadingActionContent.svelte';
   import { platformCapabilitiesStore } from '../../lib/stores/platformCapabilities.svelte';
   import { platformContextStore } from '../../lib/stores/platformContext.svelte';
@@ -37,81 +33,12 @@
 
   let { project, onBack, onNavigateTab }: Props = $props();
   let isWindows = $derived(platformCapabilitiesStore.capabilities?.platform === 'windows');
-  let stoppingSessionIds = $state<Set<string>>(new Set());
-  let actionFeedback = $state<string | null>(null);
+  const stops = new SessionStopStore({
+    stop: (sessionId, leaseId) => agentActivityStore.stopSession(sessionId, leaseId),
+    forcedStop: () => isWindows,
+  });
+  onDestroy(() => stops.dispose());
   let revealError = $state<string | null>(null);
-
-  function evidenceBadge(evidence: AgentEvidence) {
-    if (evidence === 'vendor_confirmed' || evidence === 'vendor_event' || evidence === 'vendor_protocol') {
-      return { label: 'Vendor confirmed', variant: 'success' as const };
-    }
-    if (evidence === 'heuristic') {
-      return { label: 'Heuristic', variant: 'warning' as const };
-    }
-    return { label: 'Process observed', variant: 'secondary' as const };
-  }
-
-  function statusBadge(status: AgentActivityStatus) {
-    switch (status) {
-      case 'working':
-      case 'active':
-        return { label: 'Working', variant: 'success' as const };
-      case 'waiting_for_user':
-      case 'waiting':
-        return { label: 'Waiting for User', variant: 'warning' as const };
-      case 'starting':
-        return { label: 'Starting', variant: 'secondary' as const };
-      case 'idle':
-        return { label: 'Idle', variant: 'secondary' as const };
-      case 'possibly_inactive':
-        return { label: 'Possibly Inactive', variant: 'warning' as const };
-      case 'exited':
-      case 'finished':
-        return { label: 'Exited', variant: 'outline' as const };
-      default:
-        return { label: 'Unknown', variant: 'outline' as const };
-    }
-  }
-
-  function attentionBadge(reason: AttentionReason | null) {
-    if (!reason) return null;
-    switch (reason) {
-      case 'approval':
-        return { label: 'Approval Needed', variant: 'destructive' as const };
-      case 'input':
-        return { label: 'Input Needed', variant: 'warning' as const };
-      case 'turn_complete':
-        return { label: 'Turn Complete', variant: 'success' as const };
-      case 'inactivity':
-        return { label: 'Possibly Inactive', variant: 'warning' as const };
-    }
-  }
-
-  function duration(seconds: number) {
-    const hours = Math.floor(seconds / 3600);
-    const minutes = Math.floor((seconds % 3600) / 60);
-    return hours > 0 ? `${hours}h ${minutes}m` : `${Math.max(minutes, 1)}m`;
-  }
-
-  async function handleStopSession(session: AgentSession) {
-    if (!session.can_stop || !session.stop_lease_id) return;
-    stoppingSessionIds.add(session.id);
-    stoppingSessionIds = new Set(stoppingSessionIds);
-    try {
-      await agentActivityStore.stopSession(session.id, session.stop_lease_id);
-      actionFeedback = isWindows
-        ? `Requested forced stop for ${session.tool_name}. Windows termination cannot be guaranteed graceful.`
-        : `Sent graceful stop (SIGTERM) to ${session.tool_name}.`;
-    } catch (err) {
-      actionFeedback = `Stop failed: ${describeError(err)}`;
-    } finally {
-      stoppingSessionIds.delete(session.id);
-      stoppingSessionIds = new Set(stoppingSessionIds);
-      setTimeout(() => {
-        actionFeedback = null;
-      }, 5000);
-    }
-  }
 
   function handleShowInFileManager(path: string) {
     revealError = null;
@@ -213,9 +140,9 @@
     </div>
   </Card>
 
-  {#if actionFeedback}
+  {#if stops.feedback}
     <div role="status" class="rounded-xl border border-primary/20 bg-primary/5 px-4 py-3 text-meta text-primary">
-      {actionFeedback}
+      {stops.feedback}
     </div>
   {/if}
 
@@ -267,18 +194,18 @@
                 <Button
                   variant="destructive"
                   size="sm"
-                  disabled={stoppingSessionIds.has(session.id)}
-                  onclick={() => handleStopSession(session)}
+                  disabled={stops.isStopping(session.id)}
+                  onclick={() => stops.stop(session)}
                   title={isWindows ? 'Request forced stop of agent process (Windows)' : 'Send graceful SIGTERM to agent process'}
                 >
                   <Square size={11} class="fill-current" />
-                  {stoppingSessionIds.has(session.id) ? 'Stopping...' : 'Stop'}
+                  {stops.isStopping(session.id) ? 'Stopping...' : 'Stop'}
                 </Button>
               {/if}
             </div>
 
             <div class="mt-4 pt-3 border-t border-border/50 grid grid-cols-3 gap-2 text-caption text-muted-foreground font-mono">
-              <div>Elapsed: <span class="text-foreground">{duration(session.elapsed_seconds)}</span></div>
+              <div>Elapsed: <span class="text-foreground">{sessionDuration(session.elapsed_seconds)}</span></div>
               <div>CPU: <span class="text-foreground">{session.cpu_percent?.toFixed(1) ?? '0.0'}%</span></div>
               <div>Memory: <span class="text-foreground">{formatBytes(session.memory_bytes)}</span></div>
             </div>

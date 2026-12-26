@@ -1,10 +1,11 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
   import type { DiagnosticsSnapshot, EnvironmentReport } from '../../models/types';
   import { settingsStore } from '../../stores/settings.svelte';
   import { frontendErrorStore } from '../../stores/frontendErrors.svelte';
   import { platformContextStore } from '../../stores/platformContext.svelte';
   import { describeError } from '../../utils/errors';
+  import { TimedValue } from '../../utils/timedValue.svelte';
   import { LOG_DIRECTORY_FALLBACK } from '../../utils/platformCopy';
   import { tauriGetDiagnostics, tauriOpenLogsFolder, tauriRunEnvironmentSelfCheck } from '../../utils/tauri';
   import Button from '../Button.svelte';
@@ -17,7 +18,8 @@
   let { issueUrl = null }: { issueUrl?: string | null } = $props();
 
   let diagnosticsData = $state<DiagnosticsSnapshot | null>(null);
-  let copiedDiagnostics = $state(false);
+  const copiedDiagnostics = new TimedValue<true>(2500);
+  onDestroy(() => copiedDiagnostics.dispose());
   // The same self-check the `--doctor` command line runs, so a user who cannot
   // open a terminal can still see which invariant failed on their machine.
   let selfCheck = $state<EnvironmentReport | null>(null);
@@ -47,10 +49,7 @@
       diagnosticsData = await tauriGetDiagnostics();
       if (typeof navigator !== 'undefined' && navigator.clipboard) {
         await navigator.clipboard.writeText(JSON.stringify(diagnosticsData, null, 2));
-        copiedDiagnostics = true;
-        setTimeout(() => {
-          copiedDiagnostics = false;
-        }, 2500);
+        copiedDiagnostics.show(true);
       }
     } catch (e) {
       settingsStore.error = describeError(e, 'Failed to export diagnostics');
@@ -100,7 +99,7 @@
       </Button>
       <Button variant="secondary" size="sm" onclick={handleExportDiagnostics}>
         <FileText size={14} />
-        <span>{copiedDiagnostics ? 'Diagnostics copied' : 'Copy diagnostics'}</span>
+        <span>{copiedDiagnostics.current ? 'Diagnostics copied' : 'Copy diagnostics'}</span>
       </Button>
       <Button
         variant="secondary"

@@ -26,12 +26,6 @@
   import { canReveal, revealUnavailableReason, runReveal } from '../../lib/utils/reveal';
   import { CheckSquare, FileSearch, FolderOpen, RefreshCw, Square, Trash2, X } from '@lucide/svelte';
 
-  interface Props {
-    onBack: () => void;
-  }
-
-  let { onBack }: Props = $props();
-
   onMount(() => {
     void platformContextStore.load();
   });

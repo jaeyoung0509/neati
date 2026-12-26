@@ -31,7 +31,7 @@ describe('developer artifact review workflow', () => {
     await expect(mockStorageApi.prepareDeveloperArtifactCleanup(result.scan_id, [whole.id])).resolves.toMatchObject({ allocated_size: whole.allocated_bytes, item_count: 1 });
     await expect(mockStorageApi.prepareDeveloperArtifactCleanup(result.scan_id, [whole.id, child.id])).rejects.toThrow('overlap');
     await expect(mockStorageApi.prepareDeveloperArtifactCleanup(result.scan_id, [custom.id])).rejects.toThrow('unavailable');
-    const body = render(DeveloperArtifactsView, { props: { onBack: () => undefined, initialResult: { ...result, items: [whole, child, custom] } } }).body;
+    const body = render(DeveloperArtifactsView, { props: { initialResult: { ...result, items: [whole, child, custom] } } }).body;
     expect(body).toContain('generated/site');
     expect(body).toContain('Observed output · no cleanup scope');
     expect(body).toContain('whole folder or generated child');
@@ -101,7 +101,7 @@ describe('developer artifact review workflow', () => {
     for (const item of observations) {
       await expect(mockStorageApi.prepareDeveloperArtifactCleanup(result.scan_id, [item.id])).rejects.toThrow('cleanup is unavailable');
     }
-    const rendered = render(DeveloperArtifactsView, { props: { onBack: () => undefined, initialResult: result } });
+    const rendered = render(DeveloperArtifactsView, { props: { initialResult: result } });
     expect(rendered.body).toContain('SvelteKit output');
     expect(rendered.body).toContain('Next.js output');
     expect(rendered.body).toContain('Observed only · cleanup unavailable');
@@ -115,7 +115,7 @@ describe('developer artifact review workflow', () => {
     expect(blocked.ownership).toMatchObject({ state: 'incomplete', reason: 'unreadable_metadata' });
     expect(blocked.logical_bytes).toBeGreaterThan(0);
     const forgedStatus = { ...blocked, status: 'measurement_incomplete' as const };
-    const rendered = render(DeveloperArtifactsView, { props: { onBack: () => undefined, initialResult: { ...result, items: [forgedStatus] } } });
+    const rendered = render(DeveloperArtifactsView, { props: { initialResult: { ...result, items: [forgedStatus] } } });
     expect(rendered.body).toContain('disabled');
     expect(rendered.body).toContain('Partial measurement');
   });
@@ -129,7 +129,7 @@ describe('developer artifact review workflow', () => {
       const preview = await mockStorageApi.prepareDeveloperArtifactCleanup(result.scan_id, [child.id]);
       expect(preview).toMatchObject({ item_count: 1, allocated_size: child.allocated_bytes });
     }
-    const body = render(DeveloperArtifactsView, { props: { onBack: () => undefined, initialResult: result } }).body;
+    const body = render(DeveloperArtifactsView, { props: { initialResult: result } }).body;
     expect(body).toContain('Next.js Webpack build cache'); expect(body).toContain('SvelteKit generated types');
     expect(body).toContain('parent deployment and offline output stay');
     expect(body).toContain('Observed only · cleanup unavailable');
@@ -155,7 +155,7 @@ describe('developer artifact review workflow', () => {
   });
 
   it('asks for the projects folder first, and nothing else, until there is one (#548)', () => {
-    const body = render(DeveloperArtifactsView, { props: { onBack: () => undefined } }).body;
+    const body = render(DeveloperArtifactsView).body;
     expect(body).toMatch(/<h1[^>]*>Projects<\/h1>/);
     expect(body).toContain('Source code, manifests and lockfiles are never removed.');
     // Preselection exists since #494; the old "nothing selected" badge was untrue.
@@ -165,7 +165,7 @@ describe('developer artifact review workflow', () => {
 
   it('says what is preselected, supported and out of scope once folders are scanned', async () => {
     const result = await mockStorageApi.startDeveloperArtifactScan(['workspace-myproject'], () => undefined);
-    const body = render(DeveloperArtifactsView, { props: { onBack: () => undefined, initialResult: result } }).body;
+    const body = render(DeveloperArtifactsView, { props: { initialResult: result } }).body;
     expect(body).toContain('Idle build output is preselected. You review before anything is deleted.');
     expect(body).toContain('System, credential and media folders are never scanned.');
   });
@@ -176,7 +176,7 @@ describe('developer artifact review workflow', () => {
       () => undefined
     );
     const rendered = render(DeveloperArtifactsView, {
-      props: { onBack: () => undefined, initialResult: result },
+      props: { initialResult: result },
     });
 
     expect(rendered.body).toContain('developer-artifact-list');
@@ -203,7 +203,6 @@ describe('developer artifact review workflow', () => {
   it('renders a refused folder notice with its reason and an actionable rescan', () => {
     const rendered = render(DeveloperArtifactsView, {
       props: {
-        onBack: () => undefined,
         initialResult: {
           scan_id: 'mock-developer-scan-downloads',
           items: [],
@@ -240,7 +239,6 @@ describe('developer artifact review workflow', () => {
   it('omits the permission guidance for an unreadable folder that a retry cannot include', () => {
     const rendered = render(DeveloperArtifactsView, {
       props: {
-        onBack: () => undefined,
         initialResult: {
           scan_id: 'mock-developer-scan-unreadable',
           items: [],

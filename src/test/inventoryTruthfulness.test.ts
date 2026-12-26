@@ -358,7 +358,6 @@ describe('Inventory Truthfulness (#196)', () => {
     it('renders lower bound prefix ≥ for partial app in installed list', () => {
       const rendered = render(ApplicationsView, {
         props: {
-          onBack: vi.fn(),
           initialApps: [partialApp, freshApp],
         },
       });
@@ -371,7 +370,6 @@ describe('Inventory Truthfulness (#196)', () => {
     it('does not render lower bound prefix ≥ when app has quality partial but size_quality fresh', () => {
       const rendered = render(ApplicationsView, {
         props: {
-          onBack: vi.fn(),
           initialApps: [metadataPartialApp],
         },
       });
@@ -406,7 +404,6 @@ describe('Inventory Truthfulness (#196)', () => {
 
       const rendered = render(ApplicationsView, {
         props: {
-          onBack: vi.fn(),
           initialApps: [partialApp],
           initialInspection: inspection,
         },
@@ -441,7 +438,6 @@ describe('Inventory Truthfulness (#196)', () => {
 
       const rendered = render(ApplicationsView, {
         props: {
-          onBack: vi.fn(),
           initialApps: [partialApp],
           initialInspection: inspection,
           initialPlan: plan,
@@ -466,7 +462,6 @@ describe('Inventory Truthfulness (#196)', () => {
 
       const rendered = render(ApplicationsView, {
         props: {
-          onBack: vi.fn(),
           initialApps: [freshApp],
           initialRemovalResult: trashResult,
         },
@@ -480,7 +475,6 @@ describe('Inventory Truthfulness (#196)', () => {
       // 1. Complete empty
       let rendered = render(ApplicationsView, {
         props: {
-          onBack: vi.fn(),
           initialApps: [],
           initialInventoryQuality: 'fresh',
         },
@@ -492,7 +486,6 @@ describe('Inventory Truthfulness (#196)', () => {
       // 2. Incomplete empty
       rendered = render(ApplicationsView, {
         props: {
-          onBack: vi.fn(),
           initialApps: [],
           initialInventoryQuality: 'partial',
           initialSkippedEntryCount: 3,
@@ -505,7 +498,6 @@ describe('Inventory Truthfulness (#196)', () => {
       // 3. Unavailable empty
       rendered = render(ApplicationsView, {
         props: {
-          onBack: vi.fn(),
           initialApps: [],
           initialInventoryQuality: 'unavailable',
           initialIncompleteReasons: ['Permission denied'],

@@ -32,10 +32,10 @@ const VIEW_PROPS: Record<string, Record<string, unknown>> = {
   projects: { onNavigateTab: noop },
   ai_control: { onNavigateTab: noop },
   settings: { onCategory: noop, onNavigate: noop },
-  'developer-artifacts': { onBack: noop },
-  'large-files': { onBack: noop },
-  applications: { onBack: noop },
-  disks: { onReviewCategory: noop, onBack: noop },
+  'developer-artifacts': {},
+  'large-files': {},
+  applications: {},
+  disks: { onReviewCategory: noop },
 };
 
 afterEach(() => platformCapabilitiesStore.reset());

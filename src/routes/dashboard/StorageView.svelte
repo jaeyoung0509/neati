@@ -328,15 +328,15 @@
   >
   {#if activeSecondaryTab === 'developer-artifacts'}
     <LazyView view={lazyStorageViews['developer-artifacts']}>
-      {#snippet children(DeveloperArtifactsView)}<DeveloperArtifactsView onBack={() => handleTabClick('cleanup')} />{/snippet}
+      {#snippet children(DeveloperArtifactsView)}<DeveloperArtifactsView />{/snippet}
     </LazyView>
   {:else if activeSecondaryTab === 'large-files'}
     <LazyView view={lazyStorageViews['large-files']}>
-      {#snippet children(LargeFilesView)}<LargeFilesView onBack={() => handleTabClick('cleanup')} />{/snippet}
+      {#snippet children(LargeFilesView)}<LargeFilesView />{/snippet}
     </LazyView>
   {:else if activeSecondaryTab === 'applications'}
     <LazyView view={lazyStorageViews.applications}>
-      {#snippet children(ApplicationsView)}<ApplicationsView onBack={() => handleTabClick('cleanup')} />{/snippet}
+      {#snippet children(ApplicationsView)}<ApplicationsView />{/snippet}
     </LazyView>
   {:else if activeSecondaryTab === 'disks'}
     <LazyView view={lazyStorageViews.disks}>
@@ -346,7 +346,6 @@
             activeSecondaryTab = 'cleanup';
             onSelectCategory(cat);
           }}
-          onBack={() => handleTabClick('cleanup')}
         />
       {/snippet}
     </LazyView>

@@ -153,7 +153,7 @@ describe('uninstall confirmation (#561)', () => {
     platformCapabilitiesStore.capabilities = await mockApi.getPlatformCapabilities();
     const { body } = render(ApplicationsView, {
       props: {
-        onBack: vi.fn(), initialApps: [app('a')], initialPlan: preview(2),
+        initialApps: [app('a')], initialPlan: preview(2),
         initialInspection: inspected(app('a'), [related('one')]),
       },
     });

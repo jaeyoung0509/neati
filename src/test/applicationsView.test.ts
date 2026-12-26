@@ -13,7 +13,7 @@ describe('ApplicationsView responsive layout contract', () => {
       platform: 'windows',
       app_uninstall: { status: 'unavailable', reason: 'Use Windows Settings to uninstall applications.' },
     };
-    const { body } = render(ApplicationsView, { props: { onBack: vi.fn() } });
+    const { body } = render(ApplicationsView);
     expect(body).toContain('Use Windows Settings to uninstall applications.');
     expect(body).not.toContain('Moves to Trash, never permanently deletes');
     expect(body).not.toContain('/Applications and ~/Applications');
@@ -26,7 +26,7 @@ describe('ApplicationsView responsive layout contract', () => {
       installed_apps: { status: 'unavailable', reason: 'Windows application inventory is not supported. Use Windows Settings.' },
       app_uninstall: { status: 'unavailable', reason: 'Use Windows Settings to uninstall applications.' },
     };
-    const { body } = render(ApplicationsView, { props: { onBack: vi.fn() } });
+    const { body } = render(ApplicationsView);
     expect(body).toContain('Applications unavailable');
     expect(body).toContain('Windows application inventory is not supported. Use Windows Settings.');
   });
@@ -38,14 +38,13 @@ describe('ApplicationsView responsive layout contract', () => {
       installed_apps: { status: 'read_only', reason: 'Inspection only' },
       app_uninstall: { status: 'unavailable', reason: 'Use Windows Settings to uninstall applications.' },
     };
-    const { body } = render(ApplicationsView, { props: { onBack: vi.fn() } });
+    const { body } = render(ApplicationsView);
     expect(body).not.toContain('Applications unavailable');
     expect(body).toContain('Uninstallation unavailable');
   });
   it('bounds the inventory and reserves a desktop detail pane at the 960px baseline', () => {
     const rendered = render(ApplicationsView, {
       props: {
-        onBack: vi.fn(),
       },
     });
 

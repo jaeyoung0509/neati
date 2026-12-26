@@ -30,7 +30,6 @@
   import { AppWindow, FolderOpen, RefreshCw, Search, ShieldAlert, ShieldCheck } from '@lucide/svelte';
 
   interface Props {
-    onBack: () => void;
     /** A seeded inventory counts as an answer; without one the first read is pending. */
     initialApps?: InstalledApp[];
     initialInventoryQuality?: ObservationQuality;
@@ -42,7 +41,6 @@
   }
 
   let {
-    onBack,
     initialApps,
     initialInventoryQuality = 'fresh',
     initialSkippedEntryCount = 0,
@@ -442,7 +440,7 @@
                   Only high-confidence exact bundle matches are selected by default.
                 </p>
               </div>
-              <span class="text-caption text-muted-foreground font-mono">
+              <span class="shrink-0 whitespace-nowrap text-caption text-muted-foreground font-mono">
                 {review.selectedRelatedIds.length} selected
               </span>
             </div>

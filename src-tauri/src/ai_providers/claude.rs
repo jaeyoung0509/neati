@@ -154,15 +154,16 @@ pub fn parse_claude_usage(text: &str, now: jiff::Timestamp) -> Vec<UsageWindow> 
                 None => continue,
             },
         };
-        let (amount, reset) = match value.split_once('·') {
-            Some((amount, reset)) => (amount.trim(), Some(reset.trim())),
-            None => (value.trim(), None),
-        };
+        // Claude states facts between `·`; only the first and the one that names
+        // a reset are read, so `3h 5m of 5h` or `day 5 of 7` between them (#570)
+        // changes nothing.
+        let mut segments = value.split('·').map(str::trim);
+        let amount = segments.next().unwrap_or_default();
         let Some(used_percent) = used_percent(amount) else {
             continue;
         };
-        let resets_at = reset
-            .and_then(|reset| reset.strip_prefix("resets "))
+        let resets_at = segments
+            .find_map(|segment| segment.strip_prefix("resets "))
             .and_then(|reset| parse_reset(reset, now));
         windows.push((
             order,
@@ -320,6 +321,27 @@ Last 24h · 196 requests · 3 sessions\n  48%  Start fresh when you switch tasks
     fn the_usage_tips_below_the_limits_are_not_windows() {
         let windows = parse_claude_usage(ANSWER, at("2026-11-29T08:40:00Z"));
         assert!(windows.iter().all(|w| w.used_percent != 48.0));
+    }
+
+    /// The answer Claude Code gives since December 2026 (#570).
+    #[test]
+    fn facts_between_the_percentage_and_the_reset_do_not_hide_the_reset() {
+        let windows = parse_claude_usage(
+            "Current session: 19% used · 3h 5m of 5h · resets Dec 26 at 4:10pm (Asia/Seoul)\n\
+             Current week (all models): 21% used · day 5 of 7 · resets Dec 29 at 2pm (Asia/Seoul)\n\
+             Current week (Fable): 0% used · day 5 of 7",
+            at("2026-12-26T05:00:00Z"),
+        );
+        let resets: Vec<Option<u64>> = windows.iter().map(|w| w.resets_at).collect();
+        assert_eq!(
+            resets,
+            [
+                Some(at("2026-12-26T07:10:00Z").as_second() as u64),
+                Some(at("2026-12-29T05:00:00Z").as_second() as u64),
+                None,
+            ]
+        );
+        assert_eq!(windows[0].used_percent, 19.0);
     }
 
     #[test]

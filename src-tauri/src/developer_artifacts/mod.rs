@@ -519,7 +519,7 @@ impl DeveloperArtifactScanner {
                     if record.artifact.status != DeveloperArtifactStatus::Complete {
                         skipped_entries = skipped_entries.saturating_add(1);
                     }
-                    let artifact = record.artifact.clone();
+                    let artifact = record.artifact.clone().with_review_state();
                     let workspace_id = artifact.workspace_id.clone();
                     records.insert(artifact.id.clone(), record);
                     on_event(DeveloperArtifactScanEvent::ArtifactFound { artifact });
@@ -616,7 +616,7 @@ pub fn result_from_inventory(
     let mut items = inventory
         .records
         .values()
-        .map(|record| record.artifact.clone())
+        .map(|record| record.artifact.clone().with_review_state())
         .collect::<Vec<_>>();
     items.sort_by(|left, right| {
         right

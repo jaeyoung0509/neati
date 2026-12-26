@@ -176,7 +176,9 @@ impl SafetyPlanner {
         )
     }
 
-    pub(crate) fn create_plan_with_process_probe(
+    /// Plans against a stated process table (#563). Every production entry
+    /// point above passes the live one.
+    pub fn create_plan_with_process_probe(
         items: &[ScanItem],
         registry: &SignatureRegistry,
         environment: &PlatformEnvironment,

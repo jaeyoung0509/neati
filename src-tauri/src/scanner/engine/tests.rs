@@ -59,10 +59,7 @@ fn scan_environment() -> PlatformEnvironment {
         } else {
             "/neati-fixture-home"
         })
-        .with_missing_tool("docker")
-        .with_missing_tool("npm")
-        .with_missing_tool("pnpm")
-        .with_missing_tool("uv")
+        .with_only_stated_tools()
 }
 
 #[test]
@@ -169,6 +166,7 @@ fn provider_exclusions_reach_the_scanner_and_empty_cancellation_stays_partial() 
         &scan_environment(),
         &NeverCancelled,
         &cache_providers,
+        &crate::applications::RunningApplications::probe,
         |_| {},
     );
 
@@ -204,6 +202,7 @@ fn provider_failure_without_a_row_is_a_typed_scan_level_gap() {
         &scan_environment(),
         &NeverCancelled,
         &cache_providers,
+        &crate::applications::RunningApplications::probe,
         |_| {},
     );
 

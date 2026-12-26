@@ -196,6 +196,7 @@ fn environment(home: &Path) -> PlatformEnvironment {
     PlatformEnvironment::simulated(PathFlavor::current())
         .with_platform(PlatformKind::Macos)
         .with_home(home)
+        .with_only_stated_tools()
 }
 
 fn write(path: &Path) {

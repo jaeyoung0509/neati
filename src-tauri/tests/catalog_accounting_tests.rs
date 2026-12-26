@@ -437,10 +437,7 @@ fn model_weights_are_owned_by_model_inventory_and_old_settings_still_load() {
     assert!(registry.by_category(Category::Model).is_empty());
     let environment = PlatformEnvironment::simulated(PathFlavor::current())
         .with_home(fixture.path())
-        .with_missing_tool("docker")
-        .with_missing_tool("npm")
-        .with_missing_tool("pnpm")
-        .with_missing_tool("uv");
+        .with_only_stated_tools();
     let result = ScanEngine::scan(
         &registry,
         &LifecycleProviderRegistry::new(vec![]),

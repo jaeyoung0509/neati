@@ -10,10 +10,22 @@ pub fn command(name: &str) -> Command {
     command_with(name, &neati_platform::PlatformEnvironment::native())
 }
 
+/// A folder that does not exist, so starting a tool stated as missing fails
+/// with `NotFound` exactly as it does on a machine without the tool.
+const ABSENT_TOOL_ROOT: &str = "/neati-absent-tool";
+
 /// Environment-aware [`command`].
 pub fn command_with(name: &str, environment: &neati_platform::PlatformEnvironment) -> Command {
-    let mut command =
-        Command::new(resolve_with(name, environment).unwrap_or_else(|| PathBuf::from(name)));
+    let program = resolve_with(name, environment).unwrap_or_else(|| {
+        if environment.tool(name).is_some() {
+            // A bare name would be searched again in this process's PATH, and
+            // the host's real tool would answer for one stated as missing.
+            Path::new(ABSENT_TOOL_ROOT).join(name)
+        } else {
+            PathBuf::from(name)
+        }
+    });
+    let mut command = Command::new(program);
     neati_platform::subprocess::configure_background_command(&mut command);
     command
 }
@@ -210,6 +222,18 @@ mod tests {
     /// The tool that exists on every supported host, used to prove a stated
     /// resolution is not answered by host discovery.
     const HOST_TOOL: &str = if cfg!(windows) { "cmd.exe" } else { "sh" };
+
+    #[test]
+    fn a_tool_stated_as_missing_never_starts_the_hosts_own() {
+        let environment =
+            PlatformEnvironment::simulated(neati_platform::path_algebra::PathFlavor::current())
+                .with_only_stated_tools();
+        let error = super::command_with(HOST_TOOL, &environment)
+            .arg("--version")
+            .output()
+            .expect_err("a stated-missing tool has no program to start");
+        assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
+    }
 
     #[test]
     fn a_stated_tool_resolution_is_the_authority() {

@@ -317,10 +317,7 @@ fn environment() -> PlatformEnvironment {
         } else {
             "/neati-fixture-home"
         })
-        .with_missing_tool("docker")
-        .with_missing_tool("npm")
-        .with_missing_tool("pnpm")
-        .with_missing_tool("uv")
+        .with_only_stated_tools()
 }
 
 /// One fixture: the tree that must stay alive, the registry that names it, and

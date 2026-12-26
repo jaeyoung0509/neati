@@ -247,8 +247,9 @@ impl Fixture {
             .with_flavor(PathFlavor::current())
             .with_home(home)
             .with_roaming_app_data(roaming);
-        let environment =
-            PlatformEnvironment::simulated(PathFlavor::current()).with_roots(Arc::new(roots));
+        let environment = PlatformEnvironment::simulated(PathFlavor::current())
+            .with_roots(Arc::new(roots))
+            .with_only_stated_tools();
         let registry = SignatureRegistry::load_embedded_with(&environment).unwrap();
         Self {
             _directory: directory,

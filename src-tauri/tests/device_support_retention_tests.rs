@@ -6,6 +6,9 @@
 //! each list the siblings again, so a set that became the newest after the
 //! scan is still kept.
 
+#[path = "support/machine.rs"]
+mod machine;
+
 use std::fs;
 use std::path::Path;
 use std::time::{Duration, SystemTime};
@@ -43,8 +46,7 @@ fn environment(home: &Path) -> PlatformEnvironment {
         .with_platform(PlatformKind::Macos)
         .with_home(home)
         .with_temp_dir(home.join("private-tmp"))
-        .with_missing_tool("docker")
-        .with_missing_tool("xcrun")
+        .with_only_stated_tools()
 }
 
 /// Writes one symbol set and ages every file and folder in it past the
@@ -80,7 +82,7 @@ fn symbol_set(home: &Path, folder: &str, version: &str) {
 }
 
 fn device_support_items(home: &Path, registry: &SignatureRegistry) -> Vec<ScanItem> {
-    ScanEngine::scan(
+    ScanEngine::scan_observing(
         registry,
         &LifecycleProviderRegistry::new(Vec::new()),
         &OwnerProviderRegistry::new(Vec::new()),
@@ -89,6 +91,7 @@ fn device_support_items(home: &Path, registry: &SignatureRegistry) -> Vec<ScanIt
         true,
         &environment(home),
         &NeverCancelled,
+        &machine::idle,
         |_| {},
     )
     .categories
@@ -110,11 +113,12 @@ fn plan(
     registry: &SignatureRegistry,
     item: &ScanItem,
 ) -> Result<neati_lib::models::DeletePlan, NeatiError> {
-    SafetyPlanner::create_plan_with_environment(
+    SafetyPlanner::create_plan_with_process_probe(
         std::slice::from_ref(item),
         registry,
         &environment(home),
         &OwnerProviderRegistry::new(Vec::new()),
+        &machine::idle(),
     )
 }
 
@@ -275,9 +279,14 @@ fn execution_re_derives_which_set_is_newest() {
         item(&items, folder, "Watch6,2 10.0 (21R356)").clone(),
     ];
     let owner_providers = OwnerProviderRegistry::new(Vec::new());
-    let plan =
-        SafetyPlanner::create_plan_with_environment(&selected, &registry, &env, &owner_providers)
-            .expect("both older sets are plannable while 11.1 exists");
+    let plan = SafetyPlanner::create_plan_with_process_probe(
+        &selected,
+        &registry,
+        &env,
+        &owner_providers,
+        &machine::idle(),
+    )
+    .expect("both older sets are plannable while 11.1 exists");
 
     // The newest set disappears after review, so 10.0 is the newest now.
     fs::remove_dir_all(
@@ -287,12 +296,13 @@ fn execution_re_derives_which_set_is_newest() {
             .join("Watch7,3 11.1 (22S73)"),
     )
     .unwrap();
-    let result = CleanExecutor::execute(
+    let result = CleanExecutor::execute_with_process_probe(
         plan,
         &env,
         &LifecycleProviderRegistry::new(Vec::new()),
         &owner_providers,
         &neati_platform::MockTrashBackend::new(),
+        &machine::idle(),
         |_| {},
     );
     let outcome = |version: &str| {

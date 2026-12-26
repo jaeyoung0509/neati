@@ -48,6 +48,9 @@ impl StopLeaseStore {
             expires_at: now + LEASE_TTL_SECS,
         };
         self.leases.retain(|_, l| l.expires_at > now);
+        // A refresh replaces the session's lease and moves its one order entry
+        // to the back, so eviction always takes the least recently refreshed.
+        self.leases.remove(session_id);
         self.order.retain(|id| self.leases.contains_key(id));
         while self.leases.len() >= MAX_STOP_LEASES {
             if let Some(oldest) = self.order.pop_front() {
@@ -552,6 +555,71 @@ mod tests {
 
         assert!(store.consume_lease("session-1", "wrong-token", 15).is_err());
         assert!(store.consume_lease("session-1", &lease_id, 16).is_ok());
+    }
+
+    fn refresh(store: &mut StopLeaseStore, session_id: &str, now: u64) -> String {
+        store.create_lease(
+            session_id,
+            42,
+            100,
+            PathBuf::from("/usr/local/bin/claude"),
+            None,
+            ProcessOwner::Unix(501),
+            now,
+        )
+    }
+
+    #[test]
+    fn refreshing_one_session_keeps_one_order_entry() {
+        let mut store = StopLeaseStore::default();
+        let mut latest = String::new();
+        for _ in 0..1_000 {
+            latest = refresh(&mut store, "session-1", 10);
+        }
+
+        assert_eq!(store.order.len(), 1);
+        assert_eq!(store.leases.len(), 1);
+        assert!(store.consume_lease("session-1", &latest, 11).is_ok());
+    }
+
+    #[test]
+    fn the_cap_evicts_the_least_recently_refreshed_session() {
+        let mut store = StopLeaseStore::default();
+        let mut tokens: Vec<String> = (0..MAX_STOP_LEASES - 1)
+            .map(|index| refresh(&mut store, &format!("session-{index}"), 10))
+            .collect();
+        tokens[0] = refresh(&mut store, "session-0", 11);
+        tokens.push(refresh(&mut store, "last-free-slot", 11));
+        assert_eq!(store.leases.len(), MAX_STOP_LEASES);
+
+        // One session over the cap. session-0 was first seen but has just been
+        // refreshed, so session-1 is the least recently refreshed.
+        let newcomer = refresh(&mut store, "newcomer", 11);
+
+        assert_eq!(store.leases.len(), MAX_STOP_LEASES);
+        assert!(store.consume_lease("session-0", &tokens[0], 12).is_ok());
+        assert!(store.consume_lease("session-1", &tokens[1], 12).is_err());
+        assert!(store.consume_lease("session-2", &tokens[2], 12).is_ok());
+        assert!(store.consume_lease("newcomer", &newcomer, 12).is_ok());
+    }
+
+    #[test]
+    fn refreshing_at_the_cap_evicts_no_other_session() {
+        let mut store = StopLeaseStore::default();
+        let mut tokens: Vec<String> = (0..MAX_STOP_LEASES)
+            .map(|index| refresh(&mut store, &format!("session-{index}"), 10))
+            .collect();
+
+        tokens[5] = refresh(&mut store, "session-5", 11);
+
+        for (index, token) in tokens.iter().enumerate() {
+            assert!(
+                store
+                    .consume_lease(&format!("session-{index}"), token, 12)
+                    .is_ok(),
+                "session-{index} lost its lease"
+            );
+        }
     }
 
     #[cfg(unix)]

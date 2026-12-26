@@ -22,8 +22,11 @@ const nativePort = {
   addSuggested: tauriAddSuggestedDeveloperWorkspace,
   registerHome: tauriRegisterDeveloperHomeWorkspace,
   saved: (): string[] => settingsStore.settings.project_folders ?? [],
-  save: async (folders: string[]): Promise<void> => {
-    if (await settingsStore.save({ project_folders: folders })) projectCleanupStore.invalidate();
+  /** False when the settings kept their previous folders. */
+  save: async (folders: string[]): Promise<boolean> => {
+    const saved = await settingsStore.save({ project_folders: folders });
+    if (saved) projectCleanupStore.invalidate();
+    return saved;
   },
 };
 
@@ -42,6 +45,8 @@ export class ProjectFoldersStore {
   selectedIds = $state<string[]>([]);
   /** Saved folders are being registered again; the empty hint would mislead. */
   isRestoring = $state(true);
+  /** Why the last change to the saved folders will not survive this visit (#572). */
+  saveError = $state<string | null>(null);
 
   constructor(
     private readonly review: ArtifactReviewStore,
@@ -54,9 +59,12 @@ export class ProjectFoldersStore {
     this.selectedIds = [...new Set([...this.selectedIds, ...added.map((workspace) => workspace.id)])];
   }
 
-  private async forget(path: string) {
+  private async forget(path: string): Promise<boolean> {
     const saved = this.port.saved();
-    if (saved.includes(path)) await this.port.save(saved.filter((folder) => folder !== path));
+    if (!saved.includes(path)) return true;
+    if (await this.port.save(saved.filter((folder) => folder !== path))) return true;
+    this.saveError = `${path} is still saved: the settings could not be written.`;
+    return false;
   }
 
   private async refreshSuggestions() {
@@ -95,12 +103,15 @@ export class ProjectFoldersStore {
 
   private async add(choose: () => Promise<DeveloperWorkspace | null>): Promise<void> {
     this.review.error = null;
+    this.saveError = null;
     try {
       const workspace = await choose();
       if (!workspace) return;
       this.include([workspace]);
       const saved = this.port.saved();
-      if (!saved.includes(workspace.path)) await this.port.save([...saved, workspace.path]);
+      if (!saved.includes(workspace.path) && !(await this.port.save([...saved, workspace.path]))) {
+        this.saveError = `${workspace.name} is scanned now but could not be remembered, so Clean will not include it. Add it again to retry.`;
+      }
       await this.refreshSuggestions();
       await this.scan();
     } catch (cause) {
@@ -132,6 +143,7 @@ export class ProjectFoldersStore {
   }
 
   async remove(id: string): Promise<void> {
+    this.saveError = null;
     const removed = this.workspaces.find((workspace) => workspace.id === id);
     this.workspaces = this.workspaces.filter((workspace) => workspace.id !== id);
     this.selectedIds = this.selectedIds.filter((selected) => selected !== id);
@@ -143,7 +155,8 @@ export class ProjectFoldersStore {
   }
 
   async forgetRefused(path: string): Promise<void> {
-    await this.forget(path);
+    this.saveError = null;
+    if (!(await this.forget(path))) return;
     this.refusals = this.refusals.filter((refusal) => refusal.path !== path);
     await this.refreshSuggestions();
   }

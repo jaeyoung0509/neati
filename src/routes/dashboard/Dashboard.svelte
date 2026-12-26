@@ -2,9 +2,6 @@
   import NeatiWordmark from '../../lib/components/NeatiWordmark.svelte';
   import { onMount } from 'svelte';
   import { navigationInbox } from '../../lib/utils/navigationInbox';
-  import { fade } from 'svelte/transition';
-  import { cubicOut } from 'svelte/easing';
-  import { prefersReducedMotion } from 'svelte/motion';
   import type { CategoryResult, DashboardRoute, DashboardTab, PlatformCapabilities } from '../../lib/models/types';
   import { scanStore } from '../../lib/stores/scan.svelte';
   import { projectCleanupStore } from '../../lib/stores/projectCleanup.svelte';
@@ -71,11 +68,12 @@
   let stopFreshness: (() => void) | undefined;
   let settings = $derived(settingsStore.settings);
   let sidebarCollapsed = $derived(settings.sidebar_collapsed ?? false);
+  /** Words beside the sidebar's icons: they fade in place, so nothing jumps. */
+  let sidebarWord = $derived(`transition-opacity duration-fast ${sidebarCollapsed ? 'opacity-0' : ''}`);
   // Only the platform that actually draws an overlay title bar reserves the top
   // band or gets a drag strip; a native caption bar would otherwise show dead
   // pixels below it.
   let overlayTitleBar = $derived(platformContextStore.overlayTitleBar);
-  let fadeDuration = $derived(prefersReducedMotion.current ? 0 : 140);
 
   type DashboardCapability = keyof Omit<PlatformCapabilities, 'platform'>;
 
@@ -287,28 +285,25 @@
   {/if}
   <!-- Sidebar Navigation -->
   <aside
-    class="liquid-sidebar {sidebarCollapsed ? 'w-16 p-2' : 'w-56 p-3'} shrink-0 border-r border-border flex flex-col justify-between {overlayTitleBar
+    class="liquid-sidebar {sidebarCollapsed ? 'w-16' : 'w-56'} p-3 shrink-0 border-r border-border flex flex-col justify-between {overlayTitleBar
       ? 'pt-9'
-      : ''} relative transition-[width,padding] duration-fast"
+      : ''} relative overflow-hidden transition-[width] duration-normal ease-standard"
   >
-    <div class="shrink-0 pb-4 flex items-center {sidebarCollapsed ? 'flex-col' : 'justify-between'} gap-2">
+    <!-- Icons keep their place while the width changes; words only fade (#568). -->
+    <div class="relative shrink-0 transition-[height] duration-normal ease-standard {sidebarCollapsed ? 'h-20' : 'h-11'}">
         <div
-          class="{sidebarCollapsed ? 'px-0' : 'px-2.5'} flex items-center space-x-2.5 {overlayTitleBar
-            ? 'titlebar-drag-region'
-            : ''}"
+          class="flex h-7 items-center gap-2.5 overflow-hidden px-2 {overlayTitleBar ? 'titlebar-drag-region' : ''}"
           role="presentation"
           onmousedown={overlayTitleBar ? handleWindowDrag : undefined}
         >
-          <BrandIcon identity="neati" label="neati" size={24} />
-          {#if !sidebarCollapsed}
-            <NeatiWordmark />
-          {/if}
+          <span class="shrink-0"><BrandIcon identity="neati" label="neati" size={24} /></span>
+          <span class="shrink-0 {sidebarWord}" aria-hidden={sidebarCollapsed}><NeatiWordmark /></span>
         </div>
 
         <Button
           variant="ghost"
           size="icon"
-          class="no-drag h-7 w-7 shrink-0 rounded-md border border-transparent text-muted-foreground hover:border-border hover:bg-card hover:text-foreground"
+          class="no-drag absolute transition-[left,top,background-color,color,border-color] duration-normal h-7 w-7 shrink-0 rounded-md border border-transparent text-muted-foreground hover:border-border hover:bg-card hover:text-foreground {sidebarCollapsed ? 'left-1.5 top-9' : 'left-[calc(100%-1.75rem)] top-0'}"
           aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           onclick={toggleSidebar}
@@ -321,7 +316,7 @@
         </Button>
     </div>
 
-    <div class="min-h-0 flex-1 overflow-y-auto">
+    <div class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
       <!-- Navigation Links -->
       <nav class="space-y-0.5 no-drag" aria-label="Main Navigation">
         {#each mainSections as section (section.id)}
@@ -337,30 +332,22 @@
             aria-label={reclaimable > 0 ? `${section.label}, ${formatBytes(reclaimable)} reclaimable` : section.label}
             title={available ? (sidebarCollapsed ? section.label : undefined) : `${section.label} is unavailable on this platform`}
             data-section={section.id}
-            class="relative w-full flex items-center {sidebarCollapsed ? 'justify-center px-0' : 'gap-2.5 px-2.5'} py-2 rounded-lg text-body font-medium transition-[background-color,color,box-shadow] duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring {active
+            class="relative w-full flex items-center gap-2.5 overflow-hidden whitespace-nowrap px-2.5 py-2 rounded-lg text-body font-medium transition-[background-color,color,box-shadow] duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring {active
               ? 'bg-accent text-primary font-semibold'
               : available
                 ? 'text-muted-foreground hover:text-foreground hover:bg-card'
                 : 'text-muted-foreground/50 cursor-not-allowed'}"
           >
             <Icon size={17} strokeWidth={1.75} class="shrink-0" />
-            {#if !sidebarCollapsed}
-              <span class="truncate">{section.label}</span>
-            {/if}
+            <span class="shrink-0 {sidebarWord}">{section.label}</span>
             {#if reclaimable > 0}
-              <span
-                class="{sidebarCollapsed
-                  ? 'absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-primary'
-                  : 'ml-auto inline-flex items-center gap-1.5 whitespace-nowrap text-caption font-medium tabular-nums text-primary'}"
-                title="Reclaimable storage available"
-              >
-                {#if sidebarCollapsed}
-                  <span class="sr-only">{formatBytes(reclaimable)} reclaimable</span>
-                {:else}
-                  <span aria-hidden="true" class="h-1.5 w-1.5 rounded-full bg-primary/90"></span>
-                  {formatBytes(reclaimable)}
-                {/if}
+              <span class="ml-auto inline-flex shrink-0 items-center gap-1.5 text-caption font-medium tabular-nums text-primary {sidebarWord}" title="Reclaimable storage available">
+                <span aria-hidden="true" class="h-1.5 w-1.5 rounded-full bg-primary/90"></span>
+                {formatBytes(reclaimable)}
               </span>
+              {#if sidebarCollapsed}
+                <span class="enter-fade absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-primary" aria-hidden="true"></span>
+              {/if}
             {/if}
           </button>
         {/each}
@@ -368,13 +355,11 @@
     </div>
 
     <!-- Settings stays reachable above the footer when the navigation scrolls. -->
-    <div class="shrink-0 space-y-2 {sidebarCollapsed ? 'items-center' : ''}">
+    <div class="shrink-0 space-y-2">
       <div class="border-t border-border/70 pt-2">
-        {#if !sidebarCollapsed}
-          <div class="px-2.5 pb-1 text-caption font-medium tracking-normal text-muted-foreground select-none">
-            Preferences
-          </div>
-        {/if}
+        <div class="whitespace-nowrap px-2.5 pb-1 text-caption font-medium tracking-normal text-muted-foreground select-none {sidebarWord}" aria-hidden="true">
+          Preferences
+        </div>
         <nav class="no-drag" aria-label="Preferences">
         <button
           type="button"
@@ -382,34 +367,28 @@
           aria-current={currentTab === 'settings' ? 'page' : undefined}
           aria-label="Settings"
           title={sidebarCollapsed ? 'Settings' : undefined}
-          class="relative w-full flex items-center {sidebarCollapsed ? 'justify-center px-0' : 'gap-2.5 px-2.5'} py-2 rounded-lg text-body font-medium transition-[background-color,color,box-shadow] duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring {currentTab ===
+          class="relative w-full flex items-center gap-2.5 overflow-hidden whitespace-nowrap px-2.5 py-2 rounded-lg text-body font-medium transition-[background-color,color,box-shadow] duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring {currentTab ===
           'settings'
             ? 'bg-accent text-primary font-semibold'
             : 'text-muted-foreground hover:text-foreground hover:bg-card'}"
         >
           <Settings size={17} strokeWidth={1.75} class="shrink-0" />
-          {#if !sidebarCollapsed}
-            <span>Settings</span>
-          {/if}
+          <span class="shrink-0 {sidebarWord}">Settings</span>
         </button>
         </nav>
       </div>
       <div
-        class="{sidebarCollapsed ? 'justify-center px-0' : 'px-2.5'} py-2 rounded-lg bg-card/70 border border-border text-meta text-muted-foreground flex items-center gap-2"
+        class="overflow-hidden whitespace-nowrap px-2.5 py-2 rounded-lg bg-card/70 border border-border text-meta text-muted-foreground flex items-center gap-2"
         title="Path, symlink and filesystem identity are re-derived immediately before deletion, and a refused item is reported instead of being removed."
       >
         <Shield size={14} class="text-muted-foreground shrink-0" />
-        {#if !sidebarCollapsed}
-          <span class="truncate">Verified on delete</span>
-        {/if}
+        <span class="shrink-0 {sidebarWord}">Verified on delete</span>
       </div>
       <PreviewModeIndicator compact={sidebarCollapsed} />
-      {#if !sidebarCollapsed}
-        <div class="px-2.5 flex items-center justify-between text-caption text-muted-foreground font-mono select-none">
-          <span>neati</span>
-          <span>{formatVersion(APP_VERSION)}</span>
-        </div>
-      {/if}
+      <div class="flex items-center justify-between gap-2 overflow-hidden whitespace-nowrap px-2.5 text-caption text-muted-foreground font-mono select-none {sidebarWord}" aria-hidden={sidebarCollapsed}>
+        <span>neati</span>
+        <span>{formatVersion(APP_VERSION)}</span>
+      </div>
     </div>
   </aside>
 
@@ -469,7 +448,8 @@
           </div>
         {/if}
         {#key selectedCategory ? selectedCategory.category : dashboardNavigationOwner(currentTab) === 'storage' ? 'storage' : currentTab}
-          <div in:fade={{ duration: fadeDuration, easing: cubicOut }}>
+          <!-- Clean plays the same motion per tab, inside its own view. -->
+          <div class={currentView === 'storage' && !selectedCategory ? undefined : 'enter-page'}>
             {#if selectedCategory}
               <LazyView view={lazyCategoryDetailView} label={selectedCategory.display_name}>
                 {#snippet children(CategoryDetailView)}

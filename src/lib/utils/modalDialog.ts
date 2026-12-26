@@ -40,6 +40,10 @@ export function trapDialogFocus(dialog: HTMLDialogElement) {
   return { destroy() { dialog.removeEventListener('keydown', handleKeydown); } };
 }
 
+/** When the previous dialog closed: the next step of a workflow opens right after. */
+let lastClosedAt = -Infinity;
+const FOLLOWS_WITHIN_MS = 120;
+
 /** Native modal isolation with one keyboard and focus-return contract. */
 export function modalDialog(dialog: HTMLDialogElement, initialOptions: ModalOptions) {
   let options = initialOptions;
@@ -54,6 +58,8 @@ export function modalDialog(dialog: HTMLDialogElement, initialOptions: ModalOpti
   };
   const focusTrap = trapDialogFocus(dialog);
   dialog.addEventListener('cancel', handleCancel);
+  // The page stays dimmed between two steps instead of flashing (#568).
+  dialog.toggleAttribute('data-follows', performance.now() - lastClosedAt < FOLLOWS_WITHIN_MS);
   dialog.showModal();
   const initialTarget = options.initialFocus
     ? dialog.querySelector<HTMLElement>(options.initialFocus)
@@ -67,6 +73,7 @@ export function modalDialog(dialog: HTMLDialogElement, initialOptions: ModalOpti
       dialog.removeEventListener('cancel', handleCancel);
       focusTrap.destroy();
       if (dialog.open) dialog.close();
+      lastClosedAt = performance.now();
       if (options.restoreFocusOnClose?.() === false) return;
       restoreFocus(options.returnFocusTarget?.() ?? previousFocus, fallbackContainer);
     },

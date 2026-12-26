@@ -31,8 +31,13 @@
   });
   let failed = $derived(failure?.view === view ? failure.message : null);
 
+  // Only a view that kept the person waiting enters on its own; one that was
+  // ready enters with its page.
+  let waited = $state(false);
+
   function load(target: LazyComponent<Props>) {
     failure = null;
+    waited = true;
     target.load().then(
       () => settled++,
       (error: unknown) => {
@@ -47,7 +52,7 @@
 </script>
 
 {#if loaded}
-  {@render children(loaded)}
+  <div class={waited ? 'enter-page' : undefined}>{@render children(loaded)}</div>
 {:else if failed}
   <InlineNotice
     variant="destructive"
@@ -57,5 +62,5 @@
     onAction={() => load(view)}
   />
 {:else}
-  <LoadingState message={`Opening ${name}…`} />
+  <LoadingState class="enter-late" message={`Opening ${name}…`} />
 {/if}

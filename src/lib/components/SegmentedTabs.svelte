@@ -56,14 +56,14 @@
       title={tab.title}
       onclick={() => onSelect(tab.id)}
       onkeydown={(event) => handleSegmentedTabKeydown(event, index, tabs, tablist, onSelect)}
-      class="shrink-0 whitespace-nowrap inline-flex h-8 items-center gap-1.5 px-3 rounded-md text-meta font-medium transition-[background-color,color] duration-fast focus-visible:outline-none {appearance === 'underline' ? 'section-tab' : 'focus-visible:ring-2 focus-visible:ring-ring'} {isSelected
+      class="shrink-0 whitespace-nowrap inline-flex h-8 items-center gap-1.5 px-3 rounded-md text-meta font-medium transition-[background-color,color,border-color] duration-fast focus-visible:outline-none {appearance === 'underline' ? 'section-tab' : 'focus-visible:ring-2 focus-visible:ring-ring'} {isSelected
         ? "bg-accent text-foreground font-semibold"
         : "text-muted-foreground hover:text-foreground hover:bg-secondary"}"
     >
       {#if tab.icon}
         <tab.icon size={14} class={isSelected ? "text-foreground" : "text-muted-foreground"} />
       {/if}
-      <span>{tab.label}</span>
+      <span class="tab-label" data-label={tab.label}>{tab.label}</span>
       {#if tab.badge !== undefined}
         <span
           class="rounded border border-border px-1 text-caption font-normal text-muted-foreground"
@@ -76,6 +76,15 @@
 </div>
 
 <style>
+  /* The bold width is always reserved, so selecting a tab moves no neighbour (#568). */
+  .tab-label { display: inline-grid; }
+  .tab-label::after {
+    content: attr(data-label) / '';
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
+    font-weight: 600;
+  }
   .section-tabs { row-gap: 4px; }
   .section-tab {
     height: 40px;

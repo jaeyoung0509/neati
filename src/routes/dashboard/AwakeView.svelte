@@ -97,10 +97,7 @@
         <Badge variant="secondary">Unknown</Badge>
       {:else if awakeState.is_active}
         <Badge variant="warning" class="gap-1.5 font-medium">
-          <span class="relative flex h-1.5 w-1.5" aria-hidden="true">
-            <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-warning opacity-75"></span>
-            <span class="relative inline-flex rounded-full h-1.5 w-1.5 bg-warning"></span>
-          </span>
+          <span class="h-1.5 w-1.5 rounded-full bg-warning" aria-hidden="true"></span>
           Active
         </Badge>
       {:else}

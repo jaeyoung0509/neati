@@ -43,10 +43,6 @@
   interface Props {
     onSelectCategory: (category: CategoryResult) => void;
     onNavigateTab?: (tab: DashboardTab) => void;
-    onOpenLargeFiles?: () => void;
-    onOpenApplications?: () => void;
-    onOpenDeveloperArtifacts?: () => void;
-    onOpenDisks?: () => void;
     initialTab?: 'cleanup' | 'developer-artifacts' | 'large-files' | 'applications' | 'disks';
     onSelectWorkflow?: (tab: 'cleanup' | 'developer-artifacts' | 'large-files' | 'applications' | 'disks') => void;
   }
@@ -54,10 +50,6 @@
   let {
     onSelectCategory,
     onNavigateTab,
-    onOpenLargeFiles,
-    onOpenApplications,
-    onOpenDeveloperArtifacts,
-    onOpenDisks,
     initialTab = 'cleanup',
     onSelectWorkflow,
   }: Props = $props();
@@ -264,29 +256,15 @@
       void tick().then(() => document.getElementById(storagePanelId)?.focus());
       return;
     }
-    if (tab === 'developer-artifacts' && onOpenDeveloperArtifacts) {
-      onOpenDeveloperArtifacts();
-      return;
-    }
-    if (tab === 'large-files' && onOpenLargeFiles) {
-      onOpenLargeFiles();
-      return;
-    }
-    if (tab === 'applications' && onOpenApplications) {
-      onOpenApplications();
-      return;
-    }
-    if (tab === 'disks' && onOpenDisks) {
-      onOpenDisks();
-      return;
-    }
     activeSecondaryTab = tab;
     void tick().then(() => document.getElementById(storagePanelId)?.focus());
   }
 </script>
 
 
-<div class="storage-workspace space-y-4">
+<div class="storage-workspace">
+  {#key activeSecondaryTab}
+  <div class="enter-page space-y-4">
   {#if activeSecondaryTab === 'cleanup'}
   <PageHeader title="Caches" class="storage-header">
     {#snippet actions()}
@@ -460,6 +438,8 @@
   {/if}
 
   </div>
+  </div>
+  {/key}
 
   {#if review}
     <CleanupReviewDialog

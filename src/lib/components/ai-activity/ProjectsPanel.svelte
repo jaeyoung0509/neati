@@ -9,6 +9,7 @@
   import Badge from '../Badge.svelte';
   import Button from '../Button.svelte';
   import Card from '../Card.svelte';
+  import LoadingState from '../LoadingState.svelte';
 
   let snapshot = $derived(agentActivityStore.snapshot);
   let isWindows = $derived(platformCapabilitiesStore.capabilities?.platform === 'windows');
@@ -37,11 +38,7 @@
   {/if}
 
   {#if !snapshot && agentActivityStore.isLoading}
-    <div aria-label="Loading project activity" class="space-y-3">
-      {#each Array(3) as _}
-        <div class="h-28 animate-pulse rounded-xl border border-border/60 bg-secondary/30"></div>
-      {/each}
-    </div>
+    <LoadingState message="Loading project activity…" />
   {:else if snapshot}
     {#if snapshot.partial_errors.length > 0}
       <div role="status" class="rounded-xl border status-panel-warning px-4 py-3 text-meta text-warning">

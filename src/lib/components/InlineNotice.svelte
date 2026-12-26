@@ -39,7 +39,7 @@
 
 <div
   role={variant === "destructive" ? "alert" : "status"}
-  class="flex items-start justify-between gap-3 rounded-xl border p-3 text-meta leading-relaxed {variantStyles[variant]} {className}"
+  class="enter-fade flex items-start justify-between gap-3 rounded-xl border p-3 text-meta leading-relaxed {variantStyles[variant]} {className}"
 >
   <div class="flex items-start gap-2.5 min-w-0">
     <Icon size={16} class="shrink-0 mt-0.5" />

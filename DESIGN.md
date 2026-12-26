@@ -293,13 +293,22 @@ chase a mockup radius.
 ## Motion specification
 
 Functional motion communicates state change; it never delays input, replays a
-list, or animates a number continuously. The owner requested brief rising value
-updates and quiet ripples for #378. The actual new value appears immediately;
-a 220 ms, 6 px upward reveal with a half-pixel settling phase places it. No
-intermediate values are invented. Updates within 260 ms cancel the prior reveal and replace immediately,
-without a queue or an animation library. Tabular numbers and reserved metric
-slots keep the layout still. One shared, subscriber-owned observer handles
-visibility and accessibility preferences; no animation timers are added.
+list, or animates a number continuously. The actual new value appears
+immediately and no intermediate values are invented. A value that has stood
+still for at least 10 seconds gets a small reveal when it changes (2 px,
+180 ms, no overshoot). A live reading changes on every poll, so it updates in
+place (#568, replacing the 6 px reveal of #378). Tabular numbers and reserved
+metric slots keep the layout still. One shared, subscriber-owned observer
+handles visibility and accessibility preferences; no animation timers are added.
+
+Entering content uses the four utilities in `src/app.css` and nothing else:
+`enter-page` (a page or tab), `enter-reveal` (a menu or an opened disclosure),
+`enter-fade` (a notice) and `enter-late` (a loading card, which appears only
+when the wait passes 150 ms). `Dialog` and `<details>` get theirs from the open
+attribute. Leaving is always immediate, so focus never waits. A dialog that
+follows another within one workflow keeps the page dimmed and only fades its
+content. Selecting a tab never moves its neighbours: the bold width is always
+reserved. Attention loops (`animate-ping`, `animate-pulse`) are not used.
 
 ### Material and emphasis
 
@@ -330,8 +339,8 @@ visibility and accessibility preferences; no animation timers are added.
 | Hover / focus / pressed | 100–140 ms (`--duration-instant`, `--duration-fast`) | Colour, border, or opacity only; dense rows never move |
 | Navigation / content change | 140–180 ms (`--duration-normal`) | Opacity plus at most 2–4 px translation; route changes never queue |
 | Dialog / sheet | 160–220 ms (`--duration-overlay`) | Opacity-led; focus is trapped on open and returned on close |
-| Value update | 220 ms, cubic ease out | Actual reading replaces immediately; 6 px rise and 0.5 px settle, interrupted bursts replace without replay |
-| Sidebar collapse | ≤ 180 ms | Width and padding only, labels fade; content stays fluid |
+| Value update | 180 ms, cubic ease out | Actual reading replaces immediately; only a value that stood still for 10 s gets a 2 px reveal |
+| Sidebar collapse | 180 ms | Width only; every icon keeps its position, labels fade, content stays fluid |
 | Observed working state | 2–3 s breathing dot | Only for an actually observed, currently running agent session while the surface is visible |
 
 Components spell motion through utilities generated from these tokens:

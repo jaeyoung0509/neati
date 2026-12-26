@@ -1,6 +1,9 @@
 <script lang="ts">
   import { ChevronDown } from '@lucide/svelte';
 
+  const MENU_WIDTH = 288;
+  const EDGE_GAP = 16;
+
   /**
    * The section's secondary views (#519): one menu instead of more tabs. A
    * native disclosure keeps it keyboard reachable without a custom focus trap.
@@ -27,6 +30,15 @@
   } = $props();
 
   let menu = $state<HTMLDetailsElement>();
+  let list = $state<HTMLUListElement>();
+  /** Hangs from the button's right edge when the window has no room (#572). */
+  let alignEnd = $state(false);
+
+  function place(event: MouseEvent) {
+    const width = list?.offsetWidth || MENU_WIDTH;
+    const { left } = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    alignEnd = left + width + EDGE_GAP > window.innerWidth;
+  }
 
   function choose(id: string) {
     if (menu) menu.open = false;
@@ -54,17 +66,19 @@
 
 <svelte:document onkeydown={closeOnEscape} />
 
-<details bind:this={menu} class="relative" onfocusout={closeOnFocusLeave}>
+<details bind:this={menu} class="group relative" onfocusout={closeOnFocusLeave}>
   <summary
+    onclick={place}
     class="flex cursor-pointer list-none items-center gap-1 rounded-md px-2 py-1.5 text-meta text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden"
     aria-label={`More ${sectionLabel} views`}
     title={`More ${sectionLabel} views`}
   >
     More
-    <ChevronDown size={13} aria-hidden="true" />
+    <ChevronDown size={13} aria-hidden="true" class="transition-transform group-open:rotate-180" />
   </summary>
   <ul
-    class="absolute left-0 z-20 mt-1 w-72 max-w-[calc(100vw-6rem)] rounded-xl border border-border bg-card p-1.5 shadow-lg"
+    bind:this={list}
+    class="absolute {alignEnd ? 'right-0' : 'left-0'} z-20 mt-1 w-72 max-w-[calc(100vw-6rem)] rounded-xl border border-border bg-card p-1.5 shadow-lg"
     aria-label={`More ${sectionLabel} views`}
   >
     {#each items as item (item.id)}

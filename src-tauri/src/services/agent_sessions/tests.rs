@@ -379,6 +379,12 @@ fn a_copy_that_was_never_read_back_is_written_again() {
     let again = tauri::async_runtime::block_on(desk.keep(vec![key.clone()])).unwrap();
     assert_eq!((again.kept, again.already_kept), (1, 0));
     tauri::async_runtime::block_on(desk.open_kept(&id)).unwrap();
+    let mut left: Vec<_> = std::fs::read_dir(copy.parent().unwrap())
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
+    left.sort();
+    assert_eq!(left, [id.clone(), "index.json".to_string()]);
 
     // Whole but unlisted: it is listed, not written twice.
     std::fs::remove_file(&index).unwrap();

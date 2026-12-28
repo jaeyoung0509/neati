@@ -187,10 +187,17 @@ impl KeptCopies {
                     return Ok(Kept::AlreadyCurrent);
                 }
                 Err(error) if cancel.is_cancelled() => return Err(error),
-                Err(_) => std::fs::remove_file(&destination)
-                    .map_err(|error| format!("A broken copy could not be replaced: {error}"))?,
+                // Not whole: the copy made below takes its place.
+                Err(_) => {}
             }
         }
+        // Made and read back in a private folder that goes by itself, so only
+        // a whole copy ever gets the name a list looks for.
+        let making = tempfile::Builder::new()
+            .prefix(".making-")
+            .tempdir_in(&self.folder)
+            .map_err(|error| format!("The copy could not be started: {error}"))?;
+        let made = making.path().join(&file);
         // The copy never leaves this Mac or this person's account, so likely
         // secrets do not hold it back the way they hold back an export.
         let written = bundle::write_bundle(
@@ -200,14 +207,16 @@ impl KeptCopies {
                 original_cwd: session.cwd.clone(),
                 files: session.files.clone(),
             }],
-            &destination,
+            &made,
             true,
             neati_version,
             cancel,
         )?;
-        restrict(&destination, 0o600)?;
-        bundle::read_bundle(&destination, cancel)
+        restrict(&made, 0o600)?;
+        bundle::read_bundle(&made, cancel)
             .map_err(|error| format!("The copy could not be read back: {error}"))?;
+        neati_platform::file_ops::atomic_replace(&made, &destination)
+            .map_err(|error| format!("The copy could not be saved: {error}"))?;
         self.record(session, &file, modified, now)?;
         Ok(Kept::Written {
             bytes: written.archive_bytes,

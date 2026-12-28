@@ -33,7 +33,7 @@
   <div style={`height: ${shown.offsetTop}px`}></div>
   {#each rows.slice(shown.start, shown.end) as row (row.id)}
     <div class="flex h-[22px] items-center justify-between gap-3 text-caption">
-      <span class="min-w-0 truncate font-mono" title={row.path}>{row.path}</span>
+      <span class="min-w-0 truncate" title={row.path}>{row.path}</span>
       <span class="shrink-0 text-muted-foreground">{row.size}</span>
     </div>
   {/each}

@@ -182,7 +182,10 @@ impl SystemService {
         for (index, profile) in profiles.iter().enumerate() {
             validate_profile(profile, &self.environment)
                 .map_err(|refusal| format!("{}: {refusal}", profile.path))?;
-            if profiles[..index].contains(profile) {
+            if profiles[..index]
+                .iter()
+                .any(|seen| seen.same_folder(profile))
+            {
                 return Err(format!("{} is already added.", profile.path));
             }
         }
@@ -499,6 +502,8 @@ impl SystemService {
                         let change = SettingsChange {
                             provider_selection_changed: previous.ai_accounts_quota_providers
                                 != next.ai_accounts_quota_providers,
+                            ai_tool_profiles_changed: previous.ai_tool_profiles
+                                != next.ai_tool_profiles,
                             inactivity_threshold_changed: previous
                                 .agent_notifications
                                 .inactivity_threshold_minutes
@@ -668,7 +673,10 @@ mod tests {
             Ok(())
         }
 
-        fn saved(&self, _change: &SettingsChange) {
+        fn saved(&self, change: &SettingsChange) {
+            if change.ai_tool_profiles_changed {
+                self.calls.lock().unwrap().push("ai_tool_profiles_changed");
+            }
             self.calls.lock().unwrap().push("saved");
         }
     }
@@ -901,7 +909,12 @@ mod tests {
 
     fn profile_service(
         home: &std::path::Path,
-    ) -> (SystemService, Arc<crate::signatures::SignatureRegistry>) {
+    ) -> (
+        SystemService,
+        Arc<crate::signatures::SignatureRegistry>,
+        Arc<RecordingReaction>,
+    ) {
+        let reaction = Arc::new(RecordingReaction::default());
         let environment = Arc::new(
             PlatformEnvironment::simulated(neati_platform::PathFlavor::Posix)
                 .with_platform(neati_core::domain::platform::PlatformKind::Macos)
@@ -924,10 +937,10 @@ mod tests {
             Arc::new(DockerStatusCache::new()),
             Arc::new(Mutex::new(crate::dev_ports::DevelopmentPortStore::default())),
             Arc::new(SettingsAuthority::new(NeatiSettings::default())),
-            Arc::new(RecordingReaction::default()),
+            reaction.clone(),
         )
         .with_signature_registry(registry.clone());
-        (service, registry)
+        (service, registry, reaction)
     }
 
     /// Saving a confirmed profile is what makes the catalog measure it, and
@@ -938,13 +951,14 @@ mod tests {
         let config_dir = tempfile::tempdir().unwrap();
         let work = home.path().join(".codex-work");
         std::fs::create_dir(&work).unwrap();
-        let (service, registry) = profile_service(home.path());
+        let (service, registry, reaction) = profile_service(home.path());
         assert!(registry.profile_overlay().is_empty());
 
         let mut settings = service.settings().unwrap();
         settings.ai_tool_profiles = vec![crate::models::AiToolProfile {
             tool: crate::models::AiProfileTool::Codex,
             path: work.to_string_lossy().into_owned(),
+            label: None,
         }];
         tauri::async_runtime::block_on(service.save_settings(
             config_dir.path(),
@@ -960,6 +974,26 @@ mod tests {
             1
         );
 
+        // Each change, adding and removing, tells the AI service to drop the
+        // usage it holds (#579); a save that changes no profile does not.
+        let changes = || {
+            reaction
+                .calls
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|call| **call == "ai_tool_profiles_changed")
+                .count()
+        };
+        assert_eq!(changes(), 1);
+        tauri::async_runtime::block_on(service.save_settings(
+            config_dir.path(),
+            settings.clone(),
+            &TestNotifications { grant: true },
+        ))
+        .unwrap();
+        assert_eq!(changes(), 1);
+
         settings.ai_tool_profiles.clear();
         tauri::async_runtime::block_on(service.save_settings(
             config_dir.path(),
@@ -968,6 +1002,7 @@ mod tests {
         ))
         .unwrap();
         assert!(registry.profile_overlay().is_empty());
+        assert_eq!(changes(), 2);
     }
 
     /// A profile neati would not measure is refused before anything persists.
@@ -976,12 +1011,13 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let config_dir = tempfile::tempdir().unwrap();
         let outside = tempfile::tempdir().unwrap();
-        let (service, registry) = profile_service(home.path());
+        let (service, registry, _) = profile_service(home.path());
 
         let mut settings = service.settings().unwrap();
         settings.ai_tool_profiles = vec![crate::models::AiToolProfile {
             tool: crate::models::AiProfileTool::Claude,
             path: outside.path().to_string_lossy().into_owned(),
+            label: None,
         }];
         let refused = tauri::async_runtime::block_on(service.save_settings(
             config_dir.path(),

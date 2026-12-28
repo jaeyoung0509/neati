@@ -19,7 +19,8 @@
     ariaLabel?: string;
     panelId?: string;
     class?: string;
-    appearance?: 'segmented' | 'underline';
+    /** `title` sits in the page's top band: plain words, no box. */
+    appearance?: 'segmented' | 'title';
   }
 
   let {
@@ -41,7 +42,7 @@
   bind:this={tablist}
   role="tablist"
   aria-label={ariaLabel}
-  class="text-muted-foreground max-w-full {appearance === 'underline' ? 'section-tabs flex flex-wrap items-center gap-x-4 border-b border-border' : 'inline-flex items-center gap-1 p-1 rounded-lg border border-border bg-card overflow-x-auto'} {className}"
+  class="text-muted-foreground max-w-full {appearance === 'title' ? 'flex items-center gap-x-1 overflow-x-auto' : 'inline-flex items-center gap-0.5 rounded-[10px] bg-foreground/[0.06] p-[3px] overflow-x-auto'} {className}"
 >
   {#each tabs as tab, index (tab.id)}
     {@const isSelected = activeTab === tab.id}
@@ -56,17 +57,17 @@
       title={tab.title}
       onclick={() => onSelect(tab.id)}
       onkeydown={(event) => handleSegmentedTabKeydown(event, index, tabs, tablist, onSelect)}
-      class="shrink-0 whitespace-nowrap inline-flex h-8 items-center gap-1.5 px-3 rounded-md text-meta font-medium transition-[background-color,color,border-color] duration-fast focus-visible:outline-none {appearance === 'underline' ? 'section-tab' : 'focus-visible:ring-2 focus-visible:ring-ring'} {isSelected
-        ? "bg-accent text-foreground font-semibold"
-        : "text-muted-foreground hover:text-foreground hover:bg-secondary"}"
+      class="shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 transition-[background-color,color,border-color] duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring {appearance === 'title' ? 'h-7 rounded-lg px-2 text-body' : 'h-7 rounded-lg px-3 text-meta'} {isSelected
+        ? `text-foreground ${appearance === 'segmented' ? 'bg-card shadow-sm dark:bg-foreground/10' : ''}`
+        : appearance === 'title' ? 'text-muted-foreground hover:text-foreground' : 'text-muted-foreground hover:text-foreground'}"
     >
       {#if tab.icon}
         <tab.icon size={14} class={isSelected ? "text-foreground" : "text-muted-foreground"} />
       {/if}
-      <span class="tab-label" data-label={tab.label}>{tab.label}</span>
+      <span>{tab.label}</span>
       {#if tab.badge !== undefined}
         <span
-          class="rounded border border-border px-1 text-caption font-normal text-muted-foreground"
+          class="rounded-full bg-foreground/[0.06] px-1.5 text-caption font-medium tracking-normal text-muted-foreground"
         >
           {tab.badge}
         </span>
@@ -74,33 +75,3 @@
     </button>
   {/each}
 </div>
-
-<style>
-  /* The bold width is always reserved, so selecting a tab moves no neighbour (#568). */
-  .tab-label { display: inline-grid; }
-  .tab-label::after {
-    content: attr(data-label) / '';
-    height: 0;
-    overflow: hidden;
-    visibility: hidden;
-    font-weight: 600;
-  }
-  .section-tabs { row-gap: 4px; }
-  .section-tab {
-    height: 40px;
-    padding: 0 2px;
-    border-radius: 0;
-    border-bottom: 2px solid transparent;
-    background: transparent;
-    cursor: pointer;
-  }
-  .section-tab[aria-selected='true'] {
-    color: hsl(var(--primary));
-    border-bottom-color: hsl(var(--primary));
-  }
-  .section-tab:focus-visible {
-    outline: 2px solid hsl(var(--ring));
-    outline-offset: -2px;
-    border-radius: var(--radius-sm);
-  }
-</style>

@@ -14,18 +14,10 @@
   import Button from '../../lib/components/Button.svelte';
   import PageHeader from '../../lib/components/PageHeader.svelte';
   import InlineNotice from '../../lib/components/InlineNotice.svelte';
+  import SearchField from '../../lib/components/SearchField.svelte';
+  import ToolLogo from '../../lib/components/ToolLogo.svelte';
   import EmptyState from '../../lib/components/EmptyState.svelte';
-  import {
-    Globe,
-    LogOut,
-    Radio,
-    RotateCw,
-    Search,
-    Server,
-    ShieldCheck,
-    TriangleAlert,
-    X,
-  } from '@lucide/svelte';
+  import { RotateCw } from '@lucide/svelte';
 
   let searchQuery = $state('');
   let isRefreshing = $state(false);
@@ -37,6 +29,18 @@
   let filteredListeners = $derived(
     filterDevelopmentListeners(developmentPortsStore.listeners, searchQuery)
   );
+
+  let count = $derived(developmentPortsStore.listeners.length);
+  let exposed = $derived(developmentPortsStore.listeners.filter((listener) => listener.exposure !== 'loopback').length);
+  let title = $derived(!developmentPortsStore.hasLoaded ? 'Ports' : count === 0 ? 'Every port is free' : `${count} ${count === 1 ? 'port' : 'ports'} in use`);
+  let subtitle = $derived(
+    exposed > 0
+      ? `${exposed} can be reached from other devices on your network.`
+      : 'Servers and test browsers that your projects left listening.',
+  );
+
+  /** Who can reach a listener, in the words of someone sharing a network. */
+  const reach = { all_interfaces: 'Open to your network', network: 'Open to your network', loopback: 'This Mac only' } as const;
 
   onMount(() => {
     let stopPolling: (() => void) | null = null;
@@ -117,143 +121,62 @@
 </script>
 
 <div class="space-y-6">
-  <!-- Page Header -->
-  <PageHeader
-    title="Ports"
-    subtitle="Inspect local development and testing ports, then release one verified listener at a time."
-    badge="TCP Listeners"
-  >
+  <PageHeader {title} {subtitle} working={developmentPortsStore.isLoading && !developmentPortsStore.hasLoaded}>
     {#snippet actions()}
-      <Button
-        variant="outline"
-        size="sm"
-        disabled={isRefreshing || developmentPortsStore.isLoading}
-        onclick={handleRefresh}
-        class="gap-1.5 text-meta"
-        title="Refresh development server listeners"
-      >
-        <LoadingActionContent busy={isRefreshing || developmentPortsStore.isLoading} busyLabel="Refreshing…">
-          <RotateCw size={13} aria-hidden="true" /><span>Refresh</span>
+      <Button variant="ghost" size="sm" disabled={isRefreshing || developmentPortsStore.isLoading} onclick={handleRefresh} title="Check the ports again">
+        <LoadingActionContent busy={isRefreshing || developmentPortsStore.isLoading} busyLabel="Checking…">
+          <RotateCw size={14} strokeWidth={1.6} aria-hidden="true" /><span>Check again</span>
         </LoadingActionContent>
       </Button>
     {/snippet}
   </PageHeader>
 
-  <div class="flex justify-end">
-    <div class="relative w-full sm:w-72">
-      <Search size={14} class="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
-      <input
-        type="text"
-        bind:value={searchQuery}
-        placeholder="Search port, server, project…"
-        aria-label="Search development server ports"
-        class="h-8 w-full rounded-lg border border-border bg-card pl-8 pr-7 text-meta text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
-      />
-      {#if searchQuery}
-        <button
-          type="button"
-          onclick={() => (searchQuery = '')}
-          class="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-          aria-label="Clear port search"
-        >
-          <X size={13} />
-        </button>
-      {/if}
-    </div>
-  </div>
-
   {#if developmentPortsStore.error}
-    <InlineNotice
-      variant="destructive"
-      title="Development Server Error"
-      message={developmentPortsStore.error}
-      onDismiss={() => developmentPortsStore.clearError()}
-    />
+    <InlineNotice variant="destructive" message={developmentPortsStore.error} onDismiss={() => developmentPortsStore.clearError()} />
   {:else if developmentPortsStore.lastAction}
-    <InlineNotice
-      variant="success"
-      title="Action Complete"
-      message={developmentPortsStore.lastAction}
-      onDismiss={() => developmentPortsStore.clearLastAction()}
-    />
+    <InlineNotice variant="success" message={developmentPortsStore.lastAction} onDismiss={() => developmentPortsStore.clearLastAction()} />
   {/if}
 
-  {#if filteredListeners.length > 0}
-    <div class="divide-y divide-border/60 overflow-hidden rounded-xl border border-border/80 bg-card/70">
-      {#each filteredListeners as listener (listener.id)}
-        <div class="group flex flex-col justify-between gap-2.5 p-3 text-meta transition-colors hover:bg-secondary/30 @2xl:flex-row @2xl:items-center">
-          <div class="flex min-w-0 items-center gap-3">
-            <div class="w-20 shrink-0 font-mono text-sm font-bold text-foreground">
-              {listener.port}<span class="ml-0.5 text-caption font-normal text-muted-foreground">/TCP</span>
-            </div>
-            <div class="min-w-0 space-y-0.5">
-              <div class="flex flex-wrap items-center gap-2">
-                <span class="font-semibold text-foreground">{listener.server_name}</span>
-                {#if listener.project_name}
-                  <span class="max-w-full truncate rounded bg-secondary px-1.5 py-0.5 text-caption font-medium text-muted-foreground" title={listener.project_name}>{listener.project_name}</span>
-                {/if}
-                <span class="font-mono text-meta text-muted-foreground">PID {listener.pid}</span>
-              </div>
-              {#if listener.working_directory}
-                <p class="truncate font-mono text-meta text-muted-foreground" title={listener.working_directory}>{listener.working_directory}</p>
-              {/if}
-            </div>
-          </div>
+  {#if count > 5 || searchQuery}<SearchField bind:value={searchQuery} label="Search ports" class="max-w-72" />{/if}
 
-          <div class="flex min-w-0 flex-wrap items-center justify-between gap-2 pt-1 @2xl:shrink-0 @2xl:justify-end @2xl:pt-0">
-            <div class="flex min-w-0 items-center gap-1.5 font-mono text-meta">
-              <span class="truncate text-muted-foreground" title={listener.bind_address}>{listener.bind_address}</span>
-              {#if listener.exposure === 'all_interfaces'}
-                <span class="inline-flex items-center gap-1 rounded border status-chip-warning px-1.5 py-0.5 text-meta font-medium text-warning" title="Exposed to all local and external network interfaces">
-                  <TriangleAlert size={10} /> All interfaces
-                </span>
-              {:else if listener.exposure === 'network'}
-                <span class="inline-flex items-center gap-1 rounded border border-border bg-secondary px-1.5 py-0.5 text-meta font-medium text-foreground">
-                  <Globe size={10} /> Network
-                </span>
-              {:else}
-                <span class="inline-flex items-center gap-1 rounded bg-secondary px-1.5 py-0.5 text-meta font-medium text-muted-foreground">Loopback</span>
-              {/if}
-            </div>
-            <span class="w-14 shrink-0 text-right font-mono text-meta text-muted-foreground">{formatProcessAge(listener.started_at)}</span>
-            <div class="w-20 shrink-0 text-right">
-              {#if listener.can_release}
-                <Button
-                  id={releaseButtonId(listener)}
-                  variant="outline"
-                  size="sm"
-                  class="gap-1 text-meta opacity-80 hover:border-destructive/40 hover:text-destructive group-hover:opacity-100"
-                  disabled={developmentPortsStore.releasingId !== null}
-                  onclick={() => openReleaseDialog(listener)}
-                  title={isWindows ? `Force release port ${listener.port}` : `Request graceful release of port ${listener.port}`}
-                >
-                  <LoadingActionContent busy={developmentPortsStore.releasingId === listener.id} busyLabel="Releasing" word="working">
-                    <LogOut size={12} /> Release
-                  </LoadingActionContent>
-                </Button>
-              {:else}
-                <span class="inline-flex cursor-help items-center gap-1 rounded bg-secondary/40 px-2 py-1 text-meta font-medium text-muted-foreground" title={listener.blocked_reason || 'Protected process cannot be released'}>
-                  <ShieldCheck size={11} class="opacity-70" /> Protected
-                </span>
-              {/if}
-            </div>
+  {#if filteredListeners.length > 0}
+    <ul class="rows border-y border-border" aria-label="Listening ports">
+      {#each filteredListeners as listener (listener.id)}
+        <li class="row">
+          <ToolLogo names={[listener.server_name]} size={20} />
+          <div class="min-w-0 flex-1">
+            <p class="truncate">{listener.server_name}{#if listener.project_name}<span class="text-muted-foreground">{' '}in {listener.project_name}</span>{/if}</p>
+            <p class="truncate text-meta text-muted-foreground" title={`${listener.bind_address} · PID ${listener.pid}${listener.working_directory ? ` · ${listener.working_directory}` : ''}`}>
+              {#if listener.exposure !== 'loopback'}<i class="status-mark mr-1.5 mb-0.5 text-[hsl(var(--warning-fill))]" aria-hidden="true"></i>{/if}{reach[listener.exposure]} · {formatProcessAge(listener.started_at)} · PID {listener.pid}
+            </p>
           </div>
-        </div>
+          <span class="shrink-0 tabular-nums">{listener.port}</span>
+          <span class="row-tools w-[84px] justify-end">
+            {#if listener.can_release}
+              <Button
+                id={releaseButtonId(listener)}
+                variant="ghost"
+                size="sm"
+                class="danger"
+                disabled={developmentPortsStore.releasingId !== null}
+                onclick={() => openReleaseDialog(listener)}
+                aria-label={`Release port ${listener.port}`}
+              >
+                <LoadingActionContent busy={developmentPortsStore.releasingId === listener.id} busyLabel="Releasing" word="working">Release</LoadingActionContent>
+              </Button>
+            {:else}
+              <span class="cursor-help px-3 text-meta text-muted-foreground" title={listener.blocked_reason || 'Protected process cannot be released'}>Protected</span>
+            {/if}
+          </span>
+        </li>
       {/each}
-    </div>
+    </ul>
   {:else if searchQuery.trim()}
-    <div class="space-y-2 rounded-xl border border-border/80 bg-card/70 p-8 text-center">
-      <p class="text-meta text-muted-foreground">No development servers matching "{searchQuery}"</p>
-      <Button variant="ghost" size="sm" onclick={() => (searchQuery = '')} class="text-meta">Clear Search</Button>
-    </div>
+    <EmptyState title={`Nothing matches “${searchQuery}”`} actionLabel="Clear search" onAction={() => (searchQuery = '')} />
   {:else if !developmentPortsStore.hasLoaded}
-    <LoadingState message="Checking listening ports…" word="scanning" />
+    <LoadingState message="Checking ports…" word="scanning" />
   {:else}
-    <EmptyState
-      icon={Server}
-      title="No supported development or testing tools are listening."
-      description="Vite, Next.js, agent-browser, and other verified local listeners will appear here."
-    />
+    <EmptyState title="Nothing is listening" description="Vite, Next.js, agent-browser and other local servers appear here while they run." />
   {/if}
 
   {#if pendingReleaseListener}
@@ -262,19 +185,16 @@
       aria-labelledby="release-title"
       size="md" class="space-y-4"
       >
-        <div class="flex items-start gap-3">
-          <div class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-warning/10 text-warning"><Radio size={17} /></div>
-          <div>
-            <h3 id="release-title" class="text-sm font-semibold">Release {pendingReleaseListener.server_name} on {pendingReleaseListener.bind_address}:{pendingReleaseListener.port}?</h3>
+        <div>
+            <h3 id="release-title" class="text-title">Release {pendingReleaseListener.server_name} on {pendingReleaseListener.bind_address}:{pendingReleaseListener.port}?</h3>
             <p class="mt-1 text-meta leading-relaxed text-muted-foreground">
               This will request graceful termination (SIGTERM) for PID {pendingReleaseListener.pid}{#if pendingReleaseListener.project_name} belonging to project <span class="font-semibold text-foreground">{pendingReleaseListener.project_name}</span>{/if}.
             </p>
           </div>
-        </div>
-        <div class="rounded-lg border border-border/70 bg-secondary/40 px-3 py-2.5 text-meta leading-relaxed text-muted-foreground">Active browser tabs, hot module reload sessions, or in-flight HTTP requests to this server will stop. neati will check if the port is freed.</div>
+        <div class="inset-surface px-3 py-2.5 text-meta leading-relaxed text-muted-foreground">Active browser tabs, hot module reload sessions, or in-flight HTTP requests to this server will stop. neati will check if the port is freed.</div>
         <div class="flex justify-end gap-2 pt-1">
           <Button id="release-cancel" variant="ghost" size="sm" onclick={closeDialogs}>Cancel</Button>
-          <Button variant="outline" size="sm" disabled={developmentPortsStore.releasingId !== null} onclick={handleReleaseNormally}>Release Normally</Button>
+          <Button size="sm" disabled={developmentPortsStore.releasingId !== null} onclick={handleReleaseNormally}>Release</Button>
         </div>
     </Dialog>
   {/if}
@@ -285,20 +205,17 @@
       aria-labelledby="force-release-title"
       size="md" tone="destructive" class="space-y-4"
       >
-        <div class="flex items-start gap-3">
-          <div class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-destructive/10 text-destructive"><TriangleAlert size={17} /></div>
-          <div>
-            <h3 id="force-release-title" class="text-sm font-semibold text-destructive">Force Release Port {pendingForceListener.port}?</h3>
+        <div>
+            <h3 id="force-release-title" class="text-title">Force port {pendingForceListener.port} free?</h3>
             <p class="mt-1 text-meta leading-relaxed text-muted-foreground">
               <span class="font-semibold text-foreground">{pendingForceListener.server_name}</span> (PID {pendingForceListener.pid})
               {isWindows ? ' can only be forcefully terminated on Windows.' : ' did not exit after the graceful stop request.'}
             </p>
           </div>
-        </div>
-        <div class="rounded-lg border status-panel-destructive px-3 py-2.5 text-meta leading-relaxed text-destructive/90">Force release {isWindows ? 'terminates the process immediately' : 'sends SIGKILL immediately'}. Unsaved work or open database transactions in this server process may not shut down cleanly.</div>
+        <div class="inset-surface px-3 py-2.5 text-meta leading-relaxed">Force release {isWindows ? 'terminates the process immediately' : 'sends SIGKILL immediately'}. Unsaved work or open database transactions in this server process may not shut down cleanly.</div>
         <div class="flex justify-end gap-2 pt-1">
           <Button id="force-release-cancel" variant="ghost" size="sm" onclick={closeDialogs}>Cancel</Button>
-          <Button variant="destructive" size="sm" disabled={developmentPortsStore.releasingId !== null} onclick={handleForceRelease}>Force Release</Button>
+          <Button variant="destructive" size="sm" disabled={developmentPortsStore.releasingId !== null} onclick={handleForceRelease}>Force release</Button>
         </div>
     </Dialog>
   {/if}

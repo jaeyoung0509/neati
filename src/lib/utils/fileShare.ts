@@ -29,6 +29,10 @@ export const SHARE_REACH: Record<ShareReach, { label: string; detail: string }> 
   },
 };
 
+export function fileCount(count: number): string {
+  return `${count} ${count === 1 ? 'file' : 'files'}`;
+}
+
 export function lifetimeLabel(minutes: number): string {
   return SHARE_LIFETIMES.find((entry) => entry.minutes === minutes)?.label ?? `${minutes} minutes`;
 }

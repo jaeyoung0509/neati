@@ -570,6 +570,9 @@ export const mockApi = {
           connected: true,
           auth_label: 'ChatGPT sign-in',
           status_message: 'Live account limits from the official Codex app-server.',
+          accounts: [
+            { id: 'codex-work', label: 'Work', connected: true, collection_status: 'fresh', status_message: '', subscription: { plan_label: 'Plus', continues_on_credits: false, reset_credits: [] }, windows: [{ label: 'Weekly', used_percent: 27, resets_at: Math.floor(Date.now() / 1000) + 518400 }] },
+          ],
           support: 'live',
           windows: [
             { label: 'Credit limit', used_percent: 87, resets_at: Math.floor(Date.now() / 1000) + 190800 },
@@ -602,6 +605,10 @@ export const mockApi = {
           connected: true,
           auth_label: 'Claude.ai sign-in',
           status_message: 'Live limits from Claude Code (/usage).',
+          accounts: [
+            { id: 'claude-work', label: 'Work', connected: true, collection_status: 'fresh', status_message: '', subscription: { plan_label: 'Team', continues_on_credits: false, reset_credits: [] }, windows: [{ label: '5h', used_percent: 12, resets_at: Math.floor(Date.now() / 1000) + 15000 }, { label: 'Weekly', used_percent: 34, resets_at: Math.floor(Date.now() / 1000) + 432000 }, { label: 'Weekly · Fable', used_percent: 41, resets_at: Math.floor(Date.now() / 1000) + 432000 }] },
+            { id: 'claude-client', label: 'Client', connected: true, collection_status: 'fresh', status_message: '', subscription: { plan_label: 'Pro', continues_on_credits: false, reset_credits: [] }, windows: [{ label: '5h', used_percent: 46, resets_at: Math.floor(Date.now() / 1000) + 7200 }, { label: 'Weekly', used_percent: 78, resets_at: Math.floor(Date.now() / 1000) + 259200 }, { label: 'Weekly · Fable', used_percent: 100, resets_at: Math.floor(Date.now() / 1000) + 259200 }] },
+          ],
           support: 'live',
           windows: [
             { label: '5h', used_percent: 38, resets_at: Math.floor(Date.now() / 1000) + 12600 },
@@ -627,6 +634,7 @@ export const mockApi = {
           connected: true,
           auth_label: '4 OAuth providers',
           status_message: 'Local activity from opencode stats.',
+          accounts: [],
           support: 'local',
           windows: [],
           summary: {
@@ -648,6 +656,7 @@ export const mockApi = {
           connected: false,
           auth_label: 'OAuth PKCE',
           status_message: 'No neati OAuth session is connected yet.',
+          accounts: [],
           support: 'live',
           windows: [],
           summary: {
@@ -669,6 +678,7 @@ export const mockApi = {
           connected: true,
           auth_label: 'Google OAuth',
           status_message: 'Live limits from Antigravity CLI (/usage).',
+          accounts: [],
           support: 'live',
           windows: [
             {
@@ -711,6 +721,7 @@ export const mockApi = {
           connected: false,
           auth_label: 'Cursor account',
           status_message: 'Cursor does not expose account quota to neati; check usage in Cursor settings.',
+          accounts: [],
           support: 'manual',
           windows: [],
           summary: {
@@ -732,6 +743,7 @@ export const mockApi = {
           connected: false,
           auth_label: 'xAI account',
           status_message: 'Grok Build does not expose account quota to neati; check usage in the provider client.',
+          accounts: [],
           support: 'manual',
           windows: [],
           summary: {

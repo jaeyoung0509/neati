@@ -1,52 +1,23 @@
 <script lang="ts">
-  import type { Snippet } from "svelte";
-  import Badge from "./Badge.svelte";
+  import type { Snippet } from 'svelte';
+  import CrewHead from './CrewHead.svelte';
+  import { usePageHeaderSlot } from '../utils/pageHeaderSlot.svelte';
 
+  /** A page's name, one line about it, and whoever works in its section. */
   interface Props {
     title: string;
     subtitle?: string;
-    badge?:
-      | string
-      | {
-          label: string;
-          variant?: "default" | "secondary" | "outline" | "success" | "warning" | "ai" | "destructive";
-        }
-      | Snippet;
-    class?: string;
+    /** The state of what the page shows, before the line about it. */
+    badge?: Snippet;
     actions?: Snippet;
+    /** The page is reading or changing something right now. */
+    working?: boolean;
   }
 
-  let {
-    title,
-    subtitle,
-    badge,
-    class: className = "",
-    actions,
-  }: Props = $props();
+  let { title, subtitle, badge, actions, working = false }: Props = $props();
+  const slot = usePageHeaderSlot();
 </script>
 
-<header class="page-header flex flex-col @2xl:flex-row @2xl:items-center justify-between gap-4 pb-1 {className}">
-  <div class="flex items-center gap-3 min-w-0">
-    <div class="min-w-0">
-      <div class="flex flex-wrap items-center gap-2">
-        <h1 class="text-title font-semibold text-foreground tracking-[-0.02em] break-words">{title}</h1>
-        {#if typeof badge === "string"}
-          <Badge variant="outline">{badge}</Badge>
-        {:else if typeof badge === "function"}
-          {@render (badge as Snippet)()}
-        {:else if badge && "label" in badge}
-          <Badge variant={badge.variant ?? "outline"}>{badge.label}</Badge>
-        {/if}
-      </div>
-      {#if subtitle}
-        <p class="mt-1 max-w-prose text-body text-muted-foreground break-words">{subtitle}</p>
-      {/if}
-    </div>
-  </div>
+{#snippet detail()}<span class="mr-3 inline-block">{@render badge?.()}</span>{subtitle}{/snippet}
 
-  {#if actions}
-    <div class="flex flex-wrap items-center gap-2 @2xl:shrink-0">
-      {@render actions()}
-    </div>
-  {/if}
-</header>
+<CrewHead {title} detail={badge ? detail : subtitle} crew={slot?.crew ? [slot.crew] : []} tools={actions} {working} />

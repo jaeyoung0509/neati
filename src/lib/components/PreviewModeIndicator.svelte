@@ -25,7 +25,7 @@
 
 {#if visible}
   <div
-    class="flex items-center gap-1.5 rounded-md border status-chip-warning px-1.5 py-1 text-meta font-medium text-warning {className}"
+    class="flex items-center gap-1.5 h-7 rounded-full bg-foreground/[0.06] px-2.5 text-meta font-medium text-muted-foreground {className}"
     role="status"
     title={explanation}
     data-testid="preview-mode-indicator"

@@ -89,6 +89,9 @@ pub struct SettingsChange {
     /// The AI quota-provider selection changed, so a usage snapshot collected
     /// for the previous selection no longer answers for the interface.
     pub provider_selection_changed: bool,
+    /// The extra AI tool profiles changed, so a usage snapshot may hold an
+    /// account the person removed or renamed.
+    pub ai_tool_profiles_changed: bool,
     /// The inactivity threshold changed, so a cached activity registry was
     /// classified under a different question than the current one.
     pub inactivity_threshold_changed: bool,

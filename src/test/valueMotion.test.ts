@@ -1,65 +1,85 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createValueMotion } from '../lib/utils/valueMotion';
+import { createValueMotion, figureBetween } from '../lib/utils/valueMotion';
 import { observeMotion } from '../lib/utils/motionVisibility';
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
-describe('bounded value feedback', () => {
-  function animated() {
-    const element = document.createElement('span');
-    const cancellations: ReturnType<typeof vi.fn>[] = [];
-    element.animate = vi.fn(() => {
-      const cancel = vi.fn();
-      cancellations.push(cancel);
-      return { cancel } as unknown as Animation;
-    });
-    return { element, cancellations };
+describe('counting numbers (#579)', () => {
+  /** A clock and a frame queue the test turns by hand. */
+  function counter(intro = false) {
+    let time = 0;
+    let next: FrameRequestCallback | null = null;
+    vi.stubGlobal('requestAnimationFrame', (step: FrameRequestCallback) => { next = step; return 1; });
+    vi.stubGlobal('cancelAnimationFrame', () => { next = null; });
+    const shown: (string | null)[] = [];
+    const motion = createValueMotion((passing) => shown.push(passing), { intro, now: () => time });
+    return {
+      shown,
+      motion,
+      wait: (ms: number) => { time += ms; },
+      frame: (ms: number) => { time += ms; const step = next; next = null; step?.(time); },
+      running: () => next !== null,
+    };
   }
 
   it('changes a live reading in place, however long it keeps changing (#568)', () => {
-    const { element } = animated();
-    let time = 0;
-    const controller = createValueMotion(element, () => time);
-    controller.update('30%', true);
+    const { motion, shown, wait } = counter();
+    motion.update('30%', true);
     for (const reading of ['31%', '29%', '33%', '35%']) {
-      time += 3_000;
-      controller.update(reading, true);
+      wait(3_000);
+      motion.update(reading, true);
     }
-    expect(element.animate).not.toHaveBeenCalled();
+    expect(shown).toEqual([]);
   });
 
-  it('reveals a change after the value stood still, and cancels it on the next one', () => {
-    const { element, cancellations } = animated();
-    let time = 0;
-    const controller = createValueMotion(element, () => time);
-    controller.update('1.8 GB', true);
-    time = 60_000;
-    controller.update('2.1 GB', true);
-    expect(element.animate).toHaveBeenCalledTimes(1);
-    time += 100;
-    controller.update('2.2 GB', true);
-    expect(cancellations[0]).toHaveBeenCalledOnce();
-    expect(element.animate).toHaveBeenCalledTimes(1);
-    time += 60_000;
-    controller.update('2.3 GB', true);
-    controller.update('2.3 GB', false);
-    expect(cancellations[1]).toHaveBeenCalledOnce();
-    controller.stop();
-    expect(cancellations[1]).toHaveBeenCalledOnce();
+  it('counts to a value that changed after standing still, and ends on the caller\'s own text', () => {
+    const { motion, shown, wait, frame, running } = counter();
+    motion.update('1.8 GB', true);
+    wait(60_000);
+    motion.update('2.8 GB', true);
+    expect(shown[0]).toBe('1.8 GB');
+    frame(100);
+    const passing = shown.at(-1)!;
+    expect(passing).toMatch(/^2\.\d GB$/);
+    frame(2_000);
+    expect(shown.at(-1)).toBeNull();
+    expect(running()).toBe(false);
   });
 
-  it('adds no timer and never replays a hidden update when visibility returns', () => {
-    vi.useFakeTimers();
-    const element = document.createElement('span');
-    element.animate = vi.fn();
-    const controller = createValueMotion(element);
-    controller.update('11.7 GB', false);
-    controller.update('12.0 GB', false);
-    controller.update('12.0 GB', true);
-    controller.update('Unavailable', true);
-    expect(element.animate).not.toHaveBeenCalled();
-    expect(vi.getTimerCount()).toBe(0);
+  it('stops at once when motion is no longer allowed', () => {
+    const { motion, shown, wait, running } = counter();
+    motion.update('10', true);
+    wait(60_000);
+    motion.update('20', true);
+    expect(running()).toBe(true);
+    motion.update('20', false);
+    expect(running()).toBe(false);
+    expect(shown.at(-1)).toBeNull();
+  });
+
+  it('counts a first reading up only where the page asks for it', () => {
+    const plain = counter();
+    plain.motion.update('9.7 GB', true);
+    expect(plain.running()).toBe(false);
+    const intro = counter(true);
+    intro.motion.update('9.7 GB', true);
+    expect(intro.running()).toBe(true);
+  });
+
+  it('never counts while hidden, and never between two different kinds of figure', () => {
+    const { motion, shown, wait, running } = counter();
+    motion.update('11.7 GB', false);
+    wait(60_000);
+    motion.update('12.0 GB', false);
+    motion.update('12.0 GB', true);
+    wait(60_000);
+    motion.update('Unavailable', true);
+    expect(shown).toEqual([]);
+    expect(running()).toBe(false);
+    expect(figureBetween('3 of 5', '4 of 5', 0.5)).toBeNull();
+    expect(figureBetween('40%', '12 GB', 0.5)).toBeNull();
+    expect(figureBetween('900 MB', '1.1 GB', 1)).toBe('1.1 GB');
   });
 });
 

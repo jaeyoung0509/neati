@@ -44,6 +44,8 @@ export class WorktreeStore {
     return this.items.filter((item) => item.state === 'missing');
   }
 
+  /** Only Git's records are changing; no folder is being removed. */
+  isForgetting = $state(false);
   /** How many records the last forget removed, for the notice. */
   forgotten = $state<number | null>(null);
 
@@ -52,6 +54,7 @@ export class WorktreeStore {
     if (!this.inventory || this.missing.length === 0 || this.phase !== 'ready') return;
     this.error = null;
     this.phase = 'removing';
+    this.isForgetting = true;
     try {
       const result = await this.api.forgetMissingWorktrees(this.inventory.scan_id);
       this.forgotten = result.forgotten;
@@ -60,6 +63,8 @@ export class WorktreeStore {
     } catch (cause) {
       this.error = describeError(cause);
       this.phase = 'ready';
+    } finally {
+      this.isForgetting = false;
     }
   }
 

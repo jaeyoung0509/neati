@@ -13,16 +13,16 @@
 
 <div class="space-y-3">
   <div>
-    <h3 class="text-meta font-semibold text-muted-foreground tracking-normal">Usage alerts</h3>
+    <h2 class="text-meta text-muted-foreground">Usage alerts</h2>
     <p class="text-meta text-muted-foreground mt-1">
       Uses only the usage neati already collected. It never checks a provider by itself, so alerts follow your last
       refresh.
     </p>
   </div>
-  <Card class="p-4 bg-card">
+  <Card class="p-4">
     <div class="flex items-start justify-between gap-5 text-meta">
       <div class="min-w-0">
-        <div class="font-medium text-foreground">Notify about AI usage</div>
+        <div class="text-body text-foreground">Notify about AI usage</div>
         <div class="text-meta text-muted-foreground mt-0.5">
           When a usage window reaches 90%, when a limit you nearly used resets, and when a free limit reset expires
           within a day.

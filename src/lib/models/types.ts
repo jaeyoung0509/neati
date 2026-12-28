@@ -157,6 +157,7 @@ export type {
   ProviderId_Serialize,
   ProviderDescriptor_Deserialize,
   ProviderDescriptor_Serialize,
+  AiAccountUsage_Serialize,
   AiProviderUsage_Deserialize,
   AiProviderUsage_Serialize,
   AiUsageSnapshot_Deserialize,
@@ -199,6 +200,7 @@ import type {
   AiControlPreferences_Serialize,
   AiControlCenterSnapshot_Serialize,
   BackgroundLoopHealth_Serialize,
+  AiAccountUsage_Serialize,
   AiProviderUsage_Serialize,
   AiUsageSnapshot_Serialize,
   DashboardRoute_Serialize,
@@ -277,6 +279,7 @@ export type AiControlCenterSnapshot = AiControlCenterSnapshot_Serialize;
 export type BackgroundLoopHealth = BackgroundLoopHealth_Serialize;
 export type ProviderId = ProviderId_Serialize;
 export type AiProviderUsage = AiProviderUsage_Serialize;
+export type AiAccountUsage = AiAccountUsage_Serialize;
 export type AiUsageSnapshot = AiUsageSnapshot_Serialize;
 export type ProviderDescriptor = ProviderDescriptor_Serialize;
 

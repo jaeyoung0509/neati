@@ -1,4 +1,5 @@
 <script lang="ts">
+  import InlineNotice from './InlineNotice.svelte';
   import { describeError } from '../utils/errors';
   import { onMount } from 'svelte';
   import type { CleanupHistoryEntry } from '../models/types';
@@ -28,7 +29,7 @@
 
 <div class="space-y-3 text-meta" data-cleanup-history>
   {#if error}
-    <p role="alert" class="text-destructive">{error}</p>
+    <InlineNotice plain variant="destructive" message={error} />
     <Button size="sm" variant="outline" onclick={() => void load()}>Try again</Button>
   {:else if entries === null}
     <p role="status" class="text-muted-foreground">Reading cleanup history…</p>
@@ -39,7 +40,7 @@
       <span class="tabular-nums text-foreground">{formatBytes(totals.removedBytes)}</span>
       removed across {totals.runs} {totals.runs === 1 ? 'cleanup' : 'cleanups'}. Removed data is not a measured change in free disk space.
     </p>
-    <ul class="divide-y divide-border rounded-xl border border-border">
+    <ul class="divide-y divide-border inset-surface">
       {#each visible as entry (entry.finished_at + ':' + entry.item_count + ':' + entry.removed_bytes)}
         {@const issues = cleanupHistoryIssues(entry)}
         <li class="flex items-center justify-between gap-3 px-3 py-2">

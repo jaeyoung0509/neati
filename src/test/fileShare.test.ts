@@ -50,8 +50,10 @@ afterEach(() => {
 });
 
 describe('Share view (#580)', () => {
-  it('is a More view of Home and starts on the narrower reach', () => {
-    expect(sectionForRoute('share').id).toBe('home');
+  it('is a tab of Bricks and starts on the narrower reach', () => {
+    const section = sectionForRoute('share');
+    expect(section.crew?.who).toBe('bricks');
+    expect(section.routes.at(-1)).toEqual({ route: 'share', label: 'Send files' });
     expect(fileShareStore.terms.reach).toBe('local_network');
   });
 

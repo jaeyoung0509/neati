@@ -20,7 +20,7 @@
   <h1 class="text-title font-semibold">neati working indicators</h1>
   <p class="mt-1 text-body text-muted-foreground">Mounted production components · synthetic operations · v{__APP_VERSION__}</p>
   <div class="mt-6 space-y-4">
-    <section class="rounded-xl border border-border bg-card p-4" aria-label="Three-dot loading">
+    <section class="surface p-4" aria-label="Three-dot loading">
       <p class="text-meta text-muted-foreground">Default three-dot loading</p>
       <div class="mt-2 flex flex-wrap items-center gap-6">
         {#each sizes as size}
@@ -32,7 +32,7 @@
       </div>
     </section>
     {#each words as word}
-      <section class="rounded-xl border border-border bg-card p-4" aria-label={word}>
+      <section class="surface p-4" aria-label={word}>
         <p class="text-meta text-muted-foreground">{word}</p>
         <div class="mt-2 flex flex-wrap items-center gap-6">
           {#each sizes as size}

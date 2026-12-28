@@ -1,12 +1,13 @@
 <script lang="ts">
   import { onMount, tick, type Snippet } from 'svelte';
-  import { Trash2 } from '@lucide/svelte';
   import type { RemovalPlanPreview } from '../models/types';
   import { formatCountdown, ttlRemaining } from '../utils/format';
+  import { usePageHeaderSlot } from '../utils/pageHeaderSlot.svelte';
   import { observeWhileVisible } from '../utils/visiblePolling';
   import { countLabel, PLAN_EXPIRING_SOON_SECONDS } from '../utils/removalPlan';
   import Button from './Button.svelte';
   import Card from './Card.svelte';
+  import CrewMember from './CrewMember.svelte';
   import ElapsedTime from './ElapsedTime.svelte';
   import LoadingActionContent from './LoadingActionContent.svelte';
 
@@ -53,6 +54,7 @@
     executing, confirmBlocked = false, compact = false, onConfirm, onCancel, children, footer,
   }: Props = $props();
 
+  const slot = usePageHeaderSlot();
   let now = $state(Date.now());
   onMount(() => observeWhileVisible(() => { now = Date.now(); }, 1000));
 
@@ -60,8 +62,7 @@
   let expired = $derived(remainingSecs === 0);
   let expiringSoon = $derived(remainingSecs > 0 && remainingSecs <= PLAN_EXPIRING_SOON_SECONDS);
   let expiresAt = $derived(new Date(plan.expires_at * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
-  let surface = $derived(expired ? 'status-panel-destructive' : expiringSoon ? 'status-chip-warning' : 'status-panel-warning');
-  let chip = $derived(expired ? 'status-chip-destructive text-destructive' : expiringSoon ? 'status-chip-warning text-warning' : 'border-border bg-secondary text-muted-foreground');
+  let mark = $derived(expired ? 'text-destructive' : 'text-[hsl(var(--warning-fill))]');
 
   // Expiry moves focus to the recovery action once per plan, so keyboard users land on it.
   let focusedPlanId: string | null = null;
@@ -76,38 +77,39 @@
   $effect(() => { executingSince = executing ? Date.now() : null; });
 </script>
 
-<Card class="{compact ? 'p-4' : 'p-5'} space-y-3 {surface}">
+<Card class="enter-menu {compact ? 'p-4' : 'p-5'} space-y-3">
   <div class="flex flex-col gap-3 {compact ? '' : '@2xl:flex-row @2xl:items-center @2xl:justify-between'}" data-removal-plan>
-    <div class="min-w-0">
-      <div class="flex flex-wrap items-center gap-2 text-sm font-semibold">
-        {title}
-        <span class="rounded border px-1.5 py-0.5 font-mono text-caption {chip}">{formatCountdown(remainingSecs)}</span>
+    <div class="flex min-w-0 items-center gap-3">
+      {#if slot?.crew && !compact}<CrewMember who={slot.crew} size={48} active={executing} motion="work" class="-my-1" />{/if}
+      <div class="min-w-0">
+        <p>{title}</p>
+        <p class="mt-0.5 text-meta text-muted-foreground">
+          {summary}
+          <span class="whitespace-nowrap tabular-nums {expired || expiringSoon ? 'text-foreground' : ''}">{#if expired || expiringSoon}<i class="status-mark mr-1 mb-0.5 ml-1 {mark}" aria-hidden="true"></i>{:else}· {/if}{formatCountdown(remainingSecs)}</span>
+        </p>
       </div>
-      <p class="mt-1 text-meta text-muted-foreground">{summary}</p>
     </div>
     <!-- Cancel stays beside the confirm; the copy wraps instead. -->
     <div class="flex shrink-0 flex-wrap items-center gap-2">
-      <Button variant="ghost" size="sm" disabled={executing} onclick={onCancel}>Cancel</Button>
-      <Button variant="destructive" size="md" onclick={onConfirm} disabled={executing || expired || confirmBlocked} aria-busy={executing} class="gap-1.5" title={expired ? expiredTitle : ''}>
-        <LoadingActionContent busy={executing} busyLabel="Deleting…" word="cleaning">
-          <Trash2 size={14} aria-hidden="true" />{expired ? 'Expired' : confirmLabel}
-        </LoadingActionContent>
+      <Button variant="ghost" size="md" disabled={executing} onclick={onCancel}>Cancel</Button>
+      <Button variant="destructive" size="md" onclick={onConfirm} disabled={executing || expired || confirmBlocked} aria-busy={executing} title={expired ? expiredTitle : ''}>
+        <LoadingActionContent busy={executing} busyLabel="Deleting…" word="cleaning">{expired ? 'Expired' : confirmLabel}</LoadingActionContent>
       </Button>
     </div>
   </div>
   {#if executing}
     <p class="text-meta font-medium text-foreground">
       <span role="status">Permanently deleting {countLabel(plan.item_count, 'item')}…</span>
-      {#if executingSince !== null}<span class="text-muted-foreground"> · <ElapsedTime since={executingSince} /></span>{/if}
+      {#if executingSince !== null}<span class="text-muted-foreground">{' '}· <ElapsedTime since={executingSince} /></span>{/if}
     </p>
   {/if}
   {@render children?.()}
   {#if expired}
-    <div role="alert" class="flex gap-2 rounded-lg border status-chip-destructive p-2.5 text-meta text-destructive {compact ? 'flex-col' : 'items-center justify-between'}">
+    <div role="alert" class="flex gap-2 inset-surface p-2.5 pl-3 text-meta {compact ? 'flex-col' : 'items-center justify-between'}">
       <span>{expiredMessage}</span>
       <div class="flex flex-wrap gap-1.5">
         <Button id={expiryActionId} variant="ghost" size="sm" onclick={onExpiryAction}>{expiryActionLabel}</Button>
-        {#if onDismiss}<Button variant="ghost" size="sm" onclick={onDismiss} class="text-destructive">Dismiss</Button>{/if}
+        {#if onDismiss}<Button variant="ghost" size="sm" onclick={onDismiss}>Dismiss</Button>{/if}
       </div>
     </div>
   {:else}

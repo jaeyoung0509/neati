@@ -1,4 +1,5 @@
 <script lang="ts">
+  import InlineNotice from '../../lib/components/InlineNotice.svelte';
   import { untrack } from 'svelte';
   import type { DashboardRoute } from '../../lib/models/types';
   import { oneButtonCleanStore } from '../../lib/stores/oneButtonClean.svelte';
@@ -14,7 +15,8 @@
   import LoadingIndicator from '../../lib/components/LoadingIndicator.svelte';
   import OneButtonResultModal from '../../lib/components/OneButtonResultModal.svelte';
   import QuickCleanupDetailsDialog from '../../lib/components/QuickCleanupDetailsDialog.svelte';
-  import { ArrowRight, HardDrive, Trash2 } from '@lucide/svelte';
+  import CrewMember from '../../lib/components/CrewMember.svelte';
+  import { ArrowRight } from '@lucide/svelte';
 
   /**
    * One-button Clean in the Quick Panel (#500): the backend previews caches
@@ -105,6 +107,10 @@
     }
   });
 
+  let cleanupTotal = $derived(
+    projectBuildBytes > 0 ? `${formatBytes(projectBuildBytes)} of this is from your projects. ${cleanupDetail}` : cleanupDetail
+  );
+
   // Each new scan gets one preview of the one-button set, while the panel is
   // visible; the backend reuses that scan instead of scanning again.
   $effect(() => {
@@ -129,9 +135,9 @@
 <section id="quick-cleanup-summary" tabindex="-1" class="quick-list-section quick-cleanup-summary outline-none" aria-label="Cleanup">
   <div class="flex items-center justify-between gap-3">
     <div class="flex min-w-0 items-center gap-2.5">
-      <span class="metric-icon-surface flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-primary" aria-hidden="true"><HardDrive size={16} strokeWidth={1.75} /></span>
+      <span class="quick-crew" aria-hidden="true"><CrewMember who="dusty" size={60} {active} motion={cleanupState === 'cleaning' ? 'work' : 'idle'} /></span>
       <div class="min-w-0" aria-busy={cleanupBusy} title={cleanupDetail}>
-        <p class="text-meta font-semibold text-foreground">Cleanup</p>
+        <p class="sr-only">Cleanup</p>
         <div class="quick-cleanup-state min-h-5">
         {#if cleanupBusy}
           <p class="quick-cleanup-status mt-0.5 flex items-center gap-1.5 text-caption text-muted-foreground" role="status">
@@ -143,10 +149,11 @@
           </p>
         {:else if cleanupState === 'ready' || (cleanupState === 'partial' && quickCleanableBytes > 0)}
           <!-- The panel's one headline (#548): what Clean would free. -->
-          <p class="quick-cleanup-value font-semibold tabular-nums text-foreground"><AnimatedValue value={cleanupValue} active={active} /></p>
-          <p class="text-caption text-muted-foreground">Ready to clean{projectBuildBytes > 0 ? ` · ${formatBytes(projectBuildBytes)} from projects` : ''}{cleanupState === 'partial' ? ' · Partial scan' : ''}</p>
+          <p class="quick-cleanup-value whitespace-nowrap tabular-nums text-foreground"><AnimatedValue value={cleanupValue} active={active} />{#if cleanupState === 'partial'}<span class="ml-1.5 align-middle text-caption text-muted-foreground" title={cleanupDetail} aria-label="Partial scan">Partial</span>{/if}</p>
+          <!-- One click deletes, so the consequence stays in sight (#548). -->
+          <p class="text-caption text-muted-foreground">Deletes permanently</p>
         {:else}
-          <p class="mt-0.5 text-caption text-muted-foreground">{cleanupState === 'clean' ? 'No caches to clean' : cleanupState === 'failed' ? 'Scan failed' : cleanupState === 'stopped' ? 'Scan stopped' : cleanupState === 'paused' ? 'Scan incomplete' : cleanupState === 'unavailable' ? (capabilitiesPending ? 'Checking…' : 'Unavailable') : cleanupState === 'partial' ? 'Partial scan · No eligible caches' : 'Scan needed'}</p>
+          <p class="mt-0.5 text-caption text-muted-foreground">{cleanupState === 'clean' ? 'No caches to clean' : cleanupState === 'failed' ? 'Scan failed' : cleanupState === 'stopped' ? 'Scan stopped' : cleanupState === 'paused' ? 'Scan incomplete' : cleanupState === 'unavailable' ? (capabilitiesPending ? 'Checking…' : 'Unavailable') : cleanupState === 'partial' ? 'Partial scan' : 'Scan needed'}</p>
         {/if}
         </div>
       </div>
@@ -156,9 +163,12 @@
         {cleanupState === 'unknown' ? 'Scan Now' : 'Scan Again'}
       </Button>
     {:else if cleanupState === 'ready' || (cleanupState === 'partial' && quickItemCount > 0)}
-      <Button variant="primary" size="sm" disabled={!scanStore.canClean || oneButton.phase !== 'ready'} onclick={handleCleanSafe} title={cleanupDetail} class="shrink-0 gap-1.5"><Trash2 size={14} /><span>Clean</span></Button>
+      <span class="flex shrink-0 items-center gap-1">
+      <Button variant="ghost" size="sm" onclick={() => onOpenRoute('storage')} aria-label="Review what Clean deletes in the main window">Review</Button>
+      <Button variant="primary" size="sm" disabled={!scanStore.canClean || oneButton.phase !== 'ready'} onclick={handleCleanSafe} title={cleanupTotal} class="shrink-0">Clean</Button>
+      </span>
     {:else if cleanupState === 'partial' || cleanupState === 'clean'}
-      <Button variant="secondary" size="sm" disabled title={scan ? quickCleanupUnavailableReason(scan) : cleanupDetail} class="shrink-0 gap-1.5"><Trash2 size={14} /><span>Clean</span></Button>
+      <Button variant="secondary" size="sm" disabled title={scan ? quickCleanupUnavailableReason(scan) : cleanupDetail} class="shrink-0">Clean</Button>
     {:else}
       <Button variant="ghost" size="sm" class="gap-1 shrink-0 text-meta text-primary" disabled={!cleanupAvailable} onclick={() => onOpenRoute('storage')} aria-label={`${cleanupActionLabel} in the main window`} title={cleanupDetail}>
         <span>{cleanupActionLabel}</span>
@@ -166,30 +176,22 @@
       </Button>
     {/if}
   </div>
-  {#if !cleanupBusy && (cleanupState === 'ready' || (cleanupState === 'partial' && quickItemCount > 0))}
-    <!-- One click deletes, so the consequence and the way to look first sit
-         beside it rather than in a tooltip (#548). -->
-    <div class="mt-1.5 flex min-h-7 items-center justify-between gap-2 text-caption text-muted-foreground">
-      <p>Clean deletes permanently.</p>
-      <Button variant="ghost" size="xs" class="shrink-0" onclick={() => onOpenRoute('storage')} aria-label="Review what Clean deletes in the main window">Review first</Button>
-    </div>
-  {/if}
   {#if scan && !cleanupBusy && quickItemCount === 0 && (cleanupState === 'partial' || cleanupState === 'clean')}
     <div class="mt-2 flex items-center justify-between gap-2 text-caption text-muted-foreground">
       <p>{quickCleanupUnavailableReason(scan)}</p>
       <Button variant="ghost" size="xs" onclick={() => (showCleanupDetails = true)} class="shrink-0">Details</Button>
     </div>
   {/if}
-  {#if projectFoldersUnscanned && !cleanupBusy}
+  {#if projectFoldersUnscanned && !cleanupBusy && quickItemCount === 0}
     <!-- After the row's actions, so the summary's first control stays its action. -->
     <button
       type="button"
-      class="quick-project-folders-hint mt-1 inline-flex min-h-7 items-center rounded text-left text-caption text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      class="quick-project-folders-hint mt-1 link inline-flex min-h-7 items-center text-left text-caption"
       onclick={() => onOpenRoute('developer_artifacts')}
     >Add your projects folder to clean build output</button>
   {/if}
   {#if (scanStore.error || oneButton.error) && !cleanupBusy}
-    <p class="mt-2 text-caption leading-snug text-destructive" role="alert">{scanStore.error ?? oneButton.error}</p>
+    <InlineNotice plain variant="destructive" message={scanStore.error ?? oneButton.error ?? ''} class="mt-2" />
   {/if}
 </section>
 

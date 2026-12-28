@@ -20,6 +20,7 @@
   import LoadingActionContent from '../../lib/components/LoadingActionContent.svelte';
   import TaskFinishDialog from '../../lib/components/TaskFinishDialog.svelte';
   import ToolLogo from '../../lib/components/ToolLogo.svelte';
+  import ProjectFolderOffer from '../../lib/components/projects/ProjectFolderOffer.svelte';
   import PruneScene from '../../lib/components/scenes/PruneScene.svelte';
 
   /**
@@ -85,7 +86,7 @@
   {/snippet}
   {#snippet actions()}
     {#if !store.inventory && !busy && !projectCleanupStore.hasSavedFolders}
-      <Button variant="primary" size="lg" onclick={() => onNavigateTab?.('developer-artifacts')}>Add a project folder</Button>
+      <ProjectFolderOffer onChoose={() => onNavigateTab?.('developer-artifacts')} />
     {/if}
   {/snippet}
   {#snippet tools()}

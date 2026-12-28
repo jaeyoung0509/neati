@@ -6,7 +6,11 @@ Part of the [engineering guide](../../AGENTS.md). Read before changing a window,
 
 - Self-update is macOS-only and person-initiated: **Check now**, or once per
   launch when the opt-in `check_updates_on_launch` setting is on; never a
-  timer. The WebView receives only an `UpdateCheck` and sends back the version
+  timer. **Check for Updates…** in the menu bar menu is the same check (#598):
+  it opens Settings → Updates through the `updates` route, which is a request
+  to check, not a tab. A found update waits in the sidebar until it is
+  installed, and one shown for longer than the backend remembers is checked
+  again first; a different version is never installed unasked. The WebView receives only an `UpdateCheck` and sends back the version
   it showed; URLs and signatures stay in `UpdateService`. Keep
   `requireSignedVersion` on and keep the release job failing without the
   updater key. See `docs/UPDATER.md`.
@@ -21,7 +25,7 @@ Part of the [engineering guide](../../AGENTS.md). Read before changing a window,
 - The first-run guide shows once (`onboarding_completed`), can be reopened from
   Settings, and must keep stating that cleaning is permanent removal.
 - Create the tray icon once in Rust. The tray menu must include Open neati,
-  Toggle Quick Panel, and Quit neati.
+  Toggle Quick Panel, and Quit neati, and on macOS Check for Updates….
 - Position the quick panel from the tray click coordinates, clamp it to the
   active display, and align its right edge beneath the menu-bar icon.
 - Window labels are `main` and `quick`. Closing the quick panel hides it; it

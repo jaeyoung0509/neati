@@ -14,6 +14,7 @@
   import { usageStore } from '../../lib/stores/usage.svelte';
   import { worktreeStore } from '../../lib/stores/worktrees.svelte';
   import { awakeSessionLabel, awakeSessionRemaining } from '../../lib/utils/awake';
+  import { cleanupAvailability } from '../../lib/utils/cleanup';
   import { cleanupSummaryState, scanCompletionNotice } from '../../lib/utils/cleanupSummary';
   import type { CrewName } from '../../lib/utils/crew';
   import { growthHeadline } from '../../lib/utils/diskGrowth';
@@ -34,7 +35,9 @@
   import CleanFlowDialogs from '../../lib/components/clean/CleanFlowDialogs.svelte';
   import CleanRunStatus from '../../lib/components/clean/CleanRunStatus.svelte';
   import CleanScene from '../../lib/components/clean/CleanScene.svelte';
+  import HeldByAppsRow from '../../lib/components/clean/HeldByAppsRow.svelte';
   import ProjectFolderChoice from '../../lib/components/clean/ProjectFolderChoice.svelte';
+  import ProjectFolderOffer from '../../lib/components/projects/ProjectFolderOffer.svelte';
 
   /**
    * Home (#579): how much room this Mac has, what each crew member found, and
@@ -85,6 +88,8 @@
     cleanableBytes: cacheBytes,
   }));
   let cachesKnown = $derived(['ready', 'clean', 'partial'].includes(cleanupState));
+  // Space an open browser or editor still uses is the largest part on many Macs (#601).
+  let heldBytes = $derived(cachesKnown && scanStore.canClean ? cleanupAvailability(flow.items).running : 0);
   let needsScan = $derived(['unknown', 'stale', 'failed', 'stopped'].includes(cleanupState));
 
   let foundDetail = $derived.by(() => {
@@ -108,7 +113,7 @@
       : cleanupState === 'paused' ? 'The scan isn’t finished'
       : !cachesKnown ? 'Caches haven’t been checked'
       : cacheBytes > 0 ? 'Old caches your tools can download again' : 'No old caches';
-    const projectText = projectFoldersUnscanned ? 'Add the folder that holds your projects'
+    const projectText = projectFoldersUnscanned || projectCleanupStore.phase === 'idle' ? 'Projects haven’t been checked'
       : projectCleanupStore.phase === 'scanning' ? projectCleanupStore.activity || 'Checking your project folders…'
       : projectCleanupStore.phase === 'error' ? 'Project folders could not be checked'
       : projectBytes > 0 ? 'Build output from your projects' : 'No build output to clear';
@@ -245,6 +250,13 @@
         </button>
       {/each}
     </section>
+
+    {#if !working && (projectFoldersUnscanned || heldBytes > 0)}
+      <section class="rows text-body" aria-label="More room">
+        {#if projectFoldersUnscanned}<ProjectFolderOffer onChoose={() => onNavigateTab?.('developer-artifacts')} />{/if}
+        {#if heldBytes > 0}<HeldByAppsRow {flow} bytes={heldBytes} />{/if}
+      </section>
+    {/if}
 
     {#if projectCleanupStore.items.length > 0 && !working}
       <ProjectFolderChoice disabled={flow.isPreparing} />

@@ -243,7 +243,9 @@ will actually happen. It is available only for a copy installed as an `.app`
 ### Updating neati
 
 On macOS, **Settings → Updates** checks this repository's release manifest
-when you press **Check now**. You can also turn on **Check for updates when
+when you press **Check now**, and **Check for Updates…** in the menu bar menu
+does the same. This also works for a Homebrew install, so you don't need
+`brew upgrade`. You can also turn on **Check for updates when
 neati opens**, which reads the manifest once per launch; it is off by default,
 and neati never checks on a timer. Nothing is downloaded until you choose
 **Install and restart**. neati then downloads the update archive, verifies its

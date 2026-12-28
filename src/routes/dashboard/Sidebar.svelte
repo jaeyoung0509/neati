@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ChevronLeft, Search, Settings } from '@lucide/svelte';
+  import { ChevronLeft, CircleArrowUp, Search, Settings } from '@lucide/svelte';
   import CrewMember from '../../lib/components/CrewMember.svelte';
   import MenuIcon from '../../lib/components/MenuIcon.svelte';
   import PreviewModeIndicator from '../../lib/components/PreviewModeIndicator.svelte';
@@ -19,11 +19,14 @@
     /** What a member has found, in a few characters. */
     notes: Partial<Record<SectionId, string>>;
     working?: SectionId | null;
+    /** A newer release a check found, waiting to be installed (#598). */
+    updateVersion?: string;
+    onOpenUpdate?: () => void;
     onSelect: (section: SectionDef) => void;
     onBack: () => void;
   }
 
-  let { current, isAvailable, notes, working = null, onSelect, onBack }: Props = $props();
+  let { current, isAvailable, notes, working = null, updateVersion, onOpenUpdate, onSelect, onBack }: Props = $props();
 
   const home = SECTIONS.find((section) => section.id === 'home')!;
   const settings = SECTIONS.find((section) => section.id === 'settings')!;
@@ -85,6 +88,16 @@
     </div>
     <div class="mt-auto space-y-1">
       <PreviewModeIndicator />
+      {#if updateVersion}
+        <button
+          type="button"
+          class="no-drag enter-fade flex min-h-9 w-full items-center gap-2 rounded-lg bg-foreground/[0.06] py-1 pr-2.5 pl-1 text-left text-body text-foreground hover:bg-foreground/[0.1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&>.menu-icon]:w-9 [&>.menu-icon]:justify-center"
+          onclick={onOpenUpdate}
+          title={`neati ${updateVersion} is ready to install`}
+        >
+          <MenuIcon icon={CircleArrowUp} move="hop" size={18} /><span class="min-w-0 truncate">Update to {updateVersion}</span>
+        </button>
+      {/if}
       {@render entry(settings)}
     </div>
   </nav>

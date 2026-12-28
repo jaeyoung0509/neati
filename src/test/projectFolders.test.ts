@@ -72,7 +72,9 @@ describe('saved project folders (#486)', () => {
   it('tells Home and the Quick Panel that project folders are not scanned until one is saved', () => {
     withSettings([], () => {
       platformCapabilitiesStore.capabilities = goldenCapabilitiesByPlatform.macos;
-      expect(render(OverviewView).body).toContain('Add the folder that holds your projects');
+      const home = render(OverviewView).body;
+      expect(home).toContain('Projects haven’t been checked');
+      expect(home).toContain('Add a project folder');
 
       const quick = markupDocument(render(QuickPanel).body);
       const summary = quick.querySelector('#quick-cleanup-summary')!;
@@ -83,7 +85,7 @@ describe('saved project folders (#486)', () => {
     });
 
     withSettings(['/Users/mock/Myproject'], () => {
-      expect(render(OverviewView).body).not.toContain('Add the folder that holds your projects');
+      expect(render(OverviewView).body).not.toContain('Add a project folder');
       expect(render(QuickPanel).body).not.toContain('Add your projects folder');
     });
   });

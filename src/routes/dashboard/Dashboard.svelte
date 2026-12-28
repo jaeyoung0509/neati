@@ -8,6 +8,7 @@
   import { worktreeStore } from '../../lib/stores/worktrees.svelte';
   import { awakeStore } from '../../lib/stores/awake.svelte';
   import { settingsStore } from '../../lib/stores/settings.svelte';
+  import { settingsPageStore } from '../../lib/stores/settingsPage.svelte';
   import { updateStore } from '../../lib/stores/updates.svelte';
   import OnboardingDialog from '../../lib/components/OnboardingDialog.svelte';
   import { platformCapabilitiesStore } from '../../lib/stores/platformCapabilities.svelte';
@@ -228,7 +229,19 @@
   /** The page Settings was opened from; leaving Settings returns there. */
   let beforeSettings: Tab = 'overview';
 
+  /** Settings on its Updates page (#598). */
+  function openUpdates() {
+    settingsPageStore.current = 'updates';
+    selectTab('settings');
+  }
+
   function selectTab(tab: Tab | string) {
+    if (tab === 'updates') {
+      // "Check for Updates…" in the menu bar menu is the person's own check.
+      openUpdates();
+      void updateStore.checkNow();
+      return;
+    }
     if (!isRouteAvailable(tab)) return;
     if (tab === 'settings' && currentTab !== 'settings') beforeSettings = currentTab;
     // The former `memory` route is the Memory detail of the Performance page,
@@ -261,6 +274,8 @@
       isAvailable={isSectionAvailable}
       {notes}
       {working}
+      updateVersion={updateStore.available?.version}
+      onOpenUpdate={openUpdates}
       onSelect={selectSection}
       onBack={() => selectTab(beforeSettings)}
     />

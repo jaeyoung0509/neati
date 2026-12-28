@@ -313,7 +313,10 @@ The free space as the headline, what the crew found in one line per friend, the
 project folders when there are any, disk / memory / CPU as three gauges, and Keep
 Awake. The action is always `Clean everything` with a review, `Scan` when there
 is no current estimate, or `Open Caches` for a paused scan. Pointing at a line
-wakes its friend. A reading that could not be taken says so.
+wakes its friend. Under the lines, and only when there is something to do: the
+folder neati thinks holds the person's code, with **Add** beside it, while no
+project folder is saved; and the space open apps hold, with the same reviewed way
+to close them as Caches. A place that was never checked never reads as empty. A reading that could not be taken says so.
 
 ### Usage
 

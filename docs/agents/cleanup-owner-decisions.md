@@ -103,7 +103,12 @@ Part of the [engineering guide](../../AGENTS.md). Read with [Cleanup safety](cle
   itself when that parent is home); hidden folders, linked worktrees, gone or
   non-project folders and folders a saved folder covers are skipped. Adding a
   suggestion re-derives the suggestions, so the window cannot submit another
-  path.
+  path. Home and Worktrees show the first suggestion while no folder is saved
+  (#597); nothing is saved or scanned until the person presses Add.
+- A link inside a dependency store or build output counts as itself, is never
+  followed, and does not make the measurement incomplete (#596); removal takes
+  the link and leaves its target. An artifact folder that is itself a link is
+  refused.
 
 - Extra AI tool profiles (#451) are directories the person confirmed in
   Settings for Claude, Codex, Gemini/Antigravity, OpenCode or Cursor. They

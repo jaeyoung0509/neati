@@ -16,25 +16,11 @@
 </script>
 
 <div class="space-y-3 text-meta" data-update-settings>
-  <div class="flex items-center justify-between gap-3">
-    <div>
-      <div class="text-body text-foreground">Check for updates when neati opens</div>
-      <div class="text-muted-foreground">
-        Off by default. When on, neati reads the signed release manifest on GitHub once per launch. Nothing is downloaded until you choose Install.
-      </div>
-    </div>
-    <Switch
-      checked={enabled}
-      onchange={() => settingsStore.save({ check_updates_on_launch: !enabled })}
-      ariaLabel="Check for updates when neati opens"
-    />
-  </div>
-
   <div class="flex flex-wrap items-center gap-2">
     <Button size="sm" variant="outline" disabled={busy} onclick={() => void updateStore.checkNow()}>
       <LoadingActionContent busy={updateStore.phase === 'checking'} busyLabel="Checking…">Check now</LoadingActionContent>
     </Button>
-    {#if status}<span role="status" class="text-muted-foreground">{status}</span>{/if}
+    {#if status && !available}<span role="status" class="text-muted-foreground">{status}</span>{/if}
   </div>
 
   {#if available}
@@ -42,7 +28,7 @@
       <div class="text-body text-foreground">neati {available.version} is available</div>
       {#if available.notes}<p class="whitespace-pre-line text-muted-foreground">{available.notes}</p>{/if}
       <p class="text-muted-foreground">
-        neati downloads the update, verifies its signature, replaces this copy and restarts. Save any open work in the Quick Panel first.
+        neati downloads it, checks its signature, replaces this copy and opens again. You don’t need Homebrew or a new download.
       </p>
       <div class="flex flex-wrap items-center gap-2">
         <Button size="sm" disabled={busy} aria-busy={updateStore.phase === 'installing'} onclick={() => void updateStore.installAvailable()}>
@@ -63,6 +49,20 @@
   {#if updateStore.error}
     <InlineNotice variant="destructive" title="Update not installed" message={updateStore.error} />
   {/if}
+
+  <div class="flex items-center justify-between gap-3">
+    <div>
+      <div class="text-body text-foreground">Check for updates when neati opens</div>
+      <div class="text-muted-foreground">
+        Asks GitHub once each time neati opens. Nothing is downloaded until you choose Install.
+      </div>
+    </div>
+    <Switch
+      checked={enabled}
+      onchange={() => settingsStore.save({ check_updates_on_launch: !enabled })}
+      ariaLabel="Check for updates when neati opens"
+    />
+  </div>
 
   {#if releasesUrl && (updateStore.result?.status === 'unavailable' || updateStore.result?.status === 'failed')}
     <a class="link inline-block" href={releasesUrl} target="_blank" rel="noreferrer noopener">

@@ -205,7 +205,9 @@ export const commands = {
  *  The Performance page's other local details. They are routes rather than
  *  tabs because a summary click must land on the exact destination.
  */
-"cpu" | "battery" | "docker" | "models" | "projects" | "development_servers" | "usage" | "ai_control" | "awake" | "developer_artifacts" | "large_files" | "applications" | "settings" | null) => typedError<null, string>(__TAURI_INVOKE("open_dashboard_window", { route })),
+"cpu" | "battery" | "docker" | "models" | "projects" | "development_servers" | "usage" | "ai_control" | "awake" | "developer_artifacts" | "large_files" | "applications" | "settings" |
+/**  Settings, on the Updates page, with a check started (#598). */
+"updates" | null) => typedError<null, string>(__TAURI_INVOKE("open_dashboard_window", { route })),
 	/**
 	 *  The destination the dashboard must open on, consumed exactly once.
 	 *
@@ -222,7 +224,9 @@ export const commands = {
  *  The Performance page's other local details. They are routes rather than
  *  tabs because a summary click must land on the exact destination.
  */
-"cpu" | "battery" | "docker" | "models" | "projects" | "development_servers" | "usage" | "ai_control" | "awake" | "developer_artifacts" | "large_files" | "applications" | "settings" | null>("take_pending_navigation"),
+"cpu" | "battery" | "docker" | "models" | "projects" | "development_servers" | "usage" | "ai_control" | "awake" | "developer_artifacts" | "large_files" | "applications" | "settings" |
+/**  Settings, on the Updates page, with a check started (#598). */
+"updates" | null>("take_pending_navigation"),
 	/**
 	 *  Reads the signed release manifest. Started by the person, or once at launch
 	 *  when they opted in; never on a timer.
@@ -2188,7 +2192,9 @@ export type DashboardRoute_Deserialize = "overview" | "disk" | "storage" |
  *  The Performance page's other local details. They are routes rather than
  *  tabs because a summary click must land on the exact destination.
  */
-"cpu" | "battery" | "docker" | "models" | "projects" | "development_servers" | "usage" | "ai_control" | "awake" | "developer_artifacts" | "large_files" | "applications" | "settings";
+"cpu" | "battery" | "docker" | "models" | "projects" | "development_servers" | "usage" | "ai_control" | "awake" | "developer_artifacts" | "large_files" | "applications" | "settings" |
+/**  Settings, on the Updates page, with a check started (#598). */
+"updates";
 
 export type DashboardRoute_Serialize = "overview" | "disk" | "storage" |
 /**
@@ -2200,7 +2206,9 @@ export type DashboardRoute_Serialize = "overview" | "disk" | "storage" |
  *  The Performance page's other local details. They are routes rather than
  *  tabs because a summary click must land on the exact destination.
  */
-"cpu" | "battery" | "docker" | "models" | "projects" | "development_servers" | "usage" | "ai_control" | "awake" | "developer_artifacts" | "large_files" | "applications" | "settings";
+"cpu" | "battery" | "docker" | "models" | "projects" | "development_servers" | "usage" | "ai_control" | "awake" | "developer_artifacts" | "large_files" | "applications" | "settings" |
+/**  Settings, on the Updates page, with a check started (#598). */
+"updates";
 
 export type DashboardTab = DashboardTab_Serialize | DashboardTab_Deserialize;
 

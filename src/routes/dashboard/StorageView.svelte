@@ -25,6 +25,7 @@
   import CacheRow from '../../lib/components/clean/CacheRow.svelte';
   import CleanFlowDialogs from '../../lib/components/clean/CleanFlowDialogs.svelte';
   import CleanRunStatus from '../../lib/components/clean/CleanRunStatus.svelte';
+  import HeldByAppsRow from '../../lib/components/clean/HeldByAppsRow.svelte';
   import CleanScene from '../../lib/components/clean/CleanScene.svelte';
 
   /** Dusty's page (#579): caches tools can download again, and nothing else. */
@@ -159,16 +160,7 @@
 
       {#if presentation.current && measured && (availability.running > 0 || availability.review > 0 || summary.unestimated_count > 0)}
         <section class="rows text-body" aria-label="Needs you first">
-          {#if availability.running > 0}
-            <div class="row">
-              <p class="min-w-0 flex-1">{formatBytes(availability.running)} is held by open apps</p>
-              {#if canQuit}
-                <Button variant="outline" size="sm" disabled={!scanStore.canClean || flow.isPreparing || flow.quitBusy} onclick={() => void flow.previewQuit()}>
-                  <LoadingActionContent busy={flow.isPreviewingQuit} busyLabel="Checking apps…">Review apps…</LoadingActionContent>
-                </Button>
-              {/if}
-            </div>
-          {/if}
+          {#if availability.running > 0}<HeldByAppsRow {flow} bytes={availability.running} />{/if}
           {#if availability.review > 0 || summary.unestimated_count > 0}
             <div class="row">
               <p class="min-w-0 flex-1">

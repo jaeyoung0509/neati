@@ -27,6 +27,11 @@ import type {
   SessionExportPreview,
   SessionImportOutcome,
   SessionRemap,
+  ActiveShare,
+  FileShareStatus,
+  ShareConfirmation,
+  ShareSelection,
+  ShareTerms,
   OneButtonOutcome,
   OneButtonPreview,
   DevelopmentListener,
@@ -437,6 +442,31 @@ export function tauriImportSessionBundle(previewId: string, remaps: SessionRemap
 /** Stops the running session read, export or import. */
 export function tauriCancelSessionOperation(): Promise<void> {
   return api.cancelSessionOperation();
+}
+
+/** What can be shared from this Mac, and what is shared now (#580). */
+export function tauriGetFileShareStatus(): Promise<FileShareStatus> {
+  return api.getFileShareStatus();
+}
+
+/** Asks for files in the system dialog; `null` when it was closed. */
+export function tauriChooseShareFiles(): Promise<ShareSelection | null> {
+  return api.chooseShareFiles();
+}
+
+/** Freezes picked files and terms for one confirmation; starts nothing. */
+export function tauriPrepareFileShare(selectionId: string, terms: ShareTerms): Promise<ShareConfirmation> {
+  return api.prepareFileShare(selectionId, terms);
+}
+
+/** Starts exactly the confirmed share. */
+export function tauriStartFileShare(confirmationId: string, includeLikelySecrets: boolean): Promise<ActiveShare> {
+  return api.startFileShare(confirmationId, includeLikelySecrets);
+}
+
+/** Ends the running share, or the start of one. */
+export function tauriStopFileShare(): Promise<void> {
+  return api.stopFileShare();
 }
 
 export function tauriGetLaunchAtLogin(): Promise<LaunchAtLogin> {

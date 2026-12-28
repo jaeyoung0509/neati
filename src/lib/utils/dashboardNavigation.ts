@@ -34,6 +34,7 @@ export const SECTIONS: readonly SectionDef[] = [
       { route: 'overview', label: 'Overview' },
       { route: 'performance', label: 'Performance' },
       { route: 'disks', label: 'Disks', more: true, hint: 'Free space on each volume' },
+      { route: 'share', label: 'Share', more: true, hint: 'Send files from this Mac' },
     ],
   },
   {
@@ -174,6 +175,7 @@ export type DashboardView =
   | 'ai_control'
   | 'development_servers'
   | 'awake'
+  | 'share'
   | 'settings';
 
 const DASHBOARD_VIEW_BY_ROUTE: Readonly<Record<string, DashboardView>> = {
@@ -195,6 +197,7 @@ const DASHBOARD_VIEW_BY_ROUTE: Readonly<Record<string, DashboardView>> = {
   ai_control: 'ai_control',
   development_servers: 'development_servers',
   awake: 'awake',
+  share: 'share',
   settings: 'settings',
 };
 

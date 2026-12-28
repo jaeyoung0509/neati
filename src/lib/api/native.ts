@@ -28,6 +28,11 @@ import type {
   SessionExportPreview,
   SessionImportOutcome,
   SessionRemap,
+  ActiveShare,
+  FileShareStatus,
+  ShareConfirmation,
+  ShareSelection,
+  ShareTerms,
   OneButtonOutcome,
   OneButtonPreview,
   CleanupFailure,
@@ -450,6 +455,26 @@ export const nativeApi = {
 
   async cancelSessionOperation(): Promise<void> {
     await commands.cancelSessionOperation();
+  },
+
+  async getFileShareStatus(): Promise<FileShareStatus> {
+    return await unwrap(commands.getFileShareStatus());
+  },
+
+  async chooseShareFiles(): Promise<ShareSelection | null> {
+    return await unwrap(commands.chooseShareFiles());
+  },
+
+  async prepareFileShare(selectionId: string, terms: ShareTerms): Promise<ShareConfirmation> {
+    return await unwrap(commands.prepareFileShare(selectionId, terms));
+  },
+
+  async startFileShare(confirmationId: string, includeLikelySecrets: boolean): Promise<ActiveShare> {
+    return await unwrap(commands.startFileShare(confirmationId, includeLikelySecrets));
+  },
+
+  async stopFileShare(): Promise<void> {
+    await unwrap(commands.stopFileShare());
   },
 
   async setLaunchAtLogin(enabled: boolean): Promise<LaunchAtLogin> {

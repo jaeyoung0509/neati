@@ -19,6 +19,7 @@ pub mod diagnostics;
 pub mod docker;
 pub mod events;
 pub mod execution_budget;
+pub mod file_share;
 pub mod git;
 pub mod hash;
 // The wire rule for a `u64` that crosses IPC is a property of the contract,
@@ -309,6 +310,12 @@ pub fn run() {
         tauri::RunEvent::Reopen { .. } => {
             show_main_window_or_report(app);
         }
+        // A running share ends with neati, before the process does (#580).
+        tauri::RunEvent::Exit => {
+            app.state::<composition::ApplicationPorts>()
+                .share_desk
+                .shut_down();
+        }
         _ => {}
     });
 }
@@ -359,6 +366,11 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::pick_session_project_folder,
             commands::import_session_bundle,
             commands::cancel_session_operation,
+            commands::get_file_share_status,
+            commands::choose_share_files,
+            commands::prepare_file_share,
+            commands::start_file_share,
+            commands::stop_file_share,
             commands::get_memory_metrics,
             commands::get_cpu_metrics,
             commands::get_battery_metrics,

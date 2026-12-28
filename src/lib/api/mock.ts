@@ -22,6 +22,11 @@ import type {
   SessionExportPreview,
   SessionImportOutcome,
   SessionRemap,
+  ActiveShare,
+  FileShareStatus,
+  ShareConfirmation,
+  ShareSelection,
+  ShareTerms,
   OneButtonOutcome,
   OneButtonPreview,
   CleanItemResult,
@@ -65,6 +70,7 @@ import { createDevelopmentPortsMock } from './mocks/developmentPorts';
 import { createOneButtonCleanMock } from './mocks/oneButtonClean';
 import { createCommandLineMock } from './mocks/commandLine';
 import { createAgentSessionsMock } from './mocks/agentSessions';
+import { createFileShareMock } from './mocks/fileShare';
 import { previewPlatform } from './mocks/previewPlatform';
 import { goldenCapabilitiesByPlatform } from '../models/platformCapabilities';
 import { goldenPlatformContextByPlatform } from '../models/platformContext';
@@ -276,6 +282,7 @@ const MOCK_PROVIDER_DESCRIPTORS: ProviderDescriptor[] = [
 const developmentPortsMock = createDevelopmentPortsMock();
 const commandLineMock = createCommandLineMock();
 const agentSessionsMock = createAgentSessionsMock();
+const fileShareMock = createFileShareMock();
 // The ready caches are the mock scan's; the module itself holds no rule.
 const oneButtonCleanMock = createOneButtonCleanMock(() =>
   (lastMockScan?.result.categories ?? [])
@@ -1937,6 +1944,26 @@ export const mockApi = {
   },
 
   async cancelSessionOperation(): Promise<void> {},
+
+  async getFileShareStatus(): Promise<FileShareStatus> {
+    return fileShareMock.status();
+  },
+
+  async chooseShareFiles(): Promise<ShareSelection | null> {
+    return fileShareMock.choose();
+  },
+
+  async prepareFileShare(selectionId: string, terms: ShareTerms): Promise<ShareConfirmation> {
+    return fileShareMock.prepare(selectionId, terms);
+  },
+
+  async startFileShare(): Promise<ActiveShare> {
+    return fileShareMock.start();
+  },
+
+  async stopFileShare(): Promise<void> {
+    return fileShareMock.stop();
+  },
 
   async getLaunchAtLogin(): Promise<LaunchAtLogin> {
     return { status: 'unavailable', reason: 'Start at login is set in the desktop app, not the browser preview.' };

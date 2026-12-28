@@ -9,10 +9,13 @@ use std::sync::Arc;
 
 use crate::agent_sessions::picker::NativeBundlePicker;
 use crate::commands::DesktopState;
+use crate::file_share::picker::NativeShareFilePicker;
+use crate::file_share::transport::NativeShareTransport;
 use crate::services::agent_sessions::desk::SessionDesk;
 use crate::services::agent_sessions::ports::SessionLibrary;
 use crate::services::agent_sessions::AgentSessionLibrary;
 use crate::services::command_line::CommandLineService;
+use crate::services::file_share::desk::ShareDesk;
 use crate::services::insights::{InsightQueries, MachineInsights};
 use crate::services::one_button_clean::adapters::{
     ServiceCacheCleanup, ServiceProjectCleanup, ServiceWorktreeCleanup,
@@ -36,6 +39,8 @@ pub struct ApplicationPorts {
     /// The same library for the window, with held previews and system
     /// dialogs.
     pub session_desk: Arc<SessionDesk>,
+    /// Sending files from this Mac (#580).
+    pub share_desk: Arc<ShareDesk>,
 }
 
 pub fn application_ports(state: &DesktopState) -> ApplicationPorts {
@@ -58,6 +63,10 @@ pub fn application_ports(state: &DesktopState) -> ApplicationPorts {
             Arc::new(NativeBundlePicker),
         )),
         sessions,
+        share_desk: Arc::new(ShareDesk::new(
+            Arc::new(NativeShareFilePicker),
+            Arc::new(NativeShareTransport::new(state.environment.clone())),
+        )),
         clean_sessions: Arc::new(OneButtonSessions::new(clean.clone())),
         clean,
         insights: Arc::new(MachineInsights::new(

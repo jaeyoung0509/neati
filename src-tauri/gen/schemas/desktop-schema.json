@@ -231,6 +231,12 @@
           "markdownDescription": "Enables the check_for_update command without any pre-configured scope."
         },
         {
+          "description": "Enables the choose_share_files command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-choose-share-files",
+          "markdownDescription": "Enables the choose_share_files command without any pre-configured scope."
+        },
+        {
           "description": "Enables the connect_openrouter_oauth command without any pre-configured scope.",
           "type": "string",
           "const": "allow-connect-openrouter-oauth",
@@ -429,6 +435,12 @@
           "markdownDescription": "Enables the get_docker_status command without any pre-configured scope."
         },
         {
+          "description": "Enables the get_file_share_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-file-share-status",
+          "markdownDescription": "Enables the get_file_share_status command without any pre-configured scope."
+        },
+        {
           "description": "Enables the get_installed_apps command without any pre-configured scope.",
           "type": "string",
           "const": "allow-get-installed-apps",
@@ -583,6 +595,12 @@
           "type": "string",
           "const": "allow-prepare-developer-artifact-cleanup",
           "markdownDescription": "Enables the prepare_developer_artifact_cleanup command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the prepare_file_share command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-prepare-file-share",
+          "markdownDescription": "Enables the prepare_file_share command without any pre-configured scope."
         },
         {
           "description": "Enables the prepare_large_file_removal command without any pre-configured scope.",
@@ -741,6 +759,12 @@
           "markdownDescription": "Enables the start_developer_artifact_scan command without any pre-configured scope."
         },
         {
+          "description": "Enables the start_file_share command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-start-file-share",
+          "markdownDescription": "Enables the start_file_share command without any pre-configured scope."
+        },
+        {
           "description": "Enables the start_large_file_scan command without any pre-configured scope.",
           "type": "string",
           "const": "allow-start-large-file-scan",
@@ -757,6 +781,12 @@
           "type": "string",
           "const": "allow-start-temporary-storage-scan",
           "markdownDescription": "Enables the start_temporary_storage_scan command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the stop_file_share command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-stop-file-share",
+          "markdownDescription": "Enables the stop_file_share command without any pre-configured scope."
         },
         {
           "description": "Enables the suggest_ai_tool_profiles command without any pre-configured scope.",
@@ -835,6 +865,12 @@
           "type": "string",
           "const": "deny-check-for-update",
           "markdownDescription": "Denies the check_for_update command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the choose_share_files command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-choose-share-files",
+          "markdownDescription": "Denies the choose_share_files command without any pre-configured scope."
         },
         {
           "description": "Denies the connect_openrouter_oauth command without any pre-configured scope.",
@@ -1035,6 +1071,12 @@
           "markdownDescription": "Denies the get_docker_status command without any pre-configured scope."
         },
         {
+          "description": "Denies the get_file_share_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-file-share-status",
+          "markdownDescription": "Denies the get_file_share_status command without any pre-configured scope."
+        },
+        {
           "description": "Denies the get_installed_apps command without any pre-configured scope.",
           "type": "string",
           "const": "deny-get-installed-apps",
@@ -1189,6 +1231,12 @@
           "type": "string",
           "const": "deny-prepare-developer-artifact-cleanup",
           "markdownDescription": "Denies the prepare_developer_artifact_cleanup command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the prepare_file_share command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-prepare-file-share",
+          "markdownDescription": "Denies the prepare_file_share command without any pre-configured scope."
         },
         {
           "description": "Denies the prepare_large_file_removal command without any pre-configured scope.",
@@ -1347,6 +1395,12 @@
           "markdownDescription": "Denies the start_developer_artifact_scan command without any pre-configured scope."
         },
         {
+          "description": "Denies the start_file_share command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-start-file-share",
+          "markdownDescription": "Denies the start_file_share command without any pre-configured scope."
+        },
+        {
           "description": "Denies the start_large_file_scan command without any pre-configured scope.",
           "type": "string",
           "const": "deny-start-large-file-scan",
@@ -1363,6 +1417,12 @@
           "type": "string",
           "const": "deny-start-temporary-storage-scan",
           "markdownDescription": "Denies the start_temporary_storage_scan command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the stop_file_share command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-stop-file-share",
+          "markdownDescription": "Denies the stop_file_share command without any pre-configured scope."
         },
         {
           "description": "Denies the suggest_ai_tool_profiles command without any pre-configured scope.",

@@ -20,6 +20,7 @@ export const lazyDashboardViews = {
     () => import('./DevelopmentServersView.svelte'),
   ),
   awake: lazyComponent(sectionRouteLabel('awake'), () => import('./AwakeView.svelte')),
+  share: lazyComponent(sectionRouteLabel('share'), () => import('./ShareView.svelte')),
   settings: lazyComponent(sectionRouteLabel('settings'), () => import('./SettingsView.svelte')),
 } satisfies Partial<Record<DashboardView, unknown>>;
 

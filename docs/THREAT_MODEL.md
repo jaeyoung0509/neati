@@ -2,8 +2,8 @@
 
 This document records the security boundaries that neati actually enforces and
 the platform ceilings it cannot remove. It is intentionally narrow: it covers
-credential persistence, provider authorization, diagnostics redaction, and the
-local inspection surface. Cleanup trust boundaries live in
+credential persistence, provider authorization, diagnostics redaction, the
+local inspection surface, and sending files. Cleanup trust boundaries live in
 [SAFETY.md](SAFETY.md).
 
 ## Assets
@@ -61,6 +61,46 @@ local inspection surface. Cleanup trust boundaries live in
   depth, which `scripts/check_core_boundaries.cjs` refuses from the resolved
   dependency graph. A domain rule therefore cannot silently start reading a
   window, a `Channel`, or a capability file.
+
+## Sending files (#580)
+
+A share deliberately opens a port, so it is the one place where neati answers
+strangers. The person who started it is trusted; everyone who can reach the
+port, and everything they send, is not.
+
+- **Off until started.** No socket exists before a person confirms a share.
+  One share runs at a time and ends on stop, expiry (15 minutes to 1 day),
+  tunnel loss or quit. Expiry uses a clock that keeps counting during sleep and
+  also cuts running transfers.
+- **The link is the authorization.** It carries 244 random bits, compared in
+  constant time. A wrong token, a wrong index and an unknown path get the same
+  answer. Whoever holds the link can download until it ends; there is no login.
+- **A request cannot name a file.** Files are opened without following a link
+  when they are picked, and a request carries only an index into those open
+  files. A file that changed on disk is no longer sent. There is no listing of
+  a folder, no upload and no write.
+- **Bounded work.** 16 connections, an 8 KiB request head, read and write
+  timeouts, and a download cap. A resumed download does not use up another one.
+  All bytes sent count against the cap, plus up to 16 MiB per download for bytes
+  a broken connection lost, so a file smaller than that can be fetched about
+  twice per allowed download.
+- **The narrowest address.** A public share listens on loopback only. A network
+  share listens on this Mac's private address, not on every interface.
+- **The tunnel is the person's own `cloudflared`,** started with fixed
+  arguments, no configuration file and an empty environment, and ended with its
+  whole process group, also when neati crashes. neati holds no Cloudflare
+  credential.
+- **Nothing about a share is logged:** no token, name, path or address.
+
+What this does not protect against:
+
+- On the local network the transfer is plain HTTP. Others on an untrusted
+  network can read the link and the files.
+- Cloudflare ends the encryption of a public share and can read its content.
+  Quick tunnels are a test service without an uptime promise.
+- The secret check covers names and the first 16 MiB of each file. No warning
+  is not proof that a file holds no secret.
+- A recipient can pass on the link, or the files.
 
 ## Workspace-supplied repository content
 

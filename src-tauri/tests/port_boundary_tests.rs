@@ -137,6 +137,35 @@ fn the_session_use_case_names_no_interface() {
 }
 
 #[test]
+fn the_share_use_case_names_no_interface_and_no_native_adapter() {
+    // #580: the desk drives the picker and the transport through their ports.
+    let core = files("src/services/file_share", &[]);
+    assert_eq!(
+        core.iter()
+            .map(|(name, _)| name.as_str())
+            .collect::<Vec<_>>(),
+        ["desk.rs", "mod.rs"]
+    );
+    let mut forbidden = CONCRETE_SERVICES.to_vec();
+    forbidden.extend([
+        "tauri",
+        "println!",
+        "eprintln!",
+        "std::process",
+        "NativeShareFilePicker",
+        "NativeShareTransport",
+        "Tunnel::open",
+        "ShareListener::start",
+    ]);
+    let found = offenders(&core, &forbidden);
+    assert!(
+        found.is_empty(),
+        "the share use case reaches outward:\n{}",
+        found.join("\n")
+    );
+}
+
+#[test]
 fn ports_are_bound_only_in_the_composition_root() {
     let mut bindings = Vec::new();
     for directory in ["src/cli", "src/services", "src/commands"] {
@@ -146,6 +175,8 @@ fn ports_are_bound_only_in_the_composition_root() {
                     || line.contains("ServiceProjectCleanup::new")
                     || line.contains("NativeBundlePicker")
                     || line.contains("AgentSessionLibrary::new")
+                    || line.contains("NativeShareFilePicker")
+                    || line.contains("NativeShareTransport::new")
             }) {
                 bindings.push(format!("{directory}/{name}"));
             }
@@ -161,6 +192,8 @@ fn ports_are_bound_only_in_the_composition_root() {
     assert!(composition.contains("ServiceProjectCleanup::new"));
     assert!(composition.contains("NativeBundlePicker"));
     assert!(composition.contains("AgentSessionLibrary::new"));
+    assert!(composition.contains("NativeShareFilePicker"));
+    assert!(composition.contains("NativeShareTransport::new"));
 }
 
 #[test]

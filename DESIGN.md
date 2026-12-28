@@ -367,7 +367,7 @@ three sections and Settings. Each section shows at most two primary tabs; the
 rest sit in one More menu. Every feature is still reachable; none was removed.
 
 ```text
-Home              Overview · Performance      More: Disks
+Home              Overview · Performance      More: Disks · Share
 Clean             Caches · Projects           More: Large Files · Apps · Containers · Models
 Agents            Activity · Sessions         More: Ports · Keep Awake · Controls
 
@@ -913,6 +913,20 @@ and release/termination keeps its verified flow.
 Current session, duration, source, start/stop, readable rules, and the native
 application picker. Manual and rule priorities are preserved and the state
 changes only after the backend confirms it.
+
+### Share
+
+One path from top to bottom (#580): the picked files, who can download, how
+long the link lives and how often, then one primary action that opens the
+confirmation. The narrower reach, this network, is the default. An unavailable
+reach stays visible with its reason, and a missing `cloudflared` shows the
+command to copy, never an install button.
+
+The confirmation names every file, says who can download, and states the expiry
+in words. Its primary action repeats the reach ("Share on the internet"). While
+a share runs, the link with Copy, the time left and Stop sharing replace the
+form. Counts say "downloads started" and "sent in full", because neati cannot
+know what the recipient kept. An ended share says why.
 
 ### Settings
 

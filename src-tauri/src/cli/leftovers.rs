@@ -242,6 +242,12 @@ mod tests {
     }
 
     impl LeftoverProcesses for Fake {
+        fn inside(
+            &self,
+            _: std::path::PathBuf,
+        ) -> PortFuture<'_, Result<crate::services::agent_leftovers::Inside, String>> {
+            unreachable!("the command lists every leftover")
+        }
         fn list(&self) -> PortFuture<'_, Result<Vec<Leftover>, String>> {
             Box::pin(async { Ok(self.found.clone()) })
         }

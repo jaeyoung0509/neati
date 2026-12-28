@@ -380,6 +380,59 @@ pub async fn stop_agent_leftovers(
         .collect())
 }
 
+/// Everything around one worktree, held for one confirmed finish (#591).
+#[tauri::command]
+#[specta::specta]
+pub async fn review_task_finish(
+    scan_id: String,
+    worktree_id: String,
+    ports: State<'_, crate::composition::ApplicationPorts>,
+) -> Result<crate::models::TaskFinishPreview, String> {
+    ports.finish.review(&scan_id, &worktree_id).await
+}
+
+/// Does what the person left checked, for exactly the reviewed units, once.
+#[tauri::command]
+#[specta::specta]
+pub async fn finish_task(
+    preview_id: uuid::Uuid,
+    choice: crate::models::TaskFinishChoice,
+    ports: State<'_, crate::composition::ApplicationPorts>,
+) -> Result<crate::models::TaskFinishOutcome, String> {
+    ports.finish.finish(preview_id, choice).await
+}
+
+/// Opens Claude Code or Codex in Terminal as one of the person's accounts
+/// (#590). The window names an account by its id, never by a path.
+#[tauri::command]
+#[specta::specta]
+pub async fn open_ai_account(
+    provider: crate::models::ProviderId,
+    account_id: Option<String>,
+    ports: State<'_, crate::composition::ApplicationPorts>,
+) -> Result<(), String> {
+    let accounts = ports.accounts.clone();
+    crate::blocking::run_blocking(
+        move || accounts.open(provider, account_id.as_deref()),
+        "Account launch worker panicked",
+    )
+    .await
+}
+
+/// The command that starts the same account in a shell the person has open.
+#[tauri::command]
+#[specta::specta]
+pub async fn ai_account_command(
+    provider: crate::models::ProviderId,
+    account_id: Option<String>,
+    ports: State<'_, crate::composition::ApplicationPorts>,
+) -> Result<String, String> {
+    Ok(ports
+        .accounts
+        .command(provider, account_id.as_deref())?
+        .shell_text())
+}
+
 /// Stops the running session inventory, export or import.
 #[tauri::command]
 #[specta::specta]

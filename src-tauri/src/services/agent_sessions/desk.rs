@@ -8,9 +8,8 @@
 //! the window. A finished export or import consumes its id; ids expire, and
 //! the store is capped.
 
-use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use uuid::Uuid;
 
@@ -22,75 +21,11 @@ use crate::models::{
     SessionExportOutcome, SessionExportPreview, SessionImportOutcome, SessionKeepOutcome,
     SessionRemap,
 };
+use crate::services::held::{expired, Held, HELD_TTL};
 
 use super::ports::{
     BundleReview, DeleteSession, ExportSelection, KeepSessions, SessionLibrary, SessionSelection,
 };
-
-/// How long a shown preview may be acted on.
-pub const HELD_TTL: Duration = Duration::from_secs(15 * 60);
-/// Previews of each kind held at once.
-pub const HELD_CAP: usize = 4;
-
-struct Held<T> {
-    entries: Mutex<HashMap<Uuid, (Instant, T)>>,
-    ttl: Duration,
-}
-
-impl<T: Clone> Held<T> {
-    fn new(ttl: Duration) -> Self {
-        Self {
-            entries: Mutex::new(HashMap::new()),
-            ttl,
-        }
-    }
-
-    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<Uuid, (Instant, T)>> {
-        // The entries are disposable previews; a poisoned lock is recovered.
-        self.entries
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-    }
-
-    fn insert(&self, value: T) -> Uuid {
-        let mut entries = self.lock();
-        let now = Instant::now();
-        entries.retain(|_, (created, _)| now.duration_since(*created) < self.ttl);
-        while entries.len() >= HELD_CAP {
-            let Some(oldest) = entries
-                .iter()
-                .min_by_key(|(_, (created, _))| *created)
-                .map(|(id, _)| *id)
-            else {
-                break;
-            };
-            entries.remove(&oldest);
-        }
-        let id = Uuid::new_v4();
-        entries.insert(id, (now, value));
-        id
-    }
-
-    fn peek(&self, id: &Uuid) -> Option<T> {
-        let entries = self.lock();
-        entries
-            .get(id)
-            .filter(|(created, _)| created.elapsed() < self.ttl)
-            .map(|(_, value)| value.clone())
-    }
-
-    fn take(&self, id: &Uuid) -> Option<T> {
-        let mut entries = self.lock();
-        entries
-            .remove(id)
-            .filter(|(created, _)| created.elapsed() < self.ttl)
-            .map(|(_, value)| value)
-    }
-}
-
-fn expired() -> String {
-    "This review expired or was already used. Prepare it again.".to_string()
-}
 
 pub struct SessionDesk {
     library: Arc<dyn SessionLibrary>,

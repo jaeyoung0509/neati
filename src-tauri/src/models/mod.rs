@@ -38,6 +38,7 @@ pub mod metrics;
 pub mod one_button;
 pub mod settings;
 pub mod signature;
+pub mod task_finish;
 pub mod update;
 pub mod worktrees;
 
@@ -63,6 +64,7 @@ pub use neati_platform::PlatformCapabilitiesProvider;
 pub use one_button::*;
 pub use settings::*;
 pub use signature::*;
+pub use task_finish::*;
 pub use update::*;
 pub use worktrees::*;
 

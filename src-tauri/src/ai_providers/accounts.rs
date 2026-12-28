@@ -67,6 +67,31 @@ fn accounts(profiles: &[AiToolProfile]) -> Vec<(AccountIdentity, &AiToolProfile)
     found
 }
 
+/// The checked folder of the extra account `account` names, by id or label.
+pub fn folder_of(
+    settings: &NeatiSettings,
+    environment: &PlatformEnvironment,
+    provider: ProviderId,
+    account: &str,
+) -> Result<PathBuf, String> {
+    let mut named = accounts(&settings.ai_tool_profiles)
+        .into_iter()
+        .filter(|(identity, _)| {
+            identity.provider == provider
+                && (identity.id == account
+                    || identity.label.to_lowercase() == account.to_lowercase())
+        });
+    let (_, profile) = named
+        .next()
+        .ok_or_else(|| format!("There is no account named {account} for this tool."))?;
+    if named.next().is_some() {
+        return Err(format!(
+            "More than one account is named {account}. Rename one in Settings."
+        ));
+    }
+    validate_profile(profile, environment).map_err(|refusal| refusal.to_string())
+}
+
 /// A short hash of the folder, so an account keeps its identity across
 /// renames and restarts without its path leaving the settings.
 fn account_id(profile: &AiToolProfile) -> String {

@@ -7,7 +7,8 @@ use std::sync::Arc;
 
 use serde::Serialize;
 
-use crate::models::{AiUsageSnapshot, UsageSupport, UsageWindow};
+use crate::models::{AiUsageSnapshot, ProviderId, UsageSupport, UsageWindow};
+use crate::services::account_launch::OpenAccounts;
 use crate::services::insights::InsightQueries;
 use crate::services::ports::{Activity, ActivityPort};
 
@@ -39,6 +40,30 @@ pub fn ai(
         println!("{line}");
     }
     Ok(0)
+}
+
+/// Starts the tool in this terminal as one account. On success this process
+/// becomes the tool and never returns.
+pub fn open(
+    accounts: &dyn OpenAccounts,
+    tool: ProviderId,
+    account: Option<&str>,
+    arguments: &[String],
+) -> Result<i32, String> {
+    let account = accounts.command(tool, account)?;
+    let mut command = std::process::Command::new(account.program);
+    command.args(arguments);
+    if let Some(folder) = &account.folder {
+        command.env(account.variable, folder);
+    }
+    #[cfg(unix)]
+    let error = std::os::unix::process::CommandExt::exec(&mut command);
+    #[cfg(not(unix))]
+    let error = match command.status() {
+        Ok(status) => return Ok(status.code().unwrap_or(1)),
+        Err(error) => error,
+    };
+    Err(format!("{} could not be started: {error}", account.program))
 }
 
 /// The text answer: each tool's default account, then its extra accounts

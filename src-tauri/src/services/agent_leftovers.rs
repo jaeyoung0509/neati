@@ -3,14 +3,15 @@
 //! An interface lists leftovers and, for the ones that may be stopped, gets a
 //! random one-shot id. It stops by id only: it can never name a PID.
 
-use std::path::PathBuf;
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use neati_core::domain::LeaseStore;
 
 use crate::agent_leftovers::{
-    rule, stop_unit, Hold, LeftoverUnit, ProcessTable, StartedAs, StopOutcome,
+    rule, stop_unit, Hold, LeftoverUnit, ObservedProcess, ProcessTable, StartedAs, StopOutcome,
 };
 use crate::services::ports::PortFuture;
 
@@ -43,7 +44,18 @@ pub struct StopReport {
     pub result: Result<StopOutcome, String>,
 }
 
+/// What runs inside one folder (#591).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Inside {
+    /// Leftovers that may be stopped, each with its one-shot id.
+    pub leftovers: Vec<Leftover>,
+    /// Other processes working there, which only their owner may end.
+    pub others: usize,
+}
+
 pub trait LeftoverProcesses: Send + Sync {
+    /// The leftovers working inside `folder`, and how much else does.
+    fn inside(&self, folder: PathBuf) -> PortFuture<'_, Result<Inside, String>>;
     fn list(&self) -> PortFuture<'_, Result<Vec<Leftover>, String>>;
     /// Stops the leftovers behind `ids`. An unknown, used or expired id
     /// refuses the whole request before anything is signalled.
@@ -106,6 +118,44 @@ impl AgentLeftovers {
     }
 }
 
+/// The stoppable leftovers with a member working in `folder`, and the count
+/// of processes there that belong to none of them.
+fn split_inside(
+    processes: &[ObservedProcess],
+    own_pid: u32,
+    folder: &Path,
+) -> (Vec<LeftoverUnit>, usize) {
+    let mut inside: HashSet<u32> = processes
+        .iter()
+        .filter(|process| {
+            process.working_directory.as_ref().is_some_and(|working| {
+                crate::developer_artifacts::has_working_process(
+                    folder,
+                    std::slice::from_ref(working),
+                )
+            })
+        })
+        .map(|process| process.pid)
+        .collect();
+    let units = rule::find(processes, own_pid)
+        .into_iter()
+        .filter(|unit| {
+            let here = unit.hold.is_none()
+                && unit
+                    .members
+                    .iter()
+                    .any(|member| inside.contains(&member.pid));
+            if here {
+                for member in &unit.members {
+                    inside.remove(&member.pid);
+                }
+            }
+            here
+        })
+        .collect();
+    (units, inside.len())
+}
+
 impl LeftoverProcesses for AgentLeftovers {
     fn list(&self) -> PortFuture<'_, Result<Vec<Leftover>, String>> {
         Box::pin(async move {
@@ -121,6 +171,21 @@ impl LeftoverProcesses for AgentLeftovers {
                 .take(MAX_IDS)
                 .map(|unit| self.offer(unit))
                 .collect())
+        })
+    }
+
+    fn inside(&self, folder: PathBuf) -> PortFuture<'_, Result<Inside, String>> {
+        Box::pin(async move {
+            let table = self.table.clone();
+            let (units, others) = crate::blocking::run_blocking(
+                move || Ok::<_, String>(split_inside(&table.observe()?, table.own_pid(), &folder)),
+                "Leftover process worker panicked",
+            )
+            .await?;
+            Ok(Inside {
+                leftovers: units.into_iter().map(|unit| self.offer(unit)).collect(),
+                others,
+            })
         })
     }
 
@@ -149,7 +214,6 @@ impl LeftoverProcesses for AgentLeftovers {
 mod tests {
     use super::*;
     use crate::agent_leftovers::rule::SessionMarks;
-    use crate::agent_leftovers::ObservedProcess;
 
     /// One leftover that exits when asked.
     struct OneLeftover(Mutex<Vec<ObservedProcess>>);
@@ -236,5 +300,30 @@ mod tests {
         let listed = list(&service(true));
         assert_eq!(listed[0].hold, Some(Hold::Terminal));
         assert_eq!(listed[0].id, None);
+    }
+
+    #[test]
+    fn inside_counts_what_a_leftover_does_not_explain() {
+        let table = OneLeftover::new(false);
+        let mut processes = table.observe().unwrap();
+        let mut editor = processes[0].clone();
+        editor.pid = 11;
+        editor.marks = SessionMarks::default();
+        editor.working_directory = Some("/Users/me/app/web".into());
+        let mut elsewhere = editor.clone();
+        elsewhere.pid = 12;
+        elsewhere.working_directory = Some("/Users/me/app-2".into());
+        processes.extend([editor, elsewhere]);
+        let split = |folder: &str| {
+            let (units, others) = split_inside(&processes, 9_000, Path::new(folder));
+            (units.len(), others)
+        };
+        assert_eq!(split("/Users/me/app"), (1, 1));
+        assert_eq!(split("/Users/me/app-2"), (0, 1));
+        assert_eq!(split("/Users/me/app-3"), (0, 0));
+        // A held leftover is somebody's work, not something to stop.
+        let held = OneLeftover::new(true).observe().unwrap();
+        let (units, others) = split_inside(&held, 9_000, Path::new("/Users/me/app"));
+        assert_eq!((units.len(), others), (0, 1));
     }
 }

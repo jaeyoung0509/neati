@@ -42,13 +42,37 @@ fn refusal(state: WorktreeState, reason: Option<String>) -> String {
     }
 }
 
-/// Re-derives every fact and removes the worktree through Git. Returns the
-/// bytes the scan measured, which is not a free-space delta.
-pub fn remove(
+/// Why the worktree could not be removed now, looking at everything except
+/// the processes inside it. `None` when only they could be in the way (#591).
+pub fn blocked_without_processes(
     environment: &PlatformEnvironment,
     record: &WorktreeRecord,
     observation: &Observation<'_>,
-) -> Result<u64, String> {
+) -> Option<String> {
+    let entry = match listed_entry(environment, record) {
+        Ok(entry) => entry,
+        Err(reason) => return Some(reason),
+    };
+    pre_use_verdict(
+        environment,
+        &record.repository,
+        &entry,
+        &Observation {
+            working_directories: &Vec::new,
+            ..*observation
+        },
+        &mut None,
+        &mut None,
+    )
+    .err()
+    .map(|(state, reason)| refusal(state, reason))
+}
+
+/// Git's current entry for `record`, whose folder must still be the same one.
+fn listed_entry(
+    environment: &PlatformEnvironment,
+    record: &WorktreeRecord,
+) -> Result<ListedWorktree, String> {
     let identity = crate::large_files::identity_from_path(&record.path)
         .ok_or_else(|| "Skipped because the folder moved or became a link.".to_string())?;
     if !record
@@ -58,20 +82,29 @@ pub fn remove(
     {
         return Err("Skipped because the folder was replaced after the review.".into());
     }
-    let listed = list_worktrees(environment, &record.repository)?;
-    let entry = listed
-        .iter()
+    list_worktrees(environment, &record.repository)?
+        .into_iter()
         .skip(1)
         .find(|entry| !entry.bare && entry.path == record.path)
         .ok_or_else(|| {
             "Skipped because Git no longer lists it as a worktree of this repository.".to_string()
-        })?;
+        })
+}
+
+/// Re-derives every fact and removes the worktree through Git. Returns the
+/// bytes the scan measured, which is not a free-space delta.
+pub fn remove(
+    environment: &PlatformEnvironment,
+    record: &WorktreeRecord,
+    observation: &Observation<'_>,
+) -> Result<u64, String> {
+    let entry = listed_entry(environment, record)?;
     let mut working = None;
     let mut last_activity = None;
     pre_use_verdict(
         environment,
         &record.repository,
-        entry,
+        &entry,
         observation,
         &mut working,
         &mut last_activity,

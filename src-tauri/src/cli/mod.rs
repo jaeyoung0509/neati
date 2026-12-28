@@ -62,6 +62,8 @@ COMMANDS:
   leftovers stop [--only PID,…]
                       Asks a person at the terminal about each, then stops it
   ai [--refresh]      AI tool usage (Claude, Codex, Gemini, …)
+  ai open claude|codex [--account NAME] [-- ARGUMENTS…]
+                      Start the tool here as one of your accounts
   history             Past cleanups
   doctor              Platform self-check (same as `Neati --doctor`)
   skill print         Print the agent skill
@@ -72,6 +74,8 @@ COMMANDS:
                       Write chosen sessions to one bundle (never replaces FILE)
   sessions import FILE [--remap OLD=NEW]
                       Verify a bundle and add its sessions (never replaces a file)
+  sessions keep KEY…  Copy sessions into neati's own folder before the tool
+                      deletes them
   help | version
 
 OPTIONS:
@@ -199,6 +203,22 @@ fn dispatch(
                 json,
             )
         }
+        Command::SessionsKeep { references } => sessions::keep(
+            ports.session_copies.as_ref(),
+            progress,
+            references.clone(),
+            json,
+        ),
+        Command::AiOpen {
+            tool,
+            account,
+            arguments,
+        } => ai::open(
+            ports.accounts.as_ref(),
+            *tool,
+            account.as_deref(),
+            arguments,
+        ),
         Command::Leftovers => leftovers::list(ports.leftovers.as_ref(), json),
         Command::LeftoversStop { only } => leftovers::stop(
             ports.leftovers.as_ref(),
@@ -271,11 +291,14 @@ fn command_name(command: &Command) -> &'static str {
         Command::Clean(_) => "clean",
         Command::Ui => "ui",
         Command::Ports => "ports",
-        Command::Ai { .. } => "ai",
+        Command::Ai { .. } | Command::AiOpen { .. } => "ai",
         Command::History => "history",
         Command::Doctor => "doctor",
         Command::SkillPrint | Command::SkillInstall { .. } => "skill",
-        Command::Sessions | Command::SessionsExport(_) | Command::SessionsImport(_) => "sessions",
+        Command::Sessions
+        | Command::SessionsExport(_)
+        | Command::SessionsImport(_)
+        | Command::SessionsKeep { .. } => "sessions",
         Command::Leftovers | Command::LeftoversStop { .. } => "leftovers",
     }
 }

@@ -10,6 +10,7 @@ use std::sync::Arc;
 use crate::agent_leftovers::NativeProcessTable;
 use crate::agent_sessions::picker::NativeBundlePicker;
 use crate::commands::DesktopState;
+use crate::services::account_launch::{AccountLaunchService, OpenAccounts};
 use crate::services::agent_leftovers::{AgentLeftovers, LeftoverProcesses};
 use crate::services::agent_sessions::care::{RemovalAdapters, SessionCareService};
 use crate::services::agent_sessions::desk::SessionDesk;
@@ -23,6 +24,7 @@ use crate::services::one_button_clean::adapters::{
 use crate::services::one_button_clean::ports::CleanUseCase;
 use crate::services::one_button_clean::sessions::OneButtonSessions;
 use crate::services::one_button_clean::OneButtonClean;
+use crate::services::task_finish::TaskFinish;
 
 /// The driving ports an interface adapter is given.
 #[derive(Clone)]
@@ -44,6 +46,10 @@ pub struct ApplicationPorts {
     pub session_desk: Arc<SessionDesk>,
     /// Processes finished agent sessions left running.
     pub leftovers: Arc<dyn LeftoverProcesses>,
+    /// Finishing the task a worktree was made for (#591).
+    pub finish: Arc<TaskFinish>,
+    /// Opening a tool as one of the person's accounts (#590).
+    pub accounts: Arc<dyn OpenAccounts>,
 }
 
 pub fn application_ports(state: &DesktopState) -> ApplicationPorts {
@@ -71,11 +77,22 @@ pub fn application_ports(state: &DesktopState) -> ApplicationPorts {
             backend: Arc::new(neati_platform::NativeRemovalBackend),
         },
     ));
+    let leftovers: Arc<dyn LeftoverProcesses> = Arc::new(AgentLeftovers::new(
+        processes,
+        state.environment.user_home(),
+    ));
     ApplicationPorts {
-        leftovers: Arc::new(AgentLeftovers::new(
-            processes,
-            state.environment.user_home(),
+        finish: Arc::new(TaskFinish::new(
+            state.worktrees.clone(),
+            leftovers.clone(),
+            sessions.clone(),
+            session_care.clone(),
         )),
+        accounts: Arc::new(AccountLaunchService::new(
+            state.environment.clone(),
+            state.settings.clone(),
+        )),
+        leftovers,
         session_desk: Arc::new(SessionDesk::new(
             sessions.clone(),
             session_care.clone(),

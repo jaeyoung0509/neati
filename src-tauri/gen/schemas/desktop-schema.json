@@ -183,6 +183,12 @@
           "markdownDescription": "Enables the add_suggested_developer_workspace command without any pre-configured scope."
         },
         {
+          "description": "Enables the ai_account_command command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-ai-account-command",
+          "markdownDescription": "Enables the ai_account_command command without any pre-configured scope."
+        },
+        {
           "description": "Enables the cancel_developer_artifact_scan command without any pre-configured scope.",
           "type": "string",
           "const": "allow-cancel-developer-artifact-scan",
@@ -319,6 +325,12 @@
           "type": "string",
           "const": "allow-export-session-bundle",
           "markdownDescription": "Enables the export_session_bundle command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the finish_task command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-finish-task",
+          "markdownDescription": "Enables the finish_task command without any pre-configured scope."
         },
         {
           "description": "Enables the forget_missing_worktrees command without any pre-configured scope.",
@@ -531,6 +543,12 @@
           "markdownDescription": "Enables the list_development_listeners command without any pre-configured scope."
         },
         {
+          "description": "Enables the open_ai_account command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-open-ai-account",
+          "markdownDescription": "Enables the open_ai_account command without any pre-configured scope."
+        },
+        {
           "description": "Enables the open_dashboard_window command without any pre-configured scope.",
           "type": "string",
           "const": "allow-open-dashboard-window",
@@ -711,6 +729,12 @@
           "markdownDescription": "Enables the reveal_large_file command without any pre-configured scope."
         },
         {
+          "description": "Enables the review_task_finish command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-review-task-finish",
+          "markdownDescription": "Enables the review_task_finish command without any pre-configured scope."
+        },
+        {
           "description": "Enables the run_ai_safety_scan command without any pre-configured scope.",
           "type": "string",
           "const": "allow-run-ai-safety-scan",
@@ -823,6 +847,12 @@
           "type": "string",
           "const": "deny-add-suggested-developer-workspace",
           "markdownDescription": "Denies the add_suggested_developer_workspace command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the ai_account_command command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-ai-account-command",
+          "markdownDescription": "Denies the ai_account_command command without any pre-configured scope."
         },
         {
           "description": "Denies the cancel_developer_artifact_scan command without any pre-configured scope.",
@@ -961,6 +991,12 @@
           "type": "string",
           "const": "deny-export-session-bundle",
           "markdownDescription": "Denies the export_session_bundle command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the finish_task command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-finish-task",
+          "markdownDescription": "Denies the finish_task command without any pre-configured scope."
         },
         {
           "description": "Denies the forget_missing_worktrees command without any pre-configured scope.",
@@ -1173,6 +1209,12 @@
           "markdownDescription": "Denies the list_development_listeners command without any pre-configured scope."
         },
         {
+          "description": "Denies the open_ai_account command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-open-ai-account",
+          "markdownDescription": "Denies the open_ai_account command without any pre-configured scope."
+        },
+        {
           "description": "Denies the open_dashboard_window command without any pre-configured scope.",
           "type": "string",
           "const": "deny-open-dashboard-window",
@@ -1351,6 +1393,12 @@
           "type": "string",
           "const": "deny-reveal-large-file",
           "markdownDescription": "Denies the reveal_large_file command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the review_task_finish command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-review-task-finish",
+          "markdownDescription": "Denies the review_task_finish command without any pre-configured scope."
         },
         {
           "description": "Denies the run_ai_safety_scan command without any pre-configured scope.",

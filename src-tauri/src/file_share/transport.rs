@@ -144,3 +144,28 @@ impl ShareTransport for NativeShareTransport {
         Box::pin(async { Err(TUNNEL_MISSING.to_string()) })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// "Check again" has to work without a restart, so nothing about the
+    /// search may be remembered. Compared with one folder this test owns: the
+    /// machine running it may have its own `cloudflared` elsewhere.
+    #[cfg(unix)]
+    #[test]
+    fn a_cloudflared_installed_while_neati_runs_is_found() {
+        use neati_platform::PathFlavor;
+        use std::os::unix::fs::PermissionsExt;
+        let folder = tempfile::tempdir().unwrap();
+        let environment =
+            PlatformEnvironment::simulated(PathFlavor::current()).with_path_entry(folder.path());
+        let transport = NativeShareTransport::new(Arc::new(environment));
+        let program = folder.path().join("cloudflared");
+        assert_ne!(transport.cloudflared().as_ref(), Some(&program));
+        std::fs::write(&program, "#!/bin/sh\n").unwrap();
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(transport.cloudflared().as_ref(), Some(&program));
+        assert!(transport.tunnel_available());
+    }
+}

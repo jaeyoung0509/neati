@@ -3,6 +3,7 @@
   import { Check, CircleStop, Copy, FilePlus2, Globe, Share2, TriangleAlert, Wifi } from '@lucide/svelte';
   import { fileShareStore as share } from '../../lib/stores/fileShare.svelte';
   import {
+    CLOUDFLARED_DOWNLOADS,
     SHARE_DOWNLOAD_LIMITS,
     SHARE_END,
     SHARE_LIFETIMES,
@@ -38,7 +39,11 @@
   const copied = new TimedValue<'link' | 'install'>(2000);
 
   onMount(() => share.observe());
-  onDestroy(() => copied.dispose());
+  const notFound = new TimedValue<true>(2000);
+  onDestroy(() => {
+    copied.dispose();
+    notFound.dispose();
+  });
 
   let status = $derived(share.status);
   let active = $derived(status?.active ?? null);
@@ -70,6 +75,12 @@
     } catch (error) {
       copyError = describeError(error, 'The text could not be copied. Select it and copy it by hand.');
     }
+  }
+
+  /** Looks for cloudflared again; no restart is needed after installing it. */
+  async function checkAgain() {
+    await share.refresh();
+    if (!share.status?.tunnel_available) notFound.show(true);
   }
 
   function setReach(reach: ShareReach) {
@@ -251,10 +262,17 @@
           </div>
         {:else if !reachReady && status}
           <div class="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-secondary p-3 text-meta" data-share-install>
-            <span class="min-w-0 flex-1 text-muted-foreground">
-              cloudflared is not installed. neati never installs it; run this in Terminal, then come back:
-              <code class="select-all whitespace-nowrap font-mono text-foreground">{status.tunnel_install_command}</code>
-            </span>
+            <div class="min-w-0 flex-1 basis-80 space-y-1 text-muted-foreground">
+              <p>
+                The internet can only reach this Mac through cloudflared, Cloudflare's free tunnel program. neati never installs it.
+              </p>
+              <p>
+                With Homebrew, run <code class="select-all whitespace-nowrap font-mono text-foreground">{status.tunnel_install_command}</code> in Terminal.
+                Otherwise use
+                <a class="text-primary underline underline-offset-2" href={CLOUDFLARED_DOWNLOADS} target="_blank" rel="noreferrer noopener" title="Opens in your browser">Cloudflare's download page</a>
+                and put cloudflared in <code class="font-mono text-foreground">/usr/local/bin</code>.
+              </p>
+            </div>
             <Button variant="outline" size="xs" class="gap-1" onclick={() => status && void copy('install', status.tunnel_install_command)}>
               {#if copied.current === 'install'}
                 <Check size={12} aria-hidden="true" /><span>Copied</span>
@@ -262,7 +280,9 @@
                 <Copy size={12} aria-hidden="true" /><span>Copy command</span>
               {/if}
             </Button>
-            <Button variant="ghost" size="xs" onclick={() => void share.refresh()}>Check again</Button>
+            <Button variant="ghost" size="xs" onclick={() => void checkAgain()}>
+              <span aria-live="polite">{notFound.current ? 'Still not found' : 'Check again'}</span>
+            </Button>
           </div>
         {/if}
       </fieldset>

@@ -83,6 +83,21 @@ describe('Share view (#580)', () => {
     expect(text(html)).toContain('neati never installs it');
     expect(html).toContain('brew install cloudflared');
     expect(html).toContain('Copy command');
+    expect(html).toContain('href="https://developers.cloudflare.com/tunnel/downloads/"');
+    expect(html).toContain('Check again');
+  });
+
+  it('mentions cloudflared setup only once the public reach is chosen', async () => {
+    fileShareStore.status = { ...idle, tunnel_available: false };
+    fileShareStore.phase = 'ready';
+    expect(render(ShareView).body).not.toContain('data-share-install');
+    fileShareStore.selection = await createFileShareMock().choose();
+    const html = render(ShareView).body;
+    expect(html).not.toContain('data-share-install');
+    // The local network works without it.
+    const action = html.match(/<button[^>]*>(?:(?!<\/button>).)*Review and share/s)?.[0];
+    expect(action).toBeDefined();
+    expect(action).not.toContain('disabled=""');
   });
 
   it('shows the link, the time left and a way to stop', () => {

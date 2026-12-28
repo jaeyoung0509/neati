@@ -13,6 +13,9 @@ export const SHARE_LIFETIMES: readonly { minutes: number; label: string }[] = [
 
 export const SHARE_DOWNLOAD_LIMITS: readonly number[] = [1, 5, 25];
 
+/** Cloudflare's own page, for a Mac without Homebrew. Only the person opens it. */
+export const CLOUDFLARED_DOWNLOADS = 'https://developers.cloudflare.com/tunnel/downloads/';
+
 export const DEFAULT_SHARE_TERMS: ShareTerms = { reach: 'local_network', lifetime_minutes: 60, max_downloads: 5 };
 
 export const SHARE_REACH: Record<ShareReach, { label: string; detail: string }> = {

@@ -298,7 +298,8 @@ safety conventions below when changing neati.
   directory listing, uploads or link following.
 - A public share binds loopback and goes through the `cloudflared` the person
   installed. neati never installs it, never reads a Cloudflare credential and
-  offers only `brew install cloudflared` to copy. Reaching the local network is
+  offers only `brew install cloudflared` to copy and a link to Cloudflare's
+  download page. Reaching the local network is
   a separate choice that binds this Mac's private address, never `0.0.0.0`.
 - Both choices are confirmed with the file names, the audience and the expiry.
   A likely credential needs its own yes; report a kind and a count, never a

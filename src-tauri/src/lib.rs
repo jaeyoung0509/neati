@@ -17,6 +17,7 @@ pub mod composition;
 pub mod dev_ports;
 pub mod developer_artifacts;
 pub mod diagnostics;
+pub mod disk_growth;
 pub mod docker;
 pub mod events;
 pub mod execution_budget;
@@ -170,6 +171,12 @@ pub fn run() {
                 ));
                 app.manage(automatic.clone());
                 automatic_clean::spawn(automatic);
+            }
+            // Complete scans leave one line a day about what fills the disk (#589).
+            if let Ok(directory) = app.path().app_config_dir() {
+                app.state::<DesktopState>()
+                    .cleanup
+                    .keep_growth_in(directory.join(disk_growth::RECORD_FILE_NAME));
             }
             // Usage alerts (#536): read the usage neati already collected, on
             // a timer only the app runs. A check never collects usage itself.
@@ -342,6 +349,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::resume_scan,
             commands::cancel_scan,
             commands::get_last_scan,
+            commands::get_disk_growth,
             commands::create_delete_plan,
             commands::preview_cleanup_quit,
             commands::preview_empty_trash,

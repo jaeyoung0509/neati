@@ -168,7 +168,11 @@
     {/if}
   {/if}
 
-  <AwakeManualDurations />
+  <div>
+    <AwakeManualDurations />
+    <!-- An unprivileged app cannot hold off lid sleep (#592); say so instead of failing quietly. -->
+    <p class="pt-3 text-meta text-pretty text-muted-foreground">Keep the lid open. macOS puts a closed MacBook to sleep whatever an app asks for, unless it is plugged in with an external display connected.</p>
+  </div>
 
   <section class="pt-3" aria-labelledby="automatic-heading">
     <div class="flex items-center justify-between gap-4 pb-2">

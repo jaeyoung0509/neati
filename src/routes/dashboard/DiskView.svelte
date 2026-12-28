@@ -1,5 +1,7 @@
 <script lang="ts">
   import InlineNotice from '../../lib/components/InlineNotice.svelte';
+  import { diskGrowthStore } from '../../lib/stores/diskGrowth.svelte';
+  import { freeSpaceLine, growthSpan } from '../../lib/utils/diskGrowth';
   import { describeError } from '../../lib/utils/errors';
   import { onMount } from 'svelte';
   import type { CategoryResult, DiskVolume } from '../../lib/models/types';
@@ -17,6 +19,7 @@
   import Button from '../../lib/components/Button.svelte';
   import LoadingState from '../../lib/components/LoadingState.svelte';
   import TickGauge from '../../lib/components/TickGauge.svelte';
+  import ToolLogo from '../../lib/components/ToolLogo.svelte';
   import PageHeader from '../../lib/components/PageHeader.svelte';
   import { ChevronRight, FolderOpen, RotateCw } from '@lucide/svelte';
 
@@ -31,6 +34,10 @@
   let revealError = $state<string | null>(null);
 
   let primary = $derived(volumes.find((volume) => volume.is_primary) ?? volumes[0]);
+  let growth = $derived(diskGrowthStore.growth);
+  $effect(() => {
+    void diskGrowthStore.load(scanStore.lastScan?.scan_id ?? null);
+  });
   let scanObservedRange = $derived(
     observedByteRange(
       scanStore.lastScan?.total_bytes ?? 0,
@@ -131,6 +138,27 @@
         </li>
       {/each}
     </ul>
+  {/if}
+
+  {#if growth && growth.grown.length > 0}
+    <section aria-labelledby="growth-title">
+      <header class="border-b border-border pb-2.5">
+        <h2 id="growth-title" class="text-title">What grew {growthSpan(growth.days)}</h2>
+        <p class="text-meta text-muted-foreground">{freeSpaceLine(growth)}</p>
+      </header>
+      <ul class="rows">
+        {#each growth.grown as place (place.signature_id)}
+          <li class="row">
+            <ToolLogo names={[place.name]} size={20} />
+            <div class="min-w-0 flex-1">
+              <p class="truncate">{place.name}</p>
+              <p class="text-meta text-pretty text-muted-foreground">{place.description}</p>
+            </div>
+            <p class="shrink-0 text-right tabular-nums">+{formatBytes(place.grown_by)}<span class="block text-meta text-muted-foreground">{formatBytes(place.bytes)}</span></p>
+          </li>
+        {/each}
+      </ul>
+    </section>
   {/if}
 
   <section>

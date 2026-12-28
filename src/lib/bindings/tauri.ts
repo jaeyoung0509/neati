@@ -44,6 +44,16 @@ export const commands = {
 	result: ScanResult_Serialize,
 	discovery: ScanDiscovery,
 } | null>("get_last_scan"),
+	/**  What grew since about a week ago, from the record complete scans leave. */
+	getDiskGrowth: () => typedError<{
+	since: number,
+	until: number,
+	days: number,
+	free_before: number,
+	free_after: number,
+	/**  The locations that grew by a notable amount, largest first. */
+	grown: LocationGrowth_Serialize[],
+} | null, string>(__TAURI_INVOKE("get_disk_growth")),
 	createDeletePlan: (scanId: string, selectedItemIds: string[]) => typedError<PlanPreview_Serialize, CleanupFailure>(__TAURI_INVOKE("create_delete_plan", { scanId, selectedItemIds })),
 	previewCleanupQuit: (scanId: string, itemIds: string[]) => typedError<CleanupQuitPreview, string>(__TAURI_INVOKE("preview_cleanup_quit", { scanId, itemIds })),
 	previewEmptyTrash: () => typedError<EmptyTrashPreview_Serialize, CleanupFailure>(__TAURI_INVOKE("preview_empty_trash")),
@@ -2460,6 +2470,28 @@ export type DiagnosticsSnapshot = {
 	settings_corrupt_recovered: boolean,
 };
 
+export type DiskGrowth = DiskGrowth_Serialize | DiskGrowth_Deserialize;
+
+export type DiskGrowth_Deserialize = {
+	since: number,
+	until: number,
+	days: number,
+	free_before: number,
+	free_after: number,
+	/**  The locations that grew by a notable amount, largest first. */
+	grown: LocationGrowth_Deserialize[],
+};
+
+export type DiskGrowth_Serialize = {
+	since: number,
+	until: number,
+	days: number,
+	free_before: number,
+	free_after: number,
+	/**  The locations that grew by a notable amount, largest first. */
+	grown: LocationGrowth_Serialize[],
+};
+
 export type DiskVolume = DiskVolume_Serialize | DiskVolume_Deserialize;
 
 export type DiskVolume_Deserialize = {
@@ -3057,6 +3089,24 @@ export type LocalModelItem_Serialize = {
 	quality: ObservationQuality,
 	incomplete_reason: string | null,
 	skipped_entries: number,
+};
+
+export type LocationGrowth = LocationGrowth_Serialize | LocationGrowth_Deserialize;
+
+export type LocationGrowth_Deserialize = {
+	signature_id: string,
+	name: string,
+	description: string,
+	bytes: number,
+	grown_by: number,
+};
+
+export type LocationGrowth_Serialize = {
+	signature_id: string,
+	name: string,
+	description: string,
+	bytes: number,
+	grown_by: number,
 };
 
 export type ManualProviderUsage = ManualProviderUsage_Serialize | ManualProviderUsage_Deserialize;

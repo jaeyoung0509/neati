@@ -46,6 +46,15 @@ pub async fn start_scan(
     state.cleanup.start_scan_complete(request, progress).await
 }
 
+/// What grew since about a week ago, from the record complete scans leave.
+#[tauri::command]
+#[specta::specta]
+pub async fn get_disk_growth(
+    state: State<'_, DesktopState>,
+) -> Result<Option<crate::models::DiskGrowth>, String> {
+    state.cleanup.disk_growth().await
+}
+
 /// Resumes the one-shot checkpoint owned by the current backend scan.
 #[tauri::command]
 #[specta::specta]

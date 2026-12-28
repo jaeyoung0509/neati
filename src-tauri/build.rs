@@ -26,6 +26,7 @@ fn main() {
         "resume_scan",
         "cancel_scan",
         "get_last_scan",
+        "get_disk_growth",
         "create_delete_plan",
         "preview_cleanup_quit",
         "preview_empty_trash",

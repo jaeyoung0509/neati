@@ -42,6 +42,7 @@ import type {
   IngestedAgentEvent,
   DiagnosticsSnapshot,
   EnvironmentReport,
+  DiskGrowth,
   DiskVolume,
   DockerStatus,
   LocalModelInventory,
@@ -1582,6 +1583,33 @@ export const mockApi = {
       name: 'Blender',
       executable_pattern: 'Blender',
       path: '/Applications/Blender.app',
+    };
+  },
+
+  async getDiskGrowth(): Promise<DiskGrowth | null> {
+    const now = Math.floor(Date.now() / 1000);
+    return {
+      since: now - 7 * 86_400,
+      until: now,
+      days: 7,
+      free_before: 214_000_000_000,
+      free_after: 187_000_000_000,
+      grown: [
+        {
+          signature_id: 'ai.claude_desktop.vm',
+          name: 'Claude Desktop virtual machine',
+          description: 'The disk image Claude Desktop runs Cowork in. It grows with use and does not shrink by itself. It can hold work in progress, so neati never removes it.',
+          bytes: 19_400_000_000,
+          grown_by: 11_800_000_000,
+        },
+        {
+          signature_id: 'dev.xcode.derived_data',
+          name: 'Xcode DerivedData',
+          description: 'Build output and indexes Xcode makes again for each project.',
+          bytes: 14_200_000_000,
+          grown_by: 6_100_000_000,
+        },
+      ],
     };
   },
 

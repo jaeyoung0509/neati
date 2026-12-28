@@ -136,6 +136,42 @@ paths = [
 description = "Mixed CLI storage reported for review; prompts, sessions, authentication, settings, and scratch state remain protected."
 
 [[signatures]]
+id = "ai.codex.databases"
+name = "Codex logs and history"
+category = "ai"
+family = "developer"
+risk = "manual"
+strategy = "manual"
+paths = [
+    "~/.codex/{logs_1.sqlite,logs_2.sqlite,logs_3.sqlite}",
+    "~/.codex/{logs_1.sqlite-wal,logs_2.sqlite-wal,logs_3.sqlite-wal}",
+    "~/.codex/{thread_history_1.sqlite,thread_history_2.sqlite}"
+]
+description = "Databases Codex writes its logs and thread history to. They only grow. neati never removes them: Codex reads them, and there is no supported way to shrink them from outside."
+
+[[signatures]]
+id = "ai.codex.crash_dumps"
+name = "Codex crash dumps"
+category = "ai"
+family = "developer"
+risk = "manual"
+strategy = "manual"
+platforms = ["macos"]
+paths = ["~/Library/Application Support/Codex/Crashpad"]
+description = "Crash reports the Codex app keeps for OpenAI. Shown so their size is known; neati does not remove them."
+
+[[signatures]]
+id = "ai.claude_desktop.vm"
+name = "Claude Desktop virtual machine"
+category = "ai"
+family = "developer"
+risk = "manual"
+strategy = "manual"
+platforms = ["macos"]
+paths = ["~/Library/Application Support/Claude/vm_bundles"]
+description = "The disk image Claude Desktop runs Cowork in. It grows with use and does not shrink by itself. It can hold work in progress, so neati never removes it."
+
+[[signatures]]
 id = "ai.aider.cache"
 name = "Aider Chat Cache"
 category = "ai"

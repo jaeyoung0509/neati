@@ -48,6 +48,7 @@ import type {
   BatteryMetrics,
   CpuMetrics,
   DashboardRoute,
+  DiskGrowth,
   DiskVolume,
   DockerStatus,
   AppLeftoverInventory,
@@ -293,6 +294,10 @@ export function tauriReleaseDevelopmentListener(
 
 export function tauriPickKeepAwakeApplication(): Promise<SelectedApplication | null> {
   return api.pickKeepAwakeApplication();
+}
+
+export function tauriGetDiskGrowth(): Promise<DiskGrowth | null> {
+  return api.getDiskGrowth();
 }
 
 export function tauriGetDiskVolumes(): Promise<DiskVolume[]> {

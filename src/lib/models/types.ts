@@ -228,6 +228,7 @@ import type {
   SessionKeepOutcome_Serialize,
   TaskFinishOutcome_Serialize,
   TaskFinishPreview_Serialize,
+  DiskGrowth_Serialize,
 } from '../bindings/tauri';
 
 export type { OneButtonActivity, OneButtonFailure, OneButtonSource } from '../bindings/tauri';
@@ -261,6 +262,7 @@ export type SessionDeletePreview = SessionDeletePreview_Serialize;
 export type SessionKeepOutcome = SessionKeepOutcome_Serialize;
 export type TaskFinishOutcome = TaskFinishOutcome_Serialize;
 export type TaskFinishPreview = TaskFinishPreview_Serialize;
+export type DiskGrowth = DiskGrowth_Serialize;
 export type AgentSessionInventory = AgentSessionInventory_Serialize;
 export type AgentSessionProject = AgentSessionProject_Serialize;
 export type AgentSessionSummary = AgentSessionSummary_Serialize;

@@ -3,6 +3,7 @@
   import { ChevronRight, RotateCw } from '@lucide/svelte';
   import { CleanFlow } from '../../lib/stores/cleanFlow.svelte';
   import { awakeStore } from '../../lib/stores/awake.svelte';
+  import { diskGrowthStore } from '../../lib/stores/diskGrowth.svelte';
   import { memoryStore } from '../../lib/stores/memory.svelte';
   import { platformCapabilitiesStore } from '../../lib/stores/platformCapabilities.svelte';
   import { platformContextStore } from '../../lib/stores/platformContext.svelte';
@@ -15,6 +16,7 @@
   import { awakeSessionLabel, awakeSessionRemaining } from '../../lib/utils/awake';
   import { cleanupSummaryState, scanCompletionNotice } from '../../lib/utils/cleanupSummary';
   import type { CrewName } from '../../lib/utils/crew';
+  import { growthHeadline } from '../../lib/utils/diskGrowth';
   import { formatBytes } from '../../lib/utils/format';
   import { memoryPressureLabel } from '../../lib/utils/systemReadings';
   import { usageHeadline } from '../../lib/utils/usageAccounts';
@@ -120,6 +122,11 @@
       { who: 'tally', route: 'projects', text: usageHeadline(usageStore.snapshot?.providers ?? [], now).title },
     ];
   });
+  let grew = $derived(growthHeadline(diskGrowthStore.growth));
+  $effect(() => {
+    if (cleanupAvailable) void diskGrowthStore.load(scan?.scan_id ?? null);
+  });
+
   let pointed = $state<CrewName | null>(null);
 
   let memoryPercent = $derived(memory && memory.total_bytes > 0 ? (memory.used_bytes / memory.total_bytes) * 100 : null);
@@ -193,6 +200,7 @@
       {#if working}<CleanRunStatus />
       {:else if foundDetail}<p>{foundDetail}</p>
       {:else}<p>Your crew found <span class="tabular-nums text-foreground">{formatBytes(readyBytes)}</span> more.{#if cleanupState === 'partial'}{' '}Some locations weren’t checked, so there may be more.{/if}</p>{/if}
+      {#if grew && !working}<p><button type="button" class="link text-left text-muted-foreground" onclick={() => onNavigateTab?.('disks')}>{grew}</button></p>{/if}
     {/snippet}
     {#snippet tools()}
       {#if cleanupAvailable}

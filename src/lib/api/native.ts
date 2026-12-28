@@ -45,6 +45,7 @@ import type {
   DashboardRoute,
   DiagnosticsSnapshot,
   EnvironmentReport,
+  DiskGrowth,
   DiskVolume,
   DockerStatus,
   LocalModelInventory,
@@ -324,6 +325,10 @@ export const nativeApi = {
 
   async getBatteryMetrics(): Promise<BatteryMetrics> {
     return await unwrap(commands.getBatteryMetrics());
+  },
+
+  async getDiskGrowth(): Promise<DiskGrowth | null> {
+    return await unwrap(commands.getDiskGrowth());
   },
 
   async getDiskVolumes(): Promise<DiskVolume[]> {

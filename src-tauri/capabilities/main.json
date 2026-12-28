@@ -53,6 +53,7 @@
     "allow-resume-scan",
     "allow-cancel-scan",
     "allow-get-last-scan",
+    "allow-get-disk-growth",
     "allow-create-delete-plan",
     "allow-preview-cleanup-quit",
     "allow-preview-empty-trash",

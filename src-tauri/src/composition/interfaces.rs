@@ -7,8 +7,10 @@
 
 use std::sync::Arc;
 
+use crate::agent_leftovers::NativeProcessTable;
 use crate::agent_sessions::picker::NativeBundlePicker;
 use crate::commands::DesktopState;
+use crate::services::agent_leftovers::{AgentLeftovers, LeftoverProcesses};
 use crate::services::agent_sessions::desk::SessionDesk;
 use crate::services::agent_sessions::ports::SessionLibrary;
 use crate::services::agent_sessions::AgentSessionLibrary;
@@ -36,6 +38,8 @@ pub struct ApplicationPorts {
     /// The same library for the window, with held previews and system
     /// dialogs.
     pub session_desk: Arc<SessionDesk>,
+    /// Processes finished agent sessions left running.
+    pub leftovers: Arc<dyn LeftoverProcesses>,
 }
 
 pub fn application_ports(state: &DesktopState) -> ApplicationPorts {
@@ -53,6 +57,10 @@ pub fn application_ports(state: &DesktopState) -> ApplicationPorts {
     let sessions: Arc<dyn SessionLibrary> =
         Arc::new(AgentSessionLibrary::new(state.environment.clone()));
     ApplicationPorts {
+        leftovers: Arc::new(AgentLeftovers::new(
+            Arc::new(NativeProcessTable::new(state.environment.clone())),
+            state.environment.user_home(),
+        )),
         session_desk: Arc::new(SessionDesk::new(
             sessions.clone(),
             Arc::new(NativeBundlePicker),

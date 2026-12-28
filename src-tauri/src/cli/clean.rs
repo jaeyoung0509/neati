@@ -5,7 +5,7 @@
 //! and the outcome look as text or `neati.cli/1` JSON. Membership, narrowing
 //! and removal belong to `CleanUseCase`.
 
-use std::io::{BufRead, IsTerminal, Write};
+use std::io::IsTerminal;
 use std::sync::Arc;
 
 use neati_core::byte_format::format_bytes;
@@ -17,7 +17,7 @@ use crate::services::one_button_clean::ports::{
 use crate::services::one_button_clean::selection::{Candidate, Source};
 
 use super::args::CleanOptions;
-use super::output::{display_path, print_json, Progress};
+use super::output::{confirm, display_path, print_json, Progress};
 
 /// How this run may be approved, beyond `--yes`.
 pub trait Approval {
@@ -36,20 +36,11 @@ impl Approval for TerminalApproval {
     }
 
     fn ask(&self, count: usize, bytes: u64) -> Result<bool, String> {
-        let mut stderr = std::io::stderr();
-        let _ = write!(
-            stderr,
+        confirm(&format!(
             "\nPermanently remove {count} {} ({})? This cannot be undone. [y/N] ",
             plural(count as u64, "item", "items"),
             format_bytes(bytes)
-        );
-        let _ = stderr.flush();
-        let mut answer = String::new();
-        std::io::stdin()
-            .lock()
-            .read_line(&mut answer)
-            .map_err(|error| error.to_string())?;
-        Ok(matches!(answer.trim(), "y" | "Y" | "yes" | "Yes" | "YES"))
+        ))
     }
 }
 

@@ -65,8 +65,8 @@ person's choice.
 The CLI is the app's own `Neati` executable. `main.rs` hands the arguments to
 `cli::run` before Tauri starts. Only a recognised command word (`status`,
 `scan`, `projects`, `clean`, `ports`, `ai`, `history`, `doctor`, `skill`,
-`sessions`, `help`, `version`) is the CLI's. Any other launch is the app's, including no
-arguments, the login item's `--background` and `--doctor`.
+`sessions`, `leftovers`, `help`, `version`) is the CLI's. Any other launch is
+the app's, including no arguments, the login item's `--background` and `--doctor`.
 
 - With Homebrew, the cask links the executable onto `PATH` as `neati`.
 - Without Homebrew, call `/Applications/neati.app/Contents/MacOS/Neati <command>`,
@@ -97,6 +97,8 @@ console, and Windows support is paused (#445).
 | `sessions` | Claude Code and Codex sessions by project. Read-only |
 | `sessions export --out FILE [--only KEY,…] [--allow-secrets]` | Writes one new bundle file. Never replaces FILE |
 | `sessions import FILE [--remap OLD=NEW]` | Verifies a bundle and adds its sessions. Never replaces a file |
+| `leftovers` | Processes that ended Claude Code sessions left running. Read-only |
+| `leftovers stop [--only PID,…]` | Asks the person at the terminal about each one, then asks it to exit |
 
 `--json` prints one object with `"schema": "neati.cli/1"`. Progress goes to
 stderr, and only when stderr is a terminal and `--quiet` is absent.
@@ -153,6 +155,50 @@ The CLI never accepts a path to remove. Reviewable, recent, advisory and
 protected items are reported and left alone. The same goes for Large Files,
 App Uninstaller, Temporary Folders, home Trash, Docker, local models, and
 memory and port actions. Those keep the app's confirmation flows.
+
+## Leftover agent processes
+
+`leftovers` runs through its own driving port, `LeftoverProcesses`
+(`services/agent_leftovers.rs`). `agent_leftovers/` finds the processes. The
+rule in `rule.rs` is pure and the native table is read in `processes.rs`.
+
+**Evidence.** Claude Code [documents](https://code.claude.com/docs/en/env-vars)
+the variables it sets for what it starts. neati reads only these and drops the
+rest of the environment at once.
+
+| Variable | Set on | Used for |
+| --- | --- | --- |
+| `CLAUDECODE=1` and `CLAUDE_CODE_SESSION_ID` | Commands, hooks, stdio MCP servers | Both are required, because IDE terminals carry only the first |
+| `CLAUDE_PID` | Commands and hooks | Whether that exact session ended. A process that started later than the leftover is a reused PID |
+| `CLAUDE_PROJECT_DIR` | MCP servers, which have no `CLAUDE_PID` | Which open sessions could still own the server |
+
+A process is listed only when launchd adopted it, or adopted the wrapper shell
+or marked process above it. Being adopted by launchd is never evidence on its
+own. A background command of a session that is still open is not listed.
+
+**Held.** These are listed with `"stoppable": false` and `held_because`:
+
+- `agent_session`: a coding agent runs inside it.
+- `session_may_be_running`: an open Claude Code session that started earlier
+  may own it. Unknown folders count as a match.
+- `terminal`: a process in it has a terminal, or that is unknown.
+- `application`: a process in it runs from an app bundle.
+- `protected`: neati, another person's process, or only processes on the
+  shared protected list.
+
+**Stopping.** `leftovers stop` asks about each leftover by itself. No flag answers for the
+person, so an agent, a pipe and `--json` never stop anything. The service hands
+out one-shot ids for the processes it showed and accepts nothing else. Right
+before signalling, it reads the process table again and applies the rule again.
+Only processes that were shown, with the same PID, start time and executable,
+get `SIGTERM`. Shells are not signalled; they end when what they wait for ends.
+neati waits up to 5 seconds and reports what is still running. There is no
+forced stop.
+
+**Limits.** macOS only. Only Claude Code is covered; processes of other agents
+are not listed. macOS hides the environment of its own programs, such as
+`/bin/sleep`, so those are found only below a marked process. A leftover can be
+something the person wanted to keep, such as a server started with `nohup`.
 
 ## Agent sessions (#508, #509)
 

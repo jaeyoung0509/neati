@@ -2,7 +2,7 @@
 //!
 //! The CLI is a driving adapter beside the Tauri one. Its handlers receive
 //! only the driving ports `composition::application_ports` binds —
-//! `CleanUseCase` and `InsightQueries` — so a terminal run scans, chooses and
+//! `CleanUseCase`, `InsightQueries` and the like — so a terminal run scans, chooses and
 //! removes exactly as the window does, and a test drives the handlers with
 //! fake ports. It runs before Tauri starts and only for a recognised command
 //! word; every other launch is the app's.
@@ -16,6 +16,7 @@ mod clean;
 pub mod context;
 mod folders;
 mod inventories;
+mod leftovers;
 pub mod output;
 mod scan;
 mod sessions;
@@ -55,6 +56,9 @@ COMMANDS:
   apps                Installed apps by size, read-only
   docker              Docker engine status and data, read-only
   ports               Development servers listening on this Mac
+  leftovers           Processes that ended Claude Code sessions left running
+  leftovers stop [--only PID,…]
+                      Asks a person at the terminal about each, then stops it
   ai [--refresh]      AI tool usage (Claude, Codex, Gemini, …)
   history             Past cleanups
   doctor              Platform self-check (same as `Neati --doctor`)
@@ -193,6 +197,13 @@ fn dispatch(
                 json,
             )
         }
+        Command::Leftovers => leftovers::list(ports.leftovers.as_ref(), json),
+        Command::LeftoversStop { only } => leftovers::stop(
+            ports.leftovers.as_ref(),
+            &leftovers::TerminalStopApproval,
+            only,
+            json,
+        ),
         Command::Status => system::status(ports.insights.as_ref(), json),
         Command::Ports => system::ports(ports.insights.as_ref(), home, json),
         Command::History => system::history(ports.insights.as_ref(), json),
@@ -261,5 +272,6 @@ fn command_name(command: &Command) -> &'static str {
         Command::Doctor => "doctor",
         Command::SkillPrint | Command::SkillInstall { .. } => "skill",
         Command::Sessions | Command::SessionsExport(_) | Command::SessionsImport(_) => "sessions",
+        Command::Leftovers | Command::LeftoversStop { .. } => "leftovers",
     }
 }

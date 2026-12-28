@@ -156,7 +156,7 @@ fn pressure_label(pressure: MemoryPressure) -> &'static str {
     }
 }
 
-fn ago(finished_at: u64) -> String {
+pub(super) fn ago(finished_at: u64) -> String {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|duration| duration.as_secs())

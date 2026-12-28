@@ -264,6 +264,22 @@ safety conventions below when changing neati.
   adapter, never to a use case. A breaking field change bumps the schema name
   and the skill in the same change.
 
+## Leftover agent processes
+
+- `agent_leftovers` finds processes an ended Claude Code session left running.
+  `rule.rs` is pure and decides everything; `processes.rs` reads the native
+  table and reduces environments and command lines to the documented session
+  marks and a package or script name. Neither is ever returned or logged.
+- Evidence is `CLAUDECODE` with `CLAUDE_CODE_SESSION_ID`, plus an ended
+  `CLAUDE_PID` or, for MCP servers, no open session that could own it. A name,
+  an age or launchd as parent is never evidence. Add another agent only with
+  documented or verified marks of its own.
+- Unknown facts hold a unit; they never free it. A held unit is listed with a
+  typed reason and gets no id.
+- Stopping takes a person's answer for each leftover. Do not add a flag, a JSON
+  path or a schedule that answers for them. Only shown processes are signalled,
+  after the rule ran again on a fresh table, with `SIGTERM` and never by force.
+
 ## Agent sessions (#508, #509)
 
 - The inventory (`agent_sessions/inventory.rs`) is read-only. It reads only

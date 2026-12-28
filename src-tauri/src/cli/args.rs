@@ -70,6 +70,13 @@ pub enum Command {
     SessionsExport(SessionExportOptions),
     /// Imports a session bundle (#509). Never replaces a file.
     SessionsImport(SessionImportOptions),
+    /// Processes finished Claude Code sessions left running. Read-only.
+    Leftovers,
+    /// Stops leftovers after a person at the terminal agreed.
+    LeftoversStop {
+        /// PIDs from this run's own list; empty means all of them.
+        only: Vec<u32>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -176,6 +183,7 @@ pub fn parse(args: &[String]) -> Parsed {
         "doctor" => no_options(rest, Command::Doctor),
         "skill" => parse_skill(rest),
         "sessions" => parse_sessions(rest),
+        "leftovers" => parse_leftovers(rest),
         _ => return Parsed::NotCli,
     };
     match result {
@@ -492,6 +500,32 @@ fn parse_sessions(rest: &[String]) -> Result<Invocation, String> {
     }
 }
 
+/// `leftovers`, `leftovers stop [--only PID,…]`.
+fn parse_leftovers(rest: &[String]) -> Result<Invocation, String> {
+    if rest.first().map(String::as_str) != Some("stop") {
+        return no_options(rest, Command::Leftovers);
+    }
+    let mut globals = Globals::default();
+    let mut only = Vec::new();
+    let mut arguments = rest[1..].iter();
+    while let Some(argument) = arguments.next() {
+        match argument.as_str() {
+            "--only" => {
+                for reference in references(&mut arguments, "--only")? {
+                    only.push(
+                        reference
+                            .parse()
+                            .map_err(|_| format!("--only needs a PID, not {reference}."))?,
+                    );
+                }
+            }
+            other if globals.take(other) => {}
+            other => return Err(unknown(other)),
+        }
+    }
+    Ok(globals.finish(Command::LeftoversStop { only }))
+}
+
 fn value<'a>(
     arguments: &mut impl Iterator<Item = &'a String>,
     flag: &str,
@@ -730,6 +764,22 @@ mod tests {
             parse_words(&["large-files", "--root", "/"]),
             Parsed::Usage(_)
         ));
+    }
+
+    #[test]
+    fn leftovers_stop_takes_pids_and_has_no_flag_that_approves() {
+        assert_eq!(run(&["leftovers"]).command, Command::Leftovers);
+        assert_eq!(
+            run(&["leftovers", "stop", "--only", "10,20"]).command,
+            Command::LeftoversStop { only: vec![10, 20] }
+        );
+        for words in [
+            &["leftovers", "stop", "--yes"][..],
+            &["leftovers", "stop", "--only", "node"],
+            &["leftovers", "10"],
+        ] {
+            assert!(matches!(parse_words(words), Parsed::Usage(_)), "{words:?}");
+        }
     }
 
     #[test]

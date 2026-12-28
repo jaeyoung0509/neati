@@ -1,0 +1,51 @@
+# Windows, tray, settings and updates
+
+Part of the [engineering guide](../../AGENTS.md). Read before changing a window, the tray, the Quick Panel, preferences, launch at login, the updater, Keep Awake or memory actions.
+
+## App shell
+
+- Self-update is macOS-only and person-initiated: **Check now**, or once per
+  launch when the opt-in `check_updates_on_launch` setting is on; never a
+  timer. The WebView receives only an `UpdateCheck` and sends back the version
+  it showed; URLs and signatures stay in `UpdateService`. Keep
+  `requireSignedVersion` on and keep the release job failing without the
+  updater key. See `docs/UPDATER.md`.
+- Launch at login is one LaunchAgent neati owns
+  (`~/Library/LaunchAgents/com.neati.desktop.login.plist`), written by
+  `neati_platform::login_item`. The plist is the source of truth: the interface
+  reads `get_launch_at_login`, never the legacy `launch_at_login` setting. Only
+  an installed `.app` copy may register; build-tree and translocated copies
+  report `unavailable`. The agent passes `--background`, and a start with that
+  argument does not open the main window. Never follow or replace a link at the
+  agent path.
+- The first-run guide shows once (`onboarding_completed`), can be reopened from
+  Settings, and must keep stating that cleaning is permanent removal.
+- Create the tray icon once in Rust. The tray menu must include Open neati,
+  Toggle Quick Panel, and Quit neati.
+- Position the quick panel from the tray click coordinates, clamp it to the
+  active display, and align its right edge beneath the menu-bar icon.
+- Window labels are `main` and `quick`. Closing the quick panel hides it; it
+  must not terminate the background app. Every frameless window needs an
+  obvious keyboard-accessible close control.
+- Persist user preferences as validated JSON in Tauri's app configuration
+  directory. Missing fields must deserialize to safe defaults so upgrades do
+  not discard existing settings. Reload preferences when the persistent quick
+  window is activated because each webview owns a separate frontend store.
+- Hidden quick panels must not poll metrics or invoke provider CLIs. Disk data
+  refreshes once per activation, memory may poll only while visible, and AI
+  provider snapshots use a bounded backend cache with manual refresh support.
+- Quick Panel bounds follow saved layout and display changes, not streamed
+  readings. Reserve configured provider/gauge slots, measure the shell's border
+  box, serialize size calls and discard measurements from obsolete activations.
+  `attachQuickPanel` owns every window listener and releases them all (#564);
+  the cleanup and AI sections are their own components.
+- Never expose arbitrary PID kill commands. Memory actions must resolve a fresh
+  process snapshot from an allowlisted user-app group (including executables in
+  installed `.app` bundles), protect system/terminal/neati processes, and
+  offer graceful termination before force termination.
+- Native app selection for Keep Awake starts in `/Applications`, reads
+  `CFBundleExecutable`, and returns only the display name, executable name, and
+  bundle path. Cancellation is a normal empty result, not an error.
+- Windows native pickers must use static, non-interpolated PowerShell/COM
+  scripts, explicitly decode UTF-8 output, and treat user cancellation as an
+  empty result rather than an error.

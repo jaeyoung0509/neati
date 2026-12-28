@@ -30,7 +30,8 @@ because `AGENTS.md`, tests and other documents link to them.
 | [Budgeted scan continuation](SCAN_CONTINUATION_DESIGN.md) | Resuming scans that exceed their budget |
 | [Privileged cleanup design](PRIVILEGED_CLEANUP_ADR.md) | Prerequisites for any administrator-level cleanup |
 | [Design system](../DESIGN.md) | Visual contract and tokens |
-| [Engineering guide](../AGENTS.md) | Workflow, version and safety rules for changes |
+| [Engineering guide](../AGENTS.md) | The rules every change follows, and which page to read next |
+| [Rules by subject](agents/) | Workflow, architecture, interface, cleanup, sessions, AI usage, CLI and file sharing |
 
 ## Decision records
 

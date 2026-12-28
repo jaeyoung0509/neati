@@ -92,12 +92,14 @@ console, and Windows support is paused (#445).
 | `ui` | A full-screen interface for a person: choose, confirm and clean the same set, and read AI usage and system readings (#582). Needs a terminal; has no `--json` |
 | `ports` | Development listeners. Read-only; stopping stays in the app |
 | `ai [--refresh]` | AI tool usage by account, derived data only |
+| `ai open claude\|codex [--account NAME] [-- ARGUMENTS…]` | Starts the tool in this terminal as one of the accounts saved in Settings (#590). Has no `--json` |
 | `history` | Completed cleanups as counts |
 | `doctor` | `Neati --doctor` |
 | `skill print` / `skill install` | The agent skill |
 | `sessions` | Claude Code and Codex sessions by project. Read-only |
 | `sessions export --out FILE [--only KEY,…] [--allow-secrets]` | Writes one new bundle file. Never replaces FILE |
 | `sessions import FILE [--remap OLD=NEW]` | Verifies a bundle and adds its sessions. Never replaces a file |
+| `sessions keep KEY…` | Copies sessions into neati's own folder before the tool deletes them (#588) |
 | `leftovers` | Processes that ended Claude Code sessions left running. Read-only |
 | `leftovers stop [--only PID,…]` | Asks the person at the terminal about each one, then asks it to exit |
 
@@ -296,6 +298,9 @@ never submits a path.
   original `cwd`, and each file's relative path, size and SHA-256. No machine
   name or account is recorded. The file is written beside the destination
   and moved into place without replacing anything.
+- **Keep.** `sessions keep` writes one bundle per session into neati's own
+  private folder and leaves the original alone. Keeping an unchanged session
+  again writes nothing. Deleting a session stays in the app.
 - **Import.** The manifest and every checksum are verified before anything is
   written. Absolute paths, `..`, links, encrypted or unlisted entries and paths
   outside the tool's session layout are refused. Files go to this machine's

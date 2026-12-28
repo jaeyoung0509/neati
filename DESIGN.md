@@ -479,7 +479,8 @@ acknowledgement checkbox is required before the save dialog opens. Import
 opens the file dialog, then a review that names the verified bundle and the
 files that are kept rather than replaced. For a folder that is not on this
 Mac, a `Choose folder…` action offers a remap. Both dialogs offer Stop while
-they run. The view never offers to delete a session.
+they run. A row can also keep a copy
+or delete that one conversation; delete always asks and says it is permanent.
 
 ### Containers (Docker)
 
@@ -508,8 +509,8 @@ changes only after the backend confirms it.
 ### Send files
 
 Bricks carries crates, so handing files over is a tab of Projects (#580). The
-headline says what is true now: nothing is shared, how many files are ready, or
-how many are shared and for how long. Then one path from top to bottom: the
+headline says what the page does until files are picked, then how many are ready,
+or how many are shared and for how long. Then one path from top to bottom: the
 picked files, who can download, how long the link lives and how often, and the
 floating action that opens the confirmation. The narrower reach, this network,
 is the default. An unavailable reach stays visible with its reason. Only once
@@ -520,8 +521,8 @@ never an install button.
 The confirmation names every file, says who can download, and states the expiry
 in words. Its primary action repeats the reach ("Share on the internet"). While
 a share runs, the link replaces the form, and the floating bar holds Copy link
-and Stop sharing. Counts say "downloads started" and "sent in full", because
-neati cannot know what the recipient kept. An ended share says why.
+and Stop sharing. Counts say "downloads used" and "finished", because neati
+cannot know what the recipient kept. An ended share says why.
 
 ### Settings
 

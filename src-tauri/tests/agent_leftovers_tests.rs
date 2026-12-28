@@ -56,10 +56,16 @@ fn leave_behind(folder: &Path, session_pid: u32) -> u32 {
         .expect("the helper's pid")
 }
 
+/// The leftover once it runs the helper. It starts as the system's `perl`,
+/// which some machines list too, with the environment readable.
 fn unit_of(table: &NativeProcessTable, pid: u32) -> Option<LeftoverUnit> {
+    let helper = std::env::current_exe().ok();
     for _ in 0..40 {
         let units = rule::find(&table.observe().expect("a process table"), table.own_pid());
-        if let Some(unit) = units.into_iter().find(|unit| unit.top.pid == pid) {
+        if let Some(unit) = units
+            .into_iter()
+            .find(|unit| unit.top.pid == pid && unit.top.executable == helper)
+        {
             return Some(unit);
         }
         table.pause(Duration::from_millis(100));

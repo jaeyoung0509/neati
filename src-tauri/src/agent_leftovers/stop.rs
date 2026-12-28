@@ -73,12 +73,18 @@ pub fn stop_unit(shown: &LeftoverUnit, table: &dyn ProcessTable) -> Result<StopO
     }
 }
 
+/// How many shown processes still run. The executable is left out: a process
+/// that replaced its program with `exec` keeps its pid and start time, and it
+/// has not exited. Signalling still needs the whole identity.
 fn remaining(shown: &LeftoverUnit, now: &[ObservedProcess]) -> usize {
-    let running: HashSet<ProcessIdentity> = now.iter().map(ObservedProcess::identity).collect();
+    let running: HashSet<(u32, u64)> = now
+        .iter()
+        .map(|process| (process.pid, process.started_at))
+        .collect();
     shown
         .members
         .iter()
-        .filter(|member| running.contains(member))
+        .filter(|member| running.contains(&(member.pid, member.started_at)))
         .count()
 }
 

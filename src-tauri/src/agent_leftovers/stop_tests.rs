@@ -115,6 +115,30 @@ fn a_reused_pid_is_never_signalled() {
 }
 
 #[test]
+fn a_process_that_runs_another_program_now_is_changed_and_not_gone() {
+    // `exec` keeps the pid and the start time: it is still running.
+    let unit = shown(&[leftover(10)]);
+    let mut replaced = leftover(10);
+    replaced.executable = Some(PathBuf::from("/opt/tools/other"));
+    let table = FakeTable::new(vec![replaced]);
+    assert_eq!(stop_unit(&unit, &table), Ok(StopOutcome::Changed));
+    assert_eq!(table.signalled(), Vec::<u32>::new());
+}
+
+#[test]
+fn a_child_that_runs_another_program_now_is_reported_as_remaining() {
+    let unit = shown(&[leftover(10), process(11, 10)]);
+    let mut replaced = process(11, 10);
+    replaced.executable = Some(PathBuf::from("/opt/tools/other"));
+    let table = FakeTable::new(vec![leftover(10), replaced]);
+    assert_eq!(
+        stop_unit(&unit, &table),
+        Ok(StopOutcome::StillRunning { remaining: 1 })
+    );
+    assert_eq!(table.signalled(), [10]);
+}
+
+#[test]
 fn a_child_whose_pid_was_reused_is_left_alone() {
     let unit = shown(&[leftover(10), process(11, 10)]);
     let mut replacement = process(11, 10);

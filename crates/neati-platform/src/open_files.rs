@@ -49,8 +49,7 @@ pub fn observe_open_files_with_cancellation(
         if !path.is_absolute() {
             return OpenFileState::Unknown;
         }
-        let mut command = std::process::Command::new("/usr/sbin/lsof");
-        command.args(["-nP", "-Fpn"]);
+        let mut command = lsof_command();
         if path.is_dir() {
             command.arg("+D");
         } else {
@@ -66,6 +65,28 @@ pub fn observe_open_files_with_cancellation(
     }
 }
 
+/// The fixed lsof call every observation starts from.
+///
+/// Without a UTF-8 character type, which an app opened from the Finder does not
+/// have, lsof prints each non-ASCII byte of a name as `\xed`, and a held folder
+/// with a Korean name would match no unit (#581).
+#[cfg(target_os = "macos")]
+fn lsof_command() -> std::process::Command {
+    let mut command = std::process::Command::new("/usr/sbin/lsof");
+    command
+        .args(["-nP", "-Fpn"])
+        .env_remove("LC_ALL")
+        .env("LC_CTYPE", "UTF-8");
+    command
+}
+
+/// Whether lsof prints this path exactly as the file system states it. It
+/// escapes control characters and bytes that are not UTF-8 in every locale.
+fn is_printed_verbatim(path: &Path) -> bool {
+    path.to_str()
+        .is_some_and(|text| !text.chars().any(char::is_control))
+}
+
 /// Time one lsof walk of a single unit may take before it proves nothing.
 ///
 /// `lsof +D` reads every entry of the tree, so the time follows the file
@@ -78,16 +99,18 @@ const SINGLE_UNIT_BUDGET: std::time::Duration = std::time::Duration::from_secs(2
 /// Base time of one batched lsof walk, before the per-unit allowance.
 const BATCH_BASE_SECONDS: u64 = 10;
 
-/// Directories observed by one lsof invocation. Measured on a development Mac,
+/// Units observed by one lsof invocation. Measured on a development Mac,
 /// 88 units in one call took 0.49 s against 7.3 s one at a time (#493).
 const BATCH_UNITS: usize = 48;
 
 /// Observes many units with as few lsof invocations as possible (#493).
 ///
 /// Every unit still receives its own verdict, assigned by path-component
-/// prefix of each open file lsof reports. A batch that writes anything to
-/// stderr, exits abnormally or times out proves nothing: its units are then
-/// observed one at a time, so a failed batch never becomes Idle. Cancellation
+/// prefix of each open file lsof reports. Folders and plain files share a call
+/// (#581). A batch that writes anything to stderr, exits abnormally, times out
+/// or names an open file that lies in none of its units (a hard link opened
+/// under its other name) proves nothing: its units are then observed one at a
+/// time, so a failed batch never becomes Idle. Cancellation
 /// never proves idle either. Planning and execution do not use this; they keep
 /// the fresh single-unit observation.
 pub fn observe_open_files_batch(
@@ -95,7 +118,8 @@ pub fn observe_open_files_batch(
     is_cancelled: &dyn Fn() -> bool,
 ) -> Vec<OpenFileState> {
     let mut states = vec![OpenFileState::Unknown; paths.len()];
-    // (index, canonical directory) of every unit lsof can read as a subtree.
+    // (index, canonical path) of every unit whose open files can be told apart
+    // by name: a folder, or a plain file that is not itself a link.
     let mut batchable: Vec<(usize, std::path::PathBuf)> = Vec::new();
     for (index, path) in paths.iter().enumerate() {
         if is_cancelled() {
@@ -105,7 +129,11 @@ pub fn observe_open_files_batch(
             .is_absolute()
             .then(|| std::fs::canonicalize(path).ok())
             .flatten()
-            .filter(|canonical| canonical.is_dir());
+            .filter(|canonical| {
+                is_printed_verbatim(canonical)
+                    && (canonical.is_dir()
+                        || std::fs::symlink_metadata(path).is_ok_and(|found| found.is_file()))
+            });
         match canonical {
             Some(canonical) => batchable.push((index, canonical)),
             None => states[index] = observe_open_files_with_cancellation(path, is_cancelled),
@@ -141,10 +169,13 @@ fn observe_batch_command(
     units: &[std::path::PathBuf],
     is_cancelled: &dyn Fn() -> bool,
 ) -> Option<Vec<OpenFileState>> {
-    let mut command = std::process::Command::new("/usr/sbin/lsof");
-    command.args(["-nP", "-Fpn"]);
-    for unit in units {
-        command.arg("+D").arg(unit);
+    let mut command = lsof_command();
+    let (folders, files): (Vec<_>, Vec<_>) = units.iter().partition(|unit| unit.is_dir());
+    for folder in folders {
+        command.arg("+D").arg(folder);
+    }
+    if !files.is_empty() {
+        command.arg("--").args(files);
     }
     // One extra second per sixteen units on top of the batch base.
     let budget =
@@ -183,23 +214,24 @@ fn assign_batch(
         // proves idle.
         return None;
     }
-    Some(
-        units
-            .iter()
-            .map(|unit| {
-                let unit = unit.as_os_str().as_encoded_bytes();
-                let inside = |name: &&[u8]| {
-                    name.starts_with(unit)
-                        && (name.len() == unit.len() || name.get(unit.len()) == Some(&b'/'))
-                };
-                if open.iter().any(inside) {
-                    OpenFileState::InUse
-                } else {
-                    OpenFileState::Idle
-                }
-            })
-            .collect(),
-    )
+    let mut states = vec![OpenFileState::Idle; units.len()];
+    for name in open {
+        let mut assigned = false;
+        for (unit, state) in units.iter().zip(&mut states) {
+            let unit = unit.as_os_str().as_encoded_bytes();
+            if name.starts_with(unit)
+                && (name.len() == unit.len() || name.get(unit.len()) == Some(&b'/'))
+            {
+                *state = OpenFileState::InUse;
+                assigned = true;
+            }
+        }
+        if !assigned {
+            // Something in this batch is open, and its name does not say what.
+            return None;
+        }
+    }
+    Some(states)
 }
 
 #[cfg(target_os = "macos")]
@@ -307,6 +339,28 @@ mod tests {
     }
 
     #[test]
+    fn an_open_file_outside_every_unit_makes_the_batch_prove_nothing() {
+        // A hard link opened under its other name: something here is in use,
+        // and the listing does not say which unit.
+        let mixed = units(&["/c/report.ips", "/c/folder"]);
+        let listing = b"p10\nn/c/report.ips\nn/elsewhere/link\n";
+        assert_eq!(assign_batch(&mixed, Some(0), listing, b""), None);
+        // The escaped spelling of a non-ASCII name matches no unit either.
+        let korean = units(&["/c/\u{d55c}"]);
+        assert_eq!(
+            assign_batch(&korean, Some(0), b"p10\nn/c/\\xed\\x95\\x9c/db\n", b""),
+            None
+        );
+    }
+
+    #[test]
+    fn names_lsof_would_escape_are_never_batched() {
+        assert!(is_printed_verbatim(Path::new("/c/\u{d55c}\u{ae00} cache")));
+        assert!(!is_printed_verbatim(Path::new("/c/line\nbreak")));
+        assert!(!is_printed_verbatim(Path::new("/c/tab\tname")));
+    }
+
+    #[test]
     fn a_cancelled_batch_never_proves_a_unit_idle() {
         let paths = units(&["/fixture/a", "/fixture/b"]);
         assert_eq!(
@@ -361,5 +415,51 @@ mod native_tests {
         assert_eq!(observe_open_files(temp.path()), OpenFileState::InUse);
         drop(file);
         assert_eq!(observe_open_files(temp.path()), OpenFileState::Idle);
+    }
+
+    /// The same verdicts as one lsof per unit, for units of every shape a scan
+    /// passes: a folder, a plain file, a non-ASCII name and a hard link.
+    #[test]
+    fn a_batch_answers_like_single_observations_for_files_and_folders() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = std::fs::canonicalize(temp.path()).unwrap();
+        let path = |name: &str| root.join(name);
+        for folder in ["held \u{d55c}\u{ae00}", "quiet"] {
+            std::fs::create_dir(path(folder)).unwrap();
+        }
+        for file in ["held.ips", "quiet.ips"] {
+            std::fs::write(path(file), b"x").unwrap();
+        }
+        let held = [
+            std::fs::File::create(path("held \u{d55c}\u{ae00}").join("open")).unwrap(),
+            std::fs::File::open(path("held.ips")).unwrap(),
+        ];
+        let units = [
+            path("held \u{d55c}\u{ae00}"),
+            path("quiet"),
+            path("held.ips"),
+            path("quiet.ips"),
+            path("missing.ips"),
+        ];
+        let expected = vec![
+            OpenFileState::InUse,
+            OpenFileState::Idle,
+            OpenFileState::InUse,
+            OpenFileState::Idle,
+            OpenFileState::Unknown,
+        ];
+        assert_eq!(observe_open_files_batch(&units, &|| false), expected);
+        let single: Vec<_> = units.iter().map(|unit| observe_open_files(unit)).collect();
+        assert_eq!(single, expected);
+        drop(held);
+
+        // Held through a name outside the unit: never idle.
+        let outside = path("outside");
+        std::fs::write(&outside, b"x").unwrap();
+        std::fs::hard_link(&outside, path("linked.ips")).unwrap();
+        let _handle = std::fs::File::open(&outside).unwrap();
+        let states = observe_open_files_batch(&[path("linked.ips"), path("quiet.ips")], &|| false);
+        assert_ne!(states[0], OpenFileState::Idle);
+        assert_eq!(states[1], OpenFileState::Idle);
     }
 }

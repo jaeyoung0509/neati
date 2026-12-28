@@ -5,13 +5,16 @@ use super::{CollectionContext, ProviderAdapter, ProviderDescriptor, ProviderErro
 use crate::models::{AiProviderUsage, AiUsageSnapshot, ProviderId, UsageSupport};
 use neati_platform::unix_timestamp;
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 pub const DEFAULT_MAX_CONCURRENCY: usize = 4;
 
+/// The client is built on first use: loading and checking the system root
+/// certificates takes over 100 ms, and most launches and commands never make a
+/// request (#581).
 struct SafeClientInner {
-    client: Option<reqwest::blocking::Client>,
+    client: OnceLock<reqwest::blocking::Client>,
 }
 
 impl Drop for SafeClientInner {
@@ -37,29 +40,32 @@ impl Default for HttpClientWrapper {
 
 impl HttpClientWrapper {
     pub fn new() -> Self {
-        let build = || {
-            reqwest::blocking::Client::builder()
-                .connect_timeout(Duration::from_secs(3))
-                .timeout(Duration::from_secs(5))
-                .build()
-                .unwrap_or_default()
-        };
-        let client = if tokio::runtime::Handle::try_current().is_ok() {
-            std::thread::spawn(build).join().unwrap_or_default()
-        } else {
-            build()
-        };
-
         Self(Arc::new(SafeClientInner {
-            client: Some(client),
+            client: OnceLock::new(),
         }))
     }
 
     pub fn client(&self) -> &reqwest::blocking::Client {
-        self.0
-            .client
-            .as_ref()
-            .expect("HttpClientWrapper inner client must be present")
+        self.0.client.get_or_init(|| {
+            let build = || {
+                reqwest::blocking::Client::builder()
+                    .connect_timeout(Duration::from_secs(3))
+                    .timeout(Duration::from_secs(5))
+                    .build()
+                    .unwrap_or_default()
+            };
+            // A blocking client may not be built on a runtime thread.
+            if tokio::runtime::Handle::try_current().is_ok() {
+                std::thread::spawn(build).join().unwrap_or_default()
+            } else {
+                build()
+            }
+        })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn is_built(&self) -> bool {
+        self.0.client.get().is_some()
     }
 }
 
@@ -297,4 +303,31 @@ fn map_error_to_usage(descriptor: &ProviderDescriptor, err: ProviderError) -> Ai
     // the text crosses IPC, even though current providers keep keys in headers.
     usage.status_message = crate::diagnostics::sanitize_log(&usage.status_message);
     usage
+}
+
+#[cfg(test)]
+mod client_tests {
+    use super::*;
+
+    #[test]
+    fn the_http_client_is_built_on_first_use_and_shared_by_its_clones() {
+        let service = ProviderCollectionService::default();
+        assert!(!service.http_client.is_built());
+        let clone = service.http_client.clone();
+        let first: *const _ = clone.client();
+        assert!(service.http_client.is_built());
+        assert!(std::ptr::eq(first, service.http_client.client()));
+    }
+
+    #[test]
+    fn a_client_first_used_and_dropped_on_a_runtime_thread_does_not_panic() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        runtime.block_on(async {
+            let wrapper = HttpClientWrapper::new();
+            let _ = wrapper.client();
+            assert!(wrapper.is_built());
+        });
+    }
 }

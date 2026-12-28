@@ -11,7 +11,7 @@ use crate::models::{
     AgentActivitySnapshot, AgentActivityStatus, AgentEvidence, AgentSession, SnapshotQuality,
 };
 use adapters::health_with_integrations;
-use projects::{opaque_id, resolve_project};
+use projects::{opaque_id, project_root, ProjectPass};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -164,6 +164,7 @@ fn registry_from_records_with_inactivity_threshold(
     let mut partial_errors = Vec::new();
     let mut session_inputs = Vec::new();
     let mut current_observed_session_ids = HashSet::new();
+    let mut project_pass = ProjectPass::default();
 
     let eligible_records = records
         .into_iter()
@@ -211,6 +212,13 @@ fn registry_from_records_with_inactivity_threshold(
             }
         }
     }
+
+    project_pass.read_ahead(
+        eligible_records
+            .iter()
+            .filter_map(|(record, _)| record.cwd.as_deref()),
+        environment,
+    );
 
     for (record, adapter) in eligible_records {
         let Some(executable) = record.executable.as_deref() else {
@@ -278,7 +286,7 @@ fn registry_from_records_with_inactivity_threshold(
         let canonical_cwd = record
             .cwd
             .as_deref()
-            .and_then(|cwd| resolve_project(cwd, environment));
+            .and_then(|cwd| project_pass.resolve(cwd, environment));
         if let Some((root, identity)) = canonical_cwd {
             project_roots.insert(identity.id.clone(), root.clone());
             discovered_projects.insert(identity.id.clone(), (root, identity));
@@ -408,8 +416,8 @@ fn same_project_or_directory(left: &std::path::Path, right: &std::path::Path) ->
         (Some(left), Some(right)) if left == right => true,
         (Some(left), Some(right)) => {
             let host = neati_platform::PlatformEnvironment::native();
-            let left_project = resolve_project(&left, &host).map(|(root, _)| root);
-            let right_project = resolve_project(&right, &host).map(|(root, _)| root);
+            let left_project = project_root(&left, &host);
+            let right_project = project_root(&right, &host);
             left_project.is_some() && left_project == right_project
         }
         _ => false,

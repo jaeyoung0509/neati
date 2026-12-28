@@ -1,7 +1,8 @@
 <script lang="ts">
   import type { CleanResult } from '../models/types';
   import { formatBytes } from '../utils/format';
-  import { cleanItemAmounts, combinedCleanOutcome, diskFreeChange, type ProjectCleanOutcome } from '../utils/cleanResult';
+  import { cleanItemAmounts, combinedCleanOutcome, diskFreeChange, wasAlreadyGone, type ProjectCleanOutcome } from '../utils/cleanResult';
+  import CleanResultGroups from './CleanResultGroups.svelte';
   import ProjectCleanReceipt from './ProjectCleanReceipt.svelte';
   import Button from './Button.svelte';
   import { CheckCircle2, AlertTriangle, X, AlertCircle, CircleMinus } from '@lucide/svelte';
@@ -25,7 +26,8 @@
   let freeChange = $derived(diskFreeChange(result));
   // A skipped target was not removed and did not fail, so it belongs to
   // neither the failure list nor the cleaned list.
-  let skippedItems = $derived(result.items.filter((i) => i.status === 'skipped'));
+  let skippedItems = $derived(result.items.filter((i) => i.status === 'skipped' && !wasAlreadyGone(i)));
+  let goneCount = $derived(result.items.filter(wasAlreadyGone).length);
   let failedItems = $derived(
     result.items.filter((i) => i.status !== 'skipped' && (!i.success || i.status === 'failed'))
   );
@@ -35,6 +37,9 @@
   let fullSuccessItems = $derived(
     result.items.filter((i) => i.success && i.status === 'success')
   );
+  // A finished target whose note says entries stayed did what cleaning promises,
+  // but the headline must not claim that everything is gone.
+  let keptByPolicy = $derived(fullSuccessItems.some((i) => i.error_message));
   // The backend counts every target it could not fully clean, so the summary
   // reports its verdict instead of re-deriving one from the item list.
   let partialCount = $derived(result.partial_count ?? partialItems.length);
@@ -49,7 +54,14 @@
   // One string, so the summary line reads as a single sentence rather than
   // three fragments stitched by conditional markup.
   let targetCounts = $derived(
-    `${partialCount} partly cleaned · ${failedCount} failed · ${skippedCount} skipped`
+    [
+      [partialCount, 'partly cleaned'],
+      [failedCount, 'failed'],
+      [skippedCount, 'skipped'],
+    ]
+      .filter(([count]) => Number(count) > 0)
+      .map(([count, label]) => `${count} ${label}`)
+      .join(' · ')
   );
 
   function explicitReturnTarget(): HTMLElement | null {
@@ -124,7 +136,9 @@
               ? `Items were moved to ${platformContextStore.trashLabel}`
               : movedToTrashBytes > 0
                 ? `Items were cleaned or moved to ${platformContextStore.trashLabel}`
-                : 'Everything you selected was permanently removed'
+                : keptByPolicy
+                  ? 'Files that apps still need were left in place'
+                  : 'Everything you selected was permanently removed'
             : outcome === 'partial'
               ? movedToTrashBytes > 0
                 ? `Some items were cleaned or moved to ${platformContextStore.trashLabel}; review the remaining items`
@@ -154,7 +168,7 @@
           Disk space is reclaimed after {platformContextStore.trashLabel} is emptied.
         </div>
       {/if}
-      {#if partialCount > 0 || failedCount > 0 || skippedCount > 0}
+      {#if targetCounts}
         <div class="mt-1 text-meta tabular-nums text-muted-foreground">
           {targetCounts}
         </div>
@@ -183,16 +197,7 @@
           <AlertCircle size={14} />
           <span>{failedCount} {failedCount === 1 ? 'item' : 'items'} failed</span>
         </div>
-        <div class="divide-y divide-destructive/15 rounded-xl border status-panel-destructive">
-          {#each failedItems as item}
-            <div class="p-2.5 text-meta">
-              <div class="font-medium text-foreground">{item.name}</div>
-              <div class="mt-0.5 text-meta text-muted-foreground">
-                {item.error_message || 'Could not clean item'}
-              </div>
-            </div>
-          {/each}
-        </div>
+        <CleanResultGroups items={failedItems} fallback="Could not be cleaned" class="divide-destructive/15 status-panel-destructive" />
       </div>
     {/if}
 
@@ -203,16 +208,7 @@
           <CircleMinus size={14} />
           <span>{skippedCount} {skippedCount === 1 ? 'item' : 'items'} skipped</span>
         </div>
-        <div class="divide-y divide-border rounded-xl border border-border bg-secondary">
-          {#each skippedItems as item}
-            <div class="p-2.5 text-meta">
-              <div class="font-medium text-foreground">{item.name}</div>
-              <div class="mt-0.5 text-meta text-muted-foreground">
-                {item.error_message || 'Nothing was removed for this target'}
-              </div>
-            </div>
-          {/each}
-        </div>
+        <CleanResultGroups items={skippedItems} fallback="Nothing was removed here" class="divide-border border-border bg-secondary" />
       </div>
     {/if}
 
@@ -223,22 +219,12 @@
           <AlertTriangle size={14} />
           <span>{partialCount} {partialCount === 1 ? 'item needs' : 'items need'} attention</span>
         </div>
-        <div class="divide-y divide-warning/15 rounded-xl border status-panel-warning">
-          {#each partialItems as item}
-            <div class="p-2.5 text-meta">
-              <div class="flex items-center justify-between gap-2">
-                <span class="font-medium text-foreground">{item.name}</span>
-                <span class="shrink-0 text-right tabular-nums text-meta text-warning">{#if cleanItemAmounts(item).removed > 0}<span class="block">{formatBytes(cleanItemAmounts(item).removed)} removed</span>{/if}
-                  {#if cleanItemAmounts(item).moved > 0}<span class="block">{formatBytes(cleanItemAmounts(item).moved)} moved</span>{/if}
-                  {#if cleanItemAmounts(item).removed === 0 && cleanItemAmounts(item).moved === 0}No measured removal{/if}</span>
-              </div>
-              <div class="mt-0.5 text-meta text-warning">
-                {item.error_message || 'Some files were locked or in use'}
-              </div>
-            </div>
-          {/each}
-        </div>
+        <CleanResultGroups items={partialItems} fallback="Some files were locked or in use" class="divide-warning/15 status-panel-warning" />
       </div>
+    {/if}
+
+    {#if goneCount > 0}
+      <p class="text-meta text-muted-foreground">{goneCount} {goneCount === 1 ? 'item was' : 'items were'} already gone.</p>
     {/if}
 
     <!-- Fully Cleaned Items -->

@@ -764,6 +764,11 @@ must not suggest that the account has exhausted its quota.
   movement remains separately labelled. Only a measured free-space delta
   describes a disk reading. Policy-preserved entries are reported as
   kept. Long diagnostic paths wrap within one scrolling result dialog.
+- The result states each reason once with the items it applies to; file paths and
+  OS errors stay in a closed Details section (#574). An item that was already
+  gone is one quiet line, never a warning. Counts that are zero are not shown.
+- A Trash that macOS keeps private opens a small dialog that says so and offers
+  System Settings (#576), never an OS error beside the button.
 - Rebuild cost does not determine recoverability. Preview groups use the
   backend's permanent mutation channel for every current action.
   Rebuild caches are permanently removed and may need downloading or rebuilding.

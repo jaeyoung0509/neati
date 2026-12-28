@@ -6,7 +6,37 @@ use crate::PlatformEnvironment;
 use neati_core::domain::cleanup::empty_trash::{EmptyTrashOutcome, TrashSnapshot};
 use std::sync::atomic::AtomicBool;
 
-pub fn inventory(environment: &PlatformEnvironment) -> Result<TrashSnapshot, String> {
+/// Why the home Trash could not be read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TrashReadError {
+    /// macOS refused to open the Trash. It is a private location, so an app
+    /// needs Full Disk Access before it may even list it.
+    AccessDenied,
+    Other(String),
+}
+
+impl From<String> for TrashReadError {
+    fn from(message: String) -> Self {
+        Self::Other(message)
+    }
+}
+
+impl From<&str> for TrashReadError {
+    fn from(message: &str) -> Self {
+        Self::Other(message.to_string())
+    }
+}
+
+impl std::fmt::Display for TrashReadError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::AccessDenied => formatter.write_str("macOS denied access to the home Trash"),
+            Self::Other(message) => formatter.write_str(message),
+        }
+    }
+}
+
+pub fn inventory(environment: &PlatformEnvironment) -> Result<TrashSnapshot, TrashReadError> {
     if environment.platform() != neati_core::domain::platform::PlatformKind::Macos {
         return Err("Home Trash emptying is available on macOS only".into());
     }
@@ -68,7 +98,11 @@ mod native {
         CString::new(path.as_os_str().as_bytes()).map_err(|_| "Path contains NUL".into())
     }
     fn open_child(parent: &File, child: &Path) -> Result<File, String> {
-        let child = name(child)?;
+        open_child_io(parent, child).map_err(|error| error.to_string())
+    }
+    fn open_child_io(parent: &File, child: &Path) -> io::Result<File> {
+        let child =
+            name(child).map_err(|message| io::Error::new(io::ErrorKind::InvalidInput, message))?;
         let fd = unsafe {
             libc::openat(
                 parent.as_raw_fd(),
@@ -77,12 +111,21 @@ mod native {
             )
         };
         if fd < 0 {
-            Err(error())
+            Err(io::Error::last_os_error())
         } else {
             Ok(unsafe { File::from_raw_fd(fd) })
         }
     }
-    fn root(home: &Path) -> Result<File, String> {
+    fn refusal(error: io::Error) -> TrashReadError {
+        // EPERM is the privacy refusal and EACCES the permission one; std
+        // reports both as this kind.
+        if error.kind() == io::ErrorKind::PermissionDenied {
+            TrashReadError::AccessDenied
+        } else {
+            TrashReadError::Other(error.to_string())
+        }
+    }
+    fn root(home: &Path) -> Result<File, TrashReadError> {
         if !home.is_absolute() || home.components().any(|c| matches!(c, Component::ParentDir)) {
             return Err("Invalid home path".into());
         }
@@ -101,7 +144,7 @@ mod native {
                 directory = open_child(&directory, Path::new(part))?;
             }
         }
-        let trash = open_child(&directory, Path::new(".Trash"))?;
+        let trash = open_child_io(&directory, Path::new(".Trash")).map_err(refusal)?;
         let m = trash.metadata().map_err(|e| e.to_string())?;
         if m.uid() != unsafe { libc::geteuid() } {
             return Err("The home Trash is owned by another user".into());
@@ -220,7 +263,7 @@ mod native {
         }
         Ok(())
     }
-    pub(super) fn inventory(home: &Path) -> Result<TrashSnapshot, String> {
+    pub(super) fn inventory(home: &Path) -> Result<TrashSnapshot, TrashReadError> {
         let root = root(home)?;
         let root_identity = identity(&root)?;
         let mut entries = Vec::new();
@@ -266,13 +309,13 @@ mod native {
         let mut result = EmptyTrashOutcome::default();
         let start = Instant::now();
         let run = || -> Result<File, String> {
-            let current = inventory(&snapshot.home)?;
+            let current = inventory(&snapshot.home).map_err(|error| error.to_string())?;
             if current.root_identity != snapshot.root_identity
                 || current.entries != snapshot.entries
             {
                 return Err("Trash changed since review; review it again".into());
             }
-            let directory = root(&snapshot.home)?;
+            let directory = root(&snapshot.home).map_err(|error| error.to_string())?;
             if !identity(&directory)?.same_entity(snapshot.root_identity) {
                 return Err("Trash root changed since review".into());
             }

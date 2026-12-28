@@ -179,8 +179,8 @@ describe('cleanup result feedback', () => {
     expect(failed.body).toContain('Other activity can affect this reading.');
 
     expect(success.body).not.toContain('partly cleaned');
-    expect(partial.body).toContain('1 partly cleaned · 0 failed · 0 skipped');
-    expect(failed.body).toContain('0 partly cleaned · 1 failed · 0 skipped');
+    expect(partial.body).toContain('1 partly cleaned');
+    expect(failed.body).toContain('1 failed');
   });
 
   it('reports a run that both partially cleaned and failed targets', () => {
@@ -217,7 +217,7 @@ describe('cleanup result feedback', () => {
     });
 
     expect(rendered.body).toContain('Some items were kept');
-    expect(rendered.body).toContain('1 partly cleaned · 1 failed · 0 skipped');
+    expect(rendered.body).toContain('1 partly cleaned · 1 failed');
     expect(rendered.body).toContain('1 item needs attention');
     expect(rendered.body).toContain('1 item failed');
   });

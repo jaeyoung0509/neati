@@ -33,6 +33,11 @@ pub const CLAUDE_USAGE_ARGS: &[&str] = &[
     r#"{"disableAllHooks":true}"#,
 ];
 
+const CLAUDE_AUTH_TIMEOUT: Duration = Duration::from_secs(10);
+/// Asks Claude Code whether it is signed in. A signed-out CLI answers `/usage`
+/// successfully with cost lines and no limit, so that answer cannot say it.
+const CLAUDE_AUTH_ARGS: &[&str] = &["auth", "status"];
+
 #[derive(Default)]
 pub struct ClaudeAdapter;
 
@@ -88,7 +93,11 @@ impl ProviderAdapter for ClaudeAdapter {
 
         let windows = parse_claude_usage(text, jiff::Timestamp::now());
         if windows.is_empty() {
-            return Err(classify_failure(text, "", output.status.code()));
+            return Err(if signed_out() {
+                sign_in_needed()
+            } else {
+                classify_failure(text, "", output.status.code())
+            });
         }
         provider.connected = true;
         provider.support = UsageSupport::Live;
@@ -96,6 +105,33 @@ impl ProviderAdapter for ClaudeAdapter {
         provider.windows = windows;
         Ok(provider)
     }
+}
+
+fn sign_in_needed() -> ProviderError {
+    ProviderError::AuthenticationFailed(
+        "Claude Code is signed out. Run `claude auth login`, then refresh.".into(),
+    )
+}
+
+/// Whether Claude Code itself says it is signed out. Every other outcome,
+/// including no answer, leaves the usage failure as it was.
+fn signed_out() -> bool {
+    let mut command = tooling::command("claude");
+    command.args(CLAUDE_AUTH_ARGS);
+    command.current_dir("/");
+    neati_platform::subprocess::run_with_timeout(command, CLAUDE_AUTH_TIMEOUT)
+        .is_ok_and(|output| says_signed_out(&output.stdout))
+}
+
+/// Reads `loggedIn` and nothing else: the answer can also name the account,
+/// which neati neither keeps nor shows.
+fn says_signed_out(answer: &[u8]) -> bool {
+    #[derive(serde::Deserialize)]
+    struct AuthStatus {
+        #[serde(rename = "loggedIn")]
+        logged_in: bool,
+    }
+    serde_json::from_slice::<AuthStatus>(answer).is_ok_and(|status| !status.logged_in)
 }
 
 /// A failed or unreadable answer is a typed failure, never a percentage.
@@ -106,9 +142,7 @@ fn classify_failure(text: &str, stderr: &str, code: Option<i32>) -> ProviderErro
         || combined.contains("log in")
         || combined.contains("sign in")
     {
-        return ProviderError::AuthenticationFailed(
-            "Sign in to Claude Code with `claude`, then refresh.".into(),
-        );
+        return sign_in_needed();
     }
     if combined.contains("api usage billing") || combined.contains("api key") {
         return ProviderError::InvalidResponse(
@@ -397,6 +431,22 @@ Last 24h · 196 requests · 3 sessions\n  48%  Start fresh when you switch tasks
             classify_failure("", "", Some(0)),
             ProviderError::InvalidResponse(_)
         ));
+    }
+
+    /// A signed-out CLI answers `/usage` without an error (#577).
+    #[test]
+    fn only_a_stated_sign_out_asks_for_sign_in() {
+        assert!(says_signed_out(
+            br#"{"loggedIn": false, "authMethod": "none"}"#
+        ));
+        for answer in [
+            br#"{"loggedIn": true, "email": "person@example.com"}"#.as_slice(),
+            br#"{"authMethod": "none"}"#,
+            b"error: unknown command 'auth'",
+            b"",
+        ] {
+            assert!(!says_signed_out(answer));
+        }
     }
 
     #[test]

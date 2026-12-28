@@ -30,6 +30,8 @@ const MAX_DISCOVERY_OUTPUT: usize = 16 * 1024;
 pub(crate) enum CacheProviderPruneFailure {
     OwnerRunning(String),
     OwnerStateUnknown(String),
+    /// The cache was gone before the owner ran: nothing is left to prune.
+    AlreadyGone,
     Failed(String),
 }
 
@@ -45,6 +47,7 @@ impl std::fmt::Display for CacheProviderPruneFailure {
                     "{executable} process state could not be verified"
                 )
             }
+            Self::AlreadyGone => formatter.write_str("The cache is already gone"),
             Self::Failed(reason) => formatter.write_str(reason),
         }
     }
@@ -387,9 +390,7 @@ impl CacheProviderRegistry {
                 // created that directory. Nothing exists to measure or
                 // authorize in that case; scan it again once the owner does.
                 // An existing path still passes the full approval check.
-                if std::fs::symlink_metadata(parsed.as_path())
-                    .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
-                {
+                if is_absent(parsed.as_path()) {
                     let resolved_candidate = parsed.as_path().ancestors().find_map(|ancestor| {
                         let canonical = std::fs::canonicalize(ancestor).ok()?;
                         let remainder = parsed.as_path().strip_prefix(ancestor).ok()?;
@@ -532,6 +533,11 @@ impl CacheProviderRegistry {
         runner: &dyn ProviderCommandRunner,
         measurer: &dyn ProviderMeasurer,
     ) -> Result<Option<u64>, CacheProviderPruneFailure> {
+        // Discovery approves only an existing cache, so a planned one that is
+        // gone is answered here instead of reading as a failed cleanup.
+        if is_absent(planned_path) {
+            return Err(CacheProviderPruneFailure::AlreadyGone);
+        }
         if !provider.active_processes().is_empty() {
             if let Some(refusal) =
                 owner_process_refusal(provider, matching_process_is_active(provider))
@@ -578,6 +584,11 @@ impl CacheProviderRegistry {
                     provider.executable()
                 )));
             }
+        }
+        // `go clean -modcache` removes its whole folder (#574). That is the
+        // most complete prune there is, and there is no folder to rediscover.
+        if is_absent(&fresh_path) {
+            return Ok(before.complete.then(|| before.size.reclaimable()));
         }
         let rediscovered = discover_path_with(provider, environment, runner)
             .map_err(CacheProviderPruneFailure::Failed)?;
@@ -856,6 +867,11 @@ fn parse_discovered_path(output: &[u8]) -> Result<AbsolutePath, String> {
         return Err("Cache discovery returned an ambiguous path".to_string());
     }
     AbsolutePath::new(lines[0]).map_err(|_| "Cache discovery returned a relative path".to_string())
+}
+
+/// Whether nothing exists at `path`. An unreadable path is not an absent one.
+fn is_absent(path: &Path) -> bool {
+    std::fs::symlink_metadata(path).is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
 }
 
 fn validate_cache_path(

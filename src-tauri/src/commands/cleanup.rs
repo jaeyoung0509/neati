@@ -184,7 +184,7 @@ pub async fn preview_cleanup_quit(
 #[specta::specta]
 pub async fn preview_empty_trash(
     state: State<'_, DesktopState>,
-) -> Result<neati_core::application::dto::empty_trash::EmptyTrashPreview, String> {
+) -> Result<neati_core::application::dto::empty_trash::EmptyTrashPreview, CleanupFailure> {
     state.cleanup.preview_empty_trash().await
 }
 #[tauri::command]

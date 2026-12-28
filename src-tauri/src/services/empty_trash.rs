@@ -1,8 +1,10 @@
 use super::{CancellationRegistry, OneShotPlan, PlanLifecycle, PlanStore};
+use crate::models::{CleanFailureReason, CleanupFailure, CleanupFailureScope};
 use neati_core::{
     application::dto::empty_trash::{EmptyTrashItemResult, EmptyTrashPreview, EmptyTrashResult},
     domain::cleanup::empty_trash::TrashSnapshot,
 };
+use neati_platform::empty_trash::TrashReadError;
 use std::sync::{atomic::AtomicBool, Arc};
 use uuid::Uuid;
 struct EmptyTrashPlan {
@@ -30,15 +32,29 @@ impl Default for EmptyTrashState {
         }
     }
 }
+/// A Trash macOS keeps private is something the person can allow, so it is
+/// told apart from every other failure instead of quoting the OS error (#576).
+fn read_failure(error: TrashReadError) -> CleanupFailure {
+    match error {
+        TrashReadError::AccessDenied => CleanupFailure::new(
+            CleanupFailureScope::Permission,
+            CleanFailureReason::PermissionDenied,
+            "macOS keeps the Trash private. Allow neati under Full Disk Access, then review it again.",
+        ),
+        TrashReadError::Other(message) => CleanupFailure::from(message),
+    }
+}
+
 impl super::CleanupService {
-    pub async fn preview_empty_trash(&self) -> Result<EmptyTrashPreview, String> {
+    pub async fn preview_empty_trash(&self) -> Result<EmptyTrashPreview, CleanupFailure> {
         let environment = self.environment.clone();
         let gate = self.operation_gate.clone();
         let state = self.empty_trash.clone();
         crate::blocking::run_blocking(
             move || {
                 gate.run_read(|| {
-                    let snapshot = neati_platform::empty_trash::inventory(&environment)?;
+                    let snapshot = neati_platform::empty_trash::inventory(&environment)
+                        .map_err(read_failure)?;
                     let id = Uuid::new_v4();
                     let now = neati_platform::unix_timestamp();
                     let mut observed_identities = std::collections::HashSet::new();
@@ -149,5 +165,23 @@ impl super::CleanupService {
         }) {
             self.empty_trash.cancellations.remove(plan_id);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The person sees what to allow, not "Operation not permitted" (#576).
+    #[test]
+    fn only_an_access_refusal_is_a_permission_the_person_can_grant() {
+        let denied = read_failure(TrashReadError::AccessDenied);
+        assert_eq!(denied.scope, CleanupFailureScope::Permission);
+        assert!(denied.message.contains("Full Disk Access"));
+        assert!(!denied.message.contains("os error"));
+
+        let other = read_failure(TrashReadError::Other("Trash is too large".into()));
+        assert_ne!(other.scope, CleanupFailureScope::Permission);
+        assert_eq!(other.message, "Trash is too large");
     }
 }

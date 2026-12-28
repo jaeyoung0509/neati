@@ -266,6 +266,9 @@ fn map_error_to_usage(descriptor: &ProviderDescriptor, err: ProviderError) -> Ai
     let mut usage = base_provider(descriptor.id, &descriptor.display_name, auth_label);
     usage.support = UsageSupport::Manual;
     usage.connected = false;
+    // A CLI that asked for a sign-in is installed; `neati ai` lists it.
+    usage.installed = descriptor.credential_kind == super::registry::CredentialKind::Cli
+        && matches!(err, ProviderError::AuthenticationFailed(_));
     usage.model_vendor = descriptor.model_vendor.clone();
     usage.model_identity = descriptor.model_identity.clone();
     use crate::models::UsageCollectionStatus;
@@ -280,7 +283,8 @@ fn map_error_to_usage(descriptor: &ProviderDescriptor, err: ProviderError) -> Ai
     });
     usage.status_message = match err {
         ProviderError::CredentialMissing => "API key not configured in secure settings.".into(),
-        ProviderError::AuthenticationFailed(msg) => format!("Authentication failed: {msg}"),
+        // Each provider states what the person has to do; that is the message.
+        ProviderError::AuthenticationFailed(msg) => msg,
         ProviderError::Network(msg) => format!("Network error: {msg}"),
         ProviderError::InvalidResponse(msg) => format!("Invalid response: {msg}"),
         ProviderError::CliNotInstalled(msg) => format!("CLI not detected: {msg}"),

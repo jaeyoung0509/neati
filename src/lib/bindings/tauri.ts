@@ -46,7 +46,7 @@ export const commands = {
 } | null>("get_last_scan"),
 	createDeletePlan: (scanId: string, selectedItemIds: string[]) => typedError<PlanPreview_Serialize, CleanupFailure>(__TAURI_INVOKE("create_delete_plan", { scanId, selectedItemIds })),
 	previewCleanupQuit: (scanId: string, itemIds: string[]) => typedError<CleanupQuitPreview, string>(__TAURI_INVOKE("preview_cleanup_quit", { scanId, itemIds })),
-	previewEmptyTrash: () => typedError<EmptyTrashPreview_Serialize, string>(__TAURI_INVOKE("preview_empty_trash")),
+	previewEmptyTrash: () => typedError<EmptyTrashPreview_Serialize, CleanupFailure>(__TAURI_INVOKE("preview_empty_trash")),
 	executeEmptyTrash: (planId: string, confirmed: boolean) => typedError<EmptyTrashResult_Serialize, string>(__TAURI_INVOKE("execute_empty_trash", { planId, confirmed })),
 	cancelEmptyTrash: (planId: string) => __TAURI_INVOKE<void>("cancel_empty_trash", { planId }),
 	executeClean: (planId: string, confirmed: boolean, onEvent: Channel<CleanEvent_Deserialize>) => typedError<CleanResult_Serialize, CleanupFailure>(__TAURI_INVOKE("execute_clean", { planId, confirmed, onEvent })),

@@ -1,11 +1,11 @@
-use super::observation::{RootProgressSink, ScanLimits, TraversalCounters, WalkContext};
+use super::observation::{ScanLimits, TraversalCounters, WalkContext};
 use crate::applications::RunningApplications;
 use crate::cache_providers::{CacheProviderRegistry, CacheProviderScanner};
 use crate::cleaner::LifecycleProviderRegistry;
 use crate::docker::DockerAdapter;
 use crate::execution_budget::shared_scan_pool;
 use crate::models::{
-    resolve_unit_overlaps_indexed, Category, CategoryResult, EligibilitySummary,
+    resolve_unit_overlaps_indexed, CancellationProbe, Category, CategoryResult, EligibilitySummary,
     ObservationQuality, PathIdentity, RiskTier, ScanEvent, ScanGap, ScanGapKind, ScanItem,
     ScanResult, UnitRelationship,
 };
@@ -21,6 +21,9 @@ use std::time::{Instant, SystemTime};
 use uuid::Uuid;
 
 use crate::scanner::relationship::{ScanAnchors, ScanRelationships};
+
+mod lanes;
+use lanes::ScanEvents;
 
 pub struct ScanEngine;
 
@@ -298,6 +301,14 @@ pub(crate) fn apply_signature_owner_state(
     }
 }
 
+/// The item as the scan reports it, or nothing when it is absent or a complete
+/// observation of an empty path: neither carries anything a user could act on.
+fn retained(item: ScanItem) -> Option<ScanItem> {
+    let item = item.with_derived_disposition();
+    let is_empty_fresh = item.quality == ObservationQuality::Fresh && item.observed_bytes() == 0;
+    (item.exists && !is_empty_fresh).then_some(item)
+}
+
 /// The retained items and byte populations of one category.
 ///
 /// `total_bytes` is the observed footprint, including blocked/advisory rows;
@@ -335,26 +346,19 @@ impl CategoryAccumulator {
         }
     }
 
-    /// Accounts one scanned item, or drops it when it is not worth retaining.
-    ///
-    /// Returns the retained item so the caller can stream it to the frontend.
+    /// Accounts one item, unless it is not worth retaining.
     ///
     /// Duplicate and containment decisions require the complete scan: stable
     /// filesystem identity, authority compatibility, and observation coverage
     /// can all cross category boundaries. This accumulator therefore retains
     /// every actionable discovery; the resolver makes the deterministic fold
     /// after every category has finished.
-    fn push(&mut self, item: ScanItem) -> Option<&ScanItem> {
-        let item = item.with_derived_disposition();
+    fn push(&mut self, item: ScanItem) {
+        let Some(item) = retained(item) else {
+            return;
+        };
         let bytes = item.cleanable_bytes();
         let observed = item.observed_bytes();
-        // An item that is absent, or a complete observation of an empty path,
-        // carries nothing a user could act on.
-        let is_empty_fresh = item.quality == ObservationQuality::Fresh && observed == 0;
-        if !item.exists || is_empty_fresh {
-            return None;
-        }
-
         self.total_bytes += observed;
         self.cleanable_bytes += bytes;
         self.eligibility.add(&item);
@@ -367,9 +371,7 @@ impl CategoryAccumulator {
         } else if item.risk == RiskTier::Manual {
             self.manual_bytes += observed;
         }
-
         self.items.push(item);
-        self.items.last()
     }
 
     fn finalize(
@@ -447,7 +449,7 @@ impl ScanEngine {
         on_event: F,
     ) -> ScanResult
     where
-        F: FnMut(ScanEvent),
+        F: FnMut(ScanEvent) + Send,
     {
         Self::scan_observing(
             registry,
@@ -480,7 +482,7 @@ impl ScanEngine {
         on_event: F,
     ) -> ScanResult
     where
-        F: FnMut(ScanEvent),
+        F: FnMut(ScanEvent) + Send,
     {
         Self::scan_with_cache_providers(
             registry,
@@ -512,7 +514,7 @@ impl ScanEngine {
         mut on_event: F,
     ) -> ScanResult
     where
-        F: FnMut(ScanEvent),
+        F: FnMut(ScanEvent) + Send,
     {
         let scan_id = Uuid::new_v4().to_string();
         let started_at = SystemTime::now()
@@ -520,11 +522,8 @@ impl ScanEngine {
             .unwrap_or_default()
             .as_secs();
         let started = std::time::Instant::now();
-        // The loop and the walker's root reports write through one channel, so
-        // the emitted stream keeps the order the scan produced it in.
-        let events = ScanEvents {
-            emit: RefCell::new(&mut on_event),
-        };
+        // Every lane reports through one ordered channel.
+        let events = ScanEvents::new(&mut on_event);
 
         events.send(ScanEvent::Started {
             scan_id: scan_id.clone(),
@@ -545,7 +544,6 @@ impl ScanEngine {
         let mut manual_bytes = 0u64;
         let mut skipped_entry_count = 0u64;
         let mut incomplete_item_count = 0u64;
-        let mut was_cancelled = false;
         // Traversals that stopped before covering every root they name. A
         // cancellation is the only reason one stops today, and the scan states
         // both facts: the typed gap says the scan was stopped, and this says
@@ -563,21 +561,12 @@ impl ScanEngine {
         // answer.
         let process_started = Instant::now();
         let running_apps = observe_applications();
-        spans.push(ScanSpan {
-            source_id: "scan.process_snapshot".into(),
-            duration_ms: process_started
-                .elapsed()
-                .as_millis()
-                .min(u128::from(u64::MAX)) as u64,
-        });
+        spans.push(span("scan.process_snapshot", process_started));
         // Reuse the explicitly bounded shared scan pool (see
         // `execution_budget`); never expand pools per request.
         let pool_started = Instant::now();
         let directory_pool = shared_scan_pool();
-        spans.push(ScanSpan {
-            source_id: "scan.pool_startup".into(),
-            duration_ms: pool_started.elapsed().as_millis().min(u128::from(u64::MAX)) as u64,
-        });
+        spans.push(span("scan.pool_startup", pool_started));
         // The scan's own bounds and counters. The limits are stated once, and
         // the counters are what turn them into a measurement: the peak
         // outstanding directory-task count is checked against the bound by the
@@ -585,211 +574,213 @@ impl ScanEngine {
         let limits = ScanLimits::default();
         let counters = TraversalCounters::default();
         // A root two rules name with the same measurement parameters is walked
-        // once per scan (#493); the memo is dropped with the scan.
+        // once per scan (#493), unless both rules reach it at the same moment;
+        // the memo is dropped with the scan.
         let measurements = super::measurement_memo::MeasurementMemo::default();
+        // Extra AI tool profiles: observation-only entries with unregistered
+        // ids, snapshotted so this scan sees one consistent profile list.
+        let profile_overlay = registry.profile_overlay();
 
+        let mut steps = Vec::new();
         for &category in target_categories {
-            if cancellation.is_cancelled() {
-                was_cancelled = true;
-                break;
-            }
-
-            events.send(ScanEvent::CategoryStarted { category });
-
-            let mut accumulator = CategoryAccumulator::new();
-            let mut category_incomplete = false;
-
-            // 1. Scan filesystem signatures for this category
             // Discovery and eligibility are decided separately: the registry
-            // returns what this scope looks at, and the gate below states what
-            // the scope permits for each unit that is found.
-            let signatures = registry.by_category_for_mode(category, intensive_cleanup);
-            // Extra AI tool profiles: observation-only entries with unregistered
-            // ids, snapshotted so this scan sees one consistent profile list.
-            let profile_overlay = registry.profile_overlay();
-            let profile_signatures = profile_overlay.iter().filter(|signature| {
+            // returns what this scope looks at, and the gate states what the
+            // scope permits for each unit that is found.
+            let profiles = profile_overlay.iter().filter(|signature| {
                 signature.category == category && signature.supports_current_platform()
             });
-            for sig in signatures.into_iter().chain(profile_signatures) {
-                if cancellation.is_cancelled() {
-                    was_cancelled = true;
-                    break;
-                }
-                if excluded_signatures.iter().any(|id| id == &sig.id) {
-                    continue;
-                }
-                let gate = sig.eligibility_gate(intensive_cleanup);
-                let context =
-                    WalkContext::new(environment, cancellation, limits, &counters, &events)
-                        .for_structured_state_policy(sig.structured_state_policy())
-                        .with_measurement_memo(&measurements);
-                let span_started = Instant::now();
-                let mut scanned = DirectoryScanner::scan_signature_with_context(
-                    sig,
-                    directory_pool,
-                    &context,
-                    gate,
-                    &running_apps,
-                );
-                let use_started = Instant::now();
-                apply_signature_owner_state(&mut scanned.items, sig, &running_apps);
-                spans.push(ScanSpan {
-                    source_id: format!("{}.owner_state_projection", sig.id),
-                    duration_ms: use_started.elapsed().as_millis().min(u128::from(u64::MAX)) as u64,
+            steps.extend(
+                registry
+                    .by_category_for_mode(category, intensive_cleanup)
+                    .into_iter()
+                    .chain(profiles)
+                    .filter(|signature| !excluded_signatures.contains(&signature.id))
+                    .map(|signature| (category, StepKind::Signature(signature))),
+            );
+            if category == Category::Developer {
+                steps.push((category, StepKind::PackageCaches));
+            }
+            steps.push((category, StepKind::LifecycleProviders));
+            steps.push((category, StepKind::OwnerProviders));
+            if category == Category::Container {
+                steps.push((category, StepKind::Containers));
+            }
+        }
+        // The steps that wait for another program begin first, so their wait
+        // overlaps with the walks instead of following them.
+        let (waiting, walking): (Vec<usize>, Vec<usize>) =
+            (0..steps.len()).partition(|&index| !matches!(steps[index].1, StepKind::Signature(_)));
+        let start_order = [waiting, walking].concat();
+        let announced = target_categories
+            .iter()
+            .map(|_| std::sync::Once::new())
+            .collect::<Vec<_>>();
+
+        let run_step = |index: usize, (category, kind): &(Category, StepKind<'_>)| {
+            if let Some(position) = target_categories.iter().position(|c| c == category) {
+                announced[position].call_once(|| {
+                    events.send(ScanEvent::CategoryStarted {
+                        category: *category,
+                    });
                 });
-                spans.push(ScanSpan {
-                    source_id: sig.id.clone(),
-                    duration_ms: span_started.elapsed().as_millis().min(u128::from(u64::MAX))
-                        as u64,
-                });
-                spans.extend(scanned.spans);
-                if scanned.selector_incomplete {
-                    scanned_incomplete_selectors = scanned_incomplete_selectors.saturating_add(1);
+            }
+            let progress = lanes::StepProgress {
+                index,
+                events: &events,
+            };
+            let started = Instant::now();
+            let mut outcome = StepOutcome::default();
+            match kind {
+                // Filesystem signatures.
+                StepKind::Signature(signature) => {
+                    let context =
+                        WalkContext::new(environment, cancellation, limits, &counters, &progress)
+                            .for_structured_state_policy(signature.structured_state_policy())
+                            .with_measurement_memo(&measurements);
+                    let mut scanned = DirectoryScanner::scan_signature_with_context(
+                        signature,
+                        directory_pool,
+                        &context,
+                        signature.eligibility_gate(intensive_cleanup),
+                        &running_apps,
+                    );
+                    let use_started = Instant::now();
+                    apply_signature_owner_state(&mut scanned.items, signature, &running_apps);
+                    outcome.spans.push(span(
+                        format!("{}.owner_state_projection", signature.id),
+                        use_started,
+                    ));
+                    outcome.spans.push(span(signature.id.clone(), started));
+                    outcome.spans.extend(scanned.spans);
+                    outcome.selector_incomplete = scanned.selector_incomplete;
+                    outcome.keep(scanned.items, &events, &crate::models::NeverCancelled);
                 }
-                for item in scanned.items {
-                    if let Some(retained) = accumulator.push(item) {
-                        events.send(ScanEvent::ItemFound {
-                            item: retained.clone(),
-                        });
-                    }
+                // Tool-owned package caches apply the request contract before
+                // discovery and report command/measurement coverage explicitly.
+                StepKind::PackageCaches => {
+                    let scanned = cache_providers.scan_items(
+                        registry,
+                        excluded_signatures,
+                        environment,
+                        cancellation,
+                        limits,
+                        &counters,
+                        &progress,
+                    );
+                    outcome.spans.push(span("cache_providers", started));
+                    outcome.spans.extend(scanned.spans);
+                    outcome.failures = scanned.failures;
+                    outcome.stopped = scanned.cancelled;
+                    outcome.keep(scanned.items, &events, &crate::models::NeverCancelled);
                 }
-                if cancellation.is_cancelled() {
-                    was_cancelled = true;
-                    break;
+                // Lifecycle providers own stores no path-shaped rule may touch.
+                // Their candidates are discovered here — in the category their
+                // catalog entry declares — and are never auto-selected.
+                StepKind::LifecycleProviders => {
+                    let items = lifecycle_providers.scan_items(
+                        registry,
+                        *category,
+                        intensive_cleanup,
+                        excluded_signatures,
+                        environment,
+                    );
+                    outcome.spans.push(span(
+                        format!("lifecycle_providers.{category:?}").to_lowercase(),
+                        started,
+                    ));
+                    outcome.keep(items, &events, cancellation);
+                }
+                // Owner-scoped providers enumerate the units of a store whose
+                // semantics only its owner knows. Every one of them is offered
+                // for explicit selection. They read the scan's own process
+                // snapshot and open-file verdicts, run side by side on the
+                // shared pool, and name the store they are reading while they
+                // read it (#493).
+                StepKind::OwnerProviders => {
+                    let items = owner_providers.scan_items_in(
+                        registry,
+                        *category,
+                        intensive_cleanup,
+                        excluded_signatures,
+                        environment,
+                        &crate::cleaner::OwnerScan::of_scan(
+                            &running_apps,
+                            cancellation,
+                            directory_pool,
+                        ),
+                        &mut outcome.spans,
+                        &progress,
+                    );
+                    outcome.keep(items, &events, cancellation);
+                }
+                // Typed container adapters report cleanable or
+                // observation-only storage.
+                StepKind::Containers => {
+                    let items = DockerAdapter::scan_items(environment)
+                        .into_iter()
+                        .chain(OrbStackAdapter::scan_items(environment))
+                        .collect();
+                    outcome.spans.push(span("containers", started));
+                    outcome.keep(items, &events, cancellation);
                 }
             }
+            outcome.stopped |= cancellation.is_cancelled();
+            events.step_finished(index);
+            outcome
+        };
+        let outcomes = lanes::run_steps(
+            &steps,
+            &start_order,
+            lanes::SCAN_LANES,
+            cancellation,
+            &run_step,
+        );
 
-            // 2. Tool-owned package caches apply the request contract before
-            //    discovery and report command/measurement coverage explicitly.
-            if !was_cancelled && category == Category::Developer {
-                let span_started = Instant::now();
-                let provider_scan = cache_providers.scan_items(
-                    registry,
-                    excluded_signatures,
-                    environment,
-                    cancellation,
-                    limits,
-                    &counters,
-                    &events,
-                );
-                spans.push(ScanSpan {
-                    source_id: "cache_providers".into(),
-                    duration_ms: span_started.elapsed().as_millis().min(u128::from(u64::MAX))
-                        as u64,
-                });
-                spans.extend(provider_scan.spans);
-                let provider_cancelled = provider_scan.cancelled;
-                for failure in provider_scan.failures {
-                    category_incomplete = true;
+        // Everything below reads the outcomes in catalog order.
+        let was_cancelled = cancellation.is_cancelled()
+            || outcomes
+                .iter()
+                .any(|outcome| outcome.as_ref().is_none_or(|outcome| outcome.stopped));
+        let mut outcomes = steps.iter().zip(outcomes).peekable();
+        // A stopped scan reports the categories it reached, and finishes only
+        // those whose every step ended before the stop.
+        let mut finished_categories = Vec::new();
+        for &category in target_categories {
+            let mut accumulator = CategoryAccumulator::new();
+            let mut reached = false;
+            let mut finished = true;
+            let mut incomplete = false;
+            while let Some((_, outcome)) = outcomes.next_if(|((of, _), _)| *of == category) {
+                let Some(outcome) = outcome else {
+                    finished = false;
+                    continue;
+                };
+                reached = true;
+                finished &= !outcome.stopped;
+                spans.extend(outcome.spans);
+                scanned_incomplete_selectors += u64::from(outcome.selector_incomplete);
+                for failure in outcome.failures {
+                    incomplete = true;
                     provider_scan_incomplete = true;
                     add_scan_gap(&mut gaps, failure.kind, 1);
                     if !provider_incomplete_reasons.contains(&failure.reason) {
                         provider_incomplete_reasons.push(failure.reason);
                     }
                 }
-                for item in provider_scan.items {
-                    if let Some(retained) = accumulator.push(item) {
-                        events.send(ScanEvent::ItemFound {
-                            item: retained.clone(),
-                        });
-                    }
-                }
-                if provider_cancelled || cancellation.is_cancelled() {
-                    was_cancelled = true;
+                for item in outcome.items {
+                    accumulator.push(item);
                 }
             }
-
-            // 3. Lifecycle providers own stores no path-shaped rule may touch.
-            //    Their candidates are discovered here — in the category their
-            //    catalog entry declares — and are never auto-selected.
-            if !was_cancelled {
-                let span_started = Instant::now();
-                for item in lifecycle_providers.scan_items(
-                    registry,
-                    category,
-                    intensive_cleanup,
-                    excluded_signatures,
-                    environment,
-                ) {
-                    if cancellation.is_cancelled() {
-                        was_cancelled = true;
-                        break;
-                    }
-                    if let Some(retained) = accumulator.push(item) {
-                        events.send(ScanEvent::ItemFound {
-                            item: retained.clone(),
-                        });
-                    }
-                }
-                spans.push(ScanSpan {
-                    source_id: format!("lifecycle_providers.{category:?}").to_lowercase(),
-                    duration_ms: span_started.elapsed().as_millis().min(u128::from(u64::MAX))
-                        as u64,
-                });
+            if !reached {
+                continue;
             }
-
-            // 4. Owner-scoped providers enumerate the units of a store whose
-            //    semantics only its owner knows. Their candidates are
-            //    discovered here — in the category their catalog entry declares
-            //    — and every one of them is offered for explicit selection.
-            //    They read the scan's own process snapshot and open-file
-            //    verdicts, run side by side on the shared pool, and name the
-            //    store they are reading while they read it (#493).
-            if !was_cancelled {
-                for item in owner_providers.scan_items_in(
-                    registry,
-                    category,
-                    intensive_cleanup,
-                    excluded_signatures,
-                    environment,
-                    &crate::cleaner::OwnerScan::of_scan(
-                        &running_apps,
-                        cancellation,
-                        directory_pool,
-                    ),
-                    &mut spans,
-                    &events,
-                ) {
-                    if cancellation.is_cancelled() {
-                        was_cancelled = true;
-                        break;
-                    }
-                    if let Some(retained) = accumulator.push(item) {
-                        events.send(ScanEvent::ItemFound {
-                            item: retained.clone(),
-                        });
-                    }
-                }
-                was_cancelled |= cancellation.is_cancelled();
+            if finished {
+                finished_categories.push(category);
             }
-
-            // 5. Typed container adapters can report cleanable or observation-only storage.
-            if !was_cancelled && category == Category::Container {
-                let adapter_items = DockerAdapter::scan_items(environment)
-                    .into_iter()
-                    .chain(OrbStackAdapter::scan_items(environment));
-                for item in adapter_items {
-                    if cancellation.is_cancelled() {
-                        was_cancelled = true;
-                        break;
-                    }
-                    if let Some(retained) = accumulator.push(item) {
-                        events.send(ScanEvent::ItemFound {
-                            item: retained.clone(),
-                        });
-                    }
-                }
-            }
-
-            let category_result = accumulator.finalize(
+            category_results.push(accumulator.finalize(
                 category,
-                (was_cancelled || category_incomplete).then_some(ObservationQuality::Partial),
-            );
-            category_results.push(category_result);
-
-            if was_cancelled {
-                break;
-            }
+                (!finished || incomplete).then_some(ObservationQuality::Partial),
+            ));
         }
 
         // Counting a location once is a decision about the whole result: a unit
@@ -835,9 +826,9 @@ impl ScanEngine {
         // The per-category events carry the totals the resolution settled: a
         // category that folded an overlapping unit away reports what it now
         // accounts for, not what it held mid-scan.
-        for (index, category_result) in category_results.iter().enumerate() {
-            if was_cancelled && index + 1 == category_results.len() {
-                break;
+        for category_result in &category_results {
+            if !finished_categories.contains(&category_result.category) {
+                continue;
             }
             events.send(ScanEvent::CategoryFinished {
                 category: category_result.category,
@@ -1076,30 +1067,52 @@ impl ScanEngine {
     }
 }
 
-/// The scan's single event channel.
-///
-/// The loop and the walker's root reports write through one value, so the
-/// emitted stream keeps the order the scan produced it in; the interior
-/// mutability is what lets the walker hold the channel while the loop still
-/// emits items.
-struct ScanEvents<'a, F: FnMut(ScanEvent)> {
-    emit: std::cell::RefCell<&'a mut F>,
+/// One thing a scan does for one category.
+enum StepKind<'a> {
+    Signature(&'a crate::models::Signature),
+    PackageCaches,
+    LifecycleProviders,
+    OwnerProviders,
+    Containers,
 }
 
-impl<F: FnMut(ScanEvent)> ScanEvents<'_, F> {
-    fn send(&self, event: ScanEvent) {
-        (self.emit.borrow_mut())(event);
+/// What one step found.
+#[derive(Default)]
+struct StepOutcome {
+    items: Vec<ScanItem>,
+    spans: Vec<ScanSpan>,
+    failures: Vec<crate::cache_providers::CacheProviderFailure>,
+    selector_incomplete: bool,
+    /// The scan was stopped before this step ended.
+    stopped: bool,
+}
+
+impl StepOutcome {
+    /// Keeps the items a person could act on and streams each to the
+    /// interface, until `stop` says the scan was stopped.
+    fn keep(
+        &mut self,
+        items: Vec<ScanItem>,
+        events: &ScanEvents<'_>,
+        stop: &dyn CancellationProbe,
+    ) {
+        for item in items {
+            if stop.is_cancelled() {
+                break;
+            }
+            let Some(item) = retained(item) else {
+                continue;
+            };
+            events.send(ScanEvent::ItemFound { item: item.clone() });
+            self.items.push(item);
+        }
     }
 }
 
-impl<F: FnMut(ScanEvent)> RootProgressSink for ScanEvents<'_, F> {
-    fn root_started(&self, signature: &crate::models::Signature, root: &std::path::Path) {
-        self.send(ScanEvent::RootStarted {
-            category: signature.category,
-            signature_id: signature.id.clone(),
-            name: signature.name.clone(),
-            root: root.to_string_lossy().into_owned(),
-        });
+fn span(source_id: impl Into<String>, started: Instant) -> ScanSpan {
+    ScanSpan {
+        source_id: source_id.into(),
+        duration_ms: started.elapsed().as_millis().min(u128::from(u64::MAX)) as u64,
     }
 }
 

@@ -2833,7 +2833,7 @@ fn stale_file_and_directory_units_execute_with_matching_estimates() {
         assert!(result.items.iter().any(|item| item
             .error_message
             .as_deref()
-            .is_some_and(|message| message.contains("kept by cleanup policy"))));
+            .is_some_and(|message| message.contains("were left alone"))));
     }
 }
 

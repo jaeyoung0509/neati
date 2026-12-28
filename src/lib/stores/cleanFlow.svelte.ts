@@ -108,7 +108,13 @@ export class CleanFlow {
       const planned = new Set(plan.targets.map((target) => target.item_id));
       this.piles = cachePiles(this.items.filter((item) => planned.has(item.id)));
       const result = await scanStore.executePreparedPlan(plan, confirmed);
-      if (!result) return false;
+      if (!result) {
+        // The person approved both parts, so say what did not happen too.
+        if (projects.length > 0) {
+          this.projectOutcome = { removal: null, error: 'Project build output was kept, because cleaning caches did not finish.' };
+        }
+        return false;
+      }
     }
     await this.cleanProjects(projects);
     this.showResult = plan !== null;

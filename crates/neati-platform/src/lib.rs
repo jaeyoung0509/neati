@@ -40,6 +40,7 @@ pub mod clock;
 pub mod description;
 pub mod environment;
 pub mod file_ops;
+pub mod file_share;
 pub mod framework_metadata;
 pub mod input_idle;
 pub mod login_item;
@@ -53,7 +54,7 @@ pub mod system_actions;
 pub mod temporary_storage;
 pub mod trash;
 pub use capabilities::NativePlatformCapabilities;
-pub use clock::unix_timestamp;
+pub use clock::{continuous_now, unix_timestamp};
 pub use description::{
     EnvironmentFixture, EnvironmentShape, KnownFolder, PlatformEnvironment, ProfileShape,
     ToolResolution, VolumeIdentity,

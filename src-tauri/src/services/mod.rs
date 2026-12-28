@@ -7,6 +7,7 @@ mod cleanup_quit;
 pub mod command_line;
 pub mod desktop_notifications;
 mod empty_trash;
+pub mod file_share;
 mod held;
 pub mod insights;
 mod login_item_service;

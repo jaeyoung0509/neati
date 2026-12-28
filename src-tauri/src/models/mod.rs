@@ -78,6 +78,10 @@ pub use neati_core::application::dto::cleanup::{
     CleanEvent, CleanFailureReason, CleanItemResult, CleanResult, CleanStatus, CleanupFailure,
     CleanupFailureScope, CleanupProgressSink, PlanPreview, PlanRefusalPreview, PlanTargetPreview,
 };
+pub use neati_core::application::dto::file_share::{
+    ActiveShare, FileShareStatus, ShareConfirmation, ShareFile, ShareFileWarning, ShareRefusedFile,
+    ShareSelection, SharedFileProgress,
+};
 pub use neati_core::application::dto::scan::{
     CancellationProbe, NeverCancelled, PublishedScan, ResumeScanRequest, ScanDiscovery, ScanEvent,
     ScanProgressSink, ScanRequest,
@@ -123,6 +127,7 @@ pub use neati_core::domain::scan::{
     ProviderRestriction, RetentionReason, ScanGap, ScanGapKind, ScanItem, ScanResult,
     StaleEntryObservation, UnitRelationship,
 };
+pub use neati_core::domain::share::{ShareEnd, ShareReach, ShareTerms};
 pub use neati_core::domain::storage::{
     AppInstallSource, AppLeftoverClassification, AppRelatedConfidence, AppRelatedKind,
     ArtifactOwnershipEvidence, ArtifactOwnershipUncertainty, LargeFileFilter, LargeFileKind,

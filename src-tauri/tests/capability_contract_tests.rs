@@ -52,7 +52,7 @@ const QUICK_WINDOW_PERMISSIONS: [&str; 16] = [
 /// surface. Together with [`MUTATING_PERMISSIONS`] this is an exhaustive
 /// partition of the generated command surface, so a new command cannot enter a
 /// capability file before its authority is classified here.
-const READ_ONLY_PERMISSIONS: [&str; 62] = [
+const READ_ONLY_PERMISSIONS: [&str; 65] = [
     "allow-list-agent-leftovers",
     "allow-review-task-finish",
     "allow-prepare-agent-session-delete",
@@ -126,6 +126,12 @@ const READ_ONLY_PERMISSIONS: [&str; 62] = [
     "allow-pick-session-project-folder",
     // Stopping a session read or bundle stops work; it authorizes nothing.
     "allow-cancel-session-operation",
+    // Reads whether a share runs and whether `cloudflared` is installed (#580).
+    "allow-get-file-share-status",
+    // Opens files the person picked in the system dialog and holds them (#580).
+    "allow-choose-share-files",
+    // Freezes picked files and terms for one confirmation; starts nothing (#580).
+    "allow-prepare-file-share",
 ];
 
 /// Command permissions that change machine or persistent state, spawn a
@@ -138,7 +144,7 @@ const READ_ONLY_PERMISSIONS: [&str; 62] = [
 /// permission that a rename retires is caught by
 /// [`mutation_guards_name_permissions_the_build_generates`], so the list cannot
 /// rot into an empty set of comparisons.
-const MUTATING_PERMISSIONS: [&str; 50] = [
+const MUTATING_PERMISSIONS: [&str; 52] = [
     "allow-keep-agent-sessions",
     "allow-open-kept-session",
     "allow-delete-agent-session",
@@ -195,6 +201,11 @@ const MUTATING_PERMISSIONS: [&str; 50] = [
     "allow-export-session-bundle",
     // Adds session files from a verified bundle; never replaces one (#509).
     "allow-import-session-bundle",
+    // Serves exactly a held confirmation's files, and may run the installed
+    // `cloudflared` (#580).
+    "allow-start-file-share",
+    // Ends the running share and its tunnel (#580).
+    "allow-stop-file-share",
 ];
 
 /// The quick panel's deliberately narrow mutating use case. The backend

@@ -44,6 +44,7 @@ export const SECTIONS: readonly SectionDef[] = [
       { route: 'developer-artifacts', label: 'Projects' },
       { route: 'large-files', label: 'Large files' },
       { route: 'applications', label: 'Apps' },
+      { route: 'share', label: 'Send files' },
     ],
   },
   {
@@ -169,6 +170,7 @@ export type DashboardView =
   | 'developer-artifacts'
   | 'large-files'
   | 'applications'
+  | 'share'
   | 'worktrees'
   | 'sessions'
   | 'development_servers'

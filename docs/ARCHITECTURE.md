@@ -233,6 +233,11 @@ because no other crate has to name them.
   `services/insights.rs`: interface-agnostic use cases and their ports (#498).
   The one-button core (`mod.rs`, `ports.rs`, `selection.rs`) names no service
   and no interface; only `adapters.rs` adapts a service to a driven port.
+- `src-tauri/src/services/file_share/`: the sharing use case (#580). Its ports
+  and native adapters are in `src-tauri/src/file_share/` (dialog, first look at
+  a file, transport), the rules in `neati_core::domain::share` (token, routes,
+  download ledger, page), and the listener and tunnel process in
+  `neati_platform::file_share`.
 - `src-tauri/src/composition/interfaces.rs`: binds those ports into
   `ApplicationPorts`, the only handle an interface adapter receives.
 - `src-tauri/src/cli`: the command-line driving adapter (#498).

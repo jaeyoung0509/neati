@@ -2548,7 +2548,7 @@ dependencies = [
 
 [[package]]
 name = "neati-core"
-version = "0.3.159"
+version = "0.3.160"
 dependencies = [
  "crc32fast",
  "serde",
@@ -2560,7 +2560,7 @@ dependencies = [
 
 [[package]]
 name = "neati-desktop"
-version = "0.3.159"
+version = "0.3.160"
 dependencies = [
  "base64 0.23.1",
  "flate2",
@@ -2603,7 +2603,7 @@ dependencies = [
 
 [[package]]
 name = "neati-platform"
-version = "0.3.159"
+version = "0.3.160"
 dependencies = [
  "libc",
  "neati-core",

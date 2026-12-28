@@ -229,6 +229,11 @@ import type {
   TaskFinishOutcome_Serialize,
   TaskFinishPreview_Serialize,
   DiskGrowth_Serialize,
+  ActiveShare_Serialize,
+  FileShareStatus_Serialize,
+  ShareConfirmation_Serialize,
+  ShareFile_Serialize,
+  ShareSelection_Serialize,
 } from '../bindings/tauri';
 
 export type { OneButtonActivity, OneButtonFailure, OneButtonSource } from '../bindings/tauri';
@@ -239,6 +244,8 @@ export type {
   AgentSkillTarget,
   CommandLineStatus,
 } from '../bindings/tauri';
+// Sending files (#580): names and counts, never a path.
+export type { ShareEnd, ShareFileWarning, ShareReach, ShareTerms } from '../bindings/tauri';
 // Agent sessions (#508, #509): the window only ever receives these shapes.
 export type {
   AgentSessionIssue,
@@ -270,6 +277,11 @@ export type AgentSessionToolTotal = AgentSessionToolTotal_Serialize;
 export type SessionBundleEntry = SessionBundleEntry_Serialize;
 export type SessionBundlePreview = SessionBundlePreview_Serialize;
 export type SessionExportOutcome = SessionExportOutcome_Serialize;
+export type ActiveShare = ActiveShare_Serialize;
+export type FileShareStatus = FileShareStatus_Serialize;
+export type ShareConfirmation = ShareConfirmation_Serialize;
+export type ShareFile = ShareFile_Serialize;
+export type ShareSelection = ShareSelection_Serialize;
 export type SessionExportPreview = SessionExportPreview_Serialize;
 
 // One-button Clean (#500): the window only ever receives these shapes.

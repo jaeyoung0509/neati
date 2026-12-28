@@ -100,6 +100,7 @@ pub enum PlatformFeature {
     AiIntegrations,
     CpuMetrics,
     BatteryMetrics,
+    FileShare,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -161,6 +162,7 @@ pub struct PlatformCapabilities {
     pub ai_integrations: PlatformFeatureCapability,
     pub cpu_metrics: PlatformFeatureCapability,
     pub battery_metrics: PlatformFeatureCapability,
+    pub file_share: PlatformFeatureCapability,
 }
 
 impl PlatformCapabilities {
@@ -182,6 +184,7 @@ impl PlatformCapabilities {
             PlatformFeature::AiIntegrations => &self.ai_integrations,
             PlatformFeature::CpuMetrics => &self.cpu_metrics,
             PlatformFeature::BatteryMetrics => &self.battery_metrics,
+            PlatformFeature::FileShare => &self.file_share,
         }
     }
 
@@ -222,6 +225,7 @@ impl PlatformCapabilities {
             ai_integrations: PlatformFeatureCapability::available(),
             cpu_metrics: PlatformFeatureCapability::available(),
             battery_metrics: PlatformFeatureCapability::available(),
+            file_share: PlatformFeatureCapability::available(),
         }
     }
 
@@ -249,6 +253,9 @@ impl PlatformCapabilities {
             ai_integrations: PlatformFeatureCapability::available(),
             cpu_metrics: PlatformFeatureCapability::available(),
             battery_metrics: PlatformFeatureCapability::available(),
+            file_share: PlatformFeatureCapability::unavailable(
+                "neati can share files only from macOS so far.",
+            ),
         }
     }
 
@@ -277,6 +284,7 @@ impl PlatformCapabilities {
             ai_integrations: unavailable(),
             cpu_metrics: unavailable(),
             battery_metrics: unavailable(),
+            file_share: unavailable(),
         }
     }
 
@@ -316,7 +324,7 @@ mod tests {
         PlatformFeatureStatus, PlatformKind,
     };
 
-    const EVERY_FEATURE: [PlatformFeature; 16] = [
+    const EVERY_FEATURE: [PlatformFeature; 17] = [
         PlatformFeature::SystemActions,
         PlatformFeature::Cleanup,
         PlatformFeature::IntensiveCleanup,
@@ -333,6 +341,7 @@ mod tests {
         PlatformFeature::AiIntegrations,
         PlatformFeature::CpuMetrics,
         PlatformFeature::BatteryMetrics,
+        PlatformFeature::FileShare,
     ];
 
     #[test]
@@ -342,6 +351,7 @@ mod tests {
         for feature in [
             PlatformFeature::InstalledApps,
             PlatformFeature::AppUninstall,
+            PlatformFeature::FileShare,
         ] {
             let declared = capabilities.feature(feature);
             assert_eq!(

@@ -139,6 +139,20 @@ export const commands = {
 	importSessionBundle: (previewId: string, remaps: SessionRemap[]) => typedError<SessionImportOutcome, string>(__TAURI_INVOKE("import_session_bundle", { previewId, remaps })),
 	/**  Stops the running session inventory, export or import. */
 	cancelSessionOperation: () => __TAURI_INVOKE<void>("cancel_session_operation"),
+	/**  What can be shared from here, and what is shared now. */
+	getFileShareStatus: () => typedError<FileShareStatus_Serialize, string>(__TAURI_INVOKE("get_file_share_status")),
+	/**  Asks for files and looks at them. `null` when the dialog was closed. */
+	chooseShareFiles: () => typedError<{
+	id: string,
+	files: ShareFile_Serialize[],
+	refused: ShareRefusedFile[],
+} | null, string>(__TAURI_INVOKE("choose_share_files")),
+	/**  Freezes the chosen files and terms for one confirmation. Starts nothing. */
+	prepareFileShare: (selectionId: string, terms: ShareTerms) => typedError<ShareConfirmation_Serialize, string>(__TAURI_INVOKE("prepare_file_share", { selectionId, terms })),
+	/**  Starts exactly the confirmed share. */
+	startFileShare: (confirmationId: string, includeLikelySecrets: boolean) => typedError<ActiveShare_Serialize, string>(__TAURI_INVOKE("start_file_share", { confirmationId, includeLikelySecrets })),
+	/**  Ends the running share, or the start of one. */
+	stopFileShare: () => typedError<null, string>(__TAURI_INVOKE("stop_file_share")),
 	getMemoryMetrics: () => typedError<MemoryMetrics_Serialize, string>(__TAURI_INVOKE("get_memory_metrics")),
 	/**  The system-wide CPU share, with the state that says how current it is. */
 	getCpuMetrics: () => typedError<CpuMetrics_Serialize, string>(__TAURI_INVOKE("get_cpu_metrics")),
@@ -294,6 +308,26 @@ export const commands = {
 };
 
 /* Types */
+export type ActiveShare = ActiveShare_Serialize | ActiveShare_Deserialize;
+
+export type ActiveShare_Deserialize = {
+	terms: ShareTerms,
+	url: string,
+	seconds_left: number,
+	files: SharedFileProgress_Deserialize[],
+	/**  Transfers running right now. */
+	transfers: number,
+};
+
+export type ActiveShare_Serialize = {
+	terms: ShareTerms,
+	url: string,
+	seconds_left: number,
+	files: SharedFileProgress_Serialize[],
+	/**  Transfers running right now. */
+	transfers: number,
+};
+
 /**
  *  What the age policy observed about a unit, and whether it is satisfied.
  *
@@ -2751,6 +2785,39 @@ export type EnvironmentReport = {
 	failures: number,
 };
 
+/**  What can be shared from here, and what is shared now. */
+export type FileShareStatus = FileShareStatus_Serialize | FileShareStatus_Deserialize;
+
+/**  What can be shared from here, and what is shared now. */
+export type FileShareStatus_Deserialize = {
+	/**  `cloudflared` was found, so a public share can be offered. */
+	tunnel_available: boolean,
+	/**  The command that installs it, for the person to run. */
+	tunnel_install_command: string,
+	/**  This Mac's address on its private network, when it has one. */
+	local_address: string | null,
+	/**  A share is being started. */
+	starting: boolean,
+	active: ActiveShare_Deserialize | null,
+	/**  Why the last share ended, until another one starts. */
+	last_end: ShareEnd | null,
+};
+
+/**  What can be shared from here, and what is shared now. */
+export type FileShareStatus_Serialize = {
+	/**  `cloudflared` was found, so a public share can be offered. */
+	tunnel_available: boolean,
+	/**  The command that installs it, for the person to run. */
+	tunnel_install_command: string,
+	/**  This Mac's address on its private network, when it has one. */
+	local_address: string | null,
+	/**  A share is being started. */
+	starting: boolean,
+	active: ActiveShare_Serialize | null,
+	/**  Why the last share ended, until another one starts. */
+	last_end: ShareEnd | null,
+};
+
 export type FileSize = FileSize_Serialize | FileSize_Deserialize;
 
 export type FileSize_Deserialize = {
@@ -3569,6 +3636,7 @@ export type PlatformCapabilities_Deserialize = {
 	ai_integrations: PlatformFeatureCapability_Deserialize,
 	cpu_metrics: PlatformFeatureCapability_Deserialize,
 	battery_metrics: PlatformFeatureCapability_Deserialize,
+	file_share: PlatformFeatureCapability_Deserialize,
 };
 
 export type PlatformCapabilities_Serialize = {
@@ -3589,6 +3657,7 @@ export type PlatformCapabilities_Serialize = {
 	ai_integrations: PlatformFeatureCapability_Serialize,
 	cpu_metrics: PlatformFeatureCapability_Serialize,
 	battery_metrics: PlatformFeatureCapability_Serialize,
+	file_share: PlatformFeatureCapability_Serialize,
 };
 
 /**
@@ -4879,6 +4948,137 @@ export type SessionRetentionSource =
 "unreadable" |
 /**  The tool documents no deletion of its session files. */
 "not_documented";
+
+/**  Exactly what starting would do. The id starts it once. */
+export type ShareConfirmation = ShareConfirmation_Serialize | ShareConfirmation_Deserialize;
+
+/**  Exactly what starting would do. The id starts it once. */
+export type ShareConfirmation_Deserialize = {
+	id: string,
+	terms: ShareTerms,
+	files: ShareFile_Deserialize[],
+	total_bytes: number,
+	/**  Starting needs the person to accept the warnings. */
+	needs_secret_consent: boolean,
+};
+
+/**  Exactly what starting would do. The id starts it once. */
+export type ShareConfirmation_Serialize = {
+	id: string,
+	terms: ShareTerms,
+	files: ShareFile_Serialize[],
+	total_bytes: number,
+	/**  Starting needs the person to accept the warnings. */
+	needs_secret_consent: boolean,
+};
+
+/**  Why a share is over. */
+export type ShareEnd =
+/**  The person stopped it, or quit neati. */
+"stopped" |
+/**  Its time ran out. */
+"expired" |
+/**  The tunnel program ended, so the public address is gone. */
+"tunnel_ended";
+
+export type ShareFile = ShareFile_Serialize | ShareFile_Deserialize;
+
+/**  Why a file deserves a second look before it is shared. */
+export type ShareFileWarning = {
+	/**  The name is one that usually holds a key, a token or a password. */
+	credential_name: boolean,
+	/**  Likely secrets found in the content; never their values. */
+	likely_secrets: number,
+};
+
+export type ShareFile_Deserialize = {
+	name: string,
+	size_bytes: number,
+	/**  `None` when nothing was noticed. */
+	warning: ShareFileWarning | null,
+	/**  The file is longer than the part that was checked for secrets. */
+	partly_checked: boolean,
+};
+
+export type ShareFile_Serialize = {
+	name: string,
+	size_bytes: number,
+	/**  `None` when nothing was noticed. */
+	warning: ShareFileWarning | null,
+	/**  The file is longer than the part that was checked for secrets. */
+	partly_checked: boolean,
+};
+
+/**  Who can reach a share. */
+export type ShareReach =
+/**  Devices on the network this Mac is connected to. */
+"local_network" |
+/**  Anyone on the internet who has the link, through a tunnel. */
+"public";
+
+/**  A picked entry that cannot be shared. */
+export type ShareRefusedFile = {
+	name: string,
+	reason: string,
+};
+
+/**  Files the person picked, held open by the backend behind an id. */
+export type ShareSelection = ShareSelection_Serialize | ShareSelection_Deserialize;
+
+/**  Files the person picked, held open by the backend behind an id. */
+export type ShareSelection_Deserialize = {
+	id: string,
+	files: ShareFile_Deserialize[],
+	refused: ShareRefusedFile[],
+};
+
+/**  Files the person picked, held open by the backend behind an id. */
+export type ShareSelection_Serialize = {
+	id: string,
+	files: ShareFile_Serialize[],
+	refused: ShareRefusedFile[],
+};
+
+/**  What a person chose for one share. */
+export type ShareTerms = {
+	reach: ShareReach,
+	lifetime_minutes: number,
+	/**  Downloads allowed per file. */
+	max_downloads: number,
+};
+
+/**  One file of the running share. */
+export type SharedFileProgress = SharedFileProgress_Serialize | SharedFileProgress_Deserialize;
+
+/**  One file of the running share. */
+export type SharedFileProgress_Deserialize = {
+	name: string,
+	size_bytes: number,
+	/**  Downloads begun, out of the terms' limit. */
+	started: number,
+	/**
+	 *  Requests that sent the file through to its end. The recipient may
+	 *  still have lost the last part on the way.
+	 */
+	completed: number,
+	/**  The file on disk changed, so it is no longer handed out. */
+	changed: boolean,
+};
+
+/**  One file of the running share. */
+export type SharedFileProgress_Serialize = {
+	name: string,
+	size_bytes: number,
+	/**  Downloads begun, out of the terms' limit. */
+	started: number,
+	/**
+	 *  Requests that sent the file through to its end. The recipient may
+	 *  still have lost the last part on the way.
+	 */
+	completed: number,
+	/**  The file on disk changed, so it is no longer handed out. */
+	changed: boolean,
+};
 
 export type SnapshotQuality = "fresh" | "stale" | "partial" | "unavailable";
 

@@ -36,7 +36,7 @@ versions. The history is in Git; do not bring parts of it back.
   | Who | Section | Job | At work |
   | --- | --- | --- | --- |
   | Dusty | Caches | Caches, containers, models, temporary folders | Vacuums with both hands on the pipe |
-  | Bricks | Projects | Build output, large files, apps | Empties crates |
+  | Bricks | Projects | Build output, large files, apps, sending files | Empties crates |
   | Twig | Worktrees | Finished worktrees, sessions, ports | Prunes and walks the line |
   | Tally | Usage | AI usage, this Mac, disks, Keep Awake | Counts |
 
@@ -220,7 +220,7 @@ for each crew member, and Settings at the bottom. The model is `SECTIONS` in
 ```text
 Home
 Dusty     Caches · Containers · Models · Temporary
-Bricks    Projects · Large files · Apps
+Bricks    Projects · Large files · Apps · Send files
 Twig      Worktrees · Sessions · Ports
 Tally     Usage · This Mac · Disks · Keep awake · Controls
 Settings  Cleanup · Agents · App, as a searchable list beside its page
@@ -504,6 +504,24 @@ and release/termination keeps its verified flow.
 Current session, duration, source, start/stop, readable rules, and the native
 application picker. Manual and rule priorities are preserved and the state
 changes only after the backend confirms it.
+
+### Send files
+
+Bricks carries crates, so handing files over is a tab of Projects (#580). The
+headline says what is true now: nothing is shared, how many files are ready, or
+how many are shared and for how long. Then one path from top to bottom: the
+picked files, who can download, how long the link lives and how often, and the
+floating action that opens the confirmation. The narrower reach, this network,
+is the default. An unavailable reach stays visible with its reason. Only once
+the public reach is chosen does a missing `cloudflared` say why it is needed,
+with the command to copy, a link to Cloudflare's download page and Check again,
+never an install button.
+
+The confirmation names every file, says who can download, and states the expiry
+in words. Its primary action repeats the reach ("Share on the internet"). While
+a share runs, the link replaces the form, and the floating bar holds Copy link
+and Stop sharing. Counts say "downloads started" and "sent in full", because
+neati cannot know what the recipient kept. An ended share says why.
 
 ### Settings
 

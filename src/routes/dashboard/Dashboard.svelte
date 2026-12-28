@@ -137,6 +137,7 @@
     sessions: 'ai_integrations',
     ai_control: 'ai_integrations',
     awake: 'keep_awake',
+    share: 'file_share',
   };
 
   /** Whether a destination can run on this platform right now. */
@@ -396,6 +397,8 @@
               <LazyView view={lazyDashboardViews.awake}>
                 {#snippet children(AwakeView)}<AwakeView />{/snippet}
               </LazyView>
+            {:else if currentView === 'share'}
+              <LazyView view={lazyDashboardViews.share}>{#snippet children(ShareView)}<ShareView />{/snippet}</LazyView>
             {:else if currentView === 'settings'}
               <LazyView view={lazyDashboardViews.settings}>
                 {#snippet children(SettingsView)}

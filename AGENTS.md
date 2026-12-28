@@ -720,6 +720,14 @@ safety conventions below when changing neati.
   Its synthetic IDs are unregistered and must never grant cleanup authority.
   Route a fully covered exact namespace to its dedicated owner; retain partial
   or unresolved overlap as an explicit range without suppressing owner actions.
+- A batched open-file check (`open_files::observe_open_files_batch`, #581) may
+  say idle only when every open file `lsof` names lies in one of its units;
+  otherwise each unit is asked alone. `lsof` always runs with a UTF-8 character
+  type, and a path it would escape is never batched.
+- Applications move their caches between versions. `just catalog-drift` (#581)
+  is the read-only check for it: cache folders no entry covers, entries whose
+  folder is gone, helper processes a guard does not name. Its output names
+  private folders and is never permission to add or remove anything.
 - A physical overlap audit is observation only. Separate hard-link entries retain
   separate operations; uncertain physical contributions qualify the observed
   range and never become permission to mutate another path.

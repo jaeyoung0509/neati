@@ -28,6 +28,17 @@ paths = [
 description = "A mixed CLI cache root reported for review; prompt, session, authentication, and configuration state must not be inferred disposable from the directory name."
 
 [[signatures]]
+id = "ai.claude.installed_versions"
+name = "Claude Code Installed Versions"
+category = "ai"
+family = "developer"
+risk = "manual"
+strategy = "manual"
+platforms = ["macos"]
+paths = ["~/.local/share/claude/versions"]
+description = "Every Claude Code version its installer has kept, the active one included. The size is reported for review only: `~/.local/bin/claude` links into this folder, and Claude Code decides which version it still needs."
+
+[[signatures]]
 id = "ai.cursor.cache"
 name = "Cursor Editor Cache"
 category = "ai"
@@ -274,13 +285,18 @@ family = "applications"
 risk = "rebuild"
 strategy = "delete_directory"
 platforms = ["macos"]
-paths = ["~/Library/Application Support/Codex/{DawnGraphiteCache,DawnWebGPUCache,GrShaderCache}"]
+# As of December 2026 Codex embeds a full Chromium browser: the profile's own
+# caches moved into `Default`, and the browser keeps one Dawn cache at the root.
+paths = [
+    "~/Library/Application Support/Codex/{DawnGraphiteCache,DawnWebGPUCache,GrShaderCache,GraphiteDawnCache}",
+    "~/Library/Application Support/Codex/Default/{GPUCache,DawnCache,DawnGraphiteCache,DawnWebGPUCache}",
+]
 unit = "named_subtree"
 min_age_days = 0
 owner = "Codex"
 provider = "Codex"
 artifact_kind = "compiled_kernel"
-fail_if_running = ["Codex", "Codex Helper", "Codex Helper (GPU)", "Codex Helper (Renderer)", "Codex Helper (Plugin)", "Codex Helper (Utility)", "Codex (Renderer)", "Codex (Service)", "ChatGPT", "ChatGPT Helper", "ChatGPT Helper (GPU)", "ChatGPT Helper (Renderer)", "ChatGPT Helper (Plugin)", "ChatGPT Helper (Utility)"]
+fail_if_running = ["Codex", "Codex Helper", "Codex Helper (GPU)", "Codex Helper (Renderer)", "Codex Helper (Plugin)", "Codex Helper (Utility)", "Codex (Renderer)", "Codex (Service)", "Codex (Aperitif)", "Codex (Aperitif Renderer)", "ChatGPT", "ChatGPT Helper", "ChatGPT Helper (GPU)", "ChatGPT Helper (Renderer)", "ChatGPT Helper (Plugin)", "ChatGPT Helper (Utility)"]
 consequence = "Codex recompiles GPU shaders on next launch; initial rendering may be slower."
 description = "Dawn and Skia GPU shader caches in the default Codex profile. Sessions, settings, cookies, and local storage are outside this scope."
 
@@ -310,7 +326,7 @@ family = "applications"
 risk = "rebuild"
 strategy = "delete_directory"
 platforms = ["macos"]
-paths = ["~/Library/Application Support/Antigravity/{DawnGraphiteCache,DawnWebGPUCache,GrShaderCache}"]
+paths = ["~/Library/Application Support/Antigravity/{DawnGraphiteCache,DawnWebGPUCache,GrShaderCache,GraphiteDawnCache}"]
 unit = "named_subtree"
 min_age_days = 0
 owner = "Antigravity"
@@ -346,7 +362,7 @@ family = "applications"
 risk = "rebuild"
 strategy = "delete_directory"
 platforms = ["macos"]
-paths = ["~/Library/Application Support/Cursor/{DawnGraphiteCache,DawnWebGPUCache,GrShaderCache}"]
+paths = ["~/Library/Application Support/Cursor/{DawnGraphiteCache,DawnWebGPUCache,GrShaderCache,GraphiteDawnCache}"]
 unit = "named_subtree"
 min_age_days = 0
 owner = "Cursor"

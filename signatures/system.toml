@@ -831,7 +831,7 @@ family = "applications"
 risk = "manual"
 strategy = "manual"
 platforms = ["macos"]
-paths = ["~/Library/Application Support/*/{DawnGraphiteCache,DawnWebGPUCache,GrShaderCache}"]
+paths = ["~/Library/Application Support/*/{DawnGraphiteCache,DawnWebGPUCache,GrShaderCache,GraphiteDawnCache}"]
 exclusions = [
     "~/Library/Application Support/Codex/DawnGraphiteCache",
     "~/Library/Application Support/Codex/DawnWebGPUCache",
@@ -842,6 +842,9 @@ exclusions = [
     "~/Library/Application Support/Cursor/DawnGraphiteCache",
     "~/Library/Application Support/Cursor/DawnWebGPUCache",
     "~/Library/Application Support/Cursor/GrShaderCache",
+    "~/Library/Application Support/Codex/GraphiteDawnCache",
+    "~/Library/Application Support/Antigravity/GraphiteDawnCache",
+    "~/Library/Application Support/Cursor/GraphiteDawnCache",
 ]
 artifact_kind = "compiled_kernel"
 description = "GPU cache-shaped subtrees reported for visibility. Without an owner-scoped cleanup signature, neati does not remove them."
@@ -1194,12 +1197,15 @@ family = "applications"
 risk = "rebuild"
 strategy = "delete_directory"
 platforms = ["macos"]
-paths = ["~/Library/Application Support/Steam/config/htmlcache/Default/{Cache,Code Cache,GPUCache}"]
+paths = [
+    "~/Library/Application Support/Steam/config/htmlcache/Default/{Cache,Code Cache,GPUCache,DawnCache,DawnGraphiteCache,DawnWebGPUCache,GraphiteDawnCache,GrShaderCache,ShaderCache}",
+    "~/Library/Application Support/Steam/config/htmlcache/{GraphiteDawnCache,GrShaderCache,ShaderCache}",
+]
 unit = "named_subtree"
 min_age_days = 0
 fail_if_running = ["steam_osx", "Steam Helper"]
 owner = "Steam"
-description = "HTTP, code and GPU caches of the default profile of Steam's embedded browser. Its cookies, saved sign-ins, local storage, the Steam client sign-in and installed games stay outside this scope."
+description = "HTTP, code and GPU caches of Steam's embedded browser: those of its default profile and the shader caches the browser keeps beside it. Its cookies, saved sign-ins, local storage, the Steam client sign-in and installed games stay outside this scope."
 consequence = "Steam downloads store and community pages again when they are opened."
 
 [[signatures]]

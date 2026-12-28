@@ -165,6 +165,15 @@ test-package installer scope="perUser":
 doctor: ensure-dist
     cargo run -p neati-desktop --bin Neati -- --doctor
 
+# Lists cache folders no entry covers, entries whose folder moved, and helper
+# processes a guard does not name. Run it after applications have updated. The
+# output names folders of this machine, so review it before sharing it.
+#
+# Compare the cleanup catalog with the applications on this Mac (read-only)
+[macos]
+catalog-drift: ensure-dist
+    cargo run --release -p neati-desktop --example catalog_drift
+
 # Rust format and lint gate (the same command the CI Rust jobs run).
 lint-rust:
     cargo fmt --all -- --check

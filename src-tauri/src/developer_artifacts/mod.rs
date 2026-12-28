@@ -53,6 +53,8 @@ const MAX_CANDIDATES: usize = 512;
 const MAX_DISCOVERY_DEPTH: usize = 64;
 const MAX_MEASUREMENT_DEPTH: usize = 64;
 const MAX_DISCOVERY_ENTRIES: u64 = 250_000;
+/// The longest one artifact may be measured before its size is partial.
+const MEASUREMENT_TIME: std::time::Duration = std::time::Duration::from_secs(5);
 const INVENTORY_TTL_SECS: u64 = 15 * 60;
 
 #[derive(Debug, Clone)]
@@ -186,6 +188,27 @@ impl TreeStats {
             complete: true,
             ..Self::default()
         }
+    }
+
+    /// Counts one file or link by the metadata already read for it.
+    fn count_entry(&mut self, metadata: &fs::Metadata) {
+        self.logical_bytes = self.logical_bytes.saturating_add(metadata.len());
+        self.allocated_bytes = self
+            .allocated_bytes
+            .saturating_add(allocated_bytes(metadata));
+        self.file_count = self.file_count.saturating_add(1);
+        merge_mtime(&mut self.newest_mtime, metadata.modified().ok());
+    }
+
+    /// Adds a child's measurement; anything unknown below stays unknown here.
+    fn absorb(&mut self, child: TreeStats) {
+        self.logical_bytes = self.logical_bytes.saturating_add(child.logical_bytes);
+        self.allocated_bytes = self.allocated_bytes.saturating_add(child.allocated_bytes);
+        self.file_count = self.file_count.saturating_add(child.file_count);
+        merge_mtime(&mut self.newest_mtime, child.newest_mtime);
+        self.complete &= child.complete;
+        self.cancelled |= child.cancelled;
+        self.safety_blocked |= child.safety_blocked;
     }
 }
 

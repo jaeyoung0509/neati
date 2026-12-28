@@ -84,11 +84,10 @@ pub(super) fn measure_candidate(
     if cancel.load(Ordering::Relaxed) {
         return;
     }
-    let stats = measure_tree(
+    let mut stats = measure_tree(
         &candidate.path,
         candidate.workspace.identity.device(),
         cancel,
-        0,
     );
     let ownership = neati_platform::artifact_ownership::probe_artifact_ownership(
         environment,
@@ -97,7 +96,6 @@ pub(super) fn measure_candidate(
         cancel,
     );
     let mut candidate = candidate;
-    let mut stats = stats;
     if probes_project_use(candidate.kind) {
         if let Some(format) = framework_generated_kind(candidate.kind) {
             if let Ok(metadata) =
@@ -141,127 +139,127 @@ pub(super) fn measure_candidate(
     });
 }
 
-pub(super) fn measure_tree(
-    path: &Path,
-    _root_device: u64,
-    cancel: &AtomicBool,
-    depth: usize,
-) -> TreeStats {
-    measure_tree_bounded(
-        path,
-        _root_device,
-        cancel,
-        depth,
-        &mut (0usize, std::time::Instant::now()),
-    )
+/// How much one artifact's measurement may read before it reports a partial
+/// size instead of holding a scan worker.
+pub(super) struct MeasureBudget {
+    pub(super) entries_left: u64,
+    pub(super) deadline: std::time::Instant,
 }
 
-pub(super) fn measure_tree_bounded(
+impl MeasureBudget {
+    fn new() -> Self {
+        Self {
+            entries_left: MAX_DISCOVERY_ENTRIES,
+            deadline: std::time::Instant::now() + MEASUREMENT_TIME,
+        }
+    }
+
+    /// Accounts for one more entry; `false` once either limit is reached.
+    fn take(&mut self) -> bool {
+        self.entries_left = self.entries_left.saturating_sub(1);
+        !self.exhausted()
+    }
+
+    fn exhausted(&self) -> bool {
+        self.entries_left == 0 || std::time::Instant::now() >= self.deadline
+    }
+}
+
+/// Measures the artifact at `path` without following a link or leaving
+/// `root_device`.
+pub(super) fn measure_tree(path: &Path, root_device: u64, cancel: &AtomicBool) -> TreeStats {
+    measure_entry(path, root_device, cancel, 0, &mut MeasureBudget::new())
+}
+
+pub(super) fn measure_entry(
     path: &Path,
-    _root_device: u64,
+    root_device: u64,
     cancel: &AtomicBool,
     depth: usize,
-    budget: &mut (usize, std::time::Instant),
+    budget: &mut MeasureBudget,
 ) -> TreeStats {
     let mut stats = TreeStats::new();
-    budget.0 += 1;
-    if budget.0 > MAX_DISCOVERY_ENTRIES as usize
-        || budget.1.elapsed() > std::time::Duration::from_secs(5)
-    {
-        stats.complete = false;
-        return stats;
-    }
     if cancel.load(Ordering::Relaxed) {
         stats.complete = false;
         stats.cancelled = true;
         return stats;
     }
-    if depth > MAX_MEASUREMENT_DEPTH {
+    if !budget.take() || depth > MAX_MEASUREMENT_DEPTH {
         stats.complete = false;
         return stats;
     }
-    let metadata = match fs::symlink_metadata(path) {
-        Ok(metadata) => metadata,
-        Err(_) => {
-            stats.complete = false;
-            return stats;
-        }
+    let Ok(metadata) = fs::symlink_metadata(path) else {
+        stats.complete = false;
+        return stats;
     };
-    #[cfg(unix)]
-    if metadata.dev() != _root_device {
+    if crosses_device(&metadata, root_device) {
         stats.complete = false;
         stats.safety_blocked = true;
         return stats;
     }
     // Classify the no-follow observation just read rather than reading the
     // entry a second time (#540); a classification error fails closed.
-    if SymlinkGuard::is_symlink_from_metadata(path, &metadata).unwrap_or(true) {
-        stats.complete = false;
-        // A nested link is not followed and only makes aggregate size/count
-        // partial. The reviewed artifact root itself is still rejected by
-        // ReviewedFileIdentity before it can become a cleanup record.
-        stats.safety_blocked = depth == 0;
-        merge_mtime(&mut stats.newest_mtime, metadata.modified().ok());
-        stats.logical_bytes = metadata.len();
-        stats.allocated_bytes = allocated_bytes(&metadata);
-        stats.file_count = 1;
+    match SymlinkGuard::is_symlink_from_metadata(path, &metadata) {
+        // A nested link is an entry of its own: removal takes the link and
+        // never what it points to, so its own size is all there is to measure
+        // (#596). `node_modules/.bin` and Python environments always have some.
+        Ok(true) if depth > 0 => {
+            stats.count_entry(&metadata);
+            return stats;
+        }
+        Ok(false) => {}
+        // An artifact root that is a link, or an entry that cannot be
+        // classified, is never cleaned.
+        Ok(true) | Err(_) => {
+            stats.count_entry(&metadata);
+            stats.complete = false;
+            stats.safety_blocked = depth == 0;
+            return stats;
+        }
+    }
+    if metadata.is_file() {
+        stats.count_entry(&metadata);
         return stats;
     }
     merge_mtime(&mut stats.newest_mtime, metadata.modified().ok());
-    if metadata.is_file() {
-        stats.logical_bytes = metadata.len();
-        stats.allocated_bytes = allocated_bytes(&metadata);
-        stats.file_count = 1;
-        return stats;
-    }
     if !metadata.is_dir() {
         return stats;
     }
-    let entries = match fs::read_dir(path) {
-        Ok(entries) => entries,
-        Err(_) => {
-            stats.complete = false;
-            return stats;
-        }
+    let Ok(entries) = fs::read_dir(path) else {
+        stats.complete = false;
+        return stats;
     };
     for entry in entries {
-        if cancel.load(Ordering::Relaxed) {
-            stats.complete = false;
-            stats.cancelled = true;
-            break;
-        }
         let Ok(entry) = entry else {
             stats.complete = false;
             continue;
         };
-        let child = entry.path();
-        let child_stats = measure_tree_bounded(&child, _root_device, cancel, depth + 1, budget);
-        stats.logical_bytes = stats
-            .logical_bytes
-            .saturating_add(child_stats.logical_bytes);
-        stats.allocated_bytes = stats
-            .allocated_bytes
-            .saturating_add(child_stats.allocated_bytes);
-        stats.file_count = stats.file_count.saturating_add(child_stats.file_count);
-        merge_mtime(&mut stats.newest_mtime, child_stats.newest_mtime);
-        if !child_stats.complete {
-            stats.complete = false;
-        }
-        if child_stats.cancelled {
-            stats.cancelled = true;
+        stats.absorb(measure_entry(
+            &entry.path(),
+            root_device,
+            cancel,
+            depth + 1,
+            budget,
+        ));
+        if stats.cancelled {
             break;
         }
-        if child_stats.safety_blocked {
-            stats.safety_blocked = true;
-        }
-        if budget.0 > MAX_DISCOVERY_ENTRIES as usize
-            || budget.1.elapsed() > std::time::Duration::from_secs(5)
-        {
+        if budget.exhausted() {
             stats.complete = false;
             break;
         }
     }
     stats
+}
+
+#[cfg(unix)]
+fn crosses_device(metadata: &fs::Metadata, root_device: u64) -> bool {
+    metadata.dev() != root_device
+}
+
+#[cfg(not(unix))]
+fn crosses_device(_metadata: &fs::Metadata, _root_device: u64) -> bool {
+    false
 }
 
 pub(super) fn record_from_measurement(

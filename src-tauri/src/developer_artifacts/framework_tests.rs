@@ -242,20 +242,19 @@ fn byte_measurement_budgets_keep_unread_entries_partial() {
     let fixture = tempfile::tempdir().unwrap();
     fs::write(fixture.path().join("payload"), [1; 8]).unwrap();
     let device = identity_from_path(fixture.path()).unwrap().device();
-    for budget in [
-        (MAX_DISCOVERY_ENTRIES as usize, std::time::Instant::now()),
-        (
-            0,
-            std::time::Instant::now() - std::time::Duration::from_secs(6),
-        ),
+    for (entries_left, deadline) in [
+        (0, std::time::Instant::now() + MEASUREMENT_TIME),
+        (MAX_DISCOVERY_ENTRIES, std::time::Instant::now()),
     ] {
-        let mut budget = budget;
-        let measured = measure_tree_bounded(
+        let measured = measure_entry(
             fixture.path(),
             device,
             &AtomicBool::new(false),
             0,
-            &mut budget,
+            &mut MeasureBudget {
+                entries_left,
+                deadline,
+            },
         );
         assert!(!measured.complete);
         assert!(!measured.cancelled);

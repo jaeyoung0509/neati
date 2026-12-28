@@ -563,7 +563,6 @@ fn zero_byte_artifact_directories_are_not_reported() {
         &candidate.path,
         workspace.identity.device(),
         &AtomicBool::new(false),
-        0,
     );
 
     assert!(record_from_measurement(
@@ -580,7 +579,7 @@ fn measurement_collects_size_count_and_newest_mtime_in_one_pass() {
     let file = temp.path().join("a.bin");
     fs::write(&file, [1u8, 2, 3, 4]).unwrap();
     let device = identity_from_path(temp.path()).unwrap().device();
-    let stats = measure_tree(temp.path(), device, &AtomicBool::new(false), 0);
+    let stats = measure_tree(temp.path(), device, &AtomicBool::new(false));
     assert!(stats.complete);
     assert_eq!(stats.file_count, 1);
     assert_eq!(stats.logical_bytes, 4);
@@ -600,7 +599,6 @@ fn partial_measurement_is_typed_as_manual_cleanup_eligible() {
         &candidate.path,
         workspace.identity.device(),
         &AtomicBool::new(false),
-        0,
     );
     stats.complete = false;
 
@@ -763,7 +761,7 @@ fn workspace_identity_rejects_a_replaced_directory() {
 
 #[cfg(unix)]
 #[test]
-fn nested_symlink_is_not_followed_and_remains_manually_reviewable() {
+fn a_nested_link_counts_as_itself_and_is_never_followed() {
     use std::os::unix::fs::symlink;
     let temp = tempfile::tempdir().unwrap();
     let outside = tempfile::tempdir().unwrap();
@@ -773,6 +771,7 @@ fn nested_symlink_is_not_followed_and_remains_manually_reviewable() {
     fs::write(project.join("Cargo.toml"), "[package]\nname='demo'\n").unwrap();
     fs::write(target.join("output.bin"), [1u8, 2, 3]).unwrap();
     fs::write(outside.path().join("secret"), [1u8]).unwrap();
+    fs::write(outside.path().join("large"), [1u8; 9_000]).unwrap();
     symlink(outside.path(), target.join("linked")).unwrap();
 
     let workspace = workspace_record(temp.path());
@@ -781,11 +780,12 @@ fn nested_symlink_is_not_followed_and_remains_manually_reviewable() {
         &candidate.path,
         workspace.identity.device(),
         &AtomicBool::new(false),
-        0,
     );
-    assert!(!stats.complete);
+    assert!(stats.complete);
     assert!(!stats.safety_blocked);
     assert_eq!(stats.file_count, 2);
+    let link = fs::symlink_metadata(target.join("linked")).unwrap().len();
+    assert_eq!(stats.logical_bytes, 3 + link);
 
     let record = record_from_measurement(
         candidate,
@@ -793,11 +793,7 @@ fn nested_symlink_is_not_followed_and_remains_manually_reviewable() {
         ArtifactOwnershipEvidence::VerifiedGenerated,
     )
     .unwrap();
-    assert_eq!(
-        record.artifact.status,
-        DeveloperArtifactStatus::MeasurementIncomplete
-    );
-    assert!(record.artifact.status.allows_manual_cleanup());
+    assert_eq!(record.artifact.status, DeveloperArtifactStatus::Complete);
 }
 
 #[cfg(unix)]
@@ -809,7 +805,6 @@ fn filesystem_boundary_is_typed_as_safety_blocked() {
         temp.path(),
         actual_device.wrapping_add(1),
         &AtomicBool::new(false),
-        0,
     );
     assert!(!stats.complete);
     assert!(stats.safety_blocked);
@@ -837,7 +832,6 @@ fn developer_artifact_identity_roundtrips_and_is_never_zero() {
         &candidate.path,
         workspace.identity.device(),
         &AtomicBool::new(false),
-        0,
     );
     let record = record_from_measurement(
         candidate,
@@ -980,7 +974,6 @@ fn complete_measurement_cannot_override_incomplete_ownership_evidence() {
         &candidate.path,
         candidate.workspace.identity.device(),
         &AtomicBool::new(false),
-        0,
     );
     assert!(stats.complete);
     let evidence = ArtifactOwnershipEvidence::Incomplete(

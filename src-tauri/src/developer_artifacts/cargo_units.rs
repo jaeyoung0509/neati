@@ -289,7 +289,7 @@ pub fn find(target: &Path, keep_days: u16, cancel: &AtomicBool) -> StaleUnits {
                 result.complete = false;
                 continue;
             };
-            let stats = measure_tree(&unit, device, cancel, 0);
+            let stats = measure_tree(&unit, device, cancel);
             if !stats.complete || stats.safety_blocked {
                 result.complete = false;
             }

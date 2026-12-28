@@ -22,6 +22,7 @@ function provider(id: ProviderId, name: string): AiProviderUsage {
     auth_label: 'Account',
     status_message: 'Manual quota check.',
     support: 'manual',
+    accounts: [],
     windows: [],
     summary: {
       lifetime_tokens: null,

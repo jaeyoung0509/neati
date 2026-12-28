@@ -9,7 +9,8 @@
   import { platformContextStore } from '../stores/platformContext.svelte';
 
   let { plan, items = [], projects = [], disabled = false, onCancel, onConfirm, returnFocusTarget }: {
-    plan: PlanPreview;
+    /** Null when the confirmation covers project folders only. */
+    plan: PlanPreview | null;
     items?: ScanItem[];
     /** Project build output the same confirmation deletes (#547). */
     projects?: DeveloperArtifact[];
@@ -19,16 +20,18 @@
     returnFocusTarget?: HTMLElement | null;
   } = $props();
   const id = $props.id();
-  let summary = $derived(summarizeCleanupReview(plan, items));
+  let targets = $derived(plan?.targets ?? []);
+  let mode = $derived(plan?.mode ?? 'permanent_delete');
+  let summary = $derived(summarizeCleanupReview(targets, items));
   let projectBytes = $derived(projects.reduce((total, item) => total + item.allocated_bytes, 0));
   let deletedBytes = $derived(summary.deletedBytes + projectBytes);
-  let count = $derived(plan.targets.length + projects.length);
-  let deletesEverything = $derived(plan.mode !== 'trash' && plan.mode !== 'mixed');
+  let count = $derived(targets.length + projects.length);
+  let deletesEverything = $derived(mode !== 'trash' && mode !== 'mixed');
   let hasRebuild = $derived(summary.groups.some(group => !group.consequence
     && group.targets.some(target => target.risk === 'rebuild')));
-  let actionSummary = $derived(plan.mode === 'trash' && projects.length === 0
+  let actionSummary = $derived(mode === 'trash' && projects.length === 0
     ? `Move to ${platformContextStore.trashLabel}`
-    : plan.mode === 'mixed' || plan.mode === 'trash'
+    : mode === 'mixed' || mode === 'trash'
       ? `Some items move to ${platformContextStore.trashLabel}; others are deleted`
       : 'Delete permanently');
   let isConfirmed = false;
@@ -60,17 +63,17 @@
   </header>
   <div class="min-h-0 overflow-y-auto scroll-stable px-5 py-4">
   <dl class="space-y-2 text-body">
-    {#if projects.length > 0 || plan.targets.some(target => target.mode === 'permanent_delete')}
+    {#if projects.length > 0 || targets.some(target => target.mode === 'permanent_delete')}
       <div class="flex flex-wrap justify-between gap-2"><dt>Delete permanently</dt><dd class="tabular-nums">{deletedBytes > 0 ? formatBytes(deletedBytes) + ' estimated' : 'Not estimated'}</dd></div>
     {/if}
-    {#if plan.targets.some(target => target.mode === 'trash')}
+    {#if targets.some(target => target.mode === 'trash')}
       <div class="flex flex-wrap justify-between gap-2"><dt>Move to {platformContextStore.trashLabel}</dt><dd class="tabular-nums">{summary.trashBytes > 0 ? formatBytes(summary.trashBytes) + ' estimated' : 'Not estimated'}</dd></div>
     {/if}
   </dl>
   {#if summary.unestimated > 0}
     <p class="mt-2 text-meta text-muted-foreground">{summary.unestimated} {summary.unestimated === 1 ? 'action has' : 'actions have'} no size estimate. The tool decides what it can remove; this is not included in the measured amounts.</p>
   {/if}
-  {#if plan.targets.some(target => target.mode === 'trash')}
+  {#if targets.some(target => target.mode === 'trash')}
     <p class="mt-2 text-meta text-muted-foreground">Items in {platformContextStore.trashLabel} still use disk space until it is emptied.</p>
   {/if}
   {#if hasRebuild}
@@ -91,7 +94,7 @@
             {#each group.targets as target (target.item_id)}
               <li class="min-w-0 text-meta">
                 <div class="flex flex-wrap justify-between gap-2"><span class="break-words">{target.name}</span><span class="tabular-nums">{target.expected_bytes > 0 ? formatBytes(target.expected_bytes) : 'Not estimated'}</span></div>
-                <code class="mt-1 block text-muted-foreground [overflow-wrap:anywhere]">{target.path}</code>
+                <span class="mt-1 block text-muted-foreground [overflow-wrap:anywhere]">{target.path}</span>
               </li>
             {/each}
           </ul>
@@ -112,7 +115,7 @@
             {#each projects as item (item.id)}
               <li class="min-w-0 text-meta">
                 <div class="flex flex-wrap justify-between gap-2"><span class="break-words">{item.project_name} · {developerArtifactKindLabel(item.kind)}</span><span class="tabular-nums">{formatBytes(item.allocated_bytes)}</span></div>
-                <code class="mt-1 block text-muted-foreground [overflow-wrap:anywhere]">{item.path}</code>
+                <span class="mt-1 block text-muted-foreground [overflow-wrap:anywhere]">{item.path}</span>
               </li>
             {/each}
           </ul>
@@ -127,7 +130,7 @@
   {/if}
   <div class="flex flex-wrap justify-end gap-2">
     <Button variant="secondary" onclick={handleCancel}>Cancel</Button>
-    <Button variant="destructive" disabled={disabled || plan.targets.length === 0} onclick={handleConfirm}>{deletesEverything ? 'Delete permanently' : 'Clean items'}</Button>
+    <Button variant="destructive" disabled={disabled || count === 0} onclick={handleConfirm}>{deletesEverything ? 'Delete permanently' : 'Clean items'}</Button>
   </div>
   </footer>
 </Dialog>

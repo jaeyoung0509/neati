@@ -41,19 +41,12 @@ function reset() {
 afterEach(reset);
 
 describe('Sessions navigation (#508)', () => {
-  it('is a Beta tab in the Agents section, not a sidebar entry', () => {
-    const ai = SECTIONS.find((section) => section.id === 'ai')!;
-    expect(ai.label).toBe('Agents');
-    expect(ai.routes.filter((entry) => !entry.more).map((entry) => entry.label)).toEqual(['Activity', 'Sessions']);
-    expect(SECTIONS.map((section) => section.id)).toEqual(['home', 'clean', 'ai', 'settings']);
-    expect(sectionForRoute('sessions').id).toBe('ai');
+  it('is a Beta tab beside Worktrees, not a sidebar entry', () => {
+    const section = sectionForRoute('sessions');
+    expect(section.id).toBe('worktrees');
+    expect(section.routes.map((entry) => entry.label)).toEqual(['Worktrees', 'Sessions', 'Ports']);
     expect(sectionTabForRoute('sessions')).toBe('sessions');
     expect(dashboardStage('sessions')).toBe('beta');
-  });
-
-  it('keeps the view title equal to its tab label', () => {
-    const source = readFileSync(new URL('../routes/dashboard/AgentSessionsView.svelte', import.meta.url), 'utf8');
-    expect(source).toMatch(/title="Sessions"/);
   });
 });
 
@@ -144,7 +137,7 @@ describe('Sessions view', () => {
     agentSessionsStore.inventory = inventory;
     agentSessionsStore.phase = 'ready';
     const body = render(AgentSessionsView).body;
-    expect(body).toMatch(/<h1[^>]*>Sessions<\/h1>/);
+    expect(body).toMatch(/<h1[^>]*>(?:<!--.*?-->)*\d+ agent sessions(?:<!--.*?-->)*<\/h1>/);
     expect(body).toContain('Folder gone');
     expect(body).toContain('old-prototype');
     expect(body).toContain('aria-label="Select every session in neati"');

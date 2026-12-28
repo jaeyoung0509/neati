@@ -20,7 +20,7 @@ const items = plan.targets.map(target => ({ id: target.item_id, cache_metadata: 
 
 describe('cleanup review presentation', () => {
   it('uses backend modes, groups same-owner operations and retains unknown estimates', () => {
-    const result = summarizeCleanupReview(plan, items);
+    const result = summarizeCleanupReview(plan.targets, items);
     expect(result.deletedBytes).toBe(1024);
     expect(result.trashBytes).toBe(2048);
     expect(result.unestimated).toBe(1);
@@ -29,11 +29,11 @@ describe('cleanup review presentation', () => {
   });
   it('keeps consequences separate even for the same owner', () => {
     const changed = items.map(item => ({ ...item, cache_metadata: { ...item.cache_metadata!, consequence: item.id } }));
-    expect(summarizeCleanupReview(plan, changed).groups).toHaveLength(3);
+    expect(summarizeCleanupReview(plan.targets, changed).groups).toHaveLength(3);
   });
   it('does not infer owners from private paths and leaves plan unchanged', () => {
     const original = JSON.stringify(plan);
-    expect(summarizeCleanupReview(plan).groups.every(group => group.label === 'Other selected items')).toBe(true);
+    expect(summarizeCleanupReview(plan.targets).groups.every(group => group.label === 'Other selected items')).toBe(true);
     expect(JSON.stringify(plan)).toBe(original);
   });
   it('puts exact names and paths in closed disclosures, with clear impact and size copy', () => {

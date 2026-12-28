@@ -7,7 +7,6 @@
   import { withMinimumDuration } from '../../lib/utils/async';
   import Dialog from '../../lib/components/Dialog.svelte';
   import Button from '../../lib/components/Button.svelte';
-  import Card from '../../lib/components/Card.svelte';
   import Badge from '../../lib/components/Badge.svelte';
   import LoadingActionContent from '../../lib/components/LoadingActionContent.svelte';
   import PageHeader from '../../lib/components/PageHeader.svelte';
@@ -16,7 +15,6 @@
   import {
     Container,
     RotateCw,
-    Trash2,
     Layers,
     Server,
     HardDrive,
@@ -40,6 +38,52 @@
   let danglingImages = $derived(status?.images?.filter((i) => i.is_dangling) ?? []);
   let danglingBytes = $derived(danglingImages.reduce((sum, i) => sum + i.size_bytes, 0));
 
+  const RISKS = {
+    safe: { label: 'Safe to remove', tone: '' },
+    rebuild: { label: 'Rebuilt when needed', tone: '' },
+    data: { label: 'May hold your data', tone: 'text-destructive' },
+  };
+
+  interface StorageGroup {
+    id: string;
+    name: string;
+    detail: string;
+    icon: typeof Container;
+    risk: { label: string; tone: string };
+    bytes: number;
+    amount: string;
+    ready: boolean;
+    action: string;
+    onclean: () => void;
+  }
+
+  let groups = $derived.by((): StorageGroup[] => {
+    if (!overview) return [];
+    const { build_cache, images, containers, volumes } = overview;
+    const prune = (target: string) => () => void dockerStore.pruneTarget(target);
+    const sized = (bytes: number) => ({ bytes, amount: formatBytes(bytes), ready: bytes > 0 });
+    return [
+      { id: 'build-cache', name: 'Build cache', detail: 'Unused BuildKit layers', icon: Layers, risk: RISKS.safe, ...sized(build_cache.reclaimable_bytes), action: 'Prune', onclean: prune('container.docker.builder') },
+      {
+        id: 'dangling', name: 'Dangling images', detail: 'Untagged layers', icon: Container, risk: RISKS.safe,
+        bytes: danglingBytes,
+        amount: danglingBytes === 0 && danglingImages.length > 0 ? `${danglingImages.length} images` : formatBytes(danglingBytes),
+        ready: danglingImages.length > 0,
+        action: 'Prune', onclean: prune('container.docker.dangling_images'),
+      },
+      { id: 'images', name: 'Unused images', detail: 'No container uses them', icon: Container, risk: RISKS.rebuild, ...sized(images.reclaimable_bytes), action: 'Remove', onclean: prune('container.docker.unused_images') },
+      { id: 'containers', name: 'Stopped containers', detail: 'Exited container data', icon: Server, risk: RISKS.rebuild, ...sized(containers.reclaimable_bytes), action: 'Prune', onclean: prune('container.docker.stopped_containers') },
+      { id: 'volumes', name: 'Unused volumes', detail: `of ${formatBytes(volumes.total_bytes)} total`, icon: HardDrive, risk: RISKS.data, ...sized(volumes.reclaimable_bytes), action: 'Prune…', onclean: () => (confirmVolumePrune = true) },
+    ];
+  });
+
+  let title = $derived.by(() => {
+    if (!overview || !status?.is_running) return 'Containers';
+    // Volumes may hold data, so they are never part of what Docker can spare.
+    const spare = overview.build_cache.reclaimable_bytes + overview.images.reclaimable_bytes + overview.containers.reclaimable_bytes;
+    return spare > 0 ? `Docker can spare ${formatBytes(spare)}` : 'Docker is tidy';
+  });
+
   let isRefreshing = $state(false);
 
   async function handleRefresh() {
@@ -54,31 +98,16 @@
 </script>
 
 <div class="space-y-6">
-  <!-- Page Header -->
-  <PageHeader
-    title="Containers"
-    subtitle={status?.version || 'Inspect and safely prune Docker containers, build cache, and dangling images.'}
-  >
-    {#snippet badge()}
-      {#if status?.is_running}
-        <Badge variant="success">Daemon Running</Badge>
-      {:else if status?.is_available}
-        <Badge variant="warning">Daemon Stopped</Badge>
-      {:else if status}
-        <Badge variant="secondary">Not Installed</Badge>
-      {/if}
-    {/snippet}
-
+  <PageHeader {title} subtitle={status?.is_running && status.version ? `Running · ${status.version}` : 'Build cache, images, containers and volumes that Docker keeps.'} working={dockerStore.isPruning || dockerStore.isLoading}>
     {#snippet actions()}
       <Button
-        variant="outline"
+        variant="ghost"
         size="sm"
         disabled={isRefreshing || dockerStore.isLoading || dockerStore.isPruning}
         onclick={handleRefresh}
-        class="gap-1.5 text-meta"
       >
         <LoadingActionContent busy={isRefreshing || dockerStore.isLoading} busyLabel="Refreshing…">
-          <RotateCw size={13} aria-hidden="true" /><span>Refresh</span>
+          <RotateCw size={14} strokeWidth={1.6} aria-hidden="true" /><span>Refresh</span>
         </LoadingActionContent>
       </Button>
     {/snippet}
@@ -87,7 +116,6 @@
   {#if dockerStore.error}
     <InlineNotice
       variant="destructive"
-      title="Docker Error"
       message={dockerStore.error}
       onDismiss={() => (dockerStore.error = null)}
     />
@@ -97,193 +125,56 @@
     <LoadingState message="Checking Docker…" word="scanning" />
   {:else if !status?.is_running}
     <EmptyState
-      icon={Container}
-      title="Docker Daemon is Inactive"
+      title={status && !status.is_available ? 'Docker isn’t installed' : 'Docker isn’t running'}
       description={platformContextStore.containerRuntimeHint
-        ? `Start ${platformContextStore.containerRuntimeHint} to inspect images, containers, and build cache storage.`
-        : 'Start a container runtime to inspect images, containers, and build cache storage.'}
+        ? `Start ${platformContextStore.containerRuntimeHint} to see what it keeps.`
+        : 'Start a container runtime to see what it keeps.'}
     />
   {:else if overview}
-    <!-- Storage Breakdown Grid -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3">
-      <!-- Build Cache (Safe) -->
-      <Card class="p-4 space-y-3 bg-card/60 flex flex-col justify-between">
-        <div>
-          <div class="flex items-center justify-between">
-            <div class="flex items-center gap-2 text-meta font-medium text-muted-foreground">
-              <Layers size={15} class="text-primary" />
-              <span>Build Cache</span>
-            </div>
-            <Badge variant="success">Safe</Badge>
+    <ul class="rows border-y border-border" aria-label="Docker storage">
+      {#each groups as group (group.id)}
+        {@const Icon = group.icon}
+        <li class="row">
+          <Icon size={18} strokeWidth={1.5} class="shrink-0 text-muted-foreground" aria-hidden="true" />
+          <div class="min-w-0 flex-1">
+            <p class="text-body">{group.name}</p>
+            <p class="text-meta text-muted-foreground">
+              {group.detail} · <span class={group.risk.tone}>{group.risk.label}</span>
+            </p>
           </div>
-          <div class="mt-3">
-            <div class="text-title font-bold font-mono text-foreground">
-              {formatBytes(overview.build_cache.reclaimable_bytes)}
-            </div>
-            <p class="text-meta text-muted-foreground mt-0.5">Unused BuildKit layers</p>
-          </div>
-        </div>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={dockerStore.isPruning || overview.build_cache.reclaimable_bytes === 0}
-          onclick={() => dockerStore.pruneTarget('container.docker.builder')}
-          class="w-full text-meta gap-1.5 min-h-[30px]"
-        >
-          <LoadingActionContent busy={dockerStore.isPruning} busyLabel="Pruning…" word="cleaning">
-            <Trash2 size={12} aria-hidden="true" /><span>Prune Cache</span>
-          </LoadingActionContent>
-        </Button>
-      </Card>
+          <span class="shrink-0 text-body tabular-nums">{group.amount}</span>
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={dockerStore.isPruning || !group.ready}
+            onclick={group.onclean}
+            class="min-w-[84px] shrink-0 {group.id === 'volumes' ? 'danger' : ''}"
+            aria-label={`${group.action} ${group.name.toLowerCase()}`}
+          >
+            <LoadingActionContent busy={dockerStore.isPruning} busyLabel="Pruning…" word="cleaning">
+              {group.action}
+            </LoadingActionContent>
+          </Button>
+        </li>
+      {/each}
+    </ul>
 
-      <!-- Dangling Images (Safe) -->
-      <Card class="p-4 space-y-3 bg-card/60 flex flex-col justify-between">
-        <div>
-          <div class="flex items-center justify-between">
-            <div class="flex items-center gap-2 text-meta font-medium text-muted-foreground">
-              <Container size={15} class="text-success" />
-              <span>Dangling</span>
-            </div>
-            <Badge variant="success">Safe</Badge>
-          </div>
-          <div class="mt-3">
-            <div class="text-title font-bold font-mono text-foreground">
-              {danglingBytes > 0 ? formatBytes(danglingBytes) : (danglingImages.length > 0 ? `${danglingImages.length} images` : '0 B')}
-            </div>
-            <p class="text-meta text-muted-foreground mt-0.5">Untagged layers</p>
-          </div>
-        </div>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={dockerStore.isPruning || danglingImages.length === 0}
-          onclick={() => dockerStore.pruneTarget('container.docker.dangling_images')}
-          class="w-full text-meta gap-1.5 min-h-[30px]"
-        >
-          <LoadingActionContent busy={dockerStore.isPruning} busyLabel="Pruning…" word="cleaning">
-            <Trash2 size={12} aria-hidden="true" /><span>Prune Dangling</span>
-          </LoadingActionContent>
-        </Button>
-      </Card>
-
-      <!-- Unused Images (Rebuild) -->
-      <Card class="p-4 space-y-3 bg-card/60 flex flex-col justify-between">
-        <div>
-          <div class="flex items-center justify-between">
-            <div class="flex items-center gap-2 text-meta font-medium text-muted-foreground">
-              <Container size={15} class="text-warning" />
-              <span>Unused Images</span>
-            </div>
-            <Badge variant="warning">Rebuild</Badge>
-          </div>
-          <div class="mt-3">
-            <div class="text-title font-bold font-mono text-foreground">
-              {formatBytes(overview.images.reclaimable_bytes)}
-            </div>
-            <p class="text-meta text-muted-foreground mt-0.5">Unreferenced images</p>
-          </div>
-        </div>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={dockerStore.isPruning || overview.images.reclaimable_bytes === 0}
-          onclick={() => dockerStore.pruneTarget('container.docker.unused_images')}
-          class="w-full text-meta gap-1.5 min-h-[30px]"
-        >
-          <LoadingActionContent busy={dockerStore.isPruning} busyLabel="Pruning…" word="cleaning">
-            <Trash2 size={12} aria-hidden="true" /><span>Remove Unused</span>
-          </LoadingActionContent>
-        </Button>
-      </Card>
-
-      <!-- Stopped Containers (Rebuild) -->
-      <Card class="p-4 space-y-3 bg-card/60 flex flex-col justify-between">
-        <div>
-          <div class="flex items-center justify-between">
-            <div class="flex items-center gap-2 text-meta font-medium text-muted-foreground">
-              <Server size={15} class="text-warning" />
-              <span>Containers</span>
-            </div>
-            <Badge variant="warning">Rebuild</Badge>
-          </div>
-          <div class="mt-3">
-            <div class="text-title font-bold font-mono text-foreground">
-              {formatBytes(overview.containers.reclaimable_bytes)}
-            </div>
-            <p class="text-meta text-muted-foreground mt-0.5">Exited container data</p>
-          </div>
-        </div>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={dockerStore.isPruning || overview.containers.reclaimable_bytes === 0}
-          onclick={() => dockerStore.pruneTarget('container.docker.stopped_containers')}
-          class="w-full text-meta gap-1.5 min-h-[30px]"
-        >
-          <LoadingActionContent busy={dockerStore.isPruning} busyLabel="Pruning…" word="cleaning">
-            <Trash2 size={12} aria-hidden="true" /><span>Prune Containers</span>
-          </LoadingActionContent>
-        </Button>
-      </Card>
-
-      <!-- Unused Volumes (Manual) -->
-      <Card class="p-4 space-y-3 bg-card/60 flex flex-col justify-between">
-        <div>
-          <div class="flex items-center justify-between">
-            <div class="flex items-center gap-2 text-meta font-medium text-muted-foreground">
-              <HardDrive size={15} class="text-destructive" />
-              <span>Volumes</span>
-            </div>
-            <Badge variant="destructive">Manual</Badge>
-          </div>
-          <div class="mt-3">
-            <div class="text-title font-bold font-mono text-foreground">
-              {formatBytes(overview.volumes.reclaimable_bytes)}
-            </div>
-            <p class="text-meta text-muted-foreground mt-0.5">of {formatBytes(overview.volumes.total_bytes)} total</p>
-          </div>
-        </div>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={dockerStore.isPruning || overview.volumes.reclaimable_bytes === 0}
-          onclick={() => (confirmVolumePrune = true)}
-          class="w-full text-meta gap-1.5 text-destructive hover:text-destructive min-h-[30px]"
-        >
-          <LoadingActionContent busy={dockerStore.isPruning} busyLabel="Pruning…" word="cleaning">
-            <Trash2 size={12} aria-hidden="true" /><span>Prune Volumes</span>
-          </LoadingActionContent>
-        </Button>
-      </Card>
-    </div>
-
-    <!-- Active Containers & Images Table -->
     {#if status?.containers && status.containers.length > 0}
-      <div class="space-y-3 pt-2">
-        <h3 class="text-meta font-semibold text-muted-foreground tracking-normal">
-          Detected Containers ({status.containers.length})
-        </h3>
-        <div class="space-y-2 max-h-60 overflow-y-auto scroll-stable">
+      <section class="pt-3">
+        <h2 class="pb-2 text-body">{status.containers.length} {status.containers.length === 1 ? 'container' : 'containers'}</h2>
+        <ul class="rows border-y border-border">
           {#each status.containers as container}
-            <div class="flex items-center justify-between p-3 rounded-lg bg-card/70 border border-border/60 text-meta">
-              <div class="space-y-0.5">
-                <div class="flex items-center gap-2 font-medium text-foreground">
-                  <span>{container.name}</span>
-                  <span class="text-muted-foreground font-mono text-caption">({container.image})</span>
-                </div>
-                <div class="flex items-center gap-2 text-meta text-muted-foreground">
-                  <span class={container.is_running ? 'text-success font-medium' : 'text-muted-foreground'}>
-                    ● {container.state}
-                  </span>
-                </div>
+            <li class="row">
+              <div class="min-w-0 flex-1">
+                <p class="truncate">{container.name}</p>
+                <p class="truncate text-meta text-muted-foreground">{container.image}</p>
               </div>
-              <span class="font-mono text-muted-foreground">
-                {formatBytes(container.size_bytes)}
-              </span>
-            </div>
+              <Badge variant={container.is_running ? 'success' : 'secondary'}>{container.state}</Badge>
+              <span class="w-20 shrink-0 text-right tabular-nums">{formatBytes(container.size_bytes)}</span>
+            </li>
           {/each}
-        </div>
-      </div>
+        </ul>
+      </section>
     {/if}
   {/if}
 

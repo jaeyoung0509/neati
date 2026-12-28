@@ -360,6 +360,12 @@ impl NeatiSettings {
         // field only to accept existing settings; it is no longer a preference.
         self.intensive_cleanup = true;
         self.cleanup_rules = self.cleanup_rules.sanitize();
+        for profile in &mut self.ai_tool_profiles {
+            profile.label = profile
+                .label
+                .as_deref()
+                .and_then(crate::models::sanitize_profile_label);
+        }
         let mut sections = HashSet::new();
         self.quick_panel_sections
             .retain(|section| sections.insert(*section));
@@ -585,6 +591,25 @@ mod tests {
         assert!(settings.intensive_cleanup);
         assert!(settings.clone().sanitize().intensive_cleanup);
         assert!(NeatiSettings::default().intensive_cleanup);
+    }
+
+    #[test]
+    fn profiles_saved_before_labels_keep_loading_and_labels_are_sanitized() {
+        let parsed: NeatiSettings = serde_json::from_str(
+            r#"{"ai_tool_profiles":[
+                {"tool":"claude","path":"/Users/someone/.claude-work"},
+                {"tool":"codex","path":"/Users/someone/.codex-a","label":"  Side\u0007 job  "},
+                {"tool":"codex","path":"/Users/someone/.codex-b","label":"   "}
+            ]}"#,
+        )
+        .unwrap();
+        let labels: Vec<_> = parsed
+            .sanitize()
+            .ai_tool_profiles
+            .into_iter()
+            .map(|profile| profile.label)
+            .collect();
+        assert_eq!(labels, [None, Some("Side job".to_string()), None]);
     }
 
     #[test]

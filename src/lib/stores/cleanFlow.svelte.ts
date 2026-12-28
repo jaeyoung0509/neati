@@ -1,0 +1,197 @@
+import type { CleanupQuitPreview, DeveloperArtifact, PlanPreview, ScanItem } from '../models/types';
+import { isActionable } from '../utils/cleanup';
+import type { ProjectCleanOutcome } from '../utils/cleanResult';
+import { quitAndRescan } from '../utils/cleanupQuit';
+import { describeError } from '../utils/errors';
+import { tauriPreviewCleanupQuit, tauriTerminateMemoryGroup } from '../utils/tauri';
+import { cachePiles, type Pile } from '../utils/cachePiles';
+import { projectCleanupStore } from './projectCleanup.svelte';
+import { scanStore } from './scan.svelte';
+
+interface Review {
+  /** The scan the plan came from; null when only project folders are deleted. */
+  scanId: string | null;
+  plan: PlanPreview | null;
+  projects: DeveloperArtifact[];
+}
+
+/**
+ * One Clean, from the button to its result (#579). Home cleans caches and
+ * project build output together and always names them first; Caches cleans the
+ * caches selected on its own page. Either way a run deletes exactly what was
+ * frozen when the person asked (#547), never the selection at a later moment.
+ */
+export class CleanFlow {
+  review = $state<Review | null>(null);
+  isPreparing = $state(false);
+  showResult = $state(false);
+  /** The tools whose caches this run removes, for its scene. */
+  piles = $state.raw<Pile[]>([]);
+  /** What happened to project build output in the last run. */
+  projectOutcome = $state<ProjectCleanOutcome | null>(null);
+
+  quitPreview = $state<CleanupQuitPreview | null>(null);
+  quitBusy = $state(false);
+  quitProgress = $state('');
+  isPreviewingQuit = $state(false);
+  private quitCancelled = false;
+
+  constructor(private readonly scope: 'everything' | 'caches') {}
+
+  get items(): ScanItem[] {
+    return scanStore.lastScan?.categories.flatMap((category) => category.items) ?? [];
+  }
+
+  /** The cache items this run would remove. */
+  get selectedItems(): ScanItem[] {
+    return this.items.filter((item) => scanStore.selectedMap[item.id] && isActionable(item));
+  }
+
+  /** The project folders this run would remove. */
+  get selectedProjects(): DeveloperArtifact[] {
+    return this.scope === 'everything' ? projectCleanupStore.selectedItems : [];
+  }
+
+  get runningItems(): ScanItem[] {
+    return this.items.filter((item) => item.owner_running && isActionable(item));
+  }
+
+  get isWorking(): boolean {
+    return scanStore.isCleaning || projectCleanupStore.phase === 'cleaning';
+  }
+
+  /** Whether the open review can still run: a newer scan retires its plan. */
+  get reviewExpired(): boolean {
+    const review = this.review;
+    if (!review) return false;
+    return review.plan !== null && (review.scanId !== scanStore.lastScan?.scan_id || !scanStore.canClean);
+  }
+
+  async start(): Promise<void> {
+    if (this.isPreparing || this.isWorking) return;
+    this.projectOutcome = null;
+    const projects = [...this.selectedProjects];
+    const items = this.selectedItems;
+    if (items.length === 0) {
+      if (projects.length > 0) this.review = { scanId: null, plan: null, projects };
+      return;
+    }
+    const scanId = scanStore.lastScan?.scan_id;
+    if (!scanId || !scanStore.canClean) return;
+    this.isPreparing = true;
+    try {
+      const plan = await scanStore.prepareCleanup(items);
+      if (!plan || scanStore.lastScan?.scan_id !== scanId || !scanStore.canClean) return;
+      if (plan.requires_confirmation || this.scope === 'everything') this.review = { scanId, plan, projects };
+      else await this.run(plan, false, projects);
+    } finally {
+      this.isPreparing = false;
+    }
+  }
+
+  cancelReview() {
+    this.review = null;
+  }
+
+  /** Runs only the reviewed units, even if more were selected meanwhile. */
+  async confirmReview(): Promise<boolean> {
+    if (!this.review || this.reviewExpired) return false;
+    const { plan, projects } = this.review;
+    this.review = null;
+    this.projectOutcome = null;
+    return this.run(plan, true, projects);
+  }
+
+  /** Caches first, then project output, then one result for both. */
+  private async run(plan: PlanPreview | null, confirmed: boolean, projects: readonly DeveloperArtifact[]): Promise<boolean> {
+    if (plan) {
+      const planned = new Set(plan.targets.map((target) => target.item_id));
+      this.piles = cachePiles(this.items.filter((item) => planned.has(item.id)));
+      const result = await scanStore.executePreparedPlan(plan, confirmed);
+      if (!result) {
+        // The person approved both parts, so say what did not happen too.
+        if (projects.length > 0) {
+          this.projectOutcome = { removal: null, error: 'Project build output was kept, because cleaning caches did not finish.' };
+        }
+        return false;
+      }
+    }
+    await this.cleanProjects(projects);
+    this.showResult = plan !== null;
+    return true;
+  }
+
+  private async cleanProjects(items: readonly DeveloperArtifact[]): Promise<void> {
+    if (items.length === 0) return;
+    const removal = await projectCleanupStore.clean(items.map((item) => item.id));
+    this.projectOutcome = removal
+      ? { removal, error: null }
+      : { removal: null, error: projectCleanupStore.error ?? 'Project build output was not removed.' };
+  }
+
+  async previewQuit(): Promise<void> {
+    const scan = scanStore.lastScan;
+    // Both the summary and the guidance list can ask; one review at a time.
+    if (!scan || !scanStore.canClean || this.isPreparing) return;
+    this.isPreparing = true;
+    this.isPreviewingQuit = true;
+    try {
+      this.quitProgress = '';
+      this.quitPreview = await tauriPreviewCleanupQuit(scan.scan_id, this.runningItems.map((item) => item.id));
+    } catch (error) {
+      scanStore.error = describeError(error);
+    } finally {
+      this.isPreparing = false;
+      this.isPreviewingQuit = false;
+    }
+  }
+
+  cancelQuit() {
+    this.quitCancelled = true;
+    if (!this.quitBusy) this.quitPreview = null;
+  }
+
+  async confirmQuit(): Promise<void> {
+    const preview = this.quitPreview;
+    if (!preview || preview.scan_id !== scanStore.lastScan?.scan_id || !scanStore.canClean) {
+      this.quitProgress = 'The scan changed. Close this dialog and try again.';
+      return;
+    }
+    this.quitBusy = true;
+    this.quitCancelled = false;
+    try {
+      const items = await quitAndRescan(preview, {
+        quit: (lease) => tauriTerminateMemoryGroup(lease, 'graceful'),
+        scan: () => scanStore.runScan(),
+        cancelled: () => this.quitCancelled,
+        progress: (message) => { this.quitProgress = message; },
+      });
+      if (this.quitCancelled) { this.quitPreview = null; return; }
+      if (!items.length) { this.quitProgress = 'No reviewed caches are ready. Check the latest scan.'; return; }
+      const scanId = scanStore.lastScan?.scan_id;
+      // Provider units can still require review after their owner exits and
+      // therefore are not preselected by the fresh scan.
+      for (const item of items) scanStore.setItemSelected(item.id, true);
+      const plan = await scanStore.prepareCleanup(items);
+      if (this.quitCancelled) { this.quitPreview = null; return; }
+      if (plan && scanId && scanStore.lastScan?.scan_id === scanId && scanStore.canClean) {
+        this.quitPreview = null;
+        // Always review newly available targets after a quit; the original
+        // dialog authorized app shutdown, not an unseen deletion plan. It named
+        // only these apps' caches, so project output never joins here (#547).
+        this.review = { scanId, plan, projects: [] };
+      } else {
+        this.quitProgress = scanStore.error ?? 'The caches changed. Close this dialog and check the latest scan.';
+      }
+    } catch (error) {
+      this.quitProgress = describeError(error);
+    } finally {
+      this.quitBusy = false;
+    }
+  }
+
+  /** The page closed: a quit that is still running stops at its next step. */
+  dispose() {
+    this.quitCancelled = true;
+  }
+}

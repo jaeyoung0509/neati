@@ -17,7 +17,6 @@ import {
   EAGER_DASHBOARD_VIEWS,
   lazyCategoryDetailView,
   lazyDashboardViews,
-  lazyStorageViews,
 } from '../routes/dashboard/dashboardViews';
 
 // Every route the shell can hold: the section tabs plus the detail routes the
@@ -55,19 +54,17 @@ describe('Dashboard views load on first use (#540)', () => {
   });
 
   // Importing every view compiles a large part of the app on first use.
-  it('loads each lazy view and renders it with the title its tab uses', { timeout: 60_000 }, async () => {
+  it('loads each lazy view and renders it under one headline', { timeout: 60_000 }, async () => {
     platformCapabilitiesStore.capabilities = goldenCapabilitiesByPlatform.macos;
-    const lazyViews: Array<[string, (typeof lazyDashboardViews)[keyof typeof lazyDashboardViews] | (typeof lazyStorageViews)[keyof typeof lazyStorageViews]]> = [
-      ...Object.entries(lazyDashboardViews),
-      ...Object.entries(lazyStorageViews),
-    ];
+    const lazyViews: Array<[string, (typeof lazyDashboardViews)[keyof typeof lazyDashboardViews]]> = Object.entries(lazyDashboardViews) as never;
     expect(lazyViews.length).toBeGreaterThan(0);
     for (const [route, view] of lazyViews) {
       expect(view.label, route).toBe(sectionRouteLabel(route));
       const component = (await view.load()) as Component<Record<string, unknown>>;
       expect(view.current, route).toBe(component);
       const { body } = render(component, { props: VIEW_PROPS[route] ?? {} });
-      expect(body, route).toContain(`${view.label}</h1>`);
+      // The headline says what the page found, so it is not the tab's own name.
+      expect(body.match(/<h1/g), route).toHaveLength(1);
     }
   });
 

@@ -52,6 +52,35 @@ pub struct AiToolProfile {
     pub tool: AiProfileTool,
     /// Absolute path of the profile directory.
     pub path: String,
+    /// The name the person chose for this account; without one, a name is
+    /// derived from the folder.
+    #[serde(default)]
+    pub label: Option<String>,
+}
+
+/// The longest account label kept, in characters.
+pub const MAX_PROFILE_LABEL_CHARS: usize = 24;
+
+/// A label fit to show: no control characters, trimmed, bounded. Nothing left
+/// means no label.
+pub fn sanitize_profile_label(label: &str) -> Option<String> {
+    let printable: String = label.chars().filter(|c| !c.is_control()).collect();
+    let bounded: String = printable
+        .trim()
+        .chars()
+        .take(MAX_PROFILE_LABEL_CHARS)
+        .collect();
+    let bounded = bounded.trim_end();
+    (!bounded.is_empty()).then(|| bounded.to_string())
+}
+
+impl AiToolProfile {
+    /// Whether both name the same folder for the same tool; the label is not
+    /// part of what a profile is.
+    pub fn same_folder(&self, other: &Self) -> bool {
+        use std::path::Path;
+        self.tool == other.tool && Path::new(self.path.trim()) == Path::new(other.path.trim())
+    }
 }
 
 /// A directory that looks like another profile. A suggestion is only a hint
@@ -60,4 +89,27 @@ pub struct AiToolProfile {
 pub struct AiToolProfileSuggestion {
     pub tool: AiProfileTool,
     pub path: String,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn labels_are_trimmed_printable_and_bounded() {
+        assert_eq!(
+            sanitize_profile_label("  Work\u{1b}[31m\n ").as_deref(),
+            Some("Work[31m")
+        );
+        assert_eq!(sanitize_profile_label(" \t\n "), None);
+        // Characters are counted, not bytes, and no trailing space is left.
+        assert_eq!(
+            sanitize_profile_label(&"가".repeat(30)).map(|label| label.chars().count()),
+            Some(MAX_PROFILE_LABEL_CHARS)
+        );
+        assert_eq!(
+            sanitize_profile_label("abcdefghijklmnopqrstuvw xyz").as_deref(),
+            Some("abcdefghijklmnopqrstuvw")
+        );
+    }
 }

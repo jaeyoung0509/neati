@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import AiUsageCards from '../AiUsageCards.svelte';
   import Card from '../Card.svelte';
+  import InlineNotice from '../InlineNotice.svelte';
   import LoadingState from '../LoadingState.svelte';
   import { usageStore } from '../../stores/usage.svelte';
   import { awaitingFirstAnswer } from '../../utils/loadPhase';
@@ -11,7 +12,6 @@
 
   let usageSnapshot = $derived(usageStore.snapshot);
   let providers = $derived(usageStore.providers);
-  let connectedCount = $derived(providers.filter((provider) => provider.connected).length);
 </script>
 
 <div
@@ -21,22 +21,8 @@
   tabindex="0"
   class="space-y-4 outline-none focus-visible:ring-1 focus-visible:ring-ring"
 >
-  <div class="flex items-center justify-between gap-3">
-    <div>
-      <h3 class="text-sm font-semibold">Accounts &amp; usage</h3>
-      <p class="mt-1 text-meta text-muted-foreground">
-        Usage from supported clients, with local activity labeled separately.
-      </p>
-    </div>
-    {#if usageSnapshot}
-      <span class="shrink-0 text-caption text-muted-foreground">{connectedCount} connected</span>
-    {/if}
-  </div>
-
   {#if usageStore.error}
-    <div role="alert" class="rounded-xl border status-panel-destructive px-4 py-3 text-meta text-destructive">
-      {usageSnapshot ? 'Usage refresh failed. The last successful usage snapshot remains visible.' : 'Usage could not be loaded.'} {usageStore.error}
-    </div>
+    <InlineNotice variant="destructive" title={usageSnapshot ? 'Usage could not be refreshed' : 'Usage could not be loaded'} message={`${usageSnapshot ? 'The last reading is still shown. ' : ''}${usageStore.error}`} />
   {/if}
 
   {#if providers.length > 0}

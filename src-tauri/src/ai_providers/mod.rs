@@ -1,3 +1,4 @@
+pub mod accounts;
 pub mod anthropic;
 pub mod antigravity;
 pub mod claude;
@@ -15,6 +16,7 @@ pub mod service;
 pub mod support;
 pub mod xai;
 
+pub use accounts::{AccountIdentity, UsageRequest};
 pub use credentials::{
     CredentialError, CredentialStore, CredentialStoreAvailability, InMemoryCredentialStore,
     OsCredentialStore, SecretString,
@@ -72,6 +74,18 @@ pub trait ProviderAdapter: Send + Sync {
         _on_progress: &dyn Fn(AiProviderUsage),
     ) -> Result<AiProviderUsage, ProviderError> {
         self.collect(ctx)
+    }
+    /// Usage of the account kept in `profile`, an extra profile folder that
+    /// was just validated (#579). Only a tool whose CLI selects its account by
+    /// folder answers.
+    fn collect_account(
+        &self,
+        _ctx: &CollectionContext<'_>,
+        _profile: &std::path::Path,
+    ) -> Result<AiProviderUsage, ProviderError> {
+        Err(ProviderError::Unsupported(
+            "This tool does not report usage by account.".into(),
+        ))
     }
 }
 

@@ -131,8 +131,8 @@ describe('Inventory Truthfulness (#196)', () => {
 
       const rendered = render(ModelsView);
       expect(rendered.body).toContain('≥');
-      expect(rendered.body).toContain('Partial model discovery');
-      expect(rendered.body).toContain('Displayed model sizes are lower bounds');
+      expect(rendered.body).toContain('Some models weren’t read');
+      expect(rendered.body).toContain('so sizes are at least what is shown');
     });
 
     it('distinguishes complete-empty from incomplete-empty state in ModelsView', () => {
@@ -143,8 +143,8 @@ describe('Inventory Truthfulness (#196)', () => {
       localModelsStore.incompleteReasons = [];
 
       let rendered = render(ModelsView);
-      expect(rendered.body).toContain('No local models detected');
-      expect(rendered.body).not.toContain('No complete models discovered');
+      expect(rendered.body).toContain('No local models');
+      expect(rendered.body).not.toContain('No model could be read in full');
 
       // Incomplete/partial empty
       localModelsStore.quality = 'partial';
@@ -152,13 +152,13 @@ describe('Inventory Truthfulness (#196)', () => {
       localModelsStore.incompleteReasons = ['Unreadable directory'];
 
       rendered = render(ModelsView);
-      expect(rendered.body).toContain('No complete models discovered');
-      expect(rendered.body).not.toContain('No local models detected');
+      expect(rendered.body).toContain('No model could be read in full');
+      expect(rendered.body).not.toContain('No local models');
 
       // Unavailable empty
       localModelsStore.quality = 'unavailable';
       rendered = render(ModelsView);
-      expect(rendered.body).toContain('Local model discovery unavailable');
+      expect(rendered.body).toContain('Couldn’t look for models');
     });
   });
 
@@ -413,7 +413,7 @@ describe('Inventory Truthfulness (#196)', () => {
       expect(rendered.body).toContain('≥ 114.4 MB app bundle (partial)');
       // Ready for review banner has ≥ prefix
       expect(rendered.body).toContain('≥');
-      expect(rendered.body).toContain('selected for review');
+      expect(rendered.body).toContain(' selected');
       // Related item has ≥ prefix
       expect(rendered.body).toContain('≥ 14.3 MB');
     });
@@ -480,8 +480,8 @@ describe('Inventory Truthfulness (#196)', () => {
         },
       });
       expect(rendered.body).toContain('No applications found.');
-      expect(rendered.body).not.toContain('Partial application discovery');
-      expect(rendered.body).not.toContain('Application discovery unavailable');
+      expect(rendered.body).not.toContain('Some apps weren’t read');
+      expect(rendered.body).not.toContain('Couldn’t look for apps');
 
       // 2. Incomplete empty
       rendered = render(ApplicationsView, {
@@ -492,8 +492,8 @@ describe('Inventory Truthfulness (#196)', () => {
           initialIncompleteReasons: ['Skipped 3 root paths'],
         },
       });
-      expect(rendered.body).toContain('Partial application discovery');
-      expect(rendered.body).toContain('No applications discovered. Some application locations were inaccessible.');
+      expect(rendered.body).toContain('Some apps weren’t read');
+      expect(rendered.body).toContain('Some application locations were inaccessible.');
 
       // 3. Unavailable empty
       rendered = render(ApplicationsView, {
@@ -503,8 +503,8 @@ describe('Inventory Truthfulness (#196)', () => {
           initialIncompleteReasons: ['Permission denied'],
         },
       });
-      expect(rendered.body).toContain('Application discovery unavailable');
-      expect(rendered.body).toContain('Application discovery failed. Could not read application directories.');
+      expect(rendered.body).toContain('Couldn’t look for apps');
+      expect(rendered.body).toContain('Application discovery failed.');
     });
   });
 });

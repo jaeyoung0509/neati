@@ -42,7 +42,7 @@ describe('clean progress phase and elapsed time', () => {
       { type: 'ItemStarted', item_id: 'a', name: 'npm cache', index: 1, total: 2 },
     ];
     let progress = events.reduce(reduceCleanProgress, { ...IDLE_CLEAN_PROGRESS });
-    expect(progress).toEqual({ currentItem: 'npm cache', index: 1, total: 2, percent: 0 });
+    expect(progress).toEqual({ currentItem: 'npm cache', index: 1, total: 2, percent: 0, clearedBytes: 0 });
 
     progress = reduceCleanProgress(progress, {
       type: 'ItemFinished', item_id: 'a', name: 'npm cache', status: 'success', success: true, reclaimed_bytes: 5, error: null,
@@ -51,7 +51,7 @@ describe('clean progress phase and elapsed time', () => {
 
     progress = reduceCleanProgress(progress, { type: 'ItemStarted', item_id: 'b', name: 'Cargo registry', index: 2, total: 2 });
     // The last (often largest) target is still running: the bar is not full.
-    expect(progress).toEqual({ currentItem: 'Cargo registry', index: 2, total: 2, percent: 50 });
+    expect(progress).toEqual({ currentItem: 'Cargo registry', index: 2, total: 2, percent: 50, clearedBytes: 5 });
     expect(reduceCleanProgress(progress, { type: 'Error', message: 'x' })).toBe(progress);
   });
 
@@ -72,7 +72,7 @@ describe('clean progress phase and elapsed time', () => {
     it('shows the removal phase and elapsed time in the Storage clean card', () => {
       vi.setSystemTime(T0 + 8_000);
       const body = render(CleanProgressCard, {
-        props: { progress: { currentItem: 'npm cache', index: 3, total: 12, percent: 17 }, startedAt: T0 },
+        props: { progress: { currentItem: 'npm cache', index: 3, total: 12, percent: 17, clearedBytes: 0 }, startedAt: T0 },
       }).body;
       expect(body).toContain('Removing npm cache · 3 of 12');
       expect(body).toContain('8 s');
@@ -82,7 +82,7 @@ describe('clean progress phase and elapsed time', () => {
 
     it('says the cleanup is starting before the first target', () => {
       const body = render(CleanProgressCard, {
-        props: { progress: { currentItem: '', index: 0, total: 4, percent: 0 }, startedAt: T0 },
+        props: { progress: { currentItem: '', index: 0, total: 4, percent: 0, clearedBytes: 0 }, startedAt: T0 },
       }).body;
       expect(body).toContain('Starting cleanup · 4 items');
     });

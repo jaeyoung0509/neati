@@ -46,6 +46,7 @@ export class AgentSessionsStore {
   reading = $state(false);
   error = $state<string | null>(null);
   selected = $state<string[]>([]);
+  private chosen = $derived(new Set(this.selected));
 
   exportStep = $state<ExportStep>('idle');
   exportPreview = $state<SessionExportPreview | null>(null);
@@ -119,7 +120,7 @@ export class AgentSessionsStore {
   }
 
   isSelected(key: string): boolean {
-    return this.selected.includes(key);
+    return this.chosen.has(key);
   }
 
   setSelected(keys: string[], on: boolean): void {
@@ -132,8 +133,7 @@ export class AgentSessionsStore {
   }
 
   get selectedBytes(): number {
-    const chosen = new Set(this.selected);
-    return this.sessions.filter((entry) => chosen.has(entry.key)).reduce((sum, entry) => sum + entry.size_bytes, 0);
+    return this.sessions.filter((entry) => this.chosen.has(entry.key)).reduce((sum, entry) => sum + entry.size_bytes, 0);
   }
 
   /** Copies `keys` into neati's own folder; the tools' files stay as they are. */

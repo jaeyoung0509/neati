@@ -359,6 +359,34 @@ fn a_kept_copy_outlives_the_session_and_brings_it_back() {
 }
 
 #[test]
+fn a_copy_that_was_never_read_back_is_written_again() {
+    let home = home_with_session(true);
+    let (desk, _) = desk(home.path());
+    let key = only_key(&desk);
+    tauri::async_runtime::block_on(desk.keep(vec![key.clone()])).unwrap();
+    let id = tauri::async_runtime::block_on(desk.inventory())
+        .unwrap()
+        .kept_copies[0]
+        .id
+        .clone();
+    let copy = care(home.path(), vec![]).copy_path(&id).unwrap();
+    let whole = std::fs::read(&copy).unwrap();
+    let index = copy.with_file_name("index.json");
+
+    // Cut off before it was listed: the broken file must not pass as a copy.
+    std::fs::write(&copy, &whole[..whole.len() / 2]).unwrap();
+    std::fs::remove_file(&index).unwrap();
+    let again = tauri::async_runtime::block_on(desk.keep(vec![key.clone()])).unwrap();
+    assert_eq!((again.kept, again.already_kept), (1, 0));
+    tauri::async_runtime::block_on(desk.open_kept(&id)).unwrap();
+
+    // Whole but unlisted: it is listed, not written twice.
+    std::fs::remove_file(&index).unwrap();
+    let listed = tauri::async_runtime::block_on(desk.keep(vec![key])).unwrap();
+    assert_eq!((listed.kept, listed.already_kept), (0, 1));
+}
+
+#[test]
 fn a_session_that_went_on_has_an_older_copy_and_keeps_both() {
     let home = home_with_session(false);
     let (desk, _) = desk(home.path());

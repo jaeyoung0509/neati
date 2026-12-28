@@ -173,13 +173,24 @@ impl KeptCopies {
             .ok_or_else(|| "The session file's date could not be read.".to_string())?;
         self.prepare_folder()?;
         let file = file_name(session, modified);
-        if self.bundle_path(&file).is_some() {
-            if !self.index().copies.iter().any(|entry| entry.file == file) {
-                self.record(session, &file, modified, now)?;
-            }
-            return Ok(Kept::AlreadyCurrent);
-        }
         let destination = self.folder.join(&file);
+        if self.bundle_path(&file).is_some() {
+            if self.index().copies.iter().any(|entry| entry.file == file) {
+                return Ok(Kept::AlreadyCurrent);
+            }
+            // An unlisted copy was never read back: neati stopped in between,
+            // or the read failed. It counts only once it proves whole.
+            match bundle::read_bundle(&destination, cancel) {
+                Ok(_) => {
+                    restrict(&destination, 0o600)?;
+                    self.record(session, &file, modified, now)?;
+                    return Ok(Kept::AlreadyCurrent);
+                }
+                Err(error) if cancel.is_cancelled() => return Err(error),
+                Err(_) => std::fs::remove_file(&destination)
+                    .map_err(|error| format!("A broken copy could not be replaced: {error}"))?,
+            }
+        }
         // The copy never leaves this Mac or this person's account, so likely
         // secrets do not hold it back the way they hold back an export.
         let written = bundle::write_bundle(

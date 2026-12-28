@@ -36,6 +36,11 @@
    */
   let acknowledged = $state(false);
 
+  /** Rows a project shows at first; the newest are what people look for. */
+  const FIRST_ROWS = 8;
+  /** Projects whose older sessions are shown too. */
+  let opened = $state<string[]>([]);
+
   onMount(() => {
     void sessions.load();
   });
@@ -181,6 +186,7 @@
       {#each projects as project, index (project.key)}
         {@const selection = projectSelection(index)}
         {@const folderLabel = folderStateLabel(project.folder)}
+        {@const shown = opened.includes(project.key) ? project.sessions : project.sessions.filter((entry, row) => row < FIRST_ROWS || soonKeys.has(entry.key))}
         <section aria-label={project.display_name}>
           <header class="flex items-center gap-3 border-b border-border pb-2.5">
             <Checkbox
@@ -198,7 +204,7 @@
             <ByteValue bytes={project.total_bytes} class="shrink-0 text-right" />
           </header>
           <ul class="rows">
-            {#each project.sessions as entry (entry.key)}
+            {#each shown as entry (entry.key)}
               {@const issue = sessionIssueLabel(entry.issue)}
               <li class="row">
                 <Checkbox
@@ -225,6 +231,9 @@
               </li>
             {/each}
           </ul>
+          {#if shown.length < project.sessions.length}
+            <Button variant="ghost" size="sm" class="mt-1" onclick={() => (opened = [...opened, project.key])}>Show {project.sessions.length - shown.length} older</Button>
+          {/if}
         </section>
       {/each}
     </div>

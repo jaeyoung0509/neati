@@ -150,6 +150,24 @@ describe('Sessions view', () => {
     expect(body).toContain('Archived');
   });
 
+  it('shows the newest sessions of a long project and every one that goes soon', async () => {
+    const inventory = structuredClone(await mockApi.getAgentSessions());
+    const project = inventory.projects[0];
+    const base = project.sessions[0];
+    project.sessions = Array.from({ length: 12 }, (_, row) => ({
+      ...base, key: `long-${row}`, title: `Session number ${row}.`, kept: null,
+      deleted_after: row === 11 ? inventory.observed_at + 86_400 : null,
+    }));
+    inventory.projects = [project];
+    agentSessionsStore.inventory = inventory;
+    agentSessionsStore.phase = 'ready';
+    const body = render(AgentSessionsView).body;
+    expect(body).toContain('Session number 7.');
+    expect(body).not.toContain('Session number 8.');
+    expect(body).toContain('Session number 11.');
+    expect(body.replace(/<!--.*?-->/g, '')).toContain('Show 3 older');
+  });
+
   it('names a home without session folders', () => {
     agentSessionsStore.inventory = {
       observed_at: 1,

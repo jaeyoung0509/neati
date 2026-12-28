@@ -22,9 +22,11 @@
     /** The card's class: the Quick Panel gives it the panel's own ground. */
     cardClass?: string;
     children: Snippet;
+    /** What can be done with the account, under its limits. */
+    actions?: Snippet;
   }
 
-  let { account, provider, loading = false, disabled = false, class: className = '', cardClass = '', children }: Props = $props();
+  let { account, provider, loading = false, disabled = false, class: className = '', cardClass = '', children, actions }: Props = $props();
 
   const OPEN_AFTER_MS = 140;
   const CLOSE_AFTER_MS = 120;
@@ -56,7 +58,7 @@
     class="rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default {className}"
     aria-label={spoken}
     aria-busy={loading}
-    disabled={disabled || account.windows.length === 0}
+    disabled={disabled || (account.windows.length === 0 && !actions)}
     onpointerenter={(event) => { if (event.pointerType === 'mouse') plan(true, OPEN_AFTER_MS); }}
     onpointerleave={() => plan(false, CLOSE_AFTER_MS)}
   >
@@ -81,7 +83,8 @@
         <span class="min-w-0 truncate">{account.label ? `${account.toolName} · ${name}` : name}</span>
         {#if account.plan}<span class="ml-auto shrink-0 text-caption text-muted-foreground">{account.plan}</span>{/if}
       </p>
-      <dl class="mt-3 space-y-3">
+      {#if account.windows.length === 0}<p class="mt-2 text-meta text-muted-foreground">{account.message}</p>{/if}
+      <dl class="mt-3 space-y-3 empty:hidden">
         {#each account.windows as window (window.label)}
           <div>
             <dt class="flex justify-between gap-2 text-meta">
@@ -106,6 +109,7 @@
           <div><dt class="text-muted-foreground">Streak</dt><dd class="tabular-nums">{provider.summary.current_streak_days ?? '—'}d</dd></div>
         </dl>
       {/if}
+      {#if actions}<div class="mt-3 flex items-center gap-1 border-t border-border pt-2.5">{@render actions()}</div>{/if}
     </Popover.Content>
   </Popover.Portal>
 </Popover.Root>

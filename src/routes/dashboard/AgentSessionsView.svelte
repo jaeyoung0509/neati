@@ -1,15 +1,19 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { RotateCw, X } from '@lucide/svelte';
+  import { Archive, RotateCw, Trash2, X } from '@lucide/svelte';
   import { agentSessionsStore as sessions } from '../../lib/stores/agentSessions.svelte';
   import { awaitingFirstAnswer } from '../../lib/utils/loadPhase';
   import { formatTimeAgo } from '../../lib/utils/format';
   import {
     SESSION_TOOL_LABELS,
     bundleSummary,
+    deleteConsequence,
     findingLines,
     folderStateLabel,
+    keepSummary,
     sessionIssueLabel,
+    leavesLine,
+    retentionLine,
     sessionLabel,
   } from '../../lib/utils/agentSessions';
   import Badge from '../../lib/components/Badge.svelte';
@@ -18,17 +22,17 @@
   import Checkbox from '../../lib/components/Checkbox.svelte';
   import FloatBar from '../../lib/components/FloatBar.svelte';
   import ToolLogo from '../../lib/components/ToolLogo.svelte';
+  import CrewHead from '../../lib/components/CrewHead.svelte';
   import Dialog from '../../lib/components/Dialog.svelte';
   import EmptyState from '../../lib/components/EmptyState.svelte';
   import InlineNotice from '../../lib/components/InlineNotice.svelte';
   import LoadingActionContent from '../../lib/components/LoadingActionContent.svelte';
   import LoadingState from '../../lib/components/LoadingState.svelte';
-  import PageHeader from '../../lib/components/PageHeader.svelte';
 
   /**
-   * Agent sessions (#508, #509): Claude Code and Codex sessions by project,
-   * read-only, with bundles to carry them to another Mac. neati never changes
-   * or removes a session file here.
+   * Agent sessions (#508, #509, #588): Claude Code and Codex sessions by
+   * project, when the tool deletes them, copies that outlive that, bundles
+   * for another Mac, and deleting one named session.
    */
   let acknowledged = $state(false);
 
@@ -39,7 +43,7 @@
   let inventory = $derived(sessions.inventory);
   let projects = $derived(inventory?.projects ?? []);
   let reading = $derived(sessions.reading);
-  let busy = $derived(sessions.exportStep === 'preparing' || sessions.exportStep === 'writing' || sessions.importStep === 'importing');
+  let busy = $derived(sessions.exportStep === 'preparing' || sessions.exportStep === 'writing' || sessions.importStep === 'importing' || sessions.keeping || sessions.deleting);
   let selectedCount = $derived(sessions.selected.length);
   let anyTool = $derived(inventory?.tools.some((tool) => tool.present) ?? false);
   let findings = $derived(sessions.exportPreview?.findings ?? []);
@@ -48,10 +52,14 @@
 
   let total = $derived(projects.reduce((sum, project) => sum + project.sessions.length, 0));
   let presentTools = $derived(inventory?.tools.filter((tool) => tool.present) ?? []);
-  let title = $derived(total > 0 ? `${total} agent ${total === 1 ? 'session' : 'sessions'}` : 'Sessions');
-  let selectedBytes = $derived(
-    projects.flatMap((project) => project.sessions).filter((entry) => sessions.isSelected(entry.key)).reduce((sum, entry) => sum + entry.size_bytes, 0),
+  let soon = $derived(sessions.leavingSoon);
+  let soonKeys = $derived(new Set(soon.map((entry) => entry.key)));
+  let title = $derived(
+    soon.length > 0
+      ? `${soon.length} ${soon.length === 1 ? 'session goes' : 'sessions go'} this week`
+      : total > 0 ? `${total} agent ${total === 1 ? 'session' : 'sessions'}` : 'Sessions',
   );
+  let retention = $derived(retentionLine(presentTools));
 
   function projectKeys(index: number): string[] {
     return projects[index]?.sessions.map((entry) => entry.key) ?? [];
@@ -70,8 +78,15 @@
 </script>
 
 <div class="space-y-6">
-  <PageHeader {title} subtitle="What Claude Code and Codex recorded here. Pack sessions into a bundle to carry them to another Mac; neati never changes or removes one." working={busy || (reading && !inventory)}>
+  <CrewHead {title} detail={soon.length > 0 ? `${retention} A copy stays.` : retention} crew={['twig']} working={busy || (reading && !inventory)}>
     {#snippet actions()}
+      {#if soon.length > 0}
+        <Button size="lg" disabled={busy} onclick={() => void sessions.keep(soon.map((entry) => entry.key))}>
+          <LoadingActionContent busy={sessions.keeping} busyLabel="Copying…">Keep {soon.length === 1 ? 'a copy' : `copies of ${soon.length}`}</LoadingActionContent>
+        </Button>
+      {/if}
+    {/snippet}
+    {#snippet tools()}
       <Button variant="ghost" size="sm" disabled={sessions.importStep !== 'idle' || busy} onclick={() => void sessions.openBundle()}>
         <LoadingActionContent busy={sessions.importStep === 'opening'} busyLabel="Verifying…">Import bundle…</LoadingActionContent>
       </Button>
@@ -81,7 +96,7 @@
         </LoadingActionContent>
       </Button>
     {/snippet}
-  </PageHeader>
+  </CrewHead>
 
   {#if presentTools.length > 0}
     <p class="flex flex-wrap gap-x-5 gap-y-1 text-meta text-muted-foreground" aria-label="Totals per tool">
@@ -89,6 +104,21 @@
         <span class="inline-flex items-center gap-1.5"><ToolLogo names={[SESSION_TOOL_LABELS[tool.tool]]} size={15} />{SESSION_TOOL_LABELS[tool.tool]} · {tool.sessions} · <ByteValue bytes={tool.bytes} /></span>
       {/each}
     </p>
+  {/if}
+
+  {#if sessions.careError}
+    <InlineNotice variant="destructive" message={sessions.careError} onDismiss={() => (sessions.careError = null)} />
+  {/if}
+  {#if sessions.keepResult}
+    {@const kept = sessions.keepResult}
+    <InlineNotice
+      variant={kept.failed.length > 0 ? 'warning' : 'success'}
+      message={keepSummary(kept)}
+      onDismiss={() => (sessions.keepResult = null)}
+    />
+  {/if}
+  {#if sessions.deleted}
+    <InlineNotice variant="success" message={`“${sessions.deleted}” is deleted.`} onDismiss={() => (sessions.deleted = null)} />
   {/if}
 
   {#if sessions.exportStep === 'preparing'}
@@ -180,10 +210,18 @@
                 <div class="min-w-0 flex-1">
                   <p class="truncate" title={entry.title ?? entry.session_id}>{sessionLabel(entry.title, entry.session_id)}</p>
                   <p class="text-meta text-muted-foreground">
-                    {SESSION_TOOL_LABELS[entry.tool]} · {entry.last_activity_at ? formatTimeAgo(entry.last_activity_at) : 'date unknown'}{entry.dates_from_records ? '' : ' (file date)'}{entry.file_count > 1 ? ` · ${entry.file_count} files` : ''}{entry.archived ? ' · Archived' : ''}{#if issue}<span class="text-foreground">{' '}· {issue}</span>{/if}
+                    {SESSION_TOOL_LABELS[entry.tool]} · {entry.last_activity_at ? formatTimeAgo(entry.last_activity_at) : 'date unknown'}{entry.dates_from_records ? '' : ' (file date)'}{entry.file_count > 1 ? ` · ${entry.file_count} files` : ''}{entry.archived ? ' · Archived' : ''}{#if entry.kept === 'current'}{' '}· Kept in neati{:else if soonKeys.has(entry.key)}<span class="text-foreground">{' '}· {leavesLine(entry.deleted_after, inventory?.observed_at ?? 0)}</span>{:else if entry.kept === 'older'}{' '}· An older copy is kept{/if}{#if issue}<span class="text-foreground">{' '}· {issue}</span>{/if}
                   </p>
                 </div>
                 <ByteValue bytes={entry.size_bytes} class="shrink-0 text-right text-muted-foreground" />
+                <span class="row-tools">
+                  <Button variant="ghost" size="icon" disabled={busy || entry.kept === 'current'} onclick={() => void sessions.keep([entry.key])} aria-label={`Keep a copy of ${sessionLabel(entry.title, entry.session_id)}`} title={entry.kept === 'current' ? 'neati has a copy' : 'Keep a copy in neati'}>
+                    <Archive size={15} strokeWidth={1.6} aria-hidden="true" />
+                  </Button>
+                  <Button variant="ghost" size="icon" class="danger" disabled={busy} onclick={() => void sessions.askDelete(entry.key)} aria-label={`Delete ${sessionLabel(entry.title, entry.session_id)}`} title="Delete this session…">
+                    <Trash2 size={15} strokeWidth={1.6} aria-hidden="true" />
+                  </Button>
+                </span>
               </li>
             {/each}
           </ul>
@@ -192,10 +230,35 @@
     </div>
   {/if}
 
+  {#if sessions.onlyHere.length > 0}
+    <section aria-labelledby="kept-title">
+      <header class="border-b border-border pb-2.5">
+        <h2 id="kept-title" class="text-title">Only in neati</h2>
+        <p class="text-meta text-muted-foreground">The tool deleted the original. Restoring puts it back where the tool looks for it.</p>
+      </header>
+      <ul class="rows">
+        {#each sessions.onlyHere as copy (copy.id)}
+          <li class="row">
+            <ToolLogo names={[SESSION_TOOL_LABELS[copy.tool]]} size={18} />
+            <div class="min-w-0 flex-1">
+              <p class="truncate">{copy.title ?? 'Untitled session'}</p>
+              <p class="truncate text-meta text-muted-foreground" title={copy.cwd}>{formatTimeAgo(copy.last_activity_at)}{copy.cwd ? ` · ${copy.cwd}` : ''}</p>
+            </div>
+            <ByteValue bytes={copy.bytes} class="shrink-0 text-right text-muted-foreground" />
+            <span class="row-tools"><Button variant="ghost" size="sm" disabled={busy || sessions.importStep !== 'idle'} onclick={() => void sessions.restore(copy.id)}>Restore…</Button></span>
+          </li>
+        {/each}
+      </ul>
+    </section>
+  {/if}
+
   {#if selectedCount > 0 && sessions.exportStep === 'idle'}
     <FloatBar label="Selected sessions">
-      <p class="min-w-0 flex-1 tabular-nums">{selectedCount} {selectedCount === 1 ? 'session' : 'sessions'} selected<span class="block text-meta text-muted-foreground"><ByteValue bytes={selectedBytes} /></span></p>
-      <Button size="lg" disabled={busy} onclick={openExport}>Export bundle…</Button>
+      <p class="min-w-0 flex-1 tabular-nums">{selectedCount} {selectedCount === 1 ? 'session' : 'sessions'} selected<span class="block text-meta text-muted-foreground"><ByteValue bytes={sessions.selectedBytes} /></span></p>
+      <Button variant="secondary" size="lg" disabled={busy} onclick={openExport}>Export…</Button>
+      <Button size="lg" disabled={busy} onclick={() => void sessions.keep([...sessions.selected])}>
+        <LoadingActionContent busy={sessions.keeping} busyLabel="Copying…">Keep a copy</LoadingActionContent>
+      </Button>
     </FloatBar>
   {/if}
 
@@ -322,6 +385,25 @@
           <LoadingActionContent busy={sessions.importStep === 'importing'} busyLabel="Importing…">
             <span>Import</span>
           </LoadingActionContent>
+        </Button>
+      </div>
+    </Dialog>
+  {/if}
+
+  {#if sessions.deletion}
+    {@const asked = sessions.deletion}
+    <Dialog onCancel={() => sessions.closeDelete()} size="md" tone="destructive" initialFocus="#session-delete-cancel" aria-labelledby="session-delete-title" class="space-y-4">
+      <div>
+        <h3 id="session-delete-title" class="text-title">Delete “{sessionLabel(asked.title, asked.session_id)}”?</h3>
+        <p class="mt-1 text-meta text-muted-foreground">
+          {SESSION_TOOL_LABELS[asked.tool]} · {asked.last_activity_at ? formatTimeAgo(asked.last_activity_at) : 'date unknown'} · {asked.files} {asked.files === 1 ? 'file' : 'files'} · <ByteValue bytes={asked.bytes} />
+        </p>
+      </div>
+      <p class="text-body">{deleteConsequence(asked)}</p>
+      <div class="flex justify-end gap-2">
+        <Button id="session-delete-cancel" variant="ghost" size="sm" disabled={sessions.deleting} onclick={() => sessions.closeDelete()}>Cancel</Button>
+        <Button variant="destructive" size="sm" disabled={sessions.deleting} onclick={() => void sessions.confirmDelete()}>
+          <LoadingActionContent busy={sessions.deleting} busyLabel="Deleting…">Delete permanently</LoadingActionContent>
         </Button>
       </div>
     </Dialog>

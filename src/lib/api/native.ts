@@ -23,6 +23,15 @@ import type {
   CommandLineStatus,
   AutomaticCleanStatus,
   AgentSessionInventory,
+  AgentLeftover,
+  AgentLeftoverStop,
+  SessionDeleteOutcome,
+  SessionDeletePreview,
+  SessionKeepOutcome,
+  TaskFinishChoice,
+  TaskFinishOutcome,
+  TaskFinishPreview,
+  ProviderId,
   SessionBundlePreview,
   SessionExportOutcome,
   SessionExportPreview,
@@ -426,6 +435,46 @@ export const nativeApi = {
 
   async getAgentSessions(): Promise<AgentSessionInventory> {
     return await unwrap(commands.getAgentSessions());
+  },
+
+  async keepAgentSessions(keys: string[]): Promise<SessionKeepOutcome> {
+    return await unwrap(commands.keepAgentSessions(keys));
+  },
+
+  async openKeptSession(id: string): Promise<SessionBundlePreview> {
+    return await unwrap(commands.openKeptSession(id));
+  },
+
+  async prepareAgentSessionDelete(key: string): Promise<SessionDeletePreview> {
+    return await unwrap(commands.prepareAgentSessionDelete(key));
+  },
+
+  async deleteAgentSession(previewId: string): Promise<SessionDeleteOutcome> {
+    return await unwrap(commands.deleteAgentSession(previewId));
+  },
+
+  async listAgentLeftovers(): Promise<AgentLeftover[]> {
+    return await unwrap(commands.listAgentLeftovers());
+  },
+
+  async stopAgentLeftovers(ids: string[]): Promise<AgentLeftoverStop[]> {
+    return await unwrap(commands.stopAgentLeftovers(ids));
+  },
+
+  async reviewTaskFinish(scanId: string, worktreeId: string): Promise<TaskFinishPreview> {
+    return await unwrap(commands.reviewTaskFinish(scanId, worktreeId));
+  },
+
+  async finishTask(previewId: string, choice: TaskFinishChoice): Promise<TaskFinishOutcome> {
+    return await unwrap(commands.finishTask(previewId, choice));
+  },
+
+  async openAiAccount(provider: ProviderId, accountId: string | null): Promise<void> {
+    await unwrap(commands.openAiAccount(provider, accountId));
+  },
+
+  async aiAccountCommand(provider: ProviderId, accountId: string | null): Promise<string> {
+    return await unwrap(commands.aiAccountCommand(provider, accountId));
   },
 
   async prepareSessionExport(keys: string[]): Promise<SessionExportPreview> {

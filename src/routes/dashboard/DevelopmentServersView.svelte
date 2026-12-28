@@ -6,6 +6,7 @@
     developmentPortsStore,
     filterDevelopmentListeners,
   } from '../../lib/stores/developmentPorts.svelte';
+  import { agentLeftoversStore } from '../../lib/stores/agentLeftovers.svelte';
   import { platformCapabilitiesStore } from '../../lib/stores/platformCapabilities.svelte';
   import { formatProcessAge } from '../../lib/utils/format';
   import { withMinimumDuration } from '../../lib/utils/async';
@@ -16,6 +17,7 @@
   import InlineNotice from '../../lib/components/InlineNotice.svelte';
   import SearchField from '../../lib/components/SearchField.svelte';
   import ToolLogo from '../../lib/components/ToolLogo.svelte';
+  import AgentLeftovers from '../../lib/components/AgentLeftovers.svelte';
   import EmptyState from '../../lib/components/EmptyState.svelte';
   import { RotateCw } from '@lucide/svelte';
 
@@ -32,9 +34,13 @@
 
   let count = $derived(developmentPortsStore.listeners.length);
   let exposed = $derived(developmentPortsStore.listeners.filter((listener) => listener.exposure !== 'loopback').length);
-  let title = $derived(!developmentPortsStore.hasLoaded ? 'Ports' : count === 0 ? 'Every port is free' : `${count} ${count === 1 ? 'port' : 'ports'} in use`);
+  let leftRunning = $derived(agentLeftoversStore.stoppable.length);
+  let portsLine = $derived(!developmentPortsStore.hasLoaded ? 'Ports' : count === 0 ? 'Every port is free' : `${count} ${count === 1 ? 'port' : 'ports'} in use`);
+  let title = $derived(leftRunning > 0 ? `${leftRunning} ${leftRunning === 1 ? 'process is' : 'processes are'} left running` : portsLine);
   let subtitle = $derived(
-    exposed > 0
+    leftRunning > 0
+      ? 'Agents started them, and those sessions have ended.'
+      : exposed > 0
       ? `${exposed} can be reached from other devices on your network.`
       : 'Servers and test browsers that your projects left listening.',
   );
@@ -66,7 +72,7 @@
     if (isRefreshing) return;
     isRefreshing = true;
     try {
-      await withMinimumDuration(developmentPortsStore.refresh(), 500);
+      await withMinimumDuration(Promise.all([developmentPortsStore.refresh(), agentLeftoversStore.load()]), 500);
     } finally {
       isRefreshing = false;
     }
@@ -137,7 +143,14 @@
     <InlineNotice variant="success" message={developmentPortsStore.lastAction} onDismiss={() => developmentPortsStore.clearLastAction()} />
   {/if}
 
-  {#if count > 5 || searchQuery}<SearchField bind:value={searchQuery} label="Search ports" class="max-w-72" />{/if}
+  <AgentLeftovers />
+
+  {#if agentLeftoversStore.items.length > 0 || count > 5 || searchQuery}
+    <div class="flex min-h-9 items-center justify-between gap-3">
+      {#if agentLeftoversStore.items.length > 0}<h2 class="text-title">{portsLine}</h2>{/if}
+      {#if count > 5 || searchQuery}<SearchField bind:value={searchQuery} label="Search ports" class="max-w-60" />{/if}
+    </div>
+  {/if}
 
   {#if filteredListeners.length > 0}
     <ul class="rows border-y border-border" aria-label="Listening ports">
@@ -162,7 +175,7 @@
                 onclick={() => openReleaseDialog(listener)}
                 aria-label={`Release port ${listener.port}`}
               >
-                <LoadingActionContent busy={developmentPortsStore.releasingId === listener.id} busyLabel="Releasing" word="working">Release</LoadingActionContent>
+                <LoadingActionContent busy={developmentPortsStore.releasingId === listener.id} busyLabel="" word="working">Release</LoadingActionContent>
               </Button>
             {:else}
               <span class="cursor-help px-3 text-meta text-muted-foreground" title={listener.blocked_reason || 'Protected process cannot be released'}>Protected</span>

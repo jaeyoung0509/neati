@@ -17,6 +17,14 @@ import type {
   CommandLineStatus,
   AutomaticCleanStatus,
   AgentSessionInventory,
+  AgentLeftover,
+  AgentLeftoverStop,
+  SessionDeleteOutcome,
+  SessionDeletePreview,
+  SessionKeepOutcome,
+  TaskFinishChoice,
+  TaskFinishOutcome,
+  TaskFinishPreview,
   SessionBundlePreview,
   SessionExportOutcome,
   SessionExportPreview,
@@ -64,6 +72,7 @@ import * as emptyTrashMock from './mocks/emptyTrash';
 import { createDevelopmentPortsMock } from './mocks/developmentPorts';
 import { createOneButtonCleanMock } from './mocks/oneButtonClean';
 import { createCommandLineMock } from './mocks/commandLine';
+import { createAgentAftermathMock } from './mocks/agentAftermath';
 import { createAgentSessionsMock } from './mocks/agentSessions';
 import { previewPlatform } from './mocks/previewPlatform';
 import { goldenCapabilitiesByPlatform } from '../models/platformCapabilities';
@@ -276,6 +285,10 @@ const MOCK_PROVIDER_DESCRIPTORS: ProviderDescriptor[] = [
 const developmentPortsMock = createDevelopmentPortsMock();
 const commandLineMock = createCommandLineMock();
 const agentSessionsMock = createAgentSessionsMock();
+const agentAftermathMock = createAgentAftermathMock(
+  async () => (await (await import('./mocks/storage')).mockStorageApi.scanWorktrees()).items,
+  async () => (await agentSessionsMock.inventory()).projects.flatMap((project) => project.sessions),
+);
 // The ready caches are the mock scan's; the module itself holds no rule.
 const oneButtonCleanMock = createOneButtonCleanMock(() =>
   (lastMockScan?.result.categories ?? [])
@@ -1926,6 +1939,48 @@ export const mockApi = {
 
   async getAgentSessions(): Promise<AgentSessionInventory> {
     return agentSessionsMock.inventory();
+  },
+
+  async keepAgentSessions(keys: string[]): Promise<SessionKeepOutcome> {
+    return agentSessionsMock.keep(keys);
+  },
+
+  async openKeptSession(id: string): Promise<SessionBundlePreview> {
+    return agentSessionsMock.openKept(id);
+  },
+
+  async prepareAgentSessionDelete(key: string): Promise<SessionDeletePreview> {
+    return agentSessionsMock.prepareDelete(key);
+  },
+
+  async deleteAgentSession(previewId: string): Promise<SessionDeleteOutcome> {
+    return agentSessionsMock.deleteSession(previewId);
+  },
+
+  async listAgentLeftovers(): Promise<AgentLeftover[]> {
+    return agentAftermathMock.list();
+  },
+
+  async stopAgentLeftovers(ids: string[]): Promise<AgentLeftoverStop[]> {
+    return agentAftermathMock.stop(ids);
+  },
+
+  async reviewTaskFinish(_scanId: string, worktreeId: string): Promise<TaskFinishPreview> {
+    return agentAftermathMock.review(worktreeId);
+  },
+
+  async finishTask(previewId: string, choice: TaskFinishChoice): Promise<TaskFinishOutcome> {
+    return agentAftermathMock.finish(previewId, choice);
+  },
+
+  async openAiAccount(): Promise<void> {
+    throw new Error('The browser preview cannot open Terminal.');
+  },
+
+  async aiAccountCommand(provider: ProviderId, accountId: string | null): Promise<string> {
+    const program = provider === 'codex' ? 'codex' : 'claude';
+    if (!accountId) return program;
+    return `env ${program === 'codex' ? 'CODEX_HOME' : 'CLAUDE_CONFIG_DIR'}='/Users/mock/.${program}-work' ${program}`;
   },
 
   async prepareSessionExport(keys: string[]): Promise<SessionExportPreview> {

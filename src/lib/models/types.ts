@@ -221,6 +221,13 @@ import type {
   SessionBundlePreview_Serialize,
   SessionExportOutcome_Serialize,
   SessionExportPreview_Serialize,
+  AgentLeftover_Serialize,
+  KeptSession_Serialize,
+  SessionDeleteOutcome_Serialize,
+  SessionDeletePreview_Serialize,
+  SessionKeepOutcome_Serialize,
+  TaskFinishOutcome_Serialize,
+  TaskFinishPreview_Serialize,
 } from '../bindings/tauri';
 
 export type { OneButtonActivity, OneButtonFailure, OneButtonSource } from '../bindings/tauri';
@@ -241,7 +248,19 @@ export type {
   SessionBundleProject,
   SessionImportOutcome,
   SessionRemap,
+  SessionRetention,
+  KeptCopyState,
+  AgentLeftoverStop,
+  LeftoverHold,
+  TaskFinishChoice,
 } from '../bindings/tauri';
+export type AgentLeftover = AgentLeftover_Serialize;
+export type KeptSession = KeptSession_Serialize;
+export type SessionDeleteOutcome = SessionDeleteOutcome_Serialize;
+export type SessionDeletePreview = SessionDeletePreview_Serialize;
+export type SessionKeepOutcome = SessionKeepOutcome_Serialize;
+export type TaskFinishOutcome = TaskFinishOutcome_Serialize;
+export type TaskFinishPreview = TaskFinishPreview_Serialize;
 export type AgentSessionInventory = AgentSessionInventory_Serialize;
 export type AgentSessionProject = AgentSessionProject_Serialize;
 export type AgentSessionSummary = AgentSessionSummary_Serialize;

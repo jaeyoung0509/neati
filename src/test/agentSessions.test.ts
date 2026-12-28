@@ -77,7 +77,7 @@ describe('Sessions preview API (#508, #509)', () => {
     expect(outcome?.sessions).toBe(1);
     await expect(mockApi.exportSessionBundle(preview.id, true)).rejects.toThrow('expired');
     await expect(mockApi.prepareSessionExport([])).rejects.toThrow('at least one');
-    await expect(mockApi.prepareSessionExport(['nope'])).rejects.toThrow('Nothing was exported');
+    await expect(mockApi.prepareSessionExport(['nope'])).rejects.toThrow('Nothing was changed');
 
     const bundle = await mockApi.openSessionBundle();
     expect(bundle?.projects.some((project) => project.folder === 'missing')).toBe(true);
@@ -137,7 +137,10 @@ describe('Sessions view', () => {
     agentSessionsStore.inventory = inventory;
     agentSessionsStore.phase = 'ready';
     const body = render(AgentSessionsView).body;
-    expect(body).toMatch(/<h1[^>]*>(?:<!--.*?-->)*\d+ agent sessions(?:<!--.*?-->)*<\/h1>/);
+    expect(body).toMatch(/<h1[^>]*>(?:<!--.*?-->)*1 session goes this week(?:<!--.*?-->)*<\/h1>/);
+    expect(body).toContain('Goes in 3 days');
+    expect(body).toContain('Only in neati');
+    expect(body).toContain('aria-label="Delete Add a Sessions tab to the AI section"');
     expect(body).toContain('Folder gone');
     expect(body).toContain('old-prototype');
     expect(body).toContain('aria-label="Select every session in neati"');
@@ -152,9 +155,10 @@ describe('Sessions view', () => {
       observed_at: 1,
       projects: [],
       tools: [
-        { tool: 'claude', present: false, sessions: 0, files: 0, bytes: 0 },
-        { tool: 'codex', present: false, sessions: 0, files: 0, bytes: 0 },
+        { tool: 'claude', present: false, sessions: 0, files: 0, bytes: 0, retention: { days: 30, source: 'default' } },
+        { tool: 'codex', present: false, sessions: 0, files: 0, bytes: 0, retention: { days: null, source: 'not_documented' } },
       ],
+      kept_copies: [],
       truncated: false,
       cancelled: false,
       incomplete_reasons: [],

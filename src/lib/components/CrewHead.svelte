@@ -39,7 +39,7 @@
         {#if typeof title === 'string'}{title}{:else}{@render title()}{/if}
       </h1>
       {#if detail}
-        <div class="mt-1.5 max-w-prose text-body text-muted-foreground">
+        <div class="mt-1.5 max-w-prose text-body text-pretty text-muted-foreground">
           {#if typeof detail === 'string'}{detail}{:else}{@render detail()}{/if}
         </div>
       {/if}

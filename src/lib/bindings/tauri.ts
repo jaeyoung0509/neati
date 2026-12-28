@@ -72,6 +72,32 @@ export const commands = {
 	installAgentSkill: (target: AgentSkillTarget) => typedError<AgentSkillInstall, string>(__TAURI_INVOKE("install_agent_skill", { target })),
 	/**  The read-only session inventory, grouped by project. */
 	getAgentSessions: () => typedError<AgentSessionInventory_Serialize, string>(__TAURI_INVOKE("get_agent_sessions")),
+	/**
+	 *  Copies the chosen sessions into neati's own folder. The tools' files stay
+	 *  as they are (#588).
+	 */
+	keepAgentSessions: (keys: string[]) => typedError<SessionKeepOutcome_Serialize, string>(__TAURI_INVOKE("keep_agent_sessions", { keys })),
+	/**  Verifies a kept copy and holds it for the ordinary import. */
+	openKeptSession: (id: string) => typedError<SessionBundlePreview_Serialize, string>(__TAURI_INVOKE("open_kept_session", { id })),
+	/**  Checks one named conversation and holds it for one confirmed deletion. */
+	prepareAgentSessionDelete: (key: string) => typedError<SessionDeletePreview_Serialize, string>(__TAURI_INVOKE("prepare_agent_session_delete", { key })),
+	/**  Permanently deletes exactly the held conversation, once. */
+	deleteAgentSession: (previewId: string) => typedError<SessionDeleteOutcome_Serialize, string>(__TAURI_INVOKE("delete_agent_session", { previewId })),
+	/**  Processes that ended agent sessions left running (#593). */
+	listAgentLeftovers: () => typedError<AgentLeftover_Serialize[], string>(__TAURI_INVOKE("list_agent_leftovers")),
+	/**  Asks exactly the confirmed leftovers to exit. Takes ids, never a PID. */
+	stopAgentLeftovers: (ids: string[]) => typedError<AgentLeftoverStop[], string>(__TAURI_INVOKE("stop_agent_leftovers", { ids })),
+	/**  Everything around one worktree, held for one confirmed finish (#591). */
+	reviewTaskFinish: (scanId: string, worktreeId: string) => typedError<TaskFinishPreview_Serialize, string>(__TAURI_INVOKE("review_task_finish", { scanId, worktreeId })),
+	/**  Does what the person left checked, for exactly the reviewed units, once. */
+	finishTask: (previewId: string, choice: TaskFinishChoice) => typedError<TaskFinishOutcome_Serialize, string>(__TAURI_INVOKE("finish_task", { previewId, choice })),
+	/**
+	 *  Opens Claude Code or Codex in Terminal as one of the person's accounts
+	 *  (#590). The window names an account by its id, never by a path.
+	 */
+	openAiAccount: (provider: ProviderId_Deserialize, accountId: string | null) => typedError<null, string>(__TAURI_INVOKE("open_ai_account", { provider, accountId })),
+	/**  The command that starts the same account in a shell the person has open. */
+	aiAccountCommand: (provider: ProviderId_Deserialize, accountId: string | null) => typedError<string, string>(__TAURI_INVOKE("ai_account_command", { provider, accountId })),
 	/**  Resolves the chosen sessions and counts likely secrets. Writes nothing. */
 	prepareSessionExport: (keys: string[]) => typedError<SessionExportPreview_Serialize, string>(__TAURI_INVOKE("prepare_session_export", { keys })),
 	/**
@@ -369,6 +395,44 @@ export type AgentIntegrationResult = {
 	message: string,
 };
 
+export type AgentLeftover = AgentLeftover_Serialize | AgentLeftover_Deserialize;
+
+export type AgentLeftoverStop = {
+	pid: number,
+	state: LeftoverStopState,
+	message: string | null,
+};
+
+export type AgentLeftover_Deserialize = {
+	/**  Stops exactly this leftover, once. `null` when it is held. */
+	id: string | null,
+	/**  For display only; nothing accepts it back. */
+	pid: number,
+	kind: LeftoverKind,
+	name: string,
+	runs: string | null,
+	folder: string | null,
+	started_at: number,
+	memory_bytes: number,
+	process_count: number,
+	hold: LeftoverHold | null,
+};
+
+export type AgentLeftover_Serialize = {
+	/**  Stops exactly this leftover, once. `null` when it is held. */
+	id: string | null,
+	/**  For display only; nothing accepts it back. */
+	pid: number,
+	kind: LeftoverKind,
+	name: string,
+	runs: string | null,
+	folder: string | null,
+	started_at: number,
+	memory_bytes: number,
+	process_count: number,
+	hold: LeftoverHold | null,
+};
+
 export type AgentLifecycleEvent = "session_start" | "working" | "waiting_for_user" | "idle" | "turn_complete" | "session_end";
 
 export type AgentNotificationPreferences = {
@@ -424,6 +488,8 @@ export type AgentSessionInventory_Deserialize = {
 	observed_at: number,
 	projects: AgentSessionProject_Deserialize[],
 	tools: AgentSessionToolTotal_Deserialize[],
+	/**  Copies in neati's own folder, newest first (#588). */
+	kept_copies: KeptSession_Deserialize[],
 	/**  A file cap or the read budget was reached. */
 	truncated: boolean,
 	cancelled: boolean,
@@ -435,6 +501,8 @@ export type AgentSessionInventory_Serialize = {
 	observed_at: number,
 	projects: AgentSessionProject_Serialize[],
 	tools: AgentSessionToolTotal_Serialize[],
+	/**  Copies in neati's own folder, newest first (#588). */
+	kept_copies: KeptSession_Serialize[],
 	/**  A file cap or the read budget was reached. */
 	truncated: boolean,
 	cancelled: boolean,
@@ -496,6 +564,13 @@ export type AgentSessionSummary_Deserialize = {
 	/**  Codex keeps archived sessions apart. */
 	archived: boolean,
 	issue: AgentSessionIssue | null,
+	/**
+	 *  Unix seconds after which the tool may delete the session by itself,
+	 *  when its retention is known.
+	 */
+	deleted_after: number | null,
+	/**  Whether neati holds a copy the person asked it to keep. */
+	kept: KeptCopyState | null,
 };
 
 export type AgentSessionSummary_Serialize = {
@@ -518,6 +593,13 @@ export type AgentSessionSummary_Serialize = {
 	/**  Codex keeps archived sessions apart. */
 	archived: boolean,
 	issue: AgentSessionIssue | null,
+	/**
+	 *  Unix seconds after which the tool may delete the session by itself,
+	 *  when its retention is known.
+	 */
+	deleted_after: number | null,
+	/**  Whether neati holds a copy the person asked it to keep. */
+	kept: KeptCopyState | null,
 };
 
 /**  The tools whose session files neati reads. */
@@ -539,6 +621,7 @@ export type AgentSessionToolTotal_Deserialize = {
 	sessions: number,
 	files: number,
 	bytes: number,
+	retention: SessionRetention,
 };
 
 export type AgentSessionToolTotal_Serialize = {
@@ -548,6 +631,7 @@ export type AgentSessionToolTotal_Serialize = {
 	sessions: number,
 	files: number,
 	bytes: number,
+	retention: SessionRetention,
 };
 
 export type AgentSession_Deserialize = {
@@ -2789,6 +2873,44 @@ export type IpcOptionalU64_Deserialize = number | null;
  */
 export type IpcOptionalU64_Serialize = number | null;
 
+/**  How a kept copy compares with the session's file now (#588). */
+export type KeptCopyState =
+/**  The file has not changed since it was copied. */
+"current" |
+/**  The session went on after the newest copy. */
+"older";
+
+/**  A copy of one session in neati's own folder (#588). */
+export type KeptSession = KeptSession_Serialize | KeptSession_Deserialize;
+
+/**  A copy of one session in neati's own folder (#588). */
+export type KeptSession_Deserialize = {
+	/**  Opaque reference for restoring it. */
+	id: string,
+	tool: AgentSessionTool,
+	title: string | null,
+	cwd: string | null,
+	last_activity_at: number,
+	kept_at: number,
+	bytes: number,
+	/**  The tool still has the session itself. */
+	original_present: boolean,
+};
+
+/**  A copy of one session in neati's own folder (#588). */
+export type KeptSession_Serialize = {
+	/**  Opaque reference for restoring it. */
+	id: string,
+	tool: AgentSessionTool,
+	title: string | null,
+	cwd: string | null,
+	last_activity_at: number,
+	kept_at: number,
+	bytes: number,
+	/**  The tool still has the session itself. */
+	original_present: boolean,
+};
+
 export type LargeFileFilter = "all" | "installers";
 
 export type LargeFileItem = LargeFileItem_Serialize | LargeFileItem_Deserialize;
@@ -2866,6 +2988,15 @@ export type LargeFileScanResult_Serialize = {
 export type LaunchAtLogin = { status: "enabled" } | { status: "disabled" } |
 /**  No adapter on this platform, or this copy cannot be registered. */
 { status: "unavailable"; reason: string };
+
+/**  Why a leftover is shown but cannot be stopped here. */
+export type LeftoverHold = "agent_session" | "session_may_be_running" | "terminal" | "application" | "protected";
+
+export type LeftoverKind = "command" | "probable_mcp_server";
+
+export type LeftoverStopState = "stopped" | "already_gone" |
+/**  It is no longer what was shown, so nothing was signalled. */
+"changed" | "still_running" | "failed";
 
 export type ListenerExposure = "loopback" | "network" | "all_interfaces";
 
@@ -4547,6 +4678,49 @@ export type SessionBundleProject = {
 	sessions: number,
 };
 
+export type SessionDeleteOutcome = SessionDeleteOutcome_Serialize | SessionDeleteOutcome_Deserialize;
+
+export type SessionDeleteOutcome_Deserialize = {
+	files: number,
+	bytes: number,
+};
+
+export type SessionDeleteOutcome_Serialize = {
+	files: number,
+	bytes: number,
+};
+
+/**  One conversation held for one confirmed deletion (#588). */
+export type SessionDeletePreview = SessionDeletePreview_Serialize | SessionDeletePreview_Deserialize;
+
+/**  One conversation held for one confirmed deletion (#588). */
+export type SessionDeletePreview_Deserialize = {
+	id: string,
+	key: string,
+	tool: AgentSessionTool,
+	session_id: string,
+	title: string | null,
+	cwd: string | null,
+	last_activity_at: number | null,
+	files: number,
+	bytes: number,
+	kept: KeptCopyState | null,
+};
+
+/**  One conversation held for one confirmed deletion (#588). */
+export type SessionDeletePreview_Serialize = {
+	id: string,
+	key: string,
+	tool: AgentSessionTool,
+	session_id: string,
+	title: string | null,
+	cwd: string | null,
+	last_activity_at: number | null,
+	files: number,
+	bytes: number,
+	kept: KeptCopyState | null,
+};
+
 export type SessionExportOutcome = SessionExportOutcome_Serialize | SessionExportOutcome_Deserialize;
 
 export type SessionExportOutcome_Deserialize = {
@@ -4605,11 +4779,56 @@ export type SessionImportOutcome = {
 	rewritten_files: number,
 };
 
+export type SessionKeepFailure = {
+	key: string,
+	message: string,
+};
+
+/**  What keeping copies did. The tool's own files are never changed. */
+export type SessionKeepOutcome = SessionKeepOutcome_Serialize | SessionKeepOutcome_Deserialize;
+
+/**  What keeping copies did. The tool's own files are never changed. */
+export type SessionKeepOutcome_Deserialize = {
+	kept: number,
+	/**  A copy of these as they are now already existed. */
+	already_kept: number,
+	bytes: number,
+	failed: SessionKeepFailure[],
+};
+
+/**  What keeping copies did. The tool's own files are never changed. */
+export type SessionKeepOutcome_Serialize = {
+	kept: number,
+	/**  A copy of these as they are now already existed. */
+	already_kept: number,
+	bytes: number,
+	failed: SessionKeepFailure[],
+};
+
 /**  Rewrite `from` to `to` in the imported sessions' `cwd` fields. */
 export type SessionRemap = {
 	from: string,
 	to: string,
 };
+
+/**  How long a tool keeps sessions before it deletes them itself. */
+export type SessionRetention = {
+	days: number | null,
+	source: SessionRetentionSource,
+};
+
+/**  Where a tool's session retention comes from (#588). */
+export type SessionRetentionSource =
+/**  Nothing is set, so the tool's documented default applies. */
+"default" |
+/**  The person's own settings file. */
+"settings" |
+/**  Settings an organization manages. */
+"managed" |
+/**  A setting exists but could not be read. No date is stated. */
+"unreadable" |
+/**  The tool documents no deletion of its session files. */
+"not_documented";
 
 export type SnapshotQuality = "fresh" | "stale" | "partial" | "unavailable";
 
@@ -4721,6 +4940,69 @@ export type SubscriptionStatus_Serialize = {
 	continues_on_credits: boolean,
 	/**  Free limit resets the person can redeem in the provider's own client. */
 	reset_credits: ResetCredit_Serialize[],
+};
+
+/**  What the person left checked. */
+export type TaskFinishChoice = {
+	stop_leftovers: boolean,
+	keep_sessions: boolean,
+	remove_folder: boolean,
+};
+
+/**  What each step did. A step that fails ends the finish before the next one. */
+export type TaskFinishOutcome = TaskFinishOutcome_Serialize | TaskFinishOutcome_Deserialize;
+
+/**  What each step did. A step that fails ends the finish before the next one. */
+export type TaskFinishOutcome_Deserialize = {
+	stopped: AgentLeftoverStop[],
+	kept: SessionKeepOutcome_Deserialize | null,
+	folder_removed: boolean,
+	/**  The measured size of the removed folder, not a free-space delta. */
+	removed_bytes: number,
+	/**  Why the finish ended early, or why the folder stayed. */
+	problem: string | null,
+};
+
+/**  What each step did. A step that fails ends the finish before the next one. */
+export type TaskFinishOutcome_Serialize = {
+	stopped: AgentLeftoverStop[],
+	kept: SessionKeepOutcome_Serialize | null,
+	folder_removed: boolean,
+	/**  The measured size of the removed folder, not a free-space delta. */
+	removed_bytes: number,
+	/**  Why the finish ended early, or why the folder stayed. */
+	problem: string | null,
+};
+
+/**  Everything around one worktree, held for one confirmed finish. */
+export type TaskFinishPreview = TaskFinishPreview_Serialize | TaskFinishPreview_Deserialize;
+
+/**  Everything around one worktree, held for one confirmed finish. */
+export type TaskFinishPreview_Deserialize = {
+	id: string,
+	worktree: WorktreeItem_Deserialize,
+	/**  Processes its sessions left running, which a finish stops. */
+	leftovers: AgentLeftover_Deserialize[],
+	/**  Conversations held in it that have no current copy. */
+	sessions: AgentSessionSummary_Deserialize[],
+	/**  Conversations held in it that neati already keeps a current copy of. */
+	already_kept: number,
+	/**  Why the folder stays, when it cannot be removed. */
+	folder_stays: string | null,
+};
+
+/**  Everything around one worktree, held for one confirmed finish. */
+export type TaskFinishPreview_Serialize = {
+	id: string,
+	worktree: WorktreeItem_Serialize,
+	/**  Processes its sessions left running, which a finish stops. */
+	leftovers: AgentLeftover_Serialize[],
+	/**  Conversations held in it that have no current copy. */
+	sessions: AgentSessionSummary_Serialize[],
+	/**  Conversations held in it that neati already keeps a current copy of. */
+	already_kept: number,
+	/**  Why the folder stays, when it cannot be removed. */
+	folder_stays: string | null,
 };
 
 export type TemporaryContentKind = "build_output" | "source_checkout" | "git_metadata" | "browser_or_session_data" | "unknown";

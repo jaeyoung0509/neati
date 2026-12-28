@@ -2,8 +2,11 @@
   import type { AiProviderUsage, UsageWindow } from '../models/types';
   import { formatTimeUntil } from '../utils/format';
   import { accountName, isSpent, mainWindows, spentModels, usedPercent, windowName, type UsageAccount } from '../utils/usageAccounts';
+  import { tauriAiAccountCommand, tauriOpenAiAccount } from '../utils/tauri';
+  import { describeError } from '../utils/errors';
   import AccountLimits from './AccountLimits.svelte';
   import AnimatedValue from './AnimatedValue.svelte';
+  import Button from './Button.svelte';
   import TickGauge from './TickGauge.svelte';
   import ToolLogo from './ToolLogo.svelte';
 
@@ -14,13 +17,42 @@
   let spent = $derived(spentModels(account));
   let name = $derived(accountName(account));
 
+  // Only these two keep one folder per account (#590).
+  let opens = $derived(provider.id === 'claude' || provider.id === 'codex');
+  let accountId = $derived(account.key.endsWith(':default') ? null : account.key.slice(account.key.indexOf(':') + 1));
+  let note = $state<string | null>(null);
+
+  async function act(work: () => Promise<string>) {
+    try {
+      note = await work();
+    } catch (error) {
+      note = describeError(error, 'The account could not be opened.');
+    }
+  }
+
+  const open = () => act(async () => {
+    await tauriOpenAiAccount(provider.id, accountId);
+    return 'Opened in Terminal';
+  });
+
+  const copy = () => act(async () => {
+    await navigator.clipboard.writeText(await tauriAiAccountCommand(provider.id, accountId));
+    return 'Command copied';
+  });
+
   function reading(window: UsageWindow): string {
     const used = usedPercent(window);
     return used === null ? '—' : isSpent(window) ? 'Spent' : `${Math.round(used)}%`;
   }
 </script>
 
-<AccountLimits {account} {provider} {loading} class="usage-row w-full py-2">
+{#snippet actions()}
+  <Button variant="secondary" size="xs" onclick={() => void open()}>Open in Terminal</Button>
+  <Button variant="ghost" size="xs" onclick={() => void copy()}>Copy command</Button>
+  {#if note}<span class="min-w-0 truncate pl-1 text-caption text-muted-foreground" role="status" title={note}>{note}</span>{/if}
+{/snippet}
+
+<AccountLimits {account} {provider} {loading} actions={opens ? actions : undefined} class="usage-row w-full py-2">
   <span class="flex min-w-0 items-center gap-3">
     {#if !account.label}<ToolLogo names={[account.toolId, account.toolName]} size={20} />{/if}
     <span class="min-w-0">

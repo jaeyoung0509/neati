@@ -5,6 +5,8 @@
   import { projectCleanupStore } from '../../lib/stores/projectCleanup.svelte';
   import { settingsPageStore } from '../../lib/stores/settingsPage.svelte';
   import { worktreeStore as defaultStore, type WorktreeStore } from '../../lib/stores/worktrees.svelte';
+  import { taskFinishStore } from '../../lib/stores/taskFinish.svelte';
+  import { finishSummary } from '../../lib/utils/agentAftermath';
   import { formatBytes, formatTimeAgo } from '../../lib/utils/format';
   import { worktreeAgentLabel, worktreeStateDetail, worktreeStateLabel } from '../../lib/utils/worktrees';
   import AnimatedValue from '../../lib/components/AnimatedValue.svelte';
@@ -16,6 +18,7 @@
   import FloatBar from '../../lib/components/FloatBar.svelte';
   import InlineNotice from '../../lib/components/InlineNotice.svelte';
   import LoadingActionContent from '../../lib/components/LoadingActionContent.svelte';
+  import TaskFinishDialog from '../../lib/components/TaskFinishDialog.svelte';
   import ToolLogo from '../../lib/components/ToolLogo.svelte';
   import PruneScene from '../../lib/components/scenes/PruneScene.svelte';
 
@@ -57,6 +60,12 @@
     <span class="block truncate text-caption text-muted-foreground">
       {#if worktreeAgentLabel(item.agent)}{worktreeAgentLabel(item.agent)} · {/if}{item.branch ?? `detached at ${item.head}`}{#if item.last_activity} · {formatTimeAgo(item.last_activity)}{/if}
     </span>
+  </span>
+{/snippet}
+
+{#snippet finishAction(item: WorktreeItem)}
+  <span class="row-tools">
+    <Button variant="ghost" size="sm" disabled={busy} onclick={() => { if (store.inventory) void taskFinishStore.open(store.inventory.scan_id, item); }} aria-label={`Finish ${item.name}`} title="Stop what it left running, keep its sessions and delete its folder">Finish…</Button>
   </span>
 {/snippet}
 
@@ -103,6 +112,16 @@
     />
   {/if}
 
+  {#if taskFinishStore.outcome}
+    {@const { name, result } = taskFinishStore.outcome}
+    <InlineNotice
+      variant={result.problem ? 'warning' : 'success'}
+      title={result.problem ? `${name} is not finished yet` : `${name} is finished`}
+      message={finishSummary(result)}
+      onDismiss={() => (taskFinishStore.outcome = null)}
+    />
+  {/if}
+
   {#if store.forgotten !== null && store.forgotten > 0}
     <InlineNotice
       variant="success"
@@ -128,6 +147,7 @@
               <Checkbox class="h-8 w-6 shrink-0" checked={store.selectedIds.includes(item.id)} disabled={busy} onchange={() => store.toggle(item.id)} ariaLabel={`Select worktree ${item.name}`} />
               {@render facts(item)}
               <span class="shrink-0 text-body tabular-nums">{#if !item.measurement_complete}<span class="text-caption text-muted-foreground">at least </span>{/if}{formatBytes(item.allocated_bytes)}</span>
+              {@render finishAction(item)}
             </li>
           {/each}
         </ul>
@@ -143,6 +163,7 @@
               {@render facts(item)}
               <span class="shrink-0 text-right text-meta text-muted-foreground">{worktreeStateLabel(item.state)}</span>
               <span class="sr-only">{worktreeStateDetail(item, idleDays)}</span>
+              {@render finishAction(item)}
             </li>
           {/each}
         </ul>
@@ -218,3 +239,5 @@
     </div>
   </Dialog>
 {/if}
+
+<TaskFinishDialog onFinished={() => void store.scan()} />

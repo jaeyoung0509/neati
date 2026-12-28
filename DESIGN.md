@@ -348,8 +348,9 @@ wakes its friend. A reading that could not be taken says so.
 
 ### Caches and cleanup
 
-- Home cleans everything: caches, project build output and finished worktrees,
-  always through a review that names each unit. Caches cleans caches only.
+- Home cleans caches and project build output together, always through a review
+  that names each unit. Caches cleans caches only, and finished worktrees are
+  cleared on their own page.
 - Caches reads in task order: headline amount, freshness, the ready items with
   one mixed-state select-all, what needs you first (open apps, reviews, actions
   without an estimate), the kinds, closed details, then the floating action. The

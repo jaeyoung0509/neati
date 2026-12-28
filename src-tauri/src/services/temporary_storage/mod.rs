@@ -113,6 +113,18 @@ trait TemporaryUsePort: Send + Sync {
         environment: &PlatformEnvironment,
         path: &std::path::Path,
     ) -> TemporaryUsageObservation;
+    /// Scan-time verdicts only; review and removal ask per unit again.
+    fn observe_many(
+        &self,
+        environment: &PlatformEnvironment,
+        paths: &[PathBuf],
+        _cancel: &AtomicBool,
+    ) -> Vec<TemporaryUsageObservation> {
+        paths
+            .iter()
+            .map(|path| self.observe(environment, path))
+            .collect()
+    }
     fn remove_unit(
         &self,
         environment: &PlatformEnvironment,
@@ -130,6 +142,14 @@ impl TemporaryUsePort for NativeTemporaryUse {
         path: &std::path::Path,
     ) -> TemporaryUsageObservation {
         native::observe_temporary_use(environment, path)
+    }
+    fn observe_many(
+        &self,
+        environment: &PlatformEnvironment,
+        paths: &[PathBuf],
+        cancel: &AtomicBool,
+    ) -> Vec<TemporaryUsageObservation> {
+        native::observe_temporary_use_batch(environment, paths, cancel)
     }
     fn remove_unit(
         &self,
@@ -217,7 +237,7 @@ impl TemporaryStorageService {
                         sink.as_ref(),
                     );
                     if generations.load(Ordering::SeqCst) != generation {
-                        return Err("A newer temporary review superseded this scan.".into());
+                        return Err("A newer scan replaced this one.".into());
                     }
                     *inventory_store.lock().unwrap_or_else(|p| p.into_inner()) = Some(inventory);
                     sink.emit(TemporaryStorageEvent::Finished {
@@ -237,7 +257,7 @@ impl TemporaryStorageService {
         if self.scans.request(scan_id) {
             Ok(())
         } else {
-            Err("The temporary scan is no longer running.".into())
+            Err("This scan has already ended.".into())
         }
     }
 
@@ -260,7 +280,7 @@ impl TemporaryStorageService {
                             INVENTORY_TTL,
                         )
                 })
-                .ok_or("The temporary inventory expired, was cancelled or changed. Scan again.")?;
+                .ok_or("This list is out of date. Scan again.")?;
             selected_units(inventory, selected_ids)?
         };
         let environment = self.environment.clone();
@@ -270,12 +290,17 @@ impl TemporaryStorageService {
         let units = crate::blocking::run_blocking(
             move || {
                 let _permit = permit;
-            gate.run_read(|| {
-                let started = Instant::now();
-                units
+                gate.run_read(|| {
+                    let started = Instant::now();
+                    units
                         .into_iter()
-                    .map(|mut unit| {
-                        if started.elapsed() >= REVIEW_WORK_BUDGET { return Err("The bounded review planning budget was reached. Select fewer scopes and try again.".into()); }
+                        .map(|mut unit| {
+                            if started.elapsed() >= REVIEW_WORK_BUDGET {
+                                return Err(
+                                    "Checking these took too long. Choose fewer and try again."
+                                        .into(),
+                                );
+                            }
                             validate_unit(&environment, &unit, &AtomicBool::new(false))?;
                             unit.usage = use_port.observe(&environment, usage_scope(&unit));
                             require_usage(&unit, true)?;
@@ -290,15 +315,26 @@ impl TemporaryStorageService {
         .await?;
         let now = unix_timestamp();
         let preview = TemporaryReviewPreview {
-            id: uuid::Uuid::new_v4(), selected: units.iter().map(|unit| unit.option.clone()).collect(),
-            known_allocated_bytes: units.iter().filter_map(|unit| unit.option.allocated_bytes).fold(0u64, u64::saturating_add),
-            unknown_estimates: units.iter().filter(|unit| unit.option.allocated_bytes.is_none() || unit.option.partial).count(),
-            has_unknown_usage: units.iter().any(|unit| unit.usage.state == TemporaryUsageState::UnableToDetermine),
-            has_whole_folders: units.iter().any(|unit| unit.option.mode == TemporaryRemovalMode::WholeFolder),
+            id: uuid::Uuid::new_v4(),
+            selected: units.iter().map(|unit| unit.option.clone()).collect(),
+            known_allocated_bytes: units
+                .iter()
+                .filter_map(|unit| unit.option.allocated_bytes)
+                .fold(0u64, u64::saturating_add),
+            unknown_estimates: units
+                .iter()
+                .filter(|unit| unit.option.allocated_bytes.is_none() || unit.option.partial)
+                .count(),
+            has_unknown_usage: units
+                .iter()
+                .any(|unit| unit.usage.state == TemporaryUsageState::UnableToDetermine),
+            has_whole_folders: units
+                .iter()
+                .any(|unit| unit.option.mode == TemporaryRemovalMode::WholeFolder),
             expires_at: now.saturating_add(self.plans.ttl_seconds()),
-            warnings: vec!["No use detected does not establish abandonment or recoverability.".into(),
-                "Selected scopes are permanently deleted and cannot be restored from Trash. Whole folders may contain source, Git and session data. Removed bytes are not a measured free-space change.".into(),
-                "Allocation estimates stay separate from cache totals; distinct storage and free-space recovery are unverified.".into()],
+            warnings: vec![
+                "These are deleted permanently and cannot be restored from Trash.".into(),
+            ],
         };
         self.plans
             .insert(
@@ -360,10 +396,10 @@ impl TemporaryStorageService {
             .lock()
             .unwrap_or_else(|p| p.into_inner());
         if active.contains(&id) {
-            return Err("This temporary review is already executing.".into());
+            return Err("This is already being deleted.".into());
         }
         if active.len() >= super::cancellation::DEFAULT_MAX_ACTIVE_CANCELLATIONS {
-            return Err("Temporary execution admission is at its bounded capacity.".into());
+            return Err("Too many deletions are waiting. Try again in a moment.".into());
         }
         active.insert(id);
         let cancel = Arc::new(AtomicBool::new(false));
@@ -392,7 +428,7 @@ impl TemporaryStorageService {
 
 fn selected_units(inventory: &Inventory, ids: &[String]) -> Result<Vec<ReviewedUnit>, String> {
     if ids.is_empty() || ids.len() > native::MAX_TEMPORARY_UNITS {
-        return Err("Select a bounded set of temporary scopes first.".into());
+        return Err("Choose the folders to delete first.".into());
     }
     let mut seen = HashSet::new();
     let mut units: Vec<ReviewedUnit> = vec![];
@@ -403,7 +439,7 @@ fn selected_units(inventory: &Inventory, ids: &[String]) -> Result<Vec<ReviewedU
         let unit = inventory
             .units
             .get(id)
-            .ok_or("The temporary selection changed. Scan again.")?;
+            .ok_or("The list changed. Scan again.")?;
         if let Some(reason) = &unit.option.blocked_reason {
             return Err(reason.clone());
         }
@@ -411,9 +447,7 @@ fn selected_units(inventory: &Inventory, ids: &[String]) -> Result<Vec<ReviewedU
             unit.snapshot.path.starts_with(&other.snapshot.path)
                 || other.snapshot.path.starts_with(&unit.snapshot.path)
         }) {
-            return Err(
-                "A folder and its generated subtree overlap. Choose one scope per folder.".into(),
-            );
+            return Err("Choose either the whole folder or only its build output.".into());
         }
         units.push(unit.clone());
     }
@@ -430,8 +464,12 @@ fn usage_scope(unit: &ReviewedUnit) -> &std::path::Path {
 
 fn require_usage(unit: &ReviewedUnit, accept_unknown: bool) -> Result<(), String> {
     match unit.usage.state {
-        TemporaryUsageState::InUse => Err("Active use was detected. Stop the owner and scan again.".into()),
-        TemporaryUsageState::UnableToDetermine if unit.generated.is_some() || !accept_unknown => Err("Generated-only cleanup requires complete use observations. Review the whole temporary folder separately or scan again.".into()),
+        TemporaryUsageState::InUse => {
+            Err("A program is using this. Close it, then scan again.".into())
+        }
+        TemporaryUsageState::UnableToDetermine if unit.generated.is_some() || !accept_unknown => {
+            Err("neati could not tell whether this is in use. Scan again.".into())
+        }
         _ => Ok(()),
     }
 }
@@ -444,15 +482,15 @@ fn validate_unit(
     native::recheck_temporary_unit(environment, &unit.snapshot, cancel)?;
     if let Some(context) = &unit.generated {
         let project_identity = crate::large_files::identity_from_path(&context.project)
-            .ok_or("The generated artifact project changed")?;
+            .ok_or("The project around this changed")?;
         if !project_identity.same_entity(&context.project_identity) {
-            return Err("The generated artifact project changed.".into());
+            return Err("The project around this changed.".into());
         }
         let (kind, markers) = crate::developer_artifacts::temporary_generated_evidence(
             &context.project,
             &unit.snapshot.path,
         )
-        .ok_or("The generated artifact contract changed")?;
+        .ok_or("This no longer looks like build output")?;
         if kind != context.kind
             || markers.len() != context.markers.len()
             || context.markers.iter().any(|(path, identity)| {
@@ -460,7 +498,7 @@ fn validate_unit(
                     || crate::large_files::identity_from_path(path).as_ref() != Some(identity)
             })
         {
-            return Err("Generated artifact markers changed. Scan again.".into());
+            return Err("The project around this changed. Scan again.".into());
         }
         let ownership = neati_platform::artifact_ownership::probe_artifact_ownership(
             environment,
@@ -471,7 +509,7 @@ fn validate_unit(
         if !ownership.allows_cleanup() {
             return Err(ownership
                 .refusal_message()
-                .unwrap_or("Generated ownership is incomplete")
+                .unwrap_or("neati could not confirm this is build output")
                 .into());
         }
         native::recheck_temporary_unit(environment, &unit.snapshot, cancel)?;
@@ -498,17 +536,19 @@ fn execute_accepted(
     for mut unit in plan.units {
         let ready = (|| -> Result<(), String> {
             if started.elapsed() >= REVIEW_WORK_BUDGET {
-                return Err("Stopped at the bounded execution budget; this unit was kept. Scan again to review the remainder.".into());
+                return Err(
+                    "Deleting took too long, so this was kept. Scan again for the rest.".into(),
+                );
             }
             if cancel.load(Ordering::SeqCst) {
-                return Err("Stopped before this unit; it was kept.".into());
+                return Err("You stopped before this, so it was kept.".into());
             }
             validate_unit(environment, &unit, cancel)?;
             unit.usage = use_port.observe(environment, usage_scope(&unit));
             require_usage(&unit, plan.accept_unknown_usage)?;
             validate_unit(environment, &unit, cancel)?;
             if cancel.load(Ordering::SeqCst) {
-                return Err("Stopped before this unit; it was kept.".into());
+                return Err("You stopped before this, so it was kept.".into());
             }
             Ok(())
         })();
@@ -534,10 +574,7 @@ fn execute_accepted(
                 result.items.push(RemovalItemResult {
                     item_id: unit.option.id,
                     success: true,
-                    message: format!(
-                        "Permanently removed {}; actual free-space change was not measured.",
-                        unit.option.path
-                    ),
+                    message: format!("Deleted {}.", unit.option.path),
                 });
             }
             Err(message) => {

@@ -213,7 +213,7 @@
 
 {#if store.phase === 'confirming'}
   <Dialog onCancel={() => store.cancelReview()} size="md" tone="destructive" aria-labelledby="worktree-confirm-title">
-    <div class="space-y-4 p-5">
+    <div class="space-y-4">
       <h2 id="worktree-confirm-title" class="text-body font-medium">
         Remove {store.preview?.items.length ?? store.selectedItems.length} finished
         {(store.preview?.items.length ?? 0) === 1 ? 'worktree' : 'worktrees'}?

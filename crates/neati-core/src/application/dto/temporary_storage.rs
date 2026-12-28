@@ -29,6 +29,8 @@ pub struct TemporaryRemovalOption {
 pub struct TemporaryStorageItem {
     pub id: String,
     pub name: String,
+    /// The coding agent whose session left this folder (#599).
+    pub agent: Option<String>,
     pub path: String,
     #[serde(with = "crate::ipc_numeric::option_u64")]
     #[specta(type = Option<u64>)]
@@ -62,6 +64,11 @@ pub struct TemporaryStorageInventory {
     #[specta(type = u64)]
     pub observed_allocated_bytes: u64,
     pub unknown_estimates: usize,
+    /// Units too small to list one by one. Their bytes are in the total.
+    pub small_items: usize,
+    #[serde(with = "crate::ipc_numeric::u64")]
+    #[specta(type = u64)]
+    pub small_bytes: u64,
     pub partial: bool,
     pub physical_overlap: bool,
     pub cancelled: bool,
@@ -119,6 +126,7 @@ mod tests {
             items: vec![TemporaryStorageItem {
                 id: "unit".into(),
                 name: "unit".into(),
+                agent: None,
                 path: option.path.clone(),
                 logical_bytes: Some(100),
                 allocated_bytes: Some(4096),
@@ -140,6 +148,8 @@ mod tests {
             expires_at: 1023,
             observed_allocated_bytes: 4096,
             unknown_estimates: 0,
+            small_items: 0,
+            small_bytes: 0,
             partial: false,
             physical_overlap: false,
             cancelled: false,

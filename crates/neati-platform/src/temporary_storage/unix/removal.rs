@@ -253,9 +253,9 @@ pub(in crate::temporary_storage) fn remove_permanently_with_final_check(
             .metadata()
             .map_err(|_| "The staged unit could not be verified")?;
         if !identity(&meta).same_entity(reviewed.identity) {
-            return Err("The temporary target changed at the mutation boundary.".into());
+            return Err("This was replaced since the scan, so it was kept. Scan again.".into());
         }
-        let mut tree = Tree::new();
+        let mut tree = Tree::for_unit(reviewed.framework);
         tree.walk(
             &held,
             Path::new(""),
@@ -266,9 +266,10 @@ pub(in crate::temporary_storage) fn remove_permanently_with_final_check(
                 .ok_or("Current user unavailable")?,
             &AtomicBool::new(false),
         );
-        if tree.reason.is_some() || crate::digest_hex(tree.hash.finalize()) != reviewed.fingerprint
+        if tree.refusal().is_some()
+            || crate::digest_hex(tree.hash.finalize()) != reviewed.fingerprint
         {
-            return Err("The temporary unit changed at the mutation boundary. Scan again.".into());
+            return Err("This changed since the scan, so it was kept. Scan again.".into());
         }
         // Close our measurement handle before lsof; our own held file or
         // directory must not manufacture an active-owner observation.
@@ -288,18 +289,20 @@ pub(in crate::temporary_storage) fn remove_permanently_with_final_check(
         }
         let usage = final_probe(environment, &staged_path, &inspection_fds);
         if usage.state == TemporaryUsageState::InUse {
-            return Err("Active use was newly detected. Stop the owner and scan again.".into());
+            return Err(
+                "A program started using this, so it was kept. Close it, then scan again.".into(),
+            );
         }
         if usage.state == TemporaryUsageState::UnableToDetermine
             && (!accept_unknown_usage || final_owner_scope.is_some())
         {
             return Err(
-                "Use could not be determined at the final check. Review the uncertainty again."
+                "neati could no longer tell whether this is in use, so it was kept. Review it again."
                     .into(),
             );
         }
         let final_held = open_child(&stage, reviewed.path.file_name().unwrap(), false)?;
-        let mut final_tree = Tree::new();
+        let mut final_tree = Tree::for_unit(reviewed.framework);
         final_tree.walk(
             &final_held,
             Path::new(""),
@@ -310,12 +313,10 @@ pub(in crate::temporary_storage) fn remove_permanently_with_final_check(
                 .ok_or("Current user unavailable")?,
             &AtomicBool::new(false),
         );
-        if final_tree.reason.is_some()
+        if final_tree.refusal().is_some()
             || crate::digest_hex(final_tree.hash.finalize()) != reviewed.fingerprint
         {
-            return Err(
-                "The staged contents changed during the final use check. Scan again.".into(),
-            );
+            return Err("This changed during the last check, so it was kept. Scan again.".into());
         }
         if let Some((check_staged, check_metadata)) = final_provenance {
             // The final use probes may outlive an index-only ownership

@@ -424,15 +424,17 @@ to close them as Caches. A place that was never checked never reads as empty. A 
   to ordinary cleanup totals. Keep exact scope and rebuild consequences in
   the evidence disclosure. Follow
   [the framework removal contract](docs/FRAMEWORK_ARTIFACT_CONTRACT.md).
-- `Temporary folders`, a tab of Caches: a size-sorted bounded
-  inventory with nothing selected, exact whole-folder/generated-subtree scopes,
-  timestamps and three use states. `No use detected` never means abandoned.
-  Keep unknown sizes, partial coverage and shared physical storage visible;
-  these bytes stay separate from ready cache totals. One dialog confirms the
-  exact paths and required unknown-use/source-loss acknowledgements. New active
-  use or changed identity blocks the unit. Explain that descriptor staging precedes permanent deletion. Successful
-  deletion cannot be restored from Trash; a failed or partial operation reports
-  the location of remaining entries. Removed bytes do not establish free space.
+- `Temporary folders`, a tab of Caches: opening it reads the folders. Three
+  groups, in this order: what can be deleted (largest first, nothing selected),
+  what stays with its one reason, and what neati couldn't read, closed. A
+  session's scratch folder shows its agent's logo and project. Items under 1 MB
+  are one line with their count and size. Each row says when it was last used,
+  whether a program is using it and what it holds; "No program is using it"
+  never means abandoned, and the path and evidence sit in `Where it is`. These
+  bytes stay separate from cache totals. One dialog names the exact paths and
+  asks for the source-loss and unknown-use acknowledgements that apply. The same
+  dialog reports the result and the reason for each folder that stayed, then the
+  list is read again.
 - `Large Files`, `Applications`, `Disks`: searchable size-sorted files,
   installed-app rows with related data, and volume capacity. No invented
   disk-map engine.

@@ -45,6 +45,10 @@ impl TemporaryUsePort for FixtureUse {
     }
 }
 
+/// Large enough that a review lists it instead of only counting it.
+#[cfg(unix)]
+const LISTED: &[u8] = &[1; 2 << 20];
+
 #[cfg(unix)]
 fn fixture() -> (
     tempfile::TempDir,
@@ -59,7 +63,7 @@ fn fixture() -> (
     let unit = root.join("unclassified-worktree");
     std::fs::create_dir_all(unit.join(".git")).unwrap();
     std::fs::create_dir_all(&trash).unwrap();
-    std::fs::write(unit.join("payload"), b"unpublished fixture").unwrap();
+    std::fs::write(unit.join("payload"), LISTED).unwrap();
     let environment = PlatformEnvironment::simulated(neati_platform::PathFlavor::Posix)
         .with_platform(PlatformKind::Macos)
         .with_temp_dir(&root)
@@ -159,7 +163,7 @@ async fn fresh_positive_use_blocks_even_explicit_unknown_consent() {
     let outcome = service.execute(preview.id, consent()).await.unwrap();
     assert_eq!(outcome.skipped_count, 1);
     assert_eq!(outcome.removed_count, 0);
-    assert!(outcome.items[0].message.contains("Active use"));
+    assert!(outcome.items[0].message.contains("using this"));
     assert!(unit.exists());
     assert!(port.moves.lock().unwrap().is_empty());
 }
@@ -170,7 +174,7 @@ async fn duplicate_execution_cannot_replace_the_active_stop_signal() {
     let (_directory, unit, service, port) = fixture();
     let second = unit.parent().unwrap().join("second-unit");
     std::fs::create_dir(&second).unwrap();
-    std::fs::write(second.join("payload"), b"remaining").unwrap();
+    std::fs::write(second.join("payload"), LISTED).unwrap();
     let service = Arc::new(service);
     let inventory = service
         .scan(Arc::new(|_: TemporaryStorageEvent| {}))
@@ -196,7 +200,7 @@ async fn duplicate_execution_cannot_replace_the_active_stop_signal() {
         .unwrap()
         .unwrap();
     let duplicate = service.execute(id, consent()).await.unwrap_err();
-    assert!(duplicate.contains("already executing"));
+    assert!(duplicate.contains("already being deleted"));
     service.cancel_execution(id).unwrap();
     release.send(()).unwrap();
     let outcome = first.await.unwrap().unwrap();
@@ -221,7 +225,7 @@ fn separate_hard_link_units_keep_distinct_operations_and_qualified_totals() {
     let (_directory, unit, service, port) = fixture();
     let first = unit.parent().unwrap().join("first-file");
     let second = unit.parent().unwrap().join("second-file");
-    std::fs::write(&first, b"shared physical fixture").unwrap();
+    std::fs::write(&first, LISTED).unwrap();
     std::fs::hard_link(&first, &second).unwrap();
     let (observed, inventory) = scan_inventory(
         &service.environment,
@@ -355,4 +359,56 @@ async fn unsupported_platform_returns_unavailable_not_successful_empty_support()
         .prepare(&result.scan_id, &["forged".into()])
         .await
         .is_err());
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn an_agent_session_is_offered_alone_and_only_after_a_quiet_day() {
+    let (_directory, unit, service, _) = fixture();
+    let root = unit.parent().unwrap();
+    std::fs::write(root.join("note"), b"small").unwrap();
+    let agent = root.join(format!(
+        "claude-{}",
+        service.environment.current_user_id().unwrap()
+    ));
+    let sessions = agent.join("s");
+    let (old, live) = (sessions.join("111111111111"), sessions.join("222222222222"));
+    for session in [&old, &live] {
+        std::fs::create_dir_all(session).unwrap();
+        std::fs::write(session.join("scratch"), LISTED).unwrap();
+    }
+    std::fs::create_dir(agent.join("shared")).unwrap();
+    std::fs::write(agent.join("shared/tool"), LISTED).unwrap();
+    let inventory = service
+        .scan(Arc::new(|_: TemporaryStorageEvent| {}))
+        .await
+        .unwrap();
+    let item = |path: &Path| {
+        inventory
+            .items
+            .iter()
+            .find(|item| Path::new(&item.path) == path)
+            .unwrap_or_else(|| panic!("{} is listed", path.display()))
+    };
+    // Just written, so both sessions may still be open.
+    for session in [&old, &live] {
+        assert_eq!(item(session).agent.as_deref(), Some("Claude Code"));
+        assert!(!item(session).selected_by_default);
+        let refusal = item(session).options[0].blocked_reason.clone().unwrap();
+        assert!(refusal.contains("last day"), "{refusal}");
+        assert!(service
+            .prepare(&inventory.scan_id, &[item(session).options[0].id.clone()])
+            .await
+            .is_err());
+    }
+    let shared = item(&agent.join("shared"));
+    assert_eq!(shared.agent, None);
+    assert!(shared.options[0].blocked_reason.is_some());
+    assert!(inventory
+        .items
+        .iter()
+        .all(|item| Path::new(&item.path) != agent));
+    // The small file is counted with its bytes instead of listed.
+    assert_eq!(inventory.small_items, 1);
+    assert!(inventory.observed_allocated_bytes >= inventory.small_bytes);
 }

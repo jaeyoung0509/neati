@@ -4,9 +4,10 @@ use super::*;
 pub fn unknown_usage(reason: impl Into<String>) -> TemporaryUsageObservation {
     TemporaryUsageObservation {
         state: TemporaryUsageState::UnableToDetermine,
-        observed_at: unix_timestamp(), probe: "Open files, working directories and held build locks".into(),
+        observed_at: unix_timestamp(),
+        probe: "Open files, working directories and held build locks".into(),
         evidence: vec![reason.into()],
-        limitation: "Missing evidence is not an idle verdict. Absence of detected use does not establish abandonment or recoverability.".into(),
+        limitation: "Without an answer, neati treats this as possibly in use.".into(),
     }
 }
 
@@ -15,6 +16,46 @@ pub fn observe_temporary_use(
     path: &Path,
 ) -> TemporaryUsageObservation {
     observe_with_inspection_handles(environment, path, &[])
+}
+
+/// One verdict per path from as few `lsof` runs as possible, for a scan only.
+/// Planning and removal keep the fresh single-unit observation above.
+pub fn observe_temporary_use_batch(
+    environment: &PlatformEnvironment,
+    paths: &[PathBuf],
+    cancel: &AtomicBool,
+) -> Vec<TemporaryUsageObservation> {
+    use crate::open_files::{observe_open_files_batch, OpenFileState};
+    if environment.platform() != PlatformKind::Macos {
+        return paths
+            .iter()
+            .map(|path| observe_temporary_use(environment, path))
+            .collect();
+    }
+    let cancelled = || cancel.load(std::sync::atomic::Ordering::Relaxed);
+    paths
+        .iter()
+        .zip(observe_open_files_batch(paths, &cancelled))
+        .map(|(path, state)| match state {
+            OpenFileState::Idle => no_use_detected(),
+            // Asked again on its own, because this answer names the program.
+            OpenFileState::InUse => observe_temporary_use(environment, path),
+            OpenFileState::Unknown => {
+                unknown_usage("neati could not check whether a program is using this.")
+            }
+        })
+        .collect()
+}
+
+fn no_use_detected() -> TemporaryUsageObservation {
+    #[cfg(any(test, target_os = "macos"))]
+    {
+        classify_usage_with_inspection_handles(Some(1), b"", b"", None, &[])
+    }
+    #[cfg(not(any(test, target_os = "macos")))]
+    {
+        unknown_usage("The macOS use adapter cannot run on this host.")
+    }
 }
 
 pub(super) fn observe_with_inspection_handles(
@@ -174,15 +215,15 @@ pub(super) fn classify_usage_with_inspection_handles(
         return unknown_usage("The use probe exceeded its output budget.");
     }
     if state == TemporaryUsageState::NoUseDetected {
-        evidence.push("The completed lsof probe detected no open file, working directory or held build lock in this unit.".into());
+        evidence.push("No program has a file open here or is working in this folder.".into());
     } else if state == TemporaryUsageState::UnableToDetermine {
-        evidence.push("The probe was unsupported, incomplete or unsuccessful; no negative use verdict was established.".into());
+        evidence.push("The check did not finish, so this may be in use.".into());
     }
     if !stderr.is_empty() {
-        evidence.push("The probe reported incomplete coverage or an access failure.".into());
+        evidence.push("The check could not see everything.".into());
     }
     TemporaryUsageObservation {
         state, observed_at: unix_timestamp(), probe: "macOS lsof · 3-second budget".into(), evidence,
-        limitation: "No use detected is an observation, not proof that a folder is abandoned. A future session may still need it; unpublished work and recovery were not verified.".into(),
+        limitation: "This is what was true a moment ago, not proof that nobody needs the folder. A session you resume later may look for it.".into(),
     }
 }

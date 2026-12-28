@@ -14,13 +14,18 @@ use neati_core::domain::identity::FileIdentity;
 use neati_core::domain::platform::PlatformKind;
 use neati_core::domain::storage::{TemporaryContentKind, TemporaryUsageState};
 
+/// Units one review lists and one plan may hold.
 pub const MAX_TEMPORARY_UNITS: usize = 512;
+/// Entries of the temporary roots one scan looks at. A development Mac had
+/// 3,173, nearly all of them tiny (#599).
+#[cfg(unix)]
+const MAX_ROOT_ENTRIES: usize = 16_384;
 #[cfg(unix)]
 const MAX_UNIT_ENTRIES: usize = 250_000;
 #[cfg(unix)]
 const MAX_UNIT_DEPTH: usize = 96;
 #[cfg(unix)]
-const UNIT_TIME: Duration = Duration::from_secs(5);
+const UNIT_TIME: Duration = Duration::from_secs(20);
 
 #[derive(Debug, Clone)]
 pub struct TemporaryUnitSnapshot {
@@ -43,17 +48,43 @@ pub struct TemporaryUnitSnapshot {
 
 mod usage;
 use usage::observe_with_inspection_handles;
-pub use usage::{observe_temporary_use, unknown_usage};
+pub use usage::{observe_temporary_use, observe_temporary_use_batch, unknown_usage};
 #[cfg(test)]
 mod tests;
 #[cfg(unix)]
 mod unix;
 
-/// Direct children only. Aliased roots are deduplicated by stable identity;
-/// nested stated roots are omitted from the root list to avoid double counting.
-pub fn enumerate_temporary_units(
-    environment: &PlatformEnvironment,
-) -> (Vec<(PathBuf, PathBuf)>, Vec<String>, bool) {
+/// What a candidate is, which decides whether it can ever be removed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TemporaryCandidateKind {
+    /// A direct child of a temporary root.
+    Direct,
+    /// The scratch folder of one coding-agent session (#599).
+    AgentSession,
+    /// Files every session of that agent shares. Observed, never offered.
+    AgentShared,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TemporaryCandidate {
+    pub root: PathBuf,
+    pub path: PathBuf,
+    pub kind: TemporaryCandidateKind,
+}
+
+#[derive(Debug, Default)]
+pub struct TemporaryCandidates {
+    pub units: Vec<TemporaryCandidate>,
+    /// Sockets, pipes and links directly in a root. They hold no bytes.
+    pub without_bytes: usize,
+    pub notes: Vec<String>,
+    pub partial: bool,
+}
+
+/// Direct children, except that an agent's shared scratch folder is listed one
+/// session at a time. Aliased roots are deduplicated by stable identity; nested
+/// stated roots are omitted from the root list to avoid double counting.
+pub fn enumerate_temporary_units(environment: &PlatformEnvironment) -> TemporaryCandidates {
     #[cfg(unix)]
     {
         unix::enumerate(environment)
@@ -61,11 +92,10 @@ pub fn enumerate_temporary_units(
     #[cfg(not(unix))]
     {
         let _ = environment;
-        (
-            vec![],
-            vec!["Temporary review is unavailable on this host.".into()],
-            false,
-        )
+        TemporaryCandidates {
+            notes: vec!["Temporary review is unavailable on this host.".into()],
+            ..TemporaryCandidates::default()
+        }
     }
 }
 
@@ -126,7 +156,7 @@ pub fn recheck_temporary_unit(
         || current.changed_at != reviewed.changed_at
         || current.fingerprint != reviewed.fingerprint
     {
-        return Err("The reviewed target or its contents changed. Stop and scan again.".into());
+        return Err("This changed since the scan, so it was kept. Scan again.".into());
     }
     Ok(current)
 }

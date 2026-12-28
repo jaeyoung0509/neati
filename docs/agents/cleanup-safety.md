@@ -71,6 +71,14 @@ Part of the [engineering guide](../../AGENTS.md). Read before changing scanning,
   consent, current-user ownership, no-follow identity checks and fresh usage.
   Positive use always blocks. This usage exception never extends to ordinary
   cleanup or generated-only Developer Artifacts.
+- In that review a coding agent's own temporary folder is opened one level
+  (#599): `claude-<uid>`, only when it is private to and owned by the current
+  user. Each session folder in it is one unit, blocked while it was active in
+  the last day; everything else in it is shared between sessions and stays. A
+  link inside a whole unit is recorded by its own metadata and target text,
+  never followed, and removed as itself. A socket or pipe refuses the unit but
+  not its measurement. A scan may read open files for all units in one batch;
+  preparing and deleting always probe each unit again.
 - Do not follow symlinks. Apply blacklist, signature-scope, and TOCTOU checks
   before deletion and at every recursive entry. Fully measured, idle `Safe`
   and `Rebuild` caches are selected by default. Cleaning is an explicit user

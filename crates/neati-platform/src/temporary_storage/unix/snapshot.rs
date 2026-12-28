@@ -59,7 +59,7 @@ pub(in crate::temporary_storage) fn snapshot(
                     .map_err(|_| "The reviewed ancestor could not be inspected")?;
                 if meta.uid() != uid || meta.mode() & 0o022 != 0 {
                     return Err(
-                        "A temporary-unit ancestor is foreign-owned or writable by another user."
+                        "The folder around this one belongs to, or can be changed by, another user."
                             .into(),
                     );
                 }
@@ -81,14 +81,14 @@ pub(in crate::temporary_storage) fn snapshot(
             result.root_identity = identity(&parent_meta);
             result.identity = identity(&child_meta);
             result.changed_at = Some((child_meta.ctime(), child_meta.ctime_nsec()));
-            let mut tree = Tree::new();
+            let mut tree = Tree::for_unit(framework);
             tree.walk(&child, Path::new(""), 0, parent_meta.dev(), uid, cancel);
             result.logical_bytes = (tree.entries > 0).then_some(tree.logical);
             result.allocated_bytes = (tree.entries > 0).then_some(tree.allocated);
             result.physical_overlap = tree.physical_overlap;
             result.newest_activity = (tree.newest != 0).then_some(tree.newest);
             result.partial = tree.reason.is_some();
-            result.blocked_reason = tree.reason;
+            result.blocked_reason = tree.refusal();
             result.fingerprint = crate::digest_hex(tree.hash.finalize());
             if tree.build {
                 result.contents.push(TemporaryContentKind::BuildOutput);

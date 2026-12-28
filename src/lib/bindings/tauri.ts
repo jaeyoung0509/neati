@@ -5337,6 +5337,9 @@ export type TemporaryStorageInventory_Deserialize = {
 	expires_at: number,
 	observed_allocated_bytes: number,
 	unknown_estimates: number,
+	/**  Units too small to list one by one. Their bytes are in the total. */
+	small_items: number,
+	small_bytes: number,
 	partial: boolean,
 	physical_overlap: boolean,
 	cancelled: boolean,
@@ -5353,6 +5356,9 @@ export type TemporaryStorageInventory_Serialize = {
 	expires_at: number,
 	observed_allocated_bytes: number,
 	unknown_estimates: number,
+	/**  Units too small to list one by one. Their bytes are in the total. */
+	small_items: number,
+	small_bytes: number,
 	partial: boolean,
 	physical_overlap: boolean,
 	cancelled: boolean,
@@ -5366,6 +5372,8 @@ export type TemporaryStorageItem = TemporaryStorageItem_Serialize | TemporarySto
 export type TemporaryStorageItem_Deserialize = {
 	id: string,
 	name: string,
+	/**  The coding agent whose session left this folder (#599). */
+	agent: string | null,
 	path: string,
 	logical_bytes: number | null,
 	allocated_bytes: number | null,
@@ -5381,6 +5389,8 @@ export type TemporaryStorageItem_Deserialize = {
 export type TemporaryStorageItem_Serialize = {
 	id: string,
 	name: string,
+	/**  The coding agent whose session left this folder (#599). */
+	agent: string | null,
 	path: string,
 	logical_bytes: number | null,
 	allocated_bytes: number | null,

@@ -35,11 +35,43 @@ fn open_child(parent: &File, name: &std::ffi::OsStr, directory: bool) -> Result<
         | if directory { libc::O_DIRECTORY } else { 0 };
     let fd = unsafe { libc::openat(parent.as_raw_fd(), name.as_ptr(), flags) };
     if fd < 0 {
-        return Err(
-            "The unit contains an inaccessible entry, link or unsupported special file.".into(),
-        );
+        return Err("neati could not open everything in this folder.".into());
     }
     Ok(unsafe { File::from_raw_fd(fd) })
+}
+
+/// The entry itself, never what a link points to.
+fn entry_status(parent: &File, name: &std::ffi::OsStr) -> Result<libc::stat, String> {
+    let name = CString::new(name.as_bytes()).map_err(|_| "Invalid temporary-unit name")?;
+    let mut status = std::mem::MaybeUninit::<libc::stat>::uninit();
+    let found = unsafe {
+        libc::fstatat(
+            parent.as_raw_fd(),
+            name.as_ptr(),
+            status.as_mut_ptr(),
+            libc::AT_SYMLINK_NOFOLLOW,
+        )
+    };
+    if found != 0 {
+        return Err("Entry metadata could not be verified.".into());
+    }
+    Ok(unsafe { status.assume_init() })
+}
+
+fn link_target(parent: &File, name: &std::ffi::OsStr) -> Result<Vec<u8>, String> {
+    let name = CString::new(name.as_bytes()).map_err(|_| "Invalid temporary-unit name")?;
+    let mut target = vec![0u8; libc::PATH_MAX as usize];
+    let length = unsafe {
+        libc::readlinkat(
+            parent.as_raw_fd(),
+            name.as_ptr(),
+            target.as_mut_ptr().cast(),
+            target.len(),
+        )
+    };
+    let length = usize::try_from(length).map_err(|_| "A link could not be read.")?;
+    target.truncate(length);
+    Ok(target)
 }
 
 fn open_root(path: &Path) -> Result<File, String> {

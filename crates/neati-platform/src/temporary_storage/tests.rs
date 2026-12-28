@@ -151,10 +151,151 @@ fn temporary_boundaries_refuse_roots_links_foreign_ownership_and_cancelled_estim
     assert!(cancelled.partial);
     assert_eq!(cancelled.allocated_bytes, None);
     symlink(fixture.path().join("outside"), unit.join("link")).unwrap();
-    assert!(snapshot_temporary_unit(&env, &root, &unit, &cancel)
-        .blocked_reason
-        .is_some());
     assert!(recheck_temporary_unit(&env, &clean, &cancel).is_err());
+    // The unit itself may never be a link.
+    symlink(&unit, root.join("alias")).unwrap();
+    assert!(
+        snapshot_temporary_unit(&env, &root, &root.join("alias"), &cancel)
+            .blocked_reason
+            .is_some()
+    );
+}
+
+/// #599: scratch folders hold links into the person's projects. They are
+/// recorded as themselves, and changing one revokes the review.
+#[cfg(unix)]
+#[test]
+fn a_nested_link_is_recorded_without_following_it() {
+    use std::os::unix::fs::symlink;
+    let fixture = tempfile::tempdir().unwrap();
+    let root = fixture.path().canonicalize().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    std::fs::write(outside.path().join("source"), vec![7; 64 * 1024]).unwrap();
+    let unit = root.join("scratch");
+    std::fs::create_dir(&unit).unwrap();
+    std::fs::write(unit.join("payload"), b"fixture").unwrap();
+    symlink(outside.path(), unit.join("project")).unwrap();
+    let env = fixture_environment(&root);
+    let cancel = AtomicBool::new(false);
+    let reviewed = snapshot_temporary_unit(&env, &root, &unit, &cancel);
+    assert_eq!(reviewed.blocked_reason, None);
+    assert!(!reviewed.partial);
+    let link_bytes = outside.path().as_os_str().len() as u64;
+    assert_eq!(reviewed.logical_bytes, Some(7 + link_bytes));
+    assert!(recheck_temporary_unit(&env, &reviewed, &cancel).is_ok());
+
+    std::fs::write(outside.path().join("later"), b"not part of the unit").unwrap();
+    assert!(recheck_temporary_unit(&env, &reviewed, &cancel).is_ok());
+    std::fs::remove_file(unit.join("project")).unwrap();
+    symlink("elsewhere", unit.join("project")).unwrap();
+    assert!(recheck_temporary_unit(&env, &reviewed, &cancel).is_err());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_socket_refuses_the_unit_but_not_its_measurement() {
+    let fixture = tempfile::tempdir().unwrap();
+    let root = fixture.path().canonicalize().unwrap();
+    let unit = root.join("u");
+    std::fs::create_dir(&unit).unwrap();
+    let _listener = std::os::unix::net::UnixListener::bind(unit.join("a")).unwrap();
+    std::fs::write(unit.join("payload"), vec![1; 8192]).unwrap();
+    let env = fixture_environment(&root);
+    let snapshot = snapshot_temporary_unit(&env, &root, &unit, &AtomicBool::new(false));
+    assert!(!snapshot.partial);
+    assert_eq!(snapshot.logical_bytes, Some(8192));
+    assert!(snapshot.blocked_reason.unwrap().contains("socket"));
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn removing_a_unit_with_links_leaves_what_they_point_to() {
+    use std::os::unix::fs::symlink;
+    let fixture = tempfile::tempdir().unwrap();
+    let root = fixture.path().canonicalize().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    std::fs::write(outside.path().join("source"), b"keep").unwrap();
+    let unit = root.join("scratch");
+    std::fs::create_dir(&unit).unwrap();
+    symlink(outside.path(), unit.join("project")).unwrap();
+    symlink(outside.path().join("source"), unit.join("file")).unwrap();
+    symlink("missing", unit.join("dangling")).unwrap();
+    let env = fixture_environment(&root);
+    let reviewed = snapshot_temporary_unit(&env, &root, &unit, &AtomicBool::new(false));
+    unix::remove_permanently_with_probe(
+        &env,
+        &reviewed,
+        false,
+        None,
+        &crate::NativeRemovalBackend,
+        &|_, _, _| classify_usage(Some(1), b"", b""),
+    )
+    .unwrap();
+    assert!(!unit.exists());
+    assert_eq!(
+        std::fs::read(outside.path().join("source")).unwrap(),
+        b"keep"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn an_agent_scratch_folder_is_listed_one_session_at_a_time() {
+    use std::os::unix::fs::{symlink, PermissionsExt};
+    let fixture = tempfile::tempdir().unwrap();
+    let root = fixture.path().canonicalize().unwrap();
+    let env = fixture_environment(&root);
+    let agent = root.join(format!("claude-{}", env.current_user_id().unwrap()));
+    let session = "-Users-me-app/01e1d353-e9f0-4515-98d2-088f0a89f48b";
+    for folder in [
+        session,
+        "-Users-me-app/notes",
+        "s/969596447846",
+        "bundled/2.1",
+    ] {
+        std::fs::create_dir_all(agent.join(folder)).unwrap();
+    }
+    std::fs::write(agent.join("state.json"), b"{}").unwrap();
+    std::fs::create_dir(root.join("build")).unwrap();
+    std::fs::create_dir(root.join("claude-1")).unwrap();
+    symlink("build", root.join("link")).unwrap();
+    std::fs::set_permissions(&agent, std::fs::Permissions::from_mode(0o700)).unwrap();
+
+    let listed = |found: &TemporaryCandidates| {
+        let mut units = found
+            .units
+            .iter()
+            .map(|unit| {
+                assert_eq!(unit.root, root);
+                let path = unit.path.strip_prefix(&root).unwrap();
+                (path.to_string_lossy().into_owned(), unit.kind)
+            })
+            .collect::<Vec<_>>();
+        units.sort_by(|a, b| a.0.cmp(&b.0));
+        units
+    };
+    let name = agent.file_name().unwrap().to_string_lossy().into_owned();
+    let found = enumerate_temporary_units(&env);
+    assert!(!found.partial, "{:?}", found.notes);
+    assert_eq!(found.without_bytes, 1);
+    use TemporaryCandidateKind::*;
+    let mut expected = vec![
+        (format!("{name}/{session}"), AgentSession),
+        (format!("{name}/-Users-me-app/notes"), AgentShared),
+        (format!("{name}/s/969596447846"), AgentSession),
+        (format!("{name}/bundled"), AgentShared),
+        (format!("{name}/state.json"), AgentShared),
+        ("build".into(), Direct),
+        ("claude-1".into(), Direct),
+    ];
+    expected.sort_by(|a, b| a.0.cmp(&b.0));
+    assert_eq!(listed(&found), expected);
+
+    // A folder another user could write to is never opened as sessions.
+    std::fs::set_permissions(&agent, std::fs::Permissions::from_mode(0o777)).unwrap();
+    let units = listed(&enumerate_temporary_units(&env));
+    assert!(units.contains(&(name, Direct)));
+    assert!(units.iter().all(|(_, kind)| *kind == Direct));
 }
 
 #[cfg(unix)]

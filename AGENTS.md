@@ -254,6 +254,16 @@ safety conventions below when changing neati.
   references narrow that set, and an unknown reference refuses the whole run.
   Without `--yes` it is a preview unless a person answers the terminal prompt;
   `--json` without `--yes` never removes.
+- `neati ui` (#582) is the full-screen interface in `cli/ui`, built on ratatui.
+  It receives `CleanUseCase` and `InsightQueries` only, takes no path, and
+  removes nothing outside the one-button set. The confirmation is drawn from a
+  frozen `CleanPreview` and `y` executes that same value, once; `state.rs` is
+  pure and holds every rule about when that may happen. It refuses without a
+  terminal on stdin and stdout. Nothing polls: the loop sleeps on one channel,
+  and a one-second clock runs only during a scan or a removal. Every way out,
+  including a panic and a signal, restores the terminal through `terminal.rs`.
+  Show every state as text as well as colour, and pass every name from the disk
+  through `text::clean`.
 - Removal in reviewed workflows (Large Files, App Uninstaller, Temporary
   Folders, home Trash, Docker, local models, memory and port actions, Keep
   Awake) stays app-only until each gets its own CLI confirmation design in

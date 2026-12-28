@@ -24,6 +24,7 @@ pub mod skill;
 mod system;
 #[cfg(test)]
 mod tests;
+mod ui;
 
 use std::sync::Arc;
 
@@ -51,6 +52,7 @@ COMMANDS:
       --skip REF      Leave these references out
       --folder PATH   Include this project folder for this run
       --caches-only | --projects-only
+  ui                  Choose and clean in a full-screen terminal interface
   large-files [--min-size 500M] [--root downloads|desktop|documents|movies] [--installers]
                       Large files, read-only (remove them in the app)
   apps                Installed apps by size, read-only
@@ -242,6 +244,7 @@ fn dispatch(
             json,
         }
         .run(options),
+        Command::Ui => ui::run(ports.clean.clone(), ports.insights.clone(), home),
         Command::Help
         | Command::Version
         | Command::Doctor
@@ -266,6 +269,7 @@ fn command_name(command: &Command) -> &'static str {
         Command::Apps => "apps",
         Command::Docker => "docker",
         Command::Clean(_) => "clean",
+        Command::Ui => "ui",
         Command::Ports => "ports",
         Command::Ai { .. } => "ai",
         Command::History => "history",

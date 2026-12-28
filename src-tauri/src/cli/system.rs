@@ -148,7 +148,7 @@ pub fn history(insights: &dyn InsightQueries, json: bool) -> Result<i32, String>
     Ok(0)
 }
 
-fn pressure_label(pressure: MemoryPressure) -> &'static str {
+pub(super) fn pressure_label(pressure: MemoryPressure) -> &'static str {
     match pressure {
         MemoryPressure::Normal => "normal",
         MemoryPressure::Warning => "elevated",

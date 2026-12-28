@@ -88,6 +88,9 @@ with `--folder ~/code` on both the preview and the `--yes` run. To remember it,
   models and the Trash stays in the app. The CLI can list large files, apps
   and Docker data so you can point the user at them; never delete them
   yourself.
+- Never start `neati ui`. It is a full-screen interface for a person, and its
+  confirmation is theirs to answer. Suggest it when the user wants to pick
+  items themselves.
 - Do not run `clean` repeatedly to "make sure". Preview once, remove once.
 - neati only lists dev servers (`ports`); it does not stop them from the CLI.
 - You cannot stop leftovers: `neati leftovers stop` asks a person at the

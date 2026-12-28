@@ -21,11 +21,11 @@ export const DEFAULT_SHARE_TERMS: ShareTerms = { reach: 'local_network', lifetim
 export const SHARE_REACH: Record<ShareReach, { label: string; detail: string }> = {
   local_network: {
     label: 'People on this network',
-    detail: 'Works for devices on the same Wi-Fi or cable network. Files travel unencrypted, so use it on a network you trust.',
+    detail: 'On the same Wi-Fi or cable. Files travel unencrypted, so only on a network you trust.',
   },
   public: {
     label: 'Anyone with the link',
-    detail: "Opens a temporary public address through Cloudflare's free test tunnel, using the cloudflared you installed.",
+    detail: "From anywhere, through Cloudflare's free test tunnel.",
   },
 };
 
@@ -43,7 +43,7 @@ export function downloadsLabel(count: number): string {
 
 export function warningLabel(warning: ShareFileWarning): string {
   const parts: string[] = [];
-  if (warning.credential_name) parts.push('the name suggests a key or password file');
+  if (warning.credential_name) parts.push('looks like a key or password file');
   if (warning.likely_secrets > 0) {
     parts.push(`${warning.likely_secrets} likely ${warning.likely_secrets === 1 ? 'secret' : 'secrets'} inside`);
   }

@@ -25,7 +25,6 @@
   import ByteValue from '../../lib/components/ByteValue.svelte';
   import Checkbox from '../../lib/components/Checkbox.svelte';
   import Dialog from '../../lib/components/Dialog.svelte';
-  import EmptyState from '../../lib/components/EmptyState.svelte';
   import FloatBar from '../../lib/components/FloatBar.svelte';
   import InlineNotice from '../../lib/components/InlineNotice.svelte';
   import LoadingActionContent from '../../lib/components/LoadingActionContent.svelte';
@@ -72,10 +71,10 @@
     if (active) return `${fileCount(active.files.length)} shared, ${timeLeftLabel(active.seconds_left).toLowerCase()}`;
     if (starting) return 'Opening the link';
     if (selection && selection.files.length > 0) return `${fileCount(selection.files.length)} ready to send`;
-    return 'Nothing is shared';
+    return 'Send files with a link';
   });
   let subtitle = $derived.by(() => {
-    if (!active) return 'Give someone a link to files on this Mac. The link ends by itself, and nothing is open until you start a share.';
+    if (!active) return 'The link ends by itself. Nothing on this Mac is open until you start it.';
     const who = active.terms.reach === 'public' ? 'Anyone with the link can download them.' : 'Anyone on this network with the link can download them.';
     return active.transfers > 0 ? `${who} ${active.transfers} sending now.` : who;
   });
@@ -155,7 +154,7 @@
       <h2 id="share-link-title" class="text-body">The link</h2>
       <p class="inset-surface select-all break-all px-3.5 py-2.5" data-share-link>{active.url}</p>
       <p class="max-w-prose text-meta text-muted-foreground">
-        Keep this Mac awake and neati open: closing the lid or quitting breaks the link.
+        Keep this Mac awake and neati open. Closing the lid or quitting breaks the link.
         {#if active.terms.reach === 'public'}
           A new public address can take a few minutes to work everywhere.
         {:else}
@@ -169,7 +168,7 @@
           <div class="min-w-0 flex-1">
             <p class="break-words">{file.name}</p>
             <p class="text-meta text-muted-foreground tabular-nums">
-              {file.started} of {active.terms.max_downloads} downloads started · {file.completed} sent in full
+              {file.started} of {active.terms.max_downloads} downloads used{file.completed > 0 ? ` · ${file.completed} finished` : ''}
             </p>
           </div>
           {#if file.changed}
@@ -197,12 +196,12 @@
       <Button variant="secondary" size="lg" onclick={() => void share.stop()}>Stop</Button>
     </FloatBar>
   {:else if !selection}
-    <EmptyState
-      title={share.step === 'choosing' ? 'Waiting for the file dialog…' : 'Choose files to send'}
-      description="Up to 20 files. Folders have to be compressed first."
-      actionLabel={share.step === 'choosing' ? undefined : 'Choose files…'}
-      onAction={() => void share.choose()}
-    />
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+      <Button size="lg" disabled={share.step === 'choosing'} onclick={() => void share.choose()}>
+        <LoadingActionContent busy={share.step === 'choosing'} busyLabel="Choosing…">Choose files…</LoadingActionContent>
+      </Button>
+      <p class="text-meta text-muted-foreground">Up to 20. Compress a folder first.</p>
+    </div>
   {:else}
     <section class="space-y-2.5" aria-label="Picked files">
       {#if selection.files.length > 0}{@render fileList(selection.files, 'Files to share')}{/if}
@@ -232,7 +231,7 @@
                 <span class="block">{SHARE_REACH[choice.reach].label}</span>
                 <span class="block text-meta text-muted-foreground">{SHARE_REACH[choice.reach].detail}</span>
               </span>
-              {#if !choice.ready}<Badge variant="warning">Unavailable</Badge>{/if}
+              {#if !choice.ready}<span class="shrink-0 text-meta text-muted-foreground">{choice.reach === 'public' ? 'Needs cloudflared' : 'No network'}</span>{/if}
             </label>
           {/each}
         </div>
@@ -245,7 +244,7 @@
           <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-3 inset-surface p-3.5 text-meta text-muted-foreground" data-share-install>
             <div class="min-w-0 flex-1 basis-80 space-y-1">
               <p>
-                The internet can only reach this Mac through cloudflared, Cloudflare's free tunnel program. neati never installs it.
+                This needs cloudflared, Cloudflare's free tunnel program. neati never installs it for you.
               </p>
               <p>
                 With Homebrew, run <code class="select-all whitespace-nowrap font-mono text-foreground">{status.tunnel_install_command}</code> in Terminal.
@@ -325,7 +324,7 @@
       </div>
       <p class="text-meta text-muted-foreground">
         {#if isPublic}
-          Files pass through Cloudflare, which could read them. Its free test tunnel has no uptime promise and is not meant for large or video files. Do not use it for confidential files.
+          Files pass through Cloudflare, which could read them, so send nothing confidential. Its free test tunnel can stop at any time and is not meant for large or video files.
         {:else}
           Files travel unencrypted, so other people on an untrusted network could read them.
         {/if}

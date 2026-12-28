@@ -108,7 +108,7 @@ describe('Share view (#580)', () => {
     const body = text(render(ShareView).body);
     expect(body).toContain(LINK);
     expect(body).toContain('59 min left');
-    expect(body).toContain('2 of 5 downloads started');
+    expect(body).toContain('2 of 5 downloads used');
     expect(body).toContain('Stop sharing');
   });
 
@@ -234,7 +234,7 @@ describe('Share wording (#580)', () => {
   });
 
   it('describes a warning by kind and count only', () => {
-    expect(warningLabel({ credential_name: true, likely_secrets: 0 })).toBe('The name suggests a key or password file');
+    expect(warningLabel({ credential_name: true, likely_secrets: 0 })).toBe('Looks like a key or password file');
     expect(warningLabel({ credential_name: false, likely_secrets: 2 })).toBe('2 likely secrets inside');
   });
 });

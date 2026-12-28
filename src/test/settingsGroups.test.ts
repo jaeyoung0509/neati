@@ -7,7 +7,7 @@ const PAGES = SETTINGS_GROUPS.flatMap((group) => group.pages);
 
 /** Text each page must show, and only that page. */
 const MARKERS: Record<SettingsPage, string[]> = {
-  rules: ['Project cleanup rules'],
+  rules: ['In your project folders'],
   schedule: ['Clean automatically'],
   access: ['Coverage'],
   history: [],

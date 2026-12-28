@@ -35,7 +35,7 @@ describe('Quick cleanup explanations', () => {
     expect(details.blockedCount).toBe(1);
     expect(details.recentCount).toBe(1);
     expect(details.gaps).toEqual([{ kind: 'permission_denied', count: 2,
-      label: 'Access was denied; check file ownership and permissions' }]);
+      label: 'The files belong to another user or are locked' }]);
   });
   it('counts only positive automatic candidates excluded from Quick Clean', () => {
     const inventory = scan([item('auto_cleanable'), item('auto_cleanable'), item('auto_cleanable', 0)]);
@@ -47,7 +47,7 @@ describe('Quick cleanup explanations', () => {
     } }).body;
     expect(body).toContain('No items currently qualify for Quick Clean');
     expect(body).toContain('1 item needs review in Clean');
-    expect(body).toContain('file ownership and permissions (2)');
+    expect(body).toContain('The files belong to another user or are locked (2)');
     expect(body).toContain('Open Clean');
     expect(body).toContain('Scan Again');
     expect(body).toContain('disabled');

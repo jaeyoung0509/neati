@@ -259,7 +259,7 @@ describe('cleanup freshness and recovery', () => {
         name: 'Manual Resource',
         risk: 'manual',
         size: { logical: 1000, allocated: 1000 },
-        disposition: { eligibility: 'blocked', reason: 'Manual cleanup only', cleanable_bytes: null },
+        disposition: { eligibility: 'blocked', reason: 'neati only shows the size of this', cleanable_bytes: null },
       },
       {
         ...safe,

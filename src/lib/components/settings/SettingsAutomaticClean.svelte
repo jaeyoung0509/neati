@@ -66,8 +66,7 @@
       <div class="min-w-0">
         <div class="text-body text-foreground">Clean automatically</div>
         <div class="text-meta text-muted-foreground mt-0.5">
-          Only on AC power, after 10 minutes without keyboard or mouse use, and at most once per interval. Removal is
-          permanent; anything in use is skipped.
+          Only while your Mac is plugged in and you have been away for 10 minutes. Deleted permanently; anything in use stays.
         </div>
         {#if settings.enabled}
           <div class="mt-2 flex items-center gap-2">
@@ -98,15 +97,13 @@
 
 {#if confirming}
   <Dialog onCancel={cancel} size="md" tone="destructive" aria-labelledby="automatic-clean-confirm">
-    <div class="space-y-4 p-5">
-      <h2 id="automatic-clean-confirm" class="text-body font-semibold">Clean automatically?</h2>
+    <div class="space-y-4">
+      <h2 id="automatic-clean-confirm" class="text-title">Clean automatically?</h2>
       <p class="text-meta text-muted-foreground">
-        neati will permanently remove the one-button Clean set without asking each time: verified caches and what your
-        project cleanup rules include. It runs {settings.interval === 'daily' ? 'once a day' : 'once a week'}, only on AC
-        power while you are away from the Mac, and tells you what it removed.
+        neati will permanently delete caches and what your project rules include, without asking each time. It runs {settings.interval === 'daily' ? 'once a day' : 'once a week'}, only while your Mac is plugged in and you are away, and tells you what went.
       </p>
       <div class="flex justify-end gap-2">
-        <Button variant="outline" size="sm" onclick={cancel}>Cancel</Button>
+        <Button variant="ghost" size="sm" onclick={cancel}>Cancel</Button>
         <Button
           variant="destructive"
           size="sm"

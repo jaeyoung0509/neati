@@ -74,7 +74,7 @@
 
 <div class="space-y-3 text-meta" data-ai-tool-profiles>
   <p class="text-muted-foreground">
-    Using Claude Code or Codex with more than one account? Add each account's configuration folder and Usage shows them all together. neati asks the tool itself and never reads its credentials. The folders' caches and logs are measured for review and never cleaned automatically.
+    More than one account for Claude Code or Codex? Add the folder each one signs in with, and Usage shows them together. neati asks the tool itself, never reads your sign-in and never cleans these folders.
   </p>
 
   {#if profiles.length > 0}
@@ -115,7 +115,7 @@
           </li>
         {/each}
       </ul>
-      <p class="text-caption text-muted-foreground">Suggested by folder name only. Nothing inside is read until you add it.</p>
+      <p class="text-caption text-muted-foreground">Found by name. neati reads nothing inside until you add one.</p>
     </div>
   {/if}
 
@@ -146,5 +146,5 @@
 
   {#if atLimit}<p class="text-muted-foreground">{MAX_AI_TOOL_PROFILES} extra accounts is the limit. Remove one to add another.</p>{/if}
   {#if error}<InlineNotice plain variant="destructive" message={error} />{/if}
-  <p class="text-caption text-muted-foreground">It must be a real folder inside your home folder that you signed in with.</p>
+  <p class="text-caption text-muted-foreground">The folder has to be inside your home folder.</p>
 </div>

@@ -95,13 +95,13 @@
               {#if copied.current}<Check size={14} aria-hidden="true" />{:else}<Copy size={14} aria-hidden="true" />{/if}
             </Button>
           </div>
-          <p class="text-caption text-muted-foreground">Run it in Terminal, or install with Homebrew, which links it for you.</p>
+          <p class="text-caption text-muted-foreground">Run it in Terminal. Homebrew does this for you.</p>
         {/if}
       </div>
 
       <div class="space-y-2 text-meta">
         <div class="text-body text-foreground">Agent skill</div>
-        <p class="text-muted-foreground">Teaches Claude Code or Codex to preview first and ask before anything is removed.</p>
+        <p class="text-muted-foreground">Teaches Claude Code and Codex to show you first and ask before deleting.</p>
         <ul class="space-y-1.5">
           {#each status.skills as skill (skill.target)}
             {@const view = agentSkillPresentation(skill.state)}

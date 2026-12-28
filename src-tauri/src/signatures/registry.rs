@@ -707,6 +707,41 @@ mod tests {
 
     use crate::signatures::SignatureLoader;
 
+    /// A description is read by the person deciding, in one line of a list.
+    /// What a maintainer needs to know belongs in a comment beside the entry.
+    #[test]
+    fn every_description_is_one_plain_line() {
+        const LONGEST: usize = 110;
+        const MAINTAINER_WORDS: [&str; 12] = [
+            "advisory",
+            "observation",
+            "namespace",
+            "payload",
+            "subtree",
+            "scope",
+            "owner ",
+            "regenerable",
+            "reviewed",
+            "eligib",
+            "generic cleanup",
+            "adapter",
+        ];
+        let registry =
+            SignatureRegistry::load_embedded_catalog().expect("the embedded catalog loads");
+        let unclear: Vec<String> = registry
+            .all()
+            .into_iter()
+            .filter(|signature| {
+                let text = signature.description.to_lowercase();
+                text.trim().is_empty()
+                    || text.chars().count() > LONGEST
+                    || MAINTAINER_WORDS.iter().any(|word| text.contains(word))
+            })
+            .map(|signature| format!("{}: {}", signature.id, signature.description))
+            .collect();
+        assert!(unclear.is_empty(), "{}", unclear.join("\n"));
+    }
+
     /// A stated Windows machine: the profile is on `D:`, and the catalog
     /// assertions below are about that machine rather than about the host.
     fn stated_windows_environment() -> PlatformEnvironment {

@@ -164,8 +164,8 @@
       aria-labelledby="model-delete-title" aria-describedby="model-delete-description"
       size="sm" class="space-y-4"
     >
-      <h3 id="model-delete-title" class="text-title font-semibold">Delete {modelToDelete.name}?</h3>
-      <p id="model-delete-description" class="text-meta leading-relaxed text-muted-foreground">
+      <h3 id="model-delete-title" class="text-title">Delete {modelToDelete.name}?</h3>
+      <p id="model-delete-description" class="text-meta text-pretty text-muted-foreground">
         {formatBytes(modelToDelete.size_bytes)} of model weights are deleted permanently. Using this model again means downloading it again.
       </p>
       <div class="flex justify-end gap-2">

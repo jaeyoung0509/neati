@@ -122,7 +122,7 @@ const MOCK_PROVIDER_DESCRIPTORS: ProviderDescriptor[] = [
     supports_quick_panel: true,
     model_vendor: 'OpenAI',
     model_identity: null,
-    description: 'Live ChatGPT account limits through the official app server.',
+    description: 'The limits of your ChatGPT plan.',
     default_quota_provider: true,
   },
   {
@@ -134,7 +134,7 @@ const MOCK_PROVIDER_DESCRIPTORS: ProviderDescriptor[] = [
     supports_quick_panel: true,
     model_vendor: 'Anthropic',
     model_identity: null,
-    description: "Live session and weekly limits from Claude Code's /usage.",
+    description: "The limits of your Claude plan.",
     default_quota_provider: true,
   },
   {
@@ -146,7 +146,7 @@ const MOCK_PROVIDER_DESCRIPTORS: ProviderDescriptor[] = [
     supports_quick_panel: true,
     model_vendor: null,
     model_identity: null,
-    description: 'Local sessions and cost from connected providers.',
+    description: 'Sessions and cost on this Mac.',
     default_quota_provider: true,
   },
   {
@@ -158,7 +158,7 @@ const MOCK_PROVIDER_DESCRIPTORS: ProviderDescriptor[] = [
     supports_quick_panel: true,
     model_vendor: null,
     model_identity: null,
-    description: 'Live key usage through neati OAuth.',
+    description: 'What your key has used.',
     default_quota_provider: true,
   },
   {
@@ -170,7 +170,7 @@ const MOCK_PROVIDER_DESCRIPTORS: ProviderDescriptor[] = [
     supports_quick_panel: true,
     model_vendor: 'Google',
     model_identity: null,
-    description: 'Live Gemini and Claude/GPT limits from agy.',
+    description: 'Gemini, Claude and GPT limits of your plan.',
     default_quota_provider: true,
   },
   {
@@ -182,7 +182,7 @@ const MOCK_PROVIDER_DESCRIPTORS: ProviderDescriptor[] = [
     supports_quick_panel: false,
     model_vendor: null,
     model_identity: null,
-    description: 'Local availability; quota stays in Cursor settings.',
+    description: 'Whether it is installed. Limits are in Cursor.',
     default_quota_provider: false,
   },
   {
@@ -194,7 +194,7 @@ const MOCK_PROVIDER_DESCRIPTORS: ProviderDescriptor[] = [
     supports_quick_panel: false,
     model_vendor: 'xAI',
     model_identity: null,
-    description: 'Local availability; quota stays in the provider client.',
+    description: 'Whether it is installed. Limits are in its own app.',
     default_quota_provider: false,
   },
   {
@@ -206,7 +206,7 @@ const MOCK_PROVIDER_DESCRIPTORS: ProviderDescriptor[] = [
     supports_quick_panel: false,
     model_vendor: 'xAI',
     model_identity: null,
-    description: 'xAI team/organization usage and costs via official management API.',
+    description: 'Whether your key works.',
     default_quota_provider: false,
   },
   {
@@ -218,7 +218,7 @@ const MOCK_PROVIDER_DESCRIPTORS: ProviderDescriptor[] = [
     supports_quick_panel: false,
     model_vendor: 'OpenAI',
     model_identity: null,
-    description: 'Official OpenAI organization usage and costs.',
+    description: 'Whether your key works.',
     default_quota_provider: false,
   },
   {
@@ -230,7 +230,7 @@ const MOCK_PROVIDER_DESCRIPTORS: ProviderDescriptor[] = [
     supports_quick_panel: false,
     model_vendor: 'Anthropic',
     model_identity: null,
-    description: 'Organization API usage and costs separate from Claude individual subscription.',
+    description: 'Whether your key works.',
     default_quota_provider: false,
   },
   {
@@ -242,7 +242,7 @@ const MOCK_PROVIDER_DESCRIPTORS: ProviderDescriptor[] = [
     supports_quick_panel: false,
     model_vendor: 'Meta',
     model_identity: 'Muse Spark',
-    description: 'Meta terminal coding agent powered by Muse Spark.',
+    description: 'Meta’s coding agent.',
     default_quota_provider: false,
   },
   {
@@ -254,7 +254,7 @@ const MOCK_PROVIDER_DESCRIPTORS: ProviderDescriptor[] = [
     supports_quick_panel: false,
     model_vendor: 'Meta',
     model_identity: 'Muse Spark 1.3',
-    description: 'Meta Model API key stored in secure credential store (unvalidated).',
+    description: 'Your key, kept in the keychain. Not checked.',
     default_quota_provider: false,
   },
   {
@@ -266,7 +266,7 @@ const MOCK_PROVIDER_DESCRIPTORS: ProviderDescriptor[] = [
     supports_quick_panel: false,
     model_vendor: 'Mistral',
     model_identity: null,
-    description: 'Official Mistral workspace usage and billing.',
+    description: 'Whether your key works.',
     default_quota_provider: false,
   },
   {
@@ -278,7 +278,7 @@ const MOCK_PROVIDER_DESCRIPTORS: ProviderDescriptor[] = [
     supports_quick_panel: false,
     model_vendor: 'Fireworks',
     model_identity: null,
-    description: 'Official Fireworks AI developer usage and billing.',
+    description: 'Whether your key works.',
     default_quota_provider: false,
   },
 ];
@@ -881,7 +881,7 @@ export const mockApi = {
             path: '~/Library/Caches/Cursor',
             size: { logical: 2.1 * 1024 * 1024 * 1024, allocated: 2.1 * 1024 * 1024 * 1024 },
             file_count: 3200,
-            description: 'V8 code cache and GPU shader cache',
+            description: 'Compiled code and page data Cursor makes again when it opens.',
             cache_metadata: { provider: 'Cursor', management_mode: 'neati', artifact_kind: 'temporary', consequence: '', size_semantics: 'physical_reclaimable', last_used_confidence: 'unknown' },
             is_selected: true,
             last_modified: null,
@@ -905,7 +905,7 @@ export const mockApi = {
             path: '~/.claude/logs',
             size: { logical: 1.1 * 1024 * 1024 * 1024, allocated: 1.1 * 1024 * 1024 * 1024 },
             file_count: 140,
-            description: 'Session diagnostic logs',
+            description: 'Logs from Claude Code and its MCP servers.',
             cache_metadata: { provider: 'Claude Code', management_mode: 'neati', artifact_kind: 'temporary', consequence: '', size_semantics: 'physical_reclaimable', last_used_confidence: 'unknown' },
             is_selected: true,
             last_modified: null,
@@ -944,7 +944,7 @@ export const mockApi = {
             path: '~/Library/Caches/go-build',
             size: { logical: 3.1 * 1024 * 1024 * 1024, allocated: 3.1 * 1024 * 1024 * 1024 },
             file_count: 12000,
-            description: 'Compiled packages cache',
+            description: 'Compiled packages. The next Go build compiles them again.',
             cache_metadata: { provider: 'Go', management_mode: 'neati', artifact_kind: 'build_artifact', consequence: 'Packages will compile again.', size_semantics: 'physical_reclaimable', last_used_confidence: 'unknown' },
             is_selected: true,
             last_modified: null,
@@ -968,7 +968,7 @@ export const mockApi = {
             path: '~/.cargo/registry/cache',
             size: { logical: 2.0 * 1024 * 1024 * 1024, allocated: 2.0 * 1024 * 1024 * 1024 },
             file_count: 850,
-            description: 'Downloaded crates archive',
+            description: 'Crate downloads. Cargo fetches them again when a build needs them.',
             cache_metadata: { provider: 'Cargo', management_mode: 'neati', artifact_kind: 'download_cache', consequence: 'Crates will download again.', size_semantics: 'physical_reclaimable', last_used_confidence: 'unknown' },
             is_selected: true,
             last_modified: null,
@@ -1001,7 +1001,7 @@ export const mockApi = {
           path: '~/Library/Caches/com.apple.python',
           size: { logical: intensiveBytes, allocated: intensiveBytes },
           file_count: 2400,
-          description: 'Regenerable Apple cache payloads; the owner is idle. No age delay is required.',
+          description: 'Files the app makes or downloads again.',
           cache_metadata: { provider: 'neati', management_mode: 'neati', artifact_kind: 'temporary', consequence: '', size_semantics: 'physical_reclaimable', last_used_confidence: 'approximate' },
           disposition: {
             eligibility: 'auto_cleanable',
@@ -1155,7 +1155,7 @@ export const mockApi = {
             path: '~/Library/Caches/Cursor',
             size: { logical: 2.1 * 1024 * 1024 * 1024, allocated: 2.1 * 1024 * 1024 * 1024 },
             file_count: 3200,
-            description: 'V8 code cache and GPU shader cache',
+            description: 'Compiled code and page data Cursor makes again when it opens.',
             // The listed row carries what the progress event carried: the real
             // scan result states the same facts the streamed item did, and the
             // preview must not be a thinner shape than the backend's.
@@ -1183,7 +1183,7 @@ export const mockApi = {
             path: '~/.claude/logs',
             size: { logical: 1.1 * 1024 * 1024 * 1024, allocated: 1.1 * 1024 * 1024 * 1024 },
             file_count: 140,
-            description: 'Session diagnostic logs',
+            description: 'Logs from Claude Code and its MCP servers.',
             cache_metadata: { provider: 'Claude Code', management_mode: 'neati', artifact_kind: 'log', consequence: '', size_semantics: 'physical_reclaimable', last_used_confidence: 'unknown' },
             unit: { kind: 'fixed_path', root: '~/.claude/logs', path: '~/.claude/logs' },
             ownership: { owner: 'Claude Code', confidence: 'declared' },
@@ -1210,7 +1210,7 @@ export const mockApi = {
             path: '~/Library/Caches/go-build',
             size: { logical: 3.1 * 1024 * 1024 * 1024, allocated: 3.1 * 1024 * 1024 * 1024 },
             file_count: 12000,
-            description: 'Compiled packages cache',
+            description: 'Compiled packages. The next Go build compiles them again.',
             cache_metadata: { provider: 'Go', management_mode: 'neati', artifact_kind: 'build_artifact', consequence: 'Packages will compile again.', size_semantics: 'physical_reclaimable', last_used_confidence: 'unknown' },
             unit: { kind: 'fixed_path', root: '~/Library/Caches/go-build', path: '~/Library/Caches/go-build' },
             ownership: { owner: 'Go toolchain', confidence: 'declared' },
@@ -1235,7 +1235,7 @@ export const mockApi = {
             path: '~/.cargo/registry/cache',
             size: { logical: 2.0 * 1024 * 1024 * 1024, allocated: 2.0 * 1024 * 1024 * 1024 },
             file_count: 850,
-            description: 'Downloaded crates archive',
+            description: 'Crate downloads. Cargo fetches them again when a build needs them.',
             cache_metadata: { provider: 'Cargo', management_mode: 'neati', artifact_kind: 'download_cache', consequence: 'Crates will download again.', size_semantics: 'physical_reclaimable', last_used_confidence: 'unknown' },
             unit: { kind: 'fixed_path', root: '~/.cargo/registry/cache', path: '~/.cargo/registry/cache' },
             ownership: { owner: 'Cargo', confidence: 'declared' },

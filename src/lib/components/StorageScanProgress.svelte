@@ -31,7 +31,7 @@
     <div class="flex min-w-0 flex-1 items-start gap-3">
       <span class="shrink-0 text-primary" aria-hidden="true"><LoadingIndicator size="sm" word={scanStore.isCancelling ? 'working' : 'scanning'} active={!scanStore.isCancelling} /></span>
       <div class="min-w-0">
-        <p class="text-sm font-semibold" role="status">
+        <p class="text-title" role="status">
           {scanStore.isCancelling ? 'Stopping scan' : scanStore.isRefreshingAfterClean ? 'Checking storage after cleanup' : 'Checking storage'}
         </p>
         <p class="mt-1 max-w-prose text-body text-muted-foreground">
@@ -48,7 +48,7 @@
   <div class="scan-facts relative mt-4 grid gap-4">
     <div class="min-w-0">
       <p class="text-meta text-muted-foreground">Current area</p>
-      <p class="mt-1 truncate text-body font-medium" title={scanStore.currentRoot?.name}>{scanStore.currentRoot?.name ?? (scanStore.scanId ? 'Checking scan locations…' : 'Preparing scan…')}</p>
+      <p class="mt-1 truncate text-body" title={scanStore.currentRoot?.name}>{scanStore.currentRoot?.name ?? (scanStore.scanId ? 'Checking scan locations…' : 'Preparing scan…')}</p>
     </div>
     <div>
       <p class="text-meta text-muted-foreground">Found so far</p>
@@ -59,7 +59,7 @@
   {#if scanStore.currentRoot && isFilesystemRoot(scanStore.currentRoot.path)}
     <details class="relative mt-4 text-caption text-muted-foreground">
       <summary class="w-fit cursor-pointer rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Show current path</summary>
-      <code class="mt-2 block break-all rounded-lg bg-secondary p-2 font-mono">{scanStore.currentRoot.path}</code>
+      <span class="mt-2 block break-all text-meta">{scanStore.currentRoot.path}</span>
     </details>
   {/if}
 </section>

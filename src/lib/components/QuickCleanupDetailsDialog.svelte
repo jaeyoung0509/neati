@@ -24,7 +24,7 @@
   aria-labelledby={id + '-title'}
   aria-describedby={id + '-description'}
 >
-  <h2 id={id + '-title'} class="text-body font-semibold">Cleanup details</h2>
+  <h2 id={id + '-title'} class="text-title">Cleanup details</h2>
   <p id={id + '-description'} class="mt-2 text-meta leading-snug text-muted-foreground">
     {#if quickEligibleCount === 0}
       No items currently qualify for Quick Clean. Only verified Safe and Rebuild caches can be cleaned here.
@@ -33,7 +33,7 @@
     {/if}
   </p>
   {#if details.reviewCount > 0}
-    <p class="mt-3 text-meta font-medium">
+    <p class="mt-3 text-meta">
       {details.reviewCount} {details.reviewCount === 1 ? 'item needs' : 'items need'} review in Clean before cleanup.
     </p>
   {/if}
@@ -48,7 +48,7 @@
   </ul>
   {#if scan.quality === 'partial'}
     <div class="mt-3 border-t border-border pt-3">
-      <h3 class="text-meta font-medium">Why the scan is partial</h3>
+      <h3 class="text-meta">Why the scan is partial</h3>
       {#if details.gaps.length > 0}
         <ul class="mt-2 space-y-2 text-caption leading-snug text-muted-foreground">
           {#each details.gaps as gap}<li>{gap.label} ({gap.count}).</li>{/each}

@@ -269,7 +269,7 @@ describe('cleanup result feedback', () => {
       const available = render(SettingsView, { props: { page: 'access' } });
       expect(available.body).toContain('Always included');
       expect(available.body).not.toContain('aria-label="Intensive cleanup"');
-      expect(available.body).toContain('Scanning never deletes anything.');
+      expect(available.body).toContain('looking deletes nothing.');
     } finally {
       platformCapabilitiesStore.reset();
     }

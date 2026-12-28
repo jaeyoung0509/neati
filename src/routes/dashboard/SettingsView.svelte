@@ -109,17 +109,14 @@
       />
     {:else}
       <p class="flex items-center gap-2 text-body">
-        Extended cache scanning
+        Every app’s caches
         <Badge variant="outline">{extendedAvailable ? 'Always included' : 'Unavailable'}</Badge>
       </p>
       <p class="mt-1 text-meta text-muted-foreground">
         {#if !extendedAvailable && extendedReason}
           {extendedReason}
         {:else}
-          Scans include regenerable Apple and third-party cache payloads without an age delay, plus stale logs.
-          DotSlash artifacts unchanged for 30 days can be reviewed one by one; that date does not say when they were
-          last used, and DotSlash may download them again. Personal files, settings, credentials, databases and
-          compiled model stores stay protected. Scanning never deletes anything.
+          neati looks at the caches and logs of every app. Your files, settings, passwords and databases are never touched, and looking deletes nothing.
         {/if}
       </p>
     {/if}
@@ -139,7 +136,7 @@
   <div class="rise space-y-7" data-settings-page={current.id}>
     {#if current.id === 'rules'}
       <SettingsCleanupRules />
-      {@render section('Caches selected by default', categories)}
+      {@render section('Caches Clean includes', categories)}
     {:else if current.id === 'schedule'}
       <SettingsAutomaticClean />
     {:else if current.id === 'access'}
@@ -175,7 +172,7 @@
         <div class="flex items-center justify-between gap-5 py-3.5">
           <div class="text-body">
             Welcome guide
-            <p class="text-meta text-muted-foreground">What neati cleans, what permanent removal means, and optional setup.</p>
+            <p class="text-meta text-muted-foreground">What neati cleans, and that it deletes permanently.</p>
           </div>
           <Button size="sm" variant="outline" onclick={() => void settingsStore.save({ onboarding_completed: false })}>Show guide</Button>
         </div>
@@ -189,8 +186,7 @@
           neati <Badge variant="outline" class="tabular-nums">{formatVersion(APP_VERSION)}</Badge>
         </p>
         <p class="mt-1 text-muted-foreground">
-          Handles what AI-assisted development leaves behind: caches, build output, containers, models, worktrees and
-          sessions. Open source, no analytics, no cloud.
+          Tidies up after your coding agents. Open source, no analytics, no cloud.
         </p>
         {#if releasesUrl}
           <a

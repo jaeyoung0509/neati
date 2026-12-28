@@ -9,13 +9,13 @@
 
   const sectionOptions: { id: QuickPanelSection; label: string; description: string }[] = [
     { id: 'cleanup', label: 'Clean', description: 'What can go, and the button that removes it.' },
-    { id: 'cpu', label: 'CPU', description: 'Current measured system-wide usage.' },
-    { id: 'battery', label: 'Battery', description: 'Charge level and actual charging state.' },
-    { id: 'storage', label: 'Storage', description: 'Primary disk capacity and usage.' },
-    { id: 'memory', label: 'Memory', description: 'Memory pressure and current usage.' },
-    { id: 'categories', label: 'Storage Categories', description: 'AI, developer, container, model, and system totals.' },
+    { id: 'cpu', label: 'CPU', description: 'How busy your Mac is.' },
+    { id: 'battery', label: 'Battery', description: 'Charge, and whether it is charging.' },
+    { id: 'storage', label: 'Storage', description: 'How full your disk is.' },
+    { id: 'memory', label: 'Memory', description: 'How much memory is in use.' },
+    { id: 'categories', label: 'Caches by kind', description: 'What can go, by kind.' },
     { id: 'agent_activity', label: 'AI & Agents', description: 'Limits of every account, and running sessions.' },
-    { id: 'awake', label: 'Keep Awake', description: 'Current session and a one-hour control.' },
+    { id: 'awake', label: 'Keep Awake', description: 'Keep your Mac awake for an hour.' },
   ];
   const FALLBACK_QUICK_PANEL_OPTIONS: { id: ProviderId; label: string }[] = [
     { id: 'codex', label: 'Codex' },
@@ -119,7 +119,7 @@
       <div class="flex items-center gap-2 text-body text-foreground">
         AI accounts
       </div>
-      <p class="text-caption text-muted-foreground">Show usage for accounts enabled under AI accounts and usage, in this order. Turning usage off hides its quota row; observed local sessions remain separate.</p>
+      <p class="text-caption text-muted-foreground">Accounts you turned on under Accounts, in this order.</p>
       {#each orderedQuickPanelProviders() as provider (provider.id)}
         {@const enabled = settings.quick_panel_ai_providers.includes(provider.id)}
         {@const enabledIndex = settings.quick_panel_ai_providers.indexOf(provider.id)}

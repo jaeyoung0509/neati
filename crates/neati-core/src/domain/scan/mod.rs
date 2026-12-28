@@ -625,7 +625,7 @@ pub fn derive_cleanup_disposition(facts: DispositionFacts<'_>) -> CleanupDisposi
     CleanupDisposition::new(
         verdict,
         Some(format!(
-            "Another rule for this location ({}), classifies it as {}; the stricter verdict applies",
+            "{} also covers this location and is stricter: {}",
             source,
             verdict.display_name().to_lowercase()
         )),
@@ -677,7 +677,7 @@ fn derive_own_disposition(facts: DispositionFacts<'_>) -> CleanupDisposition {
     //    reaching a database or a credential store.
     if let Some(state) = structured_state {
         return CleanupDisposition::blocked(format!(
-            "This location is {}; generic cleanup does not remove structured state",
+            "neati keeps this: it is {}",
             state.display_name()
         ));
     }
@@ -689,7 +689,7 @@ fn derive_own_disposition(facts: DispositionFacts<'_>) -> CleanupDisposition {
     // 4. Advisory caches cannot enter generic cleanup
     if cache_metadata.management_mode == CacheManagementMode::Advisory {
         return CleanupDisposition::advisory(
-            incomplete_reason.unwrap_or("Advisory cache: managed manually or outside neati"),
+            incomplete_reason.unwrap_or("The tool that made this looks after it"),
         );
     }
 
@@ -702,16 +702,13 @@ fn derive_own_disposition(facts: DispositionFacts<'_>) -> CleanupDisposition {
         if lifecycle_provider_action {
             return CleanupDisposition::reviewable(
                 size.observed_bytes(),
-                incomplete_reason.map(Into::into).or_else(|| {
-                    Some(
-                        "A dedicated provider performs this cleanup and runs only on explicit confirmation"
-                            .to_string(),
-                    )
-                }),
+                incomplete_reason
+                    .map(Into::into)
+                    .or_else(|| Some("This runs only when you choose and confirm it".to_string())),
             );
         }
         return CleanupDisposition::blocked(
-            incomplete_reason.unwrap_or("Manual cleanup only; generic cleanup is unsupported"),
+            incomplete_reason.unwrap_or("neati only shows the size of this"),
         );
     }
 
@@ -738,7 +735,7 @@ fn derive_own_disposition(facts: DispositionFacts<'_>) -> CleanupDisposition {
     if let Some(stale) = stale {
         if stale.nothing_is_stale() {
             return CleanupDisposition::recent(format!(
-                "Nothing in this location has been inactive for {} days",
+                "Everything here was used in the last {} days",
                 stale.min_age_days
             ));
         }
@@ -750,12 +747,10 @@ fn derive_own_disposition(facts: DispositionFacts<'_>) -> CleanupDisposition {
         if !age.satisfied {
             let days = age.min_age_days;
             let detail = match age.newest_modified {
-                Some(_) => format!(
-                    "Modified within the last {days} days; the age policy needs {days} days of inactivity"
-                ),
-                None => format!(
-                    "Directory freshness could not be proven; the age policy needs {days} days of inactivity"
-                ),
+                Some(_) => format!("Used in the last {days} days"),
+                None => {
+                    format!("neati could not tell whether this was used in the last {days} days")
+                }
             };
             return CleanupDisposition::recent(detail);
         }
@@ -769,13 +764,13 @@ fn derive_own_disposition(facts: DispositionFacts<'_>) -> CleanupDisposition {
     //    from entering Quick Clean merely because its bytes are reclaimable.
     if requires_confirmation {
         if observed == 0 {
-            return CleanupDisposition::blocked("No cleanable data found");
+            return CleanupDisposition::blocked("Nothing here to clean");
         }
         return CleanupDisposition::reviewable(
             reclaimable,
-            incomplete_reason.map(Into::into).or_else(|| {
-                Some("This action requires explicit confirmation before it can run".to_string())
-            }),
+            incomplete_reason
+                .map(Into::into)
+                .or_else(|| Some("This runs only after you confirm it".to_string())),
         );
     }
 
@@ -783,15 +778,12 @@ fn derive_own_disposition(facts: DispositionFacts<'_>) -> CleanupDisposition {
     //    need a separate selection; fully measured, idle caches can be direct.
     if cache_metadata.management_mode == CacheManagementMode::ToolManaged {
         if observed == 0 {
-            return CleanupDisposition::blocked("No cleanable data found");
+            return CleanupDisposition::blocked("Nothing here to clean");
         }
         if cache_metadata.artifact_kind == CacheArtifactKind::PackageStore {
             return CleanupDisposition::new(
                 CleanupEligibility::Reviewable,
-                Some(
-                    "Observed store size; the package manager decides which unused entries it can prune"
-                        .to_string(),
-                ),
+                Some("The package manager decides how much of this it can clear".to_string()),
                 None,
             );
         }
@@ -799,7 +791,7 @@ fn derive_own_disposition(facts: DispositionFacts<'_>) -> CleanupDisposition {
             return CleanupDisposition::reviewable(
                 reclaimable,
                 incomplete_reason.map(Into::into).or_else(|| {
-                    Some("Incomplete scan; review before pruning with provider".into())
+                    Some("Not all of it could be measured, so look before you clear it".into())
                 }),
             );
         }
@@ -808,20 +800,20 @@ fn derive_own_disposition(facts: DispositionFacts<'_>) -> CleanupDisposition {
         }
         return CleanupDisposition::reviewable(
             reclaimable,
-            Some("Close the owning application before cleaning".into()),
+            Some("Close the app that uses this first".into()),
         );
     }
 
     // 9. Partial observation quality: reviewable, never auto-selected or quick-cleanable
     if quality == ObservationQuality::Partial {
         if observed == 0 {
-            return CleanupDisposition::blocked("No cleanable data found");
+            return CleanupDisposition::blocked("Nothing here to clean");
         }
         return CleanupDisposition::reviewable(
             reclaimable,
-            incomplete_reason
-                .map(Into::into)
-                .or_else(|| Some("Incomplete scan; review before cleaning".into())),
+            incomplete_reason.map(Into::into).or_else(|| {
+                Some("Not all of it could be measured, so look before you clean it".into())
+            }),
         );
     }
 
@@ -831,16 +823,13 @@ fn derive_own_disposition(facts: DispositionFacts<'_>) -> CleanupDisposition {
     if owner_running {
         return CleanupDisposition::reviewable(
             reclaimable,
-            Some(
-                "The application that owns this location is running; close it before cleaning"
-                    .to_string(),
-            ),
+            Some("The app that uses this is open. Close it first".to_string()),
         );
     }
 
     // 10. Fresh observation with neati management
     if observed == 0 {
-        return CleanupDisposition::blocked("No cleanable data found");
+        return CleanupDisposition::blocked("Nothing here to clean");
     }
     // A stale-entry policy that only part of the unit satisfies says so: the
     // estimate is the part that would go, and the reason names the rest.
@@ -848,7 +837,7 @@ fn derive_own_disposition(facts: DispositionFacts<'_>) -> CleanupDisposition {
         .filter(|stale| stale.stale_bytes < observed)
         .map(|stale| {
             format!(
-                "Removing what has been inactive for {} days; the rest was modified more recently",
+                "Clears what was not used for {} days and keeps the rest",
                 stale.min_age_days
             )
         });
@@ -865,7 +854,7 @@ fn derive_own_disposition(facts: DispositionFacts<'_>) -> CleanupDisposition {
                 None => disposition,
             }
         }
-        RiskTier::Manual => CleanupDisposition::blocked("Manual cleanup only"),
+        RiskTier::Manual => CleanupDisposition::blocked("neati only shows the size of this"),
     }
 }
 
@@ -1800,7 +1789,7 @@ mod tests {
         assert!(
             d6b.reason
                 .as_deref()
-                .is_some_and(|reason| reason.contains("explicit confirmation")),
+                .is_some_and(|reason| reason.contains("choose and confirm")),
             "the reason states what authorizes the action: {d6b:?}"
         );
 
@@ -2030,7 +2019,7 @@ mod tests {
         assert!(disposition
             .reason
             .as_deref()
-            .is_some_and(|reason| reason.contains("running")));
+            .is_some_and(|reason| reason.contains("is open")));
 
         let mut item = ScanItem::mock(
             "system.intensive.user_app_caches.0.com.example.app",

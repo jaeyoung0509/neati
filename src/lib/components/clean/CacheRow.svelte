@@ -10,7 +10,7 @@
   /** One cache: whose it is, what it is, and what removing it gives back. */
   let { item, disabled = false }: { item: ScanItem; disabled?: boolean } = $props();
   let bytes = $derived(cleanableBytes(item));
-  let consequence = $derived(item.cache_metadata?.consequence?.trim() || item.description);
+  let consequence = $derived(item.description || item.cache_metadata?.consequence);
 </script>
 
 <li class="row" data-cache-item={item.id}>

@@ -70,7 +70,7 @@
   {:else if !settingsStore.hasLoaded}
     <p class="px-1 text-caption text-muted-foreground" role="status">Provider preferences could not be loaded. Reopen the panel to retry.</p>
   {:else if aiRows.length === 0}
-    <p class="px-1 text-caption text-muted-foreground">No connected providers or observed sessions.</p>
+    <p class="px-1 text-caption text-muted-foreground">No accounts connected and no sessions running.</p>
   {:else}
     <ul class="quick-ai-list">
       {#each visibleAiRows as row (row.id)}

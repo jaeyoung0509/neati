@@ -113,10 +113,10 @@ describe('Project Cockpit', () => {
     const rendered = render(ProjectCockpitView);
 
     expect(rendered.body).toContain('Back to Projects');
-    expect(rendered.body).toContain('Active Agent Sessions');
-    expect(rendered.body).toContain('Development Services');
-    expect(rendered.body).toContain('Developer Storage');
-    expect(rendered.body).toContain('localhost:5173');
+    expect(rendered.body).toContain('Agents working here');
+    expect(rendered.body).toContain('in use');
+    expect(rendered.body).toContain('5173');
+    expect(rendered.body).toContain('of build output');
     expect(rendered.body).toContain('Reveal in Finder');
     expect(rendered.body).toContain('Open in Terminal');
     expect(rendered.body).toContain('Stop');

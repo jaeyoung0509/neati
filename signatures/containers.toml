@@ -9,7 +9,7 @@ family = "containers"
 risk = "safe"
 strategy = "docker_prune"
 paths = []
-description = "Unused BuildKit cache layers on the local Docker daemon."
+description = "Build steps Docker keeps for next time. The next build is slower."
 
 [[signatures]]
 id = "container.docker.dangling_images"
@@ -19,7 +19,7 @@ family = "containers"
 risk = "safe"
 strategy = "docker_prune"
 paths = []
-description = "Untagged intermediate image layers not referenced by any container."
+description = "Image layers without a name that no container uses."
 
 [[signatures]]
 id = "container.docker.unused_images"
@@ -29,7 +29,7 @@ family = "containers"
 risk = "rebuild"
 strategy = "docker_prune"
 paths = []
-description = "Images not referenced by any running or stopped container (re-download may be required)."
+description = "Images no container uses. Docker downloads or builds them again."
 
 [[signatures]]
 id = "container.docker.stopped_containers"
@@ -39,7 +39,7 @@ family = "containers"
 risk = "rebuild"
 strategy = "docker_prune"
 paths = []
-description = "Containers in exited/stopped state that retain write-layer data."
+description = "Containers that have stopped, with whatever they wrote."
 
 [[signatures]]
 id = "container.docker.unused_volumes"
@@ -49,7 +49,7 @@ family = "containers"
 risk = "manual"
 strategy = "manual"
 paths = []
-description = "Anonymous or orphan persistent storage volumes."
+description = "Volumes no container uses. They can hold a database you still want."
 
 [[signatures]]
 id = "container.podman.cache"
@@ -61,7 +61,7 @@ strategy = "delete_contents"
 paths = [
     "~/.local/share/containers/storage/tmp"
 ]
-description = "Temporary scratch space for rootless Podman image pulls."
+description = "Leftovers from Podman downloading images."
 
 [[signatures]]
 id = "container.colima.cache"
@@ -73,4 +73,4 @@ strategy = "delete_contents"
 paths = [
     "~/.colima/_cache"
 ]
-description = "Downloaded ISOs and Lima VM images."
+description = "Disk images Colima downloads again when it needs them."

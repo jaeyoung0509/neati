@@ -12,7 +12,9 @@ paths = [
     "~/.claude/logs",
     "~/.claude/mcp-logs"
 ]
-description = "Diagnostic and MCP interaction logs reported for review; upstream does not expose a narrow cleanup contract that proves they contain no session state."
+# Contract: Diagnostic and MCP interaction logs reported for review; upstream does not expose a
+# narrow cleanup contract that proves they contain no session state.
+description = "Logs from Claude Code and its MCP servers. They can quote your sessions, so neati leaves them."
 
 [[signatures]]
 id = "ai.claude.cache"
@@ -25,7 +27,9 @@ paths = [
     "~/.claude/cache",
     "~/.claude/tmp"
 ]
-description = "A mixed CLI cache root reported for review; prompt, session, authentication, and configuration state must not be inferred disposable from the directory name."
+# Contract: A mixed CLI cache root reported for review; prompt, session, authentication, and
+# configuration state must not be inferred disposable from the directory name.
+description = "Working files Claude Code keeps. Some hold sessions or settings, so neati leaves them."
 
 [[signatures]]
 id = "ai.cursor.cache"
@@ -40,7 +44,7 @@ paths = [
     "${ROAMING_APP_DATA}/Cursor/Code Cache",
     "${ROAMING_APP_DATA}/Cursor/GPUCache"
 ]
-description = "V8 code cache, GPU shader cache, and webview temporary storage for Cursor."
+description = "Compiled code and page data Cursor makes again when it opens."
 
 [[signatures]]
 id = "ai.cursor.renderer_cache"
@@ -62,7 +66,9 @@ fail_if_running = [
 ]
 artifact_kind = "renderer_cache"
 consequence = "Cursor rebuilds renderer, code, and GPU cache data on demand; some data may need to be downloaded again."
-description = "Only Cursor's renderer, code, GPU, and shader cache subtrees are targeted; profile state, sessions, credentials, settings, logs, and extensions stay outside this unit."
+# Contract: Only Cursor's renderer, code, GPU, and shader cache subtrees are targeted; profile
+# state, sessions, credentials, settings, logs, and extensions stay outside this unit.
+description = "Compiled code and graphics Cursor makes again when it opens."
 
 [[signatures]]
 id = "ai.cursor.logs"
@@ -75,7 +81,9 @@ paths = [
     "~/Library/Application Support/Cursor/logs",
     "${ROAMING_APP_DATA}/Cursor/logs"
 ]
-description = "Editor and language-server logs reported for review because they can contain session and diagnostic state."
+# Contract: Editor and language-server logs reported for review because they can contain session
+# and diagnostic state.
+description = "Cursor's logs. They can hold session details, so neati leaves them."
 
 [[signatures]]
 id = "ai.cursor.extensions.cache"
@@ -87,7 +95,9 @@ strategy = "manual"
 paths = [
     "~/.cursor/extensions/cache"
 ]
-description = "Extension-related storage reported for review; generic cleanup cannot prove which packages remain installed or user-selected."
+# Contract: Extension-related storage reported for review; generic cleanup cannot prove which
+# packages remain installed or user-selected.
+description = "Files Cursor's extensions keep. Some may still be in use, so neati leaves them."
 
 [[signatures]]
 id = "ai.gemini.cache"
@@ -107,7 +117,9 @@ exclusions = [
     "onboarding.json",
     "default_project_id.txt"
 ]
-description = "Mixed CLI storage reported for review; onboarding, project, authentication, prompt, and session state remain protected."
+# Contract: Mixed CLI storage reported for review; onboarding, project, authentication, prompt,
+# and session state remain protected.
+description = "Working files of Gemini CLI and Antigravity. Some hold sessions, so neati leaves them."
 
 [[signatures]]
 id = "ai.gemini.logs"
@@ -120,7 +132,7 @@ paths = [
     "~/.gemini/antigravity-cli/logs",
     "~/.gemini/antigravity-cli/log"
 ]
-description = "CLI operation and session logs reported for review rather than automatically removed."
+description = "Session logs of Gemini CLI and Antigravity."
 
 [[signatures]]
 id = "ai.codex.cache"
@@ -133,7 +145,9 @@ paths = [
     "~/.codex/cache",
     "~/.codex/tmp"
 ]
-description = "Mixed CLI storage reported for review; prompts, sessions, authentication, settings, and scratch state remain protected."
+# Contract: Mixed CLI storage reported for review; prompts, sessions, authentication, settings,
+# and scratch state remain protected.
+description = "Working files Codex keeps. Some hold sessions or settings, so neati leaves them."
 
 [[signatures]]
 id = "ai.codex.databases"
@@ -147,7 +161,9 @@ paths = [
     "~/.codex/{logs_1.sqlite-wal,logs_2.sqlite-wal,logs_3.sqlite-wal}",
     "~/.codex/{thread_history_1.sqlite,thread_history_2.sqlite}"
 ]
-description = "Databases Codex writes its logs and thread history to. They only grow. neati never removes them: Codex reads them, and there is no supported way to shrink them from outside."
+# Contract: Databases Codex writes its logs and thread history to. They only grow. neati never
+# removes them: Codex reads them, and there is no supported way to shrink them from outside.
+description = "Databases Codex writes its logs and history to. They only grow, and only Codex can shrink them."
 
 [[signatures]]
 id = "ai.codex.crash_dumps"
@@ -158,7 +174,9 @@ risk = "manual"
 strategy = "manual"
 platforms = ["macos"]
 paths = ["~/Library/Application Support/Codex/Crashpad"]
-description = "Crash reports the Codex app keeps for OpenAI. Shown so their size is known; neati does not remove them."
+# Contract: Crash reports the Codex app keeps for OpenAI. Shown so their size is known; neati does
+# not remove them.
+description = "Crash reports the Codex app keeps for OpenAI."
 
 [[signatures]]
 id = "ai.claude_desktop.vm"
@@ -169,7 +187,9 @@ risk = "manual"
 strategy = "manual"
 platforms = ["macos"]
 paths = ["~/Library/Application Support/Claude/vm_bundles"]
-description = "The disk image Claude Desktop runs Cowork in. It grows with use and does not shrink by itself. It can hold work in progress, so neati never removes it."
+# Contract: The disk image Claude Desktop runs Cowork in. It grows with use and does not shrink by
+# itself. It can hold work in progress, so neati never removes it.
+description = "The disk image Claude Desktop runs Cowork in. It grows, never shrinks, and can hold unsaved work."
 
 [[signatures]]
 id = "ai.aider.cache"
@@ -182,7 +202,9 @@ paths = [
     "~/.aider.tags.cache.v3",
     "~/.aider.cache"
 ]
-description = "Assistant index storage reported for review until an owner contract can distinguish reproducible indexes from project state."
+# Contract: Assistant index storage reported for review until an owner contract can distinguish
+# reproducible indexes from project state.
+description = "Aider's index of your projects."
 
 [[signatures]]
 id = "ai.opencode.cache"
@@ -196,7 +218,12 @@ paths = [
     "~/.opencode/cache",
     "~/.opencode/logs"
 ]
-description = "The actual XDG OpenCode cache plus legacy cache/log scopes are observed for review. Downloaded packages contain executable plugins and SDKs needed for offline use; models.json is model-catalog metadata, not model weights. A versioned complete owner operation is not yet verified. Sessions, authentication, configuration, installed tools and arbitrary package deletion remain outside generic cleanup."
+# Contract: The actual XDG OpenCode cache plus legacy cache/log scopes are observed for review.
+# Downloaded packages contain executable plugins and SDKs needed for offline use; models.json is
+# model-catalog metadata, not model weights. A versioned complete owner operation is not yet
+# verified. Sessions, authentication, configuration, installed tools and arbitrary package
+# deletion remain outside generic cleanup.
+description = "Plugins and logs OpenCode keeps. It needs some of them offline, so neati leaves them."
 
 [[signatures]]
 id = "ai.gpu.directx_shader"
@@ -207,7 +234,7 @@ risk = "rebuild"
 strategy = "delete_contents"
 platforms = ["windows"]
 paths = ["${LOCAL_APP_DATA}/D3DSCache"]
-description = "Per-user Direct3D compiled shader cache."
+description = "Compiled graphics code. Windows makes it again when a program needs it."
 provider = "Microsoft Direct3D"
 artifact_kind = "compiled_kernel"
 consequence = "Games and GPU applications may stutter while shaders compile again."
@@ -221,7 +248,7 @@ risk = "rebuild"
 strategy = "delete_contents"
 platforms = ["windows"]
 paths = ["${LOCAL_APP_DATA}/NVIDIA/DXCache"]
-description = "Per-user NVIDIA DirectX compiled shader cache."
+description = "Compiled graphics code. The NVIDIA driver makes it again."
 provider = "NVIDIA"
 artifact_kind = "compiled_kernel"
 consequence = "GPU applications may recompile shaders and stutter on first use."
@@ -235,7 +262,7 @@ risk = "rebuild"
 strategy = "delete_contents"
 platforms = ["windows"]
 paths = ["${LOCAL_APP_DATA}/NVIDIA/GLCache"]
-description = "Per-user NVIDIA OpenGL compiled shader cache."
+description = "Compiled graphics code. The NVIDIA driver makes it again."
 provider = "NVIDIA"
 artifact_kind = "compiled_kernel"
 consequence = "GPU applications may recompile shaders and stutter on first use."
@@ -249,7 +276,7 @@ risk = "rebuild"
 strategy = "delete_contents"
 platforms = ["windows"]
 paths = ["${ROAMING_APP_DATA}/NVIDIA/ComputeCache"]
-description = "Compiled CUDA PTX-to-CUBIN artifacts in CUDA's documented Windows default."
+description = "Compiled CUDA code. The next run compiles it again."
 provider = "NVIDIA CUDA"
 artifact_kind = "compiled_kernel"
 consequence = "CUDA workloads must compile kernels again on their next run."
@@ -266,7 +293,7 @@ paths = ["${TEMP}"]
 include_prefixes = ["torchinductor_"]
 min_age_days = 3
 fail_if_running = ["python", "python3", "python.exe", "vllm", "sglang"]
-description = "Per-user compiled graph and kernel artifacts under the system temp directory."
+description = "Compiled model code from PyTorch. The next run compiles it again."
 provider = "PyTorch / Triton"
 artifact_kind = "compiled_kernel"
 consequence = "Models must recompile graphs and kernels, increasing next-run latency."
@@ -281,7 +308,7 @@ strategy = "delete_contents"
 platforms = ["windows"]
 paths = ["${LOCAL_APP_DATA}/llama.cpp/cl-cache"]
 fail_if_running = ["llama-cli", "llama-server", "llama-cli.exe", "llama-server.exe"]
-description = "Compiled OpenCL programs; model weights and session files are excluded by scope."
+description = "Compiled programs from llama.cpp. Your models stay."
 provider = "llama.cpp"
 artifact_kind = "compiled_kernel"
 consequence = "OpenCL kernels compile again on next use."
@@ -296,7 +323,7 @@ strategy = "delete_contents"
 platforms = ["macos"]
 paths = ["~/Library/Caches/llama.cpp/cl-cache"]
 fail_if_running = ["llama-cli", "llama-server", "llama-cli.exe", "llama-server.exe"]
-description = "Compiled OpenCL programs; model weights and session files are excluded by scope."
+description = "Compiled programs from llama.cpp. Your models stay."
 provider = "llama.cpp"
 artifact_kind = "compiled_kernel"
 consequence = "OpenCL kernels compile again on next use."
@@ -318,7 +345,9 @@ provider = "Codex"
 artifact_kind = "compiled_kernel"
 fail_if_running = ["Codex", "Codex Helper", "Codex Helper (GPU)", "Codex Helper (Renderer)", "Codex Helper (Plugin)", "Codex Helper (Utility)", "Codex (Renderer)", "Codex (Service)", "ChatGPT", "ChatGPT Helper", "ChatGPT Helper (GPU)", "ChatGPT Helper (Renderer)", "ChatGPT Helper (Plugin)", "ChatGPT Helper (Utility)"]
 consequence = "Codex recompiles GPU shaders on next launch; initial rendering may be slower."
-description = "Dawn and Skia GPU shader caches in the default Codex profile. Sessions, settings, cookies, and local storage are outside this scope."
+# Contract: Dawn and Skia GPU shader caches in the default Codex profile. Sessions, settings,
+# cookies, and local storage are outside this scope.
+description = "Compiled graphics Codex makes again when it opens. Sessions and settings stay."
 
 [[signatures]]
 id = "ai.codex.gpu_cache.windows"
@@ -336,7 +365,9 @@ provider = "Codex"
 artifact_kind = "compiled_kernel"
 fail_if_running = ["Codex.exe", "ChatGPT.exe"]
 consequence = "Codex recompiles GPU shaders on next launch; initial rendering may be slower."
-description = "Dawn and Skia GPU shader caches in the default roaming Codex profile. Custom profiles, MSIX package roots, and session state are not selected."
+# Contract: Dawn and Skia GPU shader caches in the default roaming Codex profile. Custom profiles,
+# MSIX package roots, and session state are not selected.
+description = "Compiled graphics Codex makes again when it opens. Sessions and settings stay."
 
 [[signatures]]
 id = "ai.antigravity.gpu_cache"
@@ -354,7 +385,9 @@ provider = "Antigravity"
 artifact_kind = "compiled_kernel"
 fail_if_running = ["Antigravity", "Antigravity Helper", "Antigravity Helper (GPU)", "Antigravity Helper (Renderer)", "Antigravity Helper (Plugin)", "Antigravity Helper (Utility)"]
 consequence = "Antigravity recompiles GPU shaders on next launch; initial rendering may be slower."
-description = "Dawn and Skia GPU shader caches in the default Antigravity profile. Editor settings, workspaces, and session data are outside this scope."
+# Contract: Dawn and Skia GPU shader caches in the default Antigravity profile. Editor settings,
+# workspaces, and session data are outside this scope.
+description = "Compiled graphics Antigravity makes again when it opens. Your work stays."
 
 [[signatures]]
 id = "ai.antigravity.gpu_cache.windows"
@@ -372,7 +405,9 @@ provider = "Antigravity"
 artifact_kind = "compiled_kernel"
 fail_if_running = ["Antigravity.exe"]
 consequence = "Antigravity recompiles GPU shaders on next launch; initial rendering may be slower."
-description = "Dawn and Skia GPU shader caches in the default roaming Antigravity profile. Editor settings, workspaces, and session data are outside this scope."
+# Contract: Dawn and Skia GPU shader caches in the default roaming Antigravity profile. Editor
+# settings, workspaces, and session data are outside this scope.
+description = "Compiled graphics Antigravity makes again when it opens. Your work stays."
 
 [[signatures]]
 id = "ai.cursor.gpu_cache"
@@ -390,7 +425,9 @@ provider = "Cursor"
 artifact_kind = "compiled_kernel"
 fail_if_running = ["Cursor", "Cursor Helper", "Cursor Helper (GPU)", "Cursor Helper (Renderer)", "Cursor Helper (Plugin)", "Cursor Helper (Utility)"]
 consequence = "Cursor recompiles GPU shaders on next launch; initial rendering may be slower."
-description = "Dawn and Skia GPU shader caches in the default Cursor profile. Editor settings, extensions, workspaces, and session data are outside this scope."
+# Contract: Dawn and Skia GPU shader caches in the default Cursor profile. Editor settings,
+# extensions, workspaces, and session data are outside this scope.
+description = "Compiled graphics Cursor makes again when it opens. Your work stays."
 
 [[signatures]]
 id = "ai.cursor.gpu_cache.windows"
@@ -408,4 +445,6 @@ provider = "Cursor"
 artifact_kind = "compiled_kernel"
 fail_if_running = ["Cursor.exe"]
 consequence = "Cursor recompiles GPU shaders on next launch; initial rendering may be slower."
-description = "Dawn and Skia GPU shader caches in the default roaming Cursor profile. Editor settings, extensions, workspaces, and session data are outside this scope."
+# Contract: Dawn and Skia GPU shader caches in the default roaming Cursor profile. Editor
+# settings, extensions, workspaces, and session data are outside this scope.
+description = "Compiled graphics Cursor makes again when it opens. Your work stays."

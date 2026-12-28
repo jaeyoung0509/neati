@@ -65,7 +65,7 @@ pub static PROVIDER_REGISTRY: &[StaticProviderDescriptor] = &[
         supports_quick_panel: true,
         model_vendor: Some("OpenAI"),
         model_identity: None,
-        description: "Live ChatGPT account limits through the official app server.",
+        description: "The limits of your ChatGPT plan.",
         default_quota_provider: true,
     },
     StaticProviderDescriptor {
@@ -77,7 +77,7 @@ pub static PROVIDER_REGISTRY: &[StaticProviderDescriptor] = &[
         supports_quick_panel: true,
         model_vendor: Some("Anthropic"),
         model_identity: None,
-        description: "Live session and weekly limits from Claude Code's /usage.",
+        description: "The limits of your Claude plan.",
         default_quota_provider: true,
     },
     StaticProviderDescriptor {
@@ -89,7 +89,7 @@ pub static PROVIDER_REGISTRY: &[StaticProviderDescriptor] = &[
         supports_quick_panel: true,
         model_vendor: None,
         model_identity: None,
-        description: "Local sessions and cost from connected providers.",
+        description: "Sessions and cost on this Mac.",
         default_quota_provider: true,
     },
     StaticProviderDescriptor {
@@ -101,7 +101,7 @@ pub static PROVIDER_REGISTRY: &[StaticProviderDescriptor] = &[
         supports_quick_panel: true,
         model_vendor: None,
         model_identity: None,
-        description: "Live key usage through neati OAuth.",
+        description: "What your key has used.",
         default_quota_provider: true,
     },
     StaticProviderDescriptor {
@@ -113,7 +113,7 @@ pub static PROVIDER_REGISTRY: &[StaticProviderDescriptor] = &[
         supports_quick_panel: true,
         model_vendor: Some("Google"),
         model_identity: None,
-        description: "Live Gemini and Claude/GPT limits from agy.",
+        description: "Gemini, Claude and GPT limits of your plan.",
         default_quota_provider: true,
     },
     StaticProviderDescriptor {
@@ -125,7 +125,7 @@ pub static PROVIDER_REGISTRY: &[StaticProviderDescriptor] = &[
         supports_quick_panel: false,
         model_vendor: None,
         model_identity: None,
-        description: "Local availability; quota stays in Cursor settings.",
+        description: "Whether it is installed. Limits are in Cursor.",
         default_quota_provider: false,
     },
     StaticProviderDescriptor {
@@ -137,7 +137,7 @@ pub static PROVIDER_REGISTRY: &[StaticProviderDescriptor] = &[
         supports_quick_panel: false,
         model_vendor: Some("xAI"),
         model_identity: None,
-        description: "Local availability; quota stays in the provider client.",
+        description: "Whether it is installed. Limits are in its own app.",
         default_quota_provider: false,
     },
     StaticProviderDescriptor {
@@ -149,7 +149,7 @@ pub static PROVIDER_REGISTRY: &[StaticProviderDescriptor] = &[
         supports_quick_panel: false,
         model_vendor: Some("xAI"),
         model_identity: None,
-        description: "xAI API key validation (models endpoint).",
+        description: "Whether your key works.",
         default_quota_provider: false,
     },
     StaticProviderDescriptor {
@@ -161,7 +161,7 @@ pub static PROVIDER_REGISTRY: &[StaticProviderDescriptor] = &[
         supports_quick_panel: false,
         model_vendor: Some("OpenAI"),
         model_identity: None,
-        description: "OpenAI API key validation (models endpoint).",
+        description: "Whether your key works.",
         default_quota_provider: false,
     },
     StaticProviderDescriptor {
@@ -173,7 +173,7 @@ pub static PROVIDER_REGISTRY: &[StaticProviderDescriptor] = &[
         supports_quick_panel: false,
         model_vendor: Some("Anthropic"),
         model_identity: None,
-        description: "Anthropic API key validation (models endpoint).",
+        description: "Whether your key works.",
         default_quota_provider: false,
     },
     StaticProviderDescriptor {
@@ -185,7 +185,7 @@ pub static PROVIDER_REGISTRY: &[StaticProviderDescriptor] = &[
         supports_quick_panel: false,
         model_vendor: Some("Meta"),
         model_identity: Some("Muse Spark"),
-        description: "Meta terminal coding agent powered by Muse Spark.",
+        description: "Meta's coding agent.",
         default_quota_provider: false,
     },
     StaticProviderDescriptor {
@@ -197,7 +197,7 @@ pub static PROVIDER_REGISTRY: &[StaticProviderDescriptor] = &[
         supports_quick_panel: false,
         model_vendor: Some("Meta"),
         model_identity: Some("Muse Spark 1.3"),
-        description: "Meta Model API key stored in secure credential store (unvalidated).",
+        description: "Your key, kept in the keychain. Not checked.",
         default_quota_provider: false,
     },
     StaticProviderDescriptor {
@@ -209,7 +209,7 @@ pub static PROVIDER_REGISTRY: &[StaticProviderDescriptor] = &[
         supports_quick_panel: false,
         model_vendor: Some("Mistral"),
         model_identity: None,
-        description: "Mistral API key validation (models endpoint).",
+        description: "Whether your key works.",
         default_quota_provider: false,
     },
     StaticProviderDescriptor {
@@ -221,7 +221,7 @@ pub static PROVIDER_REGISTRY: &[StaticProviderDescriptor] = &[
         supports_quick_panel: false,
         model_vendor: Some("Fireworks"),
         model_identity: None,
-        description: "Fireworks API key validation (models endpoint).",
+        description: "Whether your key works.",
         default_quota_provider: false,
     },
 ];

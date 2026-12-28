@@ -52,7 +52,12 @@ const QUICK_WINDOW_PERMISSIONS: [&str; 16] = [
 /// surface. Together with [`MUTATING_PERMISSIONS`] this is an exhaustive
 /// partition of the generated command surface, so a new command cannot enter a
 /// capability file before its authority is classified here.
-const READ_ONLY_PERMISSIONS: [&str; 57] = [
+const READ_ONLY_PERMISSIONS: [&str; 62] = [
+    "allow-list-agent-leftovers",
+    "allow-review-task-finish",
+    "allow-prepare-agent-session-delete",
+    "allow-ai-account-command",
+    "allow-get-disk-growth",
     "allow-suggest-developer-workspaces",
     "allow-cancel-developer-artifact-scan",
     "allow-cancel-large-file-scan",
@@ -133,7 +138,13 @@ const READ_ONLY_PERMISSIONS: [&str; 57] = [
 /// permission that a rename retires is caught by
 /// [`mutation_guards_name_permissions_the_build_generates`], so the list cannot
 /// rot into an empty set of comparisons.
-const MUTATING_PERMISSIONS: [&str; 44] = [
+const MUTATING_PERMISSIONS: [&str; 50] = [
+    "allow-keep-agent-sessions",
+    "allow-open-kept-session",
+    "allow-delete-agent-session",
+    "allow-stop-agent-leftovers",
+    "allow-finish-task",
+    "allow-open-ai-account",
     "allow-restore-developer-workspaces",
     "allow-add-suggested-developer-workspace",
     "allow-connect-openrouter-oauth",

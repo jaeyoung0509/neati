@@ -12,10 +12,10 @@ describe('Usage alerts (#536)', () => {
     const body = render(SettingsUsageAlerts).body;
     expect(body).toContain('Usage alerts');
     expect(body).toContain('90%');
-    expect(body).toContain('free limit reset');
-    expect(body).toContain('already collected');
-    expect(body).toContain('never checks a provider');
-    expect(body).toContain('aria-label="Notify about AI usage"');
+    expect(body).toContain('free reset');
+    expect(body).toContain('last time neati read your usage');
+    expect(body).toContain('does not check by itself');
+    expect(body).toContain('aria-label="Notify about usage"');
     expect(body).not.toMatch(/<input[^>]*checked/);
   });
 });

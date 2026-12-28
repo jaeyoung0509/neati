@@ -151,7 +151,7 @@ fn the_session_use_case_names_no_interface() {
         core.iter()
             .map(|(name, _)| name.as_str())
             .collect::<Vec<_>>(),
-        ["desk.rs", "mod.rs", "ports.rs"]
+        ["care.rs", "desk.rs", "mod.rs", "ports.rs"]
     );
     let mut forbidden = CONCRETE_SERVICES.to_vec();
     forbidden.extend([

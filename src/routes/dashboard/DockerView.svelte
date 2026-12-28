@@ -184,18 +184,15 @@
       aria-labelledby="volume-prune-title" aria-describedby="volume-prune-description"
       size="sm" class="space-y-4"
       >
-        <div class="flex items-start gap-3">
-          <div class="mt-0.5 text-destructive"><AlertCircle size={20} /></div>
-          <div>
-            <h3 id="volume-prune-title" class="text-sm font-semibold">Prune unused Docker volumes?</h3>
-            <p id="volume-prune-description" class="mt-1 text-meta leading-relaxed text-muted-foreground">
-              Docker reports {formatBytes(overview?.volumes.reclaimable_bytes ?? 0)} as reclaimable. Volumes may contain persistent application data and cannot be restored by neati.
-            </p>
-          </div>
+        <div>
+          <h3 id="volume-prune-title" class="text-title">Delete unused Docker volumes?</h3>
+          <p id="volume-prune-description" class="mt-1 text-meta text-pretty text-muted-foreground">
+            Docker counts {formatBytes(overview?.volumes.reclaimable_bytes ?? 0)} in volumes no container uses. A volume can hold a database you still want, and nothing brings it back.
+          </p>
         </div>
         <div class="flex justify-end gap-2">
           <Button id="volume-prune-cancel" variant="ghost" size="sm" onclick={() => (confirmVolumePrune = false)}>Cancel</Button>
-          <Button variant="destructive" size="sm" onclick={pruneVolumes}>Prune Volumes</Button>
+          <Button variant="destructive" size="sm" onclick={pruneVolumes}>Delete volumes</Button>
         </div>
     </Dialog>
   {/if}

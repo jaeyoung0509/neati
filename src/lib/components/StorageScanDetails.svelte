@@ -15,17 +15,16 @@
   <summary class="w-fit cursor-pointer rounded-sm py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Scan details</summary>
   <div class="mt-2 space-y-3 surface p-3">
     {#if discovery.status === 'stopped'}<p>{discovery.reason}</p>{/if}
-    <p>Only verified items from a completed, current scan can be cleaned. Unread locations remain unknown and are excluded from totals. Apps may download or rebuild cleaned caches later.</p>
+    <p>Only what this scan measured can be cleaned. Anything it could not read is left out of the totals.</p>
     {#if (scan.ambiguous_overlap_bytes ?? 0) > 0}
-      <p>Up to {formatBytes(scan.ambiguous_overlap_bytes ?? 0)} may be counted twice, because some locations overlap. Row and reason totals are upper bounds, not unique disk usage.</p>
+      <p>Up to {formatBytes(scan.ambiguous_overlap_bytes ?? 0)} may be counted twice, because some locations overlap.</p>
     {/if}
     {#if summary.unestimated_count > 0}
-      <p>{summary.unestimated_count} tool-managed {summary.unestimated_count === 1 ? 'cleanup has' : 'cleanups have'} no size estimate. The tool decides what is unused; Not estimated does not mean zero bytes.</p>
+      <p>{summary.unestimated_count} tool-managed {summary.unestimated_count === 1 ? 'cleanup has' : 'cleanups have'} no size, because the tool decides what is unused.</p>
     {/if}
     {#if retained.length > 0}
       <div>
-        <h3 class="font-medium text-foreground">Why some bytes stay</h3>
-        <p class="mt-1">Includes items that must be kept.</p>
+        <h3 class="text-foreground">What stays, and why</h3>
         <dl class="mt-2 space-y-1" aria-label="Retained bytes by reason">
           {#each retained as group (group.kind)}
             <div class="flex flex-wrap justify-between gap-x-3"><dt>{group.label}</dt><dd class="tabular-nums text-foreground">{formatBytes(group.bytes)}</dd></div>
@@ -35,7 +34,7 @@
     {/if}
     {#if inspectionDetails.length > 0}
       <div>
-        <h3 class="font-medium text-foreground">Inspection reasons</h3>
+        <h3 class="text-foreground">What neati couldn’t check</h3>
         <ul class="mt-2 space-y-1">
           {#each inspectionDetails as detail (detail.kind)}
             <li>{detail.label} · {detail.count}</li>

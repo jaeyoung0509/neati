@@ -119,9 +119,9 @@ describe('Storage scan summary', () => {
     scanStore.lastScan!.categories = [];
     scanStore.lastScan!.quality = 'unavailable';
     const body = render(StorageView, { props: { onSelectCategory: vi.fn() } }).body;
-    expect(body).toContain('Storage could not be checked. Unread bytes remain unknown.');
-    expect(body).toContain('No verified items to show yet');
-    expect(body).toContain('Unread locations remain unknown');
+    expect(body).toContain('neati couldn’t read your storage.');
+    expect(body).toContain('Nothing measured yet');
+    expect(body).toContain('neati couldn’t read every location');
     expect(body).not.toContain('0 B');
     expect(body).not.toContain('Select all available cleanup items');
     expect(body).not.toContain('Cleanup selection and actions');
@@ -131,12 +131,12 @@ describe('Storage scan summary', () => {
     publishScan([], 'verified-empty');
     scanStore.lastScan!.categories = [];
     const verified = render(StorageView, { props: { onSelectCategory: vi.fn() } }).body;
-    expect(verified).toContain('No cache items found in checked locations');
+    expect(verified).toContain('No caches found');
     // An empty result says so in words; a zero would read as a measurement.
     expect(verified).not.toContain('0 B');
     scanStore.lastScan!.quality = 'partial';
     const partial = render(StorageView, { props: { onSelectCategory: vi.fn() } }).body;
-    expect(partial).toContain('No verified items to show yet');
+    expect(partial).toContain('Nothing measured yet');
     expect(partial).not.toContain('0 B');
     expect(partial).not.toContain('No cache items found');
   });
@@ -145,7 +145,7 @@ describe('Storage scan summary', () => {
     publishScan([scanItem({ id: 'retained-temp', risk: 'manual', disposition: { eligibility: 'advisory', reason: null, cleanable_bytes: 0 } })], 'advisory-temp');
     const body = render(StorageView, { props: { onSelectCategory: vi.fn() } }).body;
     expect(visibleText(body)).toContain('1 KB');
-    expect(body).toContain('Open a category to inspect the reasons');
+    expect(body).toContain('its own tool looks after it');
     expect(body).not.toContain('Select all available cleanup items');
     expect(body).not.toContain('Cleanup selection and actions');
   });
@@ -154,8 +154,8 @@ describe('Storage scan summary', () => {
     publishScan([scanItem({ id: 'verified-temp', disposition: { eligibility: 'auto_cleanable', reason: null, cleanable_bytes: 1024 } })], 'partial-temp');
     scanStore.lastScan!.quality = 'partial';
     const body = render(StorageView, { props: { onSelectCategory: vi.fn() } }).body;
-    expect(body).toContain('Ready in checked locations');
-    expect(body).toContain('Some locations weren’t checked. Unknown bytes excluded.');
+    expect(body).toContain('Ready to clean');
+    expect(body).toContain('neati couldn’t read every location, so there may be more.');
     expect(visibleText(body)).toContain('1 KB');
     expect(body).toContain('Select all available cleanup items');
   });
@@ -170,10 +170,10 @@ describe('Storage scan summary', () => {
     scanStore.updateFreshness();
     const document = markupDocument(render(StorageView, { props: { onSelectCategory: vi.fn() } }).body);
     const text = document.body.textContent?.replace(/\s+/g, ' ');
-    expect(text).toContain('Checked estimate');
+    expect(text).toContain('Found so far');
     expect(text).toContain('376 KB');
     expect(text).toContain(status === 'stopped' ? 'Scan stopped. Scan again before cleaning.' : 'Scan incomplete. Finish the scan before cleaning.');
-    expect(text).not.toContain('Ready in checked locations');
+    expect(text).not.toContain('Ready to clean');
     expect(text).not.toContain('Ready now');
     expect(text).toContain('Nothing selected');
     expect(scanStore.selectedCount).toBe(0);
@@ -185,7 +185,7 @@ describe('Storage scan summary', () => {
     expect(details?.hasAttribute('open')).toBe(false);
     if (status === 'stopped') expect(details?.textContent).toContain('Scan was cancelled.');
     const detail = render(CategoryDetailView, { props: { categoryResult: publication.result.categories[0], onBack: vi.fn() } }).body;
-    expect(detail).toContain('376 KB checked estimate');
+    expect(detail).toContain('376 KB found so far');
     expect(detail).not.toContain('can be cleaned');
 
     const previousSettings = settingsStore.settings;
@@ -217,7 +217,7 @@ describe('Storage scan summary', () => {
     scanStore.error = 'The scan request failed';
     const body = render(StorageView, { props: { onSelectCategory: vi.fn() } }).body;
     expect(body).toContain('The storage scan did not finish');
-    expect(body).toContain('Scan again. Previous results');
+    expect(body).toContain('Scan again before you clean.');
     expect(body).not.toContain('No cache items found');
   });
   it('separates observed bytes from bytes authorized for cleanup, including uncertain overlaps', () => {
@@ -232,7 +232,7 @@ describe('Storage scan summary', () => {
     expect(visibleText(body)).toContain('1 KB');
     expect(body).toContain('Up to 2 KB may be counted twice');
     const page = render(StorageView, { props: { onSelectCategory: vi.fn() } }).body;
-    expect(page).toContain('Includes items that must be kept.');
+    expect(page).toContain('What stays, and why');
   });
 
   it('puts ready bytes first when a much larger cache requires app exit', () => {
@@ -255,7 +255,7 @@ describe('Storage scan summary', () => {
     const freshness = vi.spyOn(scanStore, 'freshness', 'get').mockReturnValue('stale');
     const { body } = render(StorageView, { props: { onSelectCategory: vi.fn() } });
     freshness.mockRestore();
-    expect(body).toContain('Last ready-to-clean estimate');
+    expect(body).toContain('Ready at the last scan');
     expect(body).toContain('These results are out of date. Scan again before cleaning.');
     expect(body).not.toContain('Available to clean');
   });
@@ -277,8 +277,8 @@ describe('Storage scan summary', () => {
     expect(details.hasAttribute('open')).toBe(false);
     expect(details.querySelector('summary')?.textContent).toBe('Item details (3)');
     expect(details.querySelectorAll('li')).toHaveLength(3);
-    expect(details.textContent).toContain('Review and owner actions (1)');
-    expect(details.textContent).toContain('Kept and unverified observations (2)');
+    expect(details.textContent).toContain('You can act on these (1)');
+    expect(details.textContent).toContain('Kept (2)');
     expect(details.textContent).toContain('Keep this state');
     expect(details.textContent).toContain('Could not inspect');
     expect(scanStore.selectedMap.kept).toBe(false);
@@ -297,7 +297,7 @@ describe('Storage scan summary', () => {
     expect(summary.textContent).not.toContain('The tool decides');
     const details = document.querySelector('[data-storage-scan-details]')!;
     expect(details.hasAttribute('open')).toBe(false);
-    expect(details.textContent).toContain('Not estimated does not mean zero bytes');
+    expect(details.textContent).toContain('because the tool decides what is unused');
   });
 
   it('shows a scan prompt without implying that an idle empty scan is still running', () => {
@@ -474,7 +474,7 @@ describe('StorageView CTA and responsive toolbar layout', () => {
       size: { logical: 0, allocated: 0 },
       disposition: {
         eligibility: 'blocked' as const,
-        reason: 'Manual cleanup only',
+        reason: 'neati only shows the size of this',
         cleanable_bytes: null,
       },
     };
@@ -646,7 +646,7 @@ describe('StorageView CTA and responsive toolbar layout', () => {
     const partial = render(CategoryDetailView, {
       props: { categoryResult: category, onBack: vi.fn(), onNavigateTab: vi.fn() },
     });
-    expect(partial.body).toContain('Some locations could not be checked');
+    expect(partial.body).toContain('neati couldn’t read every location');
     expect(partial.body).not.toContain('Scan stopped before it finished');
   });
 
@@ -697,7 +697,7 @@ describe('StorageView CTA and responsive toolbar layout', () => {
     expect(body).toContain('Stop scan');
     expect(body).not.toContain('Old cache');
     expect(body).not.toContain('Clean caches');
-    expect(body).not.toContain('Last ready-to-clean estimate');
+    expect(body).not.toContain('Ready at the last scan');
   });
 
   it('uses the header scan control as the only freshness status UI', () => {
@@ -841,7 +841,7 @@ describe('detected versus reclaimable storage copy', () => {
           quality: 'fresh',
           disposition: {
             eligibility: 'blocked',
-            reason: 'Manual cleanup only',
+            reason: 'neati only shows the size of this',
             cleanable_bytes: null,
           },
         },
@@ -896,10 +896,10 @@ describe('StorageView scan remediation', () => {
   });
 
   it.each([
-    ['tool_missing', 'Required tool is unavailable'],
-    ['unsupported_adapter', 'unsupported by the current adapter'],
-    ['unknown', 'cause is unknown'],
-    ['permission_denied', 'check file ownership and permissions'],
+    ['tool_missing', 'The tool that manages it is not installed'],
+    ['unsupported_adapter', 'neati cannot check this version yet'],
+    ['unknown', 'Unknown reason'],
+    ['permission_denied', 'The files belong to another user or are locked'],
   ] as const)('shows the typed %s cause without privacy guidance', (kind, label) => {
     const now = Math.floor(Date.now() / 1000);
     scanStore.lastScan = { scan_id: 'typed-gap', valid_for_seconds: 300,
@@ -942,9 +942,9 @@ describe('StorageView scan remediation', () => {
     });
 
     const text = rendered.body.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ');
-    expect(text).toContain('248 checks');
-    expect(text).toContain('select the neati.app you use');
-    expect(text).toContain('does not grant administrator access');
+    expect(text).toContain('248 protected locations');
+    expect(text).toContain('choose neati in Applications');
+    expect(text).toContain('gives no administrator rights');
     expect(text).toContain('Check Access');
     expect(text).not.toContain('Access granted');
     expect(rendered.body).toContain('Open System Settings');
@@ -953,10 +953,10 @@ describe('StorageView scan remediation', () => {
     const accessHelp = document.querySelector('[data-storage-access-setup] details')!;
     expect(accessHelp.hasAttribute('open')).toBe(false);
     expect(accessHelp.querySelector('summary')?.textContent).toBe('Manage access');
-    expect(accessHelp.textContent).toContain('does not grant administrator access');
+    expect(accessHelp.textContent).toContain('gives no administrator rights');
     const reasons = document.querySelector('[data-storage-scan-details]')!;
     expect(reasons.hasAttribute('open')).toBe(false);
-    expect(reasons.textContent).toContain('file permissions can also deny access');
+    expect(reasons.textContent).toContain('Full Disk Access may help');
   });
 });
 

@@ -109,11 +109,11 @@ export interface RetainedByteGroup {
 /** Partition the non-candidate population using typed backend facts. */
 export function retainedByteGroups(items: ScanItem[]): RetainedByteGroup[] {
   const groups: RetainedByteGroup[] = [
-    { kind: 'managed', label: 'Managed by the owner', bytes: 0 },
-    { kind: 'recent', label: 'Kept by age policy', bytes: 0 },
-    { kind: 'scope', label: 'Outside cleanup scope', bytes: 0 },
-    { kind: 'unavailable', label: 'Could not verify', bytes: 0 },
-    { kind: 'protected', label: 'Protected or recent entries', bytes: 0 },
+    { kind: 'managed', label: 'Another tool looks after it', bytes: 0 },
+    { kind: 'recent', label: 'Used recently', bytes: 0 },
+    { kind: 'scope', label: 'Not something neati cleans', bytes: 0 },
+    { kind: 'unavailable', label: 'Could not be checked', bytes: 0 },
+    { kind: 'protected', label: 'Protected, or used recently', bytes: 0 },
     { kind: 'unestimated', label: 'Tool decides what is unused', bytes: 0 },
   ];
   for (const item of items) {
@@ -339,9 +339,9 @@ export function cleanupGuidance(item: ScanItem): CleanupGuidance {
     : eligible === 'policy_gated' ? 'scope'
     : eligible === 'advisory' ? 'managed' : 'protected';
   const labels: Record<CleanupCause, string> = {
-    ready: 'Ready now', running: 'Requires idle owner', review: 'Needs review',
-    recent: 'Kept by age policy', scope: 'Outside cleanup scope', managed: 'Managed by the owner',
-    unavailable: 'Could not verify', protected: 'Protected entries',
+    ready: 'Ready now', running: 'Its app is open', review: 'Needs review',
+    recent: 'Used recently', scope: 'Not something neati cleans', managed: 'Another tool looks after it',
+    unavailable: 'Could not be checked', protected: 'Protected entries',
   };
   const action: CleanupNextAction = cause === 'running' ? 'quit'
     : cause === 'ready' || cause === 'review' ? 'review'
@@ -349,13 +349,13 @@ export function cleanupGuidance(item: ScanItem): CleanupGuidance {
     : cause === 'managed' && item.category === 'container' ? 'containers'
     : cause === 'managed' && item.category === 'model' ? 'models' : 'unavailable';
   const actions: Record<CleanupNextAction, string> = {
-    review: 'Review item', quit: 'Review owner', rescan: 'Check in Clean',
+    review: 'Review item', quit: 'Close its app', rescan: 'Check in Clean',
     containers: 'Open Containers', models: 'Open Local Models', unavailable: 'No cleanup action',
   };
   const observed = observedBytes(item);
   const cleanable = cleanableBytes(item);
   return {
-    itemId: item.id, name: item.name, owner: item.ownership?.owner || item.cache_metadata?.provider || 'Owner not established',
+    itemId: item.id, name: item.name, owner: item.ownership?.owner || item.cache_metadata?.provider || 'Unknown app',
     category: item.category, cause, label: labels[cause], action, actionLabel: actions[action],
     detail: item.disposition?.reason || item.cache_metadata?.consequence || item.description || labels[cause],
     observedBytes: observed, cleanableBytes: cleanable, retainedBytes: Math.max(0, observed - cleanable),

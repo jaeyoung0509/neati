@@ -82,7 +82,7 @@ export function cleanInclusionDetail(inclusion: CleanInclusion): string {
     case 'recently_active':
       return 'The project was worked on within your rule’s period, or a running process works inside it.';
     case 'activity_unknown':
-      return 'When the project was last worked on could not be observed, so Clean leaves it.';
+      return 'neati could not tell when it was last worked on, so Clean leaves it.';
     case 'in_use':
       return 'A running process has files open in it.';
     case 'use_unknown':

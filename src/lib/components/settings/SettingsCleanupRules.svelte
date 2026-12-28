@@ -33,11 +33,10 @@
 <div class="space-y-3">
   <div>
     <h2 class="text-meta text-muted-foreground">
-      Project cleanup rules
+      In your project folders
     </h2>
     <p class="text-meta text-muted-foreground mt-1">
-      Applies to project folders you added. Clean permanently removes what a rule includes, and the
-      project rebuilds or reinstalls it when needed. Anything a process has open is always left alone.
+      Clean deletes these permanently, and your projects make them again. Anything in use stays.
     </p>
   </div>
   <Card class="px-4 py-0 divide-y divide-border">
@@ -45,7 +44,7 @@
       <div class="min-w-0">
         <label for="cleanup-build-output-days" class="text-body text-foreground">Build output</label>
         <div class="text-meta text-muted-foreground mt-0.5">
-          Cargo target, Gradle, Maven, CMake, Swift, Zig, .NET obj and similar compiler output.
+          What Cargo, Gradle, Maven, CMake, Swift, Zig and .NET compile.
         </div>
       </div>
       <Select
@@ -58,10 +57,9 @@
 
     <div class="flex items-start justify-between gap-5 text-meta py-3.5">
       <div class="min-w-0">
-        <div class="text-body text-foreground">Old Cargo build units</div>
+        <div class="text-body text-foreground">Old Rust build parts</div>
         <div class="text-meta text-muted-foreground mt-0.5">
-          In Rust projects whose target folder is kept, the units no build has used since a newer build.
-          Version bumps and branch switches leave them behind. The current build stays, so nothing rebuilds.
+          Parts of target that newer builds no longer use. The current build stays.
         </div>
         {#if rules.stale_build_units.enabled}
           <div class="mt-2 flex items-center gap-2">
@@ -78,16 +76,15 @@
       <Switch
         checked={rules.stale_build_units.enabled}
         onchange={(enabled) => save({ ...rules, stale_build_units: { ...rules.stale_build_units, enabled } })}
-        ariaLabel="Old Cargo build units"
+        ariaLabel="Old Rust build parts"
       />
     </div>
 
     <div class="flex items-start justify-between gap-5 text-meta py-3.5">
       <div class="min-w-0">
-        <div class="text-body text-foreground">Dependency folders of inactive projects</div>
+        <div class="text-body text-foreground">Dependencies of quiet projects</div>
         <div class="text-meta text-muted-foreground mt-0.5">
-          node_modules, Python environments, vendor, bundles and deps. Only when the project's lockfile
-          sits beside them, so a reinstall reproduces them. Reinstalling downloads them again.
+          node_modules, Python environments and the like. Only with a lockfile, so installing brings back the same ones.
         </div>
         {#if rules.dependency_stores.enabled}
           <div class="mt-2 flex items-center gap-2">
@@ -104,16 +101,15 @@
       <Switch
         checked={rules.dependency_stores.enabled}
         onchange={(enabled) => save({ ...rules, dependency_stores: { ...rules.dependency_stores, enabled } })}
-        ariaLabel="Dependency folders of inactive projects"
+        ariaLabel="Dependencies of quiet projects"
       />
     </div>
 
     <div class="flex items-start justify-between gap-5 text-meta py-3.5">
       <div class="min-w-0">
-        <div class="text-body text-foreground">Finished Git worktrees</div>
+        <div class="text-body text-foreground">Finished worktrees</div>
         <div class="text-meta text-muted-foreground mt-0.5">
-          Checkouts whose work is committed and on a branch, that nothing uses. Git removes them; branches and commits
-          stay. Worktrees with uncommitted or untracked files, locks or submodules are never included.
+          Checkouts with everything committed that nothing uses. Your branches and commits stay.
         </div>
         <div class="mt-2 flex items-center gap-2">
           <label for="cleanup-worktree-days" class="text-muted-foreground">Finished after</label>
@@ -128,7 +124,7 @@
       <Switch
         checked={rules.worktrees.enabled}
         onchange={(enabled) => save({ ...rules, worktrees: { ...rules.worktrees, enabled } })}
-        ariaLabel="Finished Git worktrees"
+        ariaLabel="Finished worktrees"
       />
     </div>
   </Card>

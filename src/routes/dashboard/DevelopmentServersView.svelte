@@ -173,12 +173,12 @@
                 class="danger"
                 disabled={developmentPortsStore.releasingId !== null}
                 onclick={() => openReleaseDialog(listener)}
-                aria-label={`Release port ${listener.port}`}
+                aria-label={`Free port ${listener.port}`}
               >
-                <LoadingActionContent busy={developmentPortsStore.releasingId === listener.id} busyLabel="" word="working">Release</LoadingActionContent>
+                <LoadingActionContent busy={developmentPortsStore.releasingId === listener.id} busyLabel="" word="working">Stop…</LoadingActionContent>
               </Button>
             {:else}
-              <span class="cursor-help px-3 text-meta text-muted-foreground" title={listener.blocked_reason || 'Protected process cannot be released'}>Protected</span>
+              <span class="cursor-help px-3 text-meta text-muted-foreground" title={listener.blocked_reason || 'neati never stops this process'}>Protected</span>
             {/if}
           </span>
         </li>
@@ -199,15 +199,14 @@
       size="md" class="space-y-4"
       >
         <div>
-            <h3 id="release-title" class="text-title">Release {pendingReleaseListener.server_name} on {pendingReleaseListener.bind_address}:{pendingReleaseListener.port}?</h3>
-            <p class="mt-1 text-meta leading-relaxed text-muted-foreground">
-              This will request graceful termination (SIGTERM) for PID {pendingReleaseListener.pid}{#if pendingReleaseListener.project_name} belonging to project <span class="font-semibold text-foreground">{pendingReleaseListener.project_name}</span>{/if}.
+            <h3 id="release-title" class="text-title">Stop {pendingReleaseListener.server_name} on port {pendingReleaseListener.port}?</h3>
+            <p class="mt-1 text-meta text-pretty text-muted-foreground">
+              PID {pendingReleaseListener.pid}{pendingReleaseListener.project_name ? `, from ${pendingReleaseListener.project_name},` : ''} is asked to exit, which frees the port. Pages open on it stop working.
             </p>
           </div>
-        <div class="inset-surface px-3 py-2.5 text-meta leading-relaxed text-muted-foreground">Active browser tabs, hot module reload sessions, or in-flight HTTP requests to this server will stop. neati will check if the port is freed.</div>
         <div class="flex justify-end gap-2 pt-1">
           <Button id="release-cancel" variant="ghost" size="sm" onclick={closeDialogs}>Cancel</Button>
-          <Button size="sm" disabled={developmentPortsStore.releasingId !== null} onclick={handleReleaseNormally}>Release</Button>
+          <Button size="sm" disabled={developmentPortsStore.releasingId !== null} onclick={handleReleaseNormally}>Stop</Button>
         </div>
     </Dialog>
   {/if}
@@ -220,15 +219,13 @@
       >
         <div>
             <h3 id="force-release-title" class="text-title">Force port {pendingForceListener.port} free?</h3>
-            <p class="mt-1 text-meta leading-relaxed text-muted-foreground">
-              <span class="font-semibold text-foreground">{pendingForceListener.server_name}</span> (PID {pendingForceListener.pid})
-              {isWindows ? ' can only be forcefully terminated on Windows.' : ' did not exit after the graceful stop request.'}
+            <p class="mt-1 text-meta text-pretty text-muted-foreground">
+              {pendingForceListener.server_name} (PID {pendingForceListener.pid}) {isWindows ? 'can only be ended by force on Windows' : 'was asked to exit and is still running'}. Forcing it can lose unsaved work or break an open database write.
             </p>
           </div>
-        <div class="inset-surface px-3 py-2.5 text-meta leading-relaxed">Force release {isWindows ? 'terminates the process immediately' : 'sends SIGKILL immediately'}. Unsaved work or open database transactions in this server process may not shut down cleanly.</div>
         <div class="flex justify-end gap-2 pt-1">
           <Button id="force-release-cancel" variant="ghost" size="sm" onclick={closeDialogs}>Cancel</Button>
-          <Button variant="destructive" size="sm" disabled={developmentPortsStore.releasingId !== null} onclick={handleForceRelease}>Force release</Button>
+          <Button variant="destructive" size="sm" disabled={developmentPortsStore.releasingId !== null} onclick={handleForceRelease}>Force it</Button>
         </div>
     </Dialog>
   {/if}

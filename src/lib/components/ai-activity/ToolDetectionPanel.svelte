@@ -26,7 +26,7 @@
     switch (adapter.state) {
       case 'connected': return { label: 'Connected', variant: 'success' as const };
       case 'integration_available': return { label: 'Integration available', variant: 'outline' as const };
-      case 'process_only': return { label: adapter.evidence === 'process_observed' ? 'Process observed' : 'Detection only', variant: 'secondary' as const };
+      case 'process_only': return { label: adapter.evidence === 'process_observed' ? 'Running' : 'Detection only', variant: 'secondary' as const };
       case 'not_installed': return { label: 'Not detected', variant: 'outline' as const };
       case 'version_unsupported': return { label: 'Unsupported version', variant: 'warning' as const };
       case 'partial': return { label: 'Limited detection', variant: 'warning' as const };

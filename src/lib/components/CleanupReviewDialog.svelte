@@ -56,7 +56,7 @@
   aria-describedby={id + '-description'}
 >
   <header class="shrink-0 border-b border-border p-5">
-  <h2 id={id + '-title'} class="text-title font-semibold tracking-tight">{deletesEverything ? 'Delete' : 'Clean'} {count} {count === 1 ? 'item' : 'items'}?</h2>
+  <h2 id={id + '-title'} class="text-title">{deletesEverything ? 'Delete' : 'Clean'} {count} {count === 1 ? 'item' : 'items'}?</h2>
   <p id={id + '-description'} class="mt-2 text-body text-muted-foreground">
     {#if deletesEverything}Deletes permanently. neati can't restore these items.{:else}{actionSummary}.{/if}
   </p>
@@ -77,20 +77,20 @@
     <p class="mt-2 text-meta text-muted-foreground">Items in {platformContextStore.trashLabel} still use disk space until it is emptied.</p>
   {/if}
   {#if hasRebuild}
-    <p class="mt-2 text-meta text-warning">Some items may download or build again later.</p>
+    <p class="mt-2 text-meta">Some items may download or build again later.</p>
   {/if}
   <ul class="mt-4 divide-y divide-border">
     {#each summary.groups as group}
       <li class="py-3 text-body">
         <div class="flex flex-wrap justify-between gap-2">
-          <span class="min-w-0 break-words font-medium">{group.label}</span>
+          <span class="min-w-0 break-words">{group.label}</span>
           <span class="tabular-nums">{group.bytes > 0 ? formatBytes(group.bytes) : 'Not estimated'}{group.bytes > 0 && group.unestimated > 0 ? ' + unestimated' : ''}</span>
         </div>
         <p class="mt-1 text-meta text-muted-foreground">{group.mode === 'trash' ? `Move to ${platformContextStore.trashLabel}` : group.mode === 'permanent_delete' ? 'Delete permanently' : actionSummary}</p>
         {#if group.consequence}<p class="mt-1 text-meta text-muted-foreground">{group.consequence}</p>{/if}
         <details class="mt-2">
-          <summary class="w-fit cursor-pointer rounded text-meta text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">View {group.targets.length} {group.targets.length === 1 ? 'item' : 'items'} and locations</summary>
-          <ul class="mt-2 space-y-3 rounded-lg bg-secondary p-3">
+          <summary class="w-fit cursor-pointer rounded text-meta text-muted-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">View {group.targets.length} {group.targets.length === 1 ? 'item' : 'items'} and locations</summary>
+          <ul class="mt-2 space-y-3 border-l border-border pl-3">
             {#each group.targets as target (target.item_id)}
               <li class="min-w-0 text-meta">
                 <div class="flex flex-wrap justify-between gap-2"><span class="break-words">{target.name}</span><span class="tabular-nums">{target.expected_bytes > 0 ? formatBytes(target.expected_bytes) : 'Not estimated'}</span></div>
@@ -104,14 +104,14 @@
     {#if projects.length > 0}
       <li class="py-3 text-body" data-review-projects>
         <div class="flex flex-wrap justify-between gap-2">
-          <span class="min-w-0 break-words font-medium">Project build output</span>
+          <span class="min-w-0 break-words">Project build output</span>
           <span class="tabular-nums">{formatBytes(projectBytes)}</span>
         </div>
         <p class="mt-1 text-meta text-muted-foreground">Delete permanently</p>
         <p class="mt-1 text-meta text-muted-foreground">Your tools rebuild or reinstall it the next time you work on the project.</p>
         <details class="mt-2">
-          <summary class="w-fit cursor-pointer rounded text-meta text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">View {projects.length} {projects.length === 1 ? 'folder' : 'folders'} and locations</summary>
-          <ul class="mt-2 space-y-3 rounded-lg bg-secondary p-3">
+          <summary class="w-fit cursor-pointer rounded text-meta text-muted-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">View {projects.length} {projects.length === 1 ? 'folder' : 'folders'} and locations</summary>
+          <ul class="mt-2 space-y-3 border-l border-border pl-3">
             {#each projects as item (item.id)}
               <li class="min-w-0 text-meta">
                 <div class="flex flex-wrap justify-between gap-2"><span class="break-words">{item.project_name} · {developerArtifactKindLabel(item.kind)}</span><span class="tabular-nums">{formatBytes(item.allocated_bytes)}</span></div>
@@ -126,7 +126,7 @@
   </div>
   <footer class="shrink-0 border-t border-border bg-card px-5 py-4">
   {#if disabled}
-    <p role="status" class="mb-3 text-meta text-warning">This selection expired. Scan again.</p>
+    <p role="status" class="mb-3 text-meta">This selection expired. Scan again.</p>
   {/if}
   <div class="flex flex-wrap justify-end gap-2">
     <Button variant="secondary" onclick={handleCancel}>Cancel</Button>

@@ -84,7 +84,7 @@
       <p class="line-clamp-1 text-meta" title={reason}><i class="status-mark mr-1.5 mb-0.5 text-[hsl(var(--warning-fill))]" aria-hidden="true"></i>{reason}</p>
     {/if}
     <p class="truncate text-meta text-muted-foreground" title={item.path}>
-      {#if item.risk === 'rebuild' && cleanable && !refusalReason}May download or build again · {/if}{item.path}{#if item.file_count > 0}{' · '}{item.file_count.toLocaleString()} files{/if}{#if item.last_modified}{' · '}modified {formatTimeAgo(item.last_modified)}{/if}
+      {#if item.risk === 'rebuild' && cleanable && !refusalReason}May download or build again{' · '}{/if}{item.path}{#if item.file_count > 0}{' · '}{item.file_count.toLocaleString()} files{/if}{#if item.last_modified}{' · '}modified {formatTimeAgo(item.last_modified)}{/if}
     </p>
     {#if unestimated}
       <p class="text-meta text-muted-foreground">{cacheMetadata.provider} decides what is unused. Reclaim size is not estimated; {formatBytes(item.size.allocated ?? item.size.logical)} is the observed store size.</p>

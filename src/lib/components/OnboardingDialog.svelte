@@ -22,7 +22,7 @@
 
 <Dialog onCancel={onFinish} initialFocus="h2" size="lg" aria-labelledby={id + '-title'} aria-describedby={id + '-body'} data-onboarding>
   <p class="text-caption text-muted-foreground" aria-live="polite">Step {index + 1} of {ONBOARDING_STEPS.length}</p>
-  <h2 bind:this={heading} id={id + '-title'} tabindex="-1" class="mt-1 text-title font-semibold focus:outline-none">{step.title}</h2>
+  <h2 bind:this={heading} id={id + '-title'} tabindex="-1" class="mt-1 text-title focus:outline-none">{step.title}</h2>
   <div id={id + '-body'} class="mt-3 space-y-3 text-body text-muted-foreground">
     {#each step.paragraphs as paragraph}<p>{paragraph}</p>{/each}
     {#if step.points}

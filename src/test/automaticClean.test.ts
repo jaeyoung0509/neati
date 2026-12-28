@@ -50,7 +50,7 @@ describe('Automatic Clean (#507)', () => {
       props: { initialStatus: status({ settings: { enabled: false, interval: 'weekly' }, waiting: 'disabled' }) },
     }).body;
     expect(body).toContain('Clean automatically');
-    expect(body).toContain('AC power');
+    expect(body).toContain('plugged in');
     expect(body).toContain('permanent');
     expect(body).toContain('aria-label="Clean automatically"');
     expect(body).not.toContain('automatic-clean-interval');

@@ -2349,7 +2349,7 @@ fn a_running_owner_keeps_its_cache_out_of_the_default_selection() {
         .disposition
         .reason
         .as_deref()
-        .is_some_and(|reason| reason.contains("running")));
+        .is_some_and(|reason| reason.contains("is open")));
 
     // The scan without that application running reaches the same namespace
     // with the ordinary verdict, which is what makes the difference the
@@ -2674,7 +2674,7 @@ fn a_mixed_age_cache_namespace_reports_and_prunes_its_stale_remainder() {
         .disposition
         .reason
         .as_deref()
-        .is_some_and(|reason| reason.contains("more recently")));
+        .is_some_and(|reason| reason.contains("keeps the rest")));
 
     let mut selected = item.clone();
     selected.is_selected = true;

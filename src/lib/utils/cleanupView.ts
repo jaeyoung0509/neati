@@ -10,12 +10,12 @@ export function cleanupEstimateLabels(freshness: CleanupFreshness, discovery: Sc
     && (freshness === 'fresh' || freshness === 'partial');
   return {
     current,
-    estimateLabel: discovery.status !== 'exhausted' ? 'Checked estimate'
-      : freshness === 'unavailable' ? 'Cleanup estimate unavailable'
-      : freshness === 'partial' ? 'Ready in checked locations'
-      : current ? 'Ready to clean now' : 'Last ready-to-clean estimate',
+    estimateLabel: discovery.status !== 'exhausted' ? 'Found so far'
+      : freshness === 'unavailable' ? 'Not measured'
+      : freshness === 'partial' ? 'Ready to clean'
+      : current ? 'Ready to clean now' : 'Ready at the last scan',
     categoryLabel: current ? 'Ready now'
-      : discovery.status !== 'exhausted' ? 'Checked estimate' : 'Previous estimate',
+      : discovery.status !== 'exhausted' ? 'Found so far' : 'At the last scan',
   };
 }
 
@@ -31,26 +31,26 @@ export function cleanupView(scan: ScanResult | null, freshness: CleanupFreshness
   let kind: 'initial' | 'failed' | 'paused' | 'stopped' | 'partial' | 'stale' | 'empty' | 'retained' | 'available' = 'initial';
   if (failed || freshness === 'failed') {
     kind = 'failed'; title = 'The storage scan did not finish';
-    description = 'Scan again. Previous results, if shown, must be checked before cleaning.';
+    description = 'Scan again before you clean.';
   } else if (scan && discovery.status !== 'exhausted') {
     kind = discovery.status;
     title = discovery.status === 'stopped' ? 'The storage scan was stopped' : 'The storage scan is incomplete';
     description = scanCompletionNotice(discovery) ?? title;
   } else if (freshness === 'unavailable' || freshness === 'partial') {
-    kind = 'partial'; title = items.length > 0 ? 'Only checked items are shown' : 'No verified items to show yet';
-    description = 'Unread locations remain unknown. Scan details says why. Then scan again.';
+    kind = 'partial'; title = items.length > 0 ? 'Only checked items are shown' : 'Nothing measured yet';
+    description = 'neati couldn’t read every location. Scan details says why.';
   } else if (scan && !current) {
     kind = 'stale'; title = 'These results need a fresh scan';
-    description = 'Scan again to see what is there now. Previous results do not authorize cleanup.';
+    description = 'Scan again to see what is there now.';
   } else if (scan && items.length === 0) {
-    kind = 'empty'; title = 'No cache items found in checked locations';
-    description = 'This scan found no matching cache items. Other files and locations are outside this result.';
+    kind = 'empty'; title = 'No caches found';
+    description = 'Your tools have not left anything here.';
   } else if (scan && cleanupAvailability(items).ready === 0) {
     kind = 'retained'; title = 'Nothing is ready to clean now';
-    description = 'Items below are kept, require idle apps or need a supported owner action. Open a category to inspect the reasons.';
+    description = 'What is left is in use, or its own tool looks after it.';
   } else if (scan) {
     kind = 'available'; title = 'Choose what to clean';
-    description = 'Only verified cleanup items can be selected. Apps may rebuild these caches later.';
+    description = 'Your tools make these again when they need them.';
   }
   return { kind, title, description, items, ...labels, hasMeasuredResults };
 }

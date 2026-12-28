@@ -324,4 +324,12 @@ describe('typography scale (#430)', () => {
     );
     expect(violations).toEqual([]);
   });
+
+  it('keeps to two light weights', () => {
+    const heavy = /(?<![\w-])font-(?:semibold|bold|extrabold|black)(?![\w-])/;
+    const violations = svelteFiles.filter((path) =>
+      !path.startsWith('test/') && heavy.test(readFileSync(`${srcRoot}/${path}`, 'utf8'))
+    );
+    expect(violations).toEqual([]);
+  });
 });

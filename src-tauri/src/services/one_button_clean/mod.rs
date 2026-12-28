@@ -138,18 +138,20 @@ impl OneButtonClean {
         preview: &CleanPreview,
         activity: Arc<dyn ActivityPort>,
     ) -> Result<CleanOutcome, OneButtonError> {
+        let chosen = &preview.chosen;
         let mut outcome = CleanOutcome::default();
+        let mut refusal = None;
 
-        let cache_ids = backend_ids(&preview.chosen, Source::Cache);
+        let cache_ids = backend_ids(chosen, Source::Cache);
         if let (Some(scan), false) = (&preview.caches, cache_ids.is_empty()) {
             let report = self
                 .caches
                 .remove(scan.scan_id.clone(), cache_ids, activity.clone())
-                .await?;
-            merge(&mut outcome, report, &preview.chosen, Source::Cache);
+                .await;
+            refusal = record(&mut outcome, report, chosen, Source::Cache).or(refusal);
         }
 
-        let project_ids = backend_ids(&preview.chosen, Source::Project);
+        let project_ids = backend_ids(chosen, Source::Project);
         let project_scan = preview
             .projects
             .as_ref()
@@ -158,36 +160,26 @@ impl OneButtonClean {
             let report = self
                 .projects
                 .remove(result.scan_id.clone(), project_ids, activity.clone())
-                .await?;
-            merge(&mut outcome, report, &preview.chosen, Source::Project);
+                .await;
+            refusal = record(&mut outcome, report, chosen, Source::Project).or(refusal);
         }
 
-        let worktree_ids = backend_ids(&preview.chosen, Source::Worktree);
+        let worktree_ids = backend_ids(chosen, Source::Worktree);
         if let (Some(inventory), false) = (&preview.worktrees, worktree_ids.is_empty()) {
-            // Earlier parts already removed units: a refusal here becomes a
-            // failure per worktree instead of hiding what was reclaimed.
-            match self
+            let report = self
                 .worktrees
                 .remove(inventory.scan_id.clone(), worktree_ids, activity)
-                .await
-            {
-                Ok(report) => merge(&mut outcome, report, &preview.chosen, Source::Worktree),
-                Err(message) => {
-                    for candidate in preview
-                        .chosen
-                        .iter()
-                        .filter(|candidate| candidate.source == Source::Worktree)
-                    {
-                        outcome.failed.push(UnitFailure {
-                            reference: candidate.reference.clone(),
-                            name: candidate.name.clone(),
-                            message: message.clone(),
-                        });
-                    }
-                }
-            }
+                .await;
+            refusal = record(&mut outcome, report, chosen, Source::Worktree).or(refusal);
         }
-        Ok(outcome)
+        match refusal {
+            // Nothing happened at all: one reason says more than the same
+            // reason repeated for every unit.
+            Some(message) if outcome.removed == 0 && outcome.reclaimed_bytes == 0 => {
+                Err(OneButtonError::Unavailable(message))
+            }
+            _ => Ok(outcome),
+        }
     }
 }
 
@@ -217,23 +209,47 @@ fn backend_ids(chosen: &[Candidate], source: Source) -> Vec<String> {
         .collect()
 }
 
-/// Folds one port's report into the outcome, naming failures by reference.
-fn merge(outcome: &mut CleanOutcome, report: RemovalReport, chosen: &[Candidate], source: Source) {
-    outcome.reclaimed_bytes += report.reclaimed_bytes;
-    outcome.removed += report.removed.len() as u64;
-    outcome.skipped += report.skipped;
-    for (backend_id, message) in report.failed {
-        let candidate = chosen
-            .iter()
-            .find(|candidate| candidate.source == source && candidate.backend_id == backend_id);
-        outcome.failed.push(UnitFailure {
-            reference: candidate
-                .map(|candidate| candidate.reference.clone())
-                .unwrap_or_else(|| backend_id.clone()),
-            name: candidate
-                .map(|candidate| candidate.name.clone())
-                .unwrap_or(backend_id),
-            message,
-        });
+/// Folds one part of a run into the outcome. A part that was refused as a
+/// whole becomes a failure per unit, so the result still says what the other
+/// parts removed (#600). Returns that refusal.
+fn record(
+    outcome: &mut CleanOutcome,
+    report: Result<RemovalReport, String>,
+    chosen: &[Candidate],
+    source: Source,
+) -> Option<String> {
+    let part = || chosen.iter().filter(|candidate| candidate.source == source);
+    match report {
+        Ok(report) => {
+            outcome.reclaimed_bytes += report.reclaimed_bytes;
+            outcome.removed += report.removed.len() as u64;
+            outcome.skipped += report.skipped;
+            for (backend_id, message) in report.failed {
+                let candidate = part().find(|candidate| candidate.backend_id == backend_id);
+                outcome.failed.push(match candidate {
+                    Some(candidate) => failure(candidate, message),
+                    None => UnitFailure {
+                        reference: backend_id.clone(),
+                        name: backend_id,
+                        message,
+                    },
+                });
+            }
+            None
+        }
+        Err(message) => {
+            outcome
+                .failed
+                .extend(part().map(|candidate| failure(candidate, message.clone())));
+            Some(message)
+        }
+    }
+}
+
+fn failure(candidate: &Candidate, message: String) -> UnitFailure {
+    UnitFailure {
+        reference: candidate.reference.clone(),
+        name: candidate.name.clone(),
+        message,
     }
 }

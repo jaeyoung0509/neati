@@ -12,7 +12,7 @@ use crate::models::{
 };
 use crate::services::ports::{ActivityPort, PortFuture};
 
-use super::selection::Candidate;
+use super::selection::{narrow, Candidate};
 
 /// Which parts of the one-button set a run covers, and how it is narrowed.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -75,6 +75,29 @@ pub struct CleanPreview {
     /// The whole project inventory the set was chosen from, when scanned.
     pub projects: Option<ProjectInventory>,
     pub worktrees: Option<WorktreeInventory>,
+}
+
+impl CleanPreview {
+    /// This preview with only `references` left in it, from the same scans,
+    /// for an interface where a person picks units on screen (#582). A
+    /// reference outside the set refuses, as `--only` does. Unlike an absent
+    /// `--only`, no reference means no unit, never the whole set.
+    pub fn narrowed_to(&self, references: &[String]) -> Result<Self, OneButtonError> {
+        let chosen = if references.is_empty() {
+            Vec::new()
+        } else {
+            narrow(self.chosen.clone(), references, &[])
+                .map_err(OneButtonError::UnknownReferences)?
+        };
+        Ok(Self {
+            total_bytes: chosen.iter().map(|unit| unit.bytes).sum(),
+            chosen,
+            review: self.review,
+            caches: self.caches.clone(),
+            projects: self.projects.clone(),
+            worktrees: self.worktrees.clone(),
+        })
+    }
 }
 
 /// One unit the run did not remove, and why.

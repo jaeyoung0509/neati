@@ -64,7 +64,7 @@ person's choice.
 
 The CLI is the app's own `Neati` executable. `main.rs` hands the arguments to
 `cli::run` before Tauri starts. Only a recognised command word (`status`,
-`scan`, `projects`, `clean`, `ports`, `ai`, `history`, `doctor`, `skill`,
+`scan`, `projects`, `clean`, `ui`, `ports`, `ai`, `history`, `doctor`, `skill`,
 `sessions`, `help`, `version`) is the CLI's. Any other launch is the app's, including no
 arguments, the login item's `--background` and `--doctor`.
 
@@ -89,6 +89,7 @@ console, and Windows support is paused (#445).
 | `worktrees [--folder PATH]` | Linked Git worktrees in the project folders and whether each is finished (#505). Read-only |
 | `clean` | Preview of the one-button Clean set. Read-only |
 | `clean --yes [--only REF] [--skip REF]` | Permanently removes the previewed set |
+| `ui` | A full-screen interface for a person: choose, confirm and clean the same set, and read AI usage and system readings (#582). Needs a terminal; has no `--json` |
 | `ports` | Development listeners. Read-only; stopping stays in the app |
 | `ai [--refresh]` | AI tool usage, derived data only |
 | `history` | Completed cleanups as counts |
@@ -153,6 +154,62 @@ The CLI never accepts a path to remove. Reviewable, recent, advisory and
 protected items are reported and left alone. The same goes for Large Files,
 App Uninstaller, Temporary Folders, home Trash, Docker, local models, and
 memory and port actions. Those keep the app's confirmation flows.
+
+## The terminal interface (#582)
+
+`neati ui` opens a full-screen view for a person at a terminal. It is built on
+[ratatui](https://ratatui.rs) with the crossterm backend, and it is one more
+driving adapter: `cli/ui/` receives `CleanUseCase` and `InsightQueries` and
+nothing else. Agents and scripts keep using the commands above.
+
+| Pane | What it shows |
+| --- | --- |
+| Clean | The one-button Clean set, grouped as Dusty (caches), Bricks (projects) and Twig (worktrees), largest first. The current row shows its full path and reference |
+| Usage | Tally's AI tool usage, read-only. Opening it does what `neati ai` does; `r` does what `neati ai --refresh` does |
+| System | Disk, memory, development servers and past cleanups, read-only |
+
+| Key | Effect |
+| --- | --- |
+| `↑` `↓` or `k` `j`, PgUp PgDn, Home End or `g` `G` | Move |
+| `1` `2` `3`, Tab, Shift-Tab, `←` `→` | Change pane |
+| Space | Leave the current unit or group out, or put it back |
+| `a` | Select everything, or nothing |
+| `c` | Open the confirmation |
+| `y` | In the confirmation only: remove the listed units |
+| Esc, `n`, `q` | In the confirmation: go back, nothing is removed |
+| `r` | Check again |
+| `?` | Help |
+| `q`, Ctrl-C | Leave |
+
+Removal follows the rules of `clean`, with a person choosing on screen:
+
+- Everything in the set starts selected, as in the app. What a person leaves
+  out stays out when they check again, until they leave.
+- `c` freezes the selection with `CleanPreview::narrowed_to`. The confirmation
+  names every unit with its size and path, and `y` executes exactly that frozen
+  preview, once, without another scan. An empty selection removes nothing.
+- Enter never removes, and pasted text is ignored. `y` counts only after the
+  confirmation has been on screen for half a second, and not while the window
+  is smaller than 40×14, where the list could not be read.
+- A list older than the five-minute scan window must be checked again first.
+- A removal cannot be stopped partway. `q` or Ctrl-C leaves when it ends. A
+  second Ctrl-C leaves at once (exit code 130) and says that the item in
+  progress may be partly removed.
+- Names from the disk are composed (NFC), and control characters and direction
+  marks are replaced, so a name cannot drive the terminal or read as another.
+
+The interface needs a terminal for both input and output. In a pipe, in CI or
+with `TERM=dumb` it exits 1 and names `neati clean`, `neati status` and
+`neati ai`. It uses the terminal's own colours and background, drops colour with
+`NO_COLOR`, and writes every state as text as well.
+
+It reads each pane when it is first opened and on `r`, never on a timer. While
+nothing is running the process waits for a key. A one-second clock runs only
+during a scan or a removal, for the elapsed time.
+
+The terminal is given back on a normal exit, an error, a panic, Ctrl-C,
+SIGINT, SIGTERM and SIGHUP. SIGKILL cannot be handled; `reset` repairs the
+terminal after one.
 
 ## Agent sessions (#508, #509)
 
@@ -268,6 +325,12 @@ Each layer is tested at its own boundary.
   - `--only` removes exactly one unit; the neighbouring caches and the
     browser's cookies stay.
   - A path or an unknown reference refuses.
+- **Terminal interface** (`cli/ui/tests.rs`) runs the real loop and screens
+  against fake ports and ratatui's `TestBackend`.
+  - A cancelled confirmation executes nothing. A confirmed one executes once,
+    with exactly the units it named.
+  - Every unit appears in the confirmation, however long it is.
+  - Screens hold from 1×1 to 200×60, with Korean names and with `NO_COLOR`.
 - **Boundary**: `tests/port_boundary_tests.rs`.
 - **Unit**: `selection.rs`, `args.rs`, `context.rs` and `skill.rs` test
   narrowing, the grammar, settings reading and skill installation.

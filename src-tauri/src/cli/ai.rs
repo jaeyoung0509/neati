@@ -62,7 +62,7 @@ pub fn ai(
     Ok(0)
 }
 
-fn support_label(support: &UsageSupport) -> &'static str {
+pub(super) fn support_label(support: &UsageSupport) -> &'static str {
     match support {
         UsageSupport::Live => "live",
         UsageSupport::Local => "local logs",

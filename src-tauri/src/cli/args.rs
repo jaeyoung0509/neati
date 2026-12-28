@@ -53,6 +53,8 @@ pub enum Command {
     Apps,
     Docker,
     Clean(CleanOptions),
+    /// The full-screen terminal interface (#582).
+    Ui,
     Ports,
     Ai {
         refresh: bool,
@@ -170,6 +172,7 @@ pub fn parse(args: &[String]) -> Parsed {
         "apps" => no_options(rest, Command::Apps),
         "docker" => no_options(rest, Command::Docker),
         "clean" => parse_clean(rest),
+        "ui" => parse_ui(rest),
         "ports" => no_options(rest, Command::Ports),
         "ai" => parse_ai(rest),
         "history" => no_options(rest, Command::History),
@@ -371,6 +374,16 @@ fn parse_clean(rest: &[String]) -> Result<Invocation, String> {
     Ok(globals.finish(Command::Clean(options)))
 }
 
+/// `ui` draws a screen: it takes no option, and has no JSON or quiet form.
+fn parse_ui(rest: &[String]) -> Result<Invocation, String> {
+    match rest.first() {
+        None => Ok(Globals::default().finish(Command::Ui)),
+        Some(argument) => Err(format!(
+            "ui takes no options ({argument}). For scripts, use `neati clean --json`."
+        )),
+    }
+}
+
 fn parse_ai(rest: &[String]) -> Result<Invocation, String> {
     let mut globals = Globals::default();
     let mut refresh = false;
@@ -550,6 +563,14 @@ mod tests {
         assert_eq!(parse_words(&["--background"]), Parsed::NotCli);
         assert_eq!(parse_words(&["-psn_0_12345"]), Parsed::NotCli);
         assert_eq!(parse_words(&["--doctor"]), Parsed::NotCli);
+    }
+
+    #[test]
+    fn ui_takes_no_option_and_no_path() {
+        assert_eq!(run(&["ui"]).command, Command::Ui);
+        for argument in ["--json", "--quiet", "--yes", "--folder", "/Users/me/code"] {
+            assert!(matches!(parse_words(&["ui", argument]), Parsed::Usage(_)));
+        }
     }
 
     #[test]

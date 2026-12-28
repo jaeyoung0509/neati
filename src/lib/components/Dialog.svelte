@@ -45,7 +45,7 @@
     compact: 'w-[calc(100%-1.5rem)] max-h-[calc(100%-1.5rem)] p-4',
   };
   const layouts = { scroll: 'overflow-y-auto scroll-stable', flex: 'overflow-hidden p-0 open:flex open:flex-col' };
-  const tones = { default: 'border-border', destructive: 'border-destructive/40' };
+  const tones = { default: '', destructive: 'border border-destructive/40' };
 </script>
 
 <dialog
@@ -54,7 +54,7 @@
   aria-modal="true"
   data-dialog
   class={cn(
-    'm-auto rounded-2xl border bg-card text-foreground shadow-xl backdrop:bg-foreground/30 focus:outline-none [overflow-wrap:anywhere]',
+    'overlay-surface m-auto rounded-2xl text-foreground backdrop:bg-black/30 focus:outline-none [overflow-wrap:anywhere]',
     densities[density],
     sizes[size],
     layouts[layout],

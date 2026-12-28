@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 /** Generate neati's own icon family. Third-party brand assets are not inputs. */
-import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync, mkdirSync, readdirSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -9,33 +8,30 @@ import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const check = process.argv.includes('--check');
-const source = readFileSync(join(root, 'src-tauri/icons/neati-mark.svg'), 'utf8');
-const artwork = source.match(/<svg\b[^>]*>([\s\S]*)<\/svg>/)?.[1]?.trim();
-const paths = [...source.matchAll(/<path d="([^"]+)"/g)].map(match => match[1]);
-if (!artwork || paths.length !== 1 || !artwork.includes('stroke="#fff"')) throw new Error('The approved neati B master must contain one white stroked path.');
+// Two masters: the clay n baked by design/crew/bake.mjs, and its flat outline
+// for the monochrome menu-bar template.
+const clay = `data:image/png;base64,${readFileSync(join(root, 'src-tauri/icons/neati-clay.png')).toString('base64')}`;
+const outline = readFileSync(join(root, 'src-tauri/icons/neati-mark.svg'), 'utf8').match(/<path\b[^>]*\/>/g);
+if (outline?.length !== 1 || !outline[0].includes('fill="#000"')) throw new Error('The neati outline must be one black filled path.');
 
-// The approved B master owns its stroke; the generator owns the blue tile.
-const palette = { paper: '#376CDA', edge: '#3968D4', highlight: '#5277ED', shade: '#2865C8', shadow: '#212636' };
+const palette = { top: '#fffdf8', bottom: '#f1ede4', edge: '#e4dfd4', shadow: '#2a2622' };
 const svg = (size, content, viewBox = `0 0 ${size} ${size}`) =>
-  `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="${viewBox}">\n${content}\n</svg>\n`;
-const mark = (transform = '') => `<g${transform ? ` transform="${transform}"` : ''}>\n${artwork}\n</g>`;
-// Preserve the exact approved geometry and rounded stroke in monochrome too.
-const templateMark = artwork.replace('stroke="#fff"', 'stroke="#000"');
-const app = svg(1024, `  <defs>
-    <linearGradient id="tile" x1="160" y1="96" x2="800" y2="928" gradientUnits="userSpaceOnUse">
-      <stop stop-color="${palette.highlight}"/>
-      <stop offset="1" stop-color="${palette.shade}"/>
-    </linearGradient>
+  `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${size}" height="${size}" viewBox="${viewBox}">\n${content}\n</svg>\n`;
+const gradient = '<linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">' +
+  `<stop stop-color="${palette.top}"/><stop offset="1" stop-color="${palette.bottom}"/></linearGradient>`;
+const mark = (x, y, size) => `<image x="${x}" y="${y}" width="${size}" height="${size}" xlink:href="${clay}"/>`;
+const app = svg(1024, `<defs>${gradient}
     <filter id="shadow" x="32" y="48" width="960" height="944" filterUnits="userSpaceOnUse">
-      <feDropShadow dx="0" dy="16" stdDeviation="16" flood-color="${palette.shadow}" flood-opacity=".16"/>
-    </filter>
-  </defs>
+      <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="${palette.shadow}" flood-opacity=".2"/>
+    </filter></defs>
   <rect x="96" y="96" width="832" height="832" rx="188" fill="url(#tile)" stroke="${palette.edge}" stroke-width="2" filter="url(#shadow)"/>
-${mark('translate(96 85) scale(13)')}`);
-// Compact UI artwork omits the app bundle's outer padding and drop shadow.
-const compact = svg(64, `  <rect x="1" y="1" width="62" height="62" rx="15" fill="${palette.paper}"/>
-${mark()}`);
-const tray = svg(44, templateMark, '4 4 56 56');
+  ${mark(142, 142, 740)}`);
+// Compact artwork omits the app bundle's outer padding and drop shadow.
+const compact = svg(512, `<defs>${gradient}</defs>
+  <rect x="6" y="6" width="500" height="500" rx="118" fill="url(#tile)" stroke="${palette.edge}" stroke-width="4"/>
+  ${mark(18, 18, 476)}`);
+const bare = svg(512, mark(0, 0, 512));
+const tray = svg(44, outline[0], '7 5 52 56');
 const temp = mkdtempSync(join(tmpdir(), 'neati-icons-'));
 const generated = new Map();
 const add = (relative, content) => generated.set(relative, Buffer.from(content));
@@ -65,34 +61,28 @@ try {
   const appSource = join(temp, 'app.svg');
   const compactSource = join(temp, 'compact.svg');
   const traySource = join(temp, 'tray.svg');
+  const bareSource = join(temp, 'bare.svg');
   writeFileSync(appSource, app);
   writeFileSync(compactSource, compact);
   writeFileSync(traySource, tray);
+  writeFileSync(bareSource, bare);
   runIcon(appSource, join(temp, 'bundle'));
   runIcon(compactSource, join(temp, 'web'), [32, 512]);
   runIcon(traySource, join(temp, 'tray'), [44]);
+  runIcon(bareSource, join(temp, 'bare'), [96]);
   for (const file of readdirSync(join(temp, 'bundle'), { recursive: true })) {
     if (!/\.(png|ico|icns|xml)$/.test(file)) continue;
     const bytes = readFileSync(join(temp, 'bundle', file));
     generated.set(`src-tauri/icons/${file}`, file.endsWith('.icns') ? canonicalIcns(bytes) : bytes);
   }
-  add('src-tauri/icons/app-icon.svg', app);
   add('src-tauri/icons/tray-icon.svg', tray);
-  add('public/app-icon.svg', app);
-  add('public/favicon.svg', compact);
-  add('src/lib/assets/brands/neati.svg', compact);
+  generated.set('src/lib/assets/neati.png', readFileSync(join(temp, 'bare/96x96.png')));
   generated.set('src-tauri/icons/tray-icon.png', readFileSync(join(temp, 'tray/44x44.png')));
   // Explicitly regenerate the historical 64 px desktop asset as well.
   runIcon(appSource, join(temp, 'desktop'), [64]);
   generated.set('src-tauri/icons/64x64.png', readFileSync(join(temp, 'desktop/64x64.png')));
   generated.set('public/favicon.png', readFileSync(join(temp, 'web/32x32.png')));
   generated.set('public/icon.png', readFileSync(join(temp, 'web/512x512.png')));
-  const registryPath = 'src/lib/utils/brandIcons.ts';
-  const registry = readFileSync(join(root, registryPath), 'utf8');
-  const hash = createHash('sha256').update(compact).digest('hex');
-  const updated = registry.replace(/(file: 'neati\.svg',[\s\S]*?sha256: ')[a-f0-9]{64}(')/, `$1${hash}$2`);
-  if (updated === registry && !registry.includes(hash)) throw new Error('neati registry entry not found');
-  add(registryPath, updated);
   const drift = [];
   for (const [relative, bytes] of generated) {
     const target = join(root, relative);
@@ -104,7 +94,7 @@ try {
     }
   }
   if (drift.length) throw new Error(`Generated icon drift:\n${drift.join('\n')}\nRun pnpm icons:generate.`);
-  console.log(`${check ? 'Verified' : 'Generated'} ${generated.size} neati icon assets and registry entries.`);
+  console.log(`${check ? 'Verified' : 'Generated'} ${generated.size} neati icon assets.`);
 } finally {
   rmSync(temp, { recursive: true, force: true });
 }

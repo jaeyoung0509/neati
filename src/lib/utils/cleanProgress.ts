@@ -14,9 +14,11 @@ export interface CleanProgress {
   total: number;
   /** Share of targets already finished, 0–100. */
   percent: number;
+  /** Bytes the finished targets reported as removed. */
+  clearedBytes: number;
 }
 
-export const IDLE_CLEAN_PROGRESS: CleanProgress = { currentItem: '', index: 0, total: 0, percent: 0 };
+export const IDLE_CLEAN_PROGRESS: CleanProgress = { currentItem: '', index: 0, total: 0, percent: 0, clearedBytes: 0 };
 
 function share(done: number, total: number): number {
   return total > 0 ? Math.round((Math.min(done, total) / total) * 100) : 0;
@@ -30,16 +32,21 @@ function share(done: number, total: number): number {
 export function reduceCleanProgress(progress: CleanProgress, event: CleanEvent): CleanProgress {
   switch (event.type) {
     case 'Started':
-      return { currentItem: '', index: 0, total: event.total_targets, percent: 0 };
+      return { currentItem: '', index: 0, total: event.total_targets, percent: 0, clearedBytes: 0 };
     case 'ItemStarted':
       return {
+        ...progress,
         currentItem: event.name,
         index: event.index,
         total: event.total,
         percent: share(event.index - 1, event.total),
       };
     case 'ItemFinished':
-      return { ...progress, percent: share(progress.index, progress.total) };
+      return {
+        ...progress,
+        percent: share(progress.index, progress.total),
+        clearedBytes: progress.clearedBytes + event.reclaimed_bytes,
+      };
     default:
       return progress;
   }

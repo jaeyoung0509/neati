@@ -71,14 +71,14 @@ describe('load phases', () => {
     usageStore.loadPhase = 'error';
     usageStore.error = 'Could not load AI usage';
     const body = render(UsagePanel).body;
-    expect(body).toContain('Usage could not be loaded.');
-    expect(body).not.toContain('The last successful usage snapshot remains visible.');
+    expect(body).toContain('Usage could not be loaded');
+    expect(body).not.toContain('The last reading is still shown.');
     expect(body).not.toContain('Checking account usage…');
   });
 
   it('shows Large Files as not yet scanned before a scan starts', () => {
     const body = render(LargeFilesView).body;
-    expect(body).toContain('No large-file scan yet.');
+    expect(body).toContain('Nothing scanned yet');
     expect(body).not.toContain('No files matched this size threshold.');
   });
 });

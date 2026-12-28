@@ -6,6 +6,8 @@
   import { formatTimeAgo } from '../../utils/format';
   import Badge from '../Badge.svelte';
   import Button from '../Button.svelte';
+  import InlineNotice from '../InlineNotice.svelte';
+  import ToolLogo from '../ToolLogo.svelte';
 
   let snapshot = $derived(agentActivityStore.snapshot);
   let loading = $derived(agentActivityStore.isLoading || agentActivityStore.isIntegrationsLoading);
@@ -65,18 +67,16 @@
         <p class="mt-1">Last observation: {formatTimeAgo(snapshot.observed_at)}</p>
       {/if}
     </div>
-    <Button variant="outline" size="sm" disabled={loading || removing !== null} onclick={refresh}>
+    <Button variant="secondary" size="sm" disabled={loading || removing !== null} onclick={refresh}>
       {loading ? 'Checking tools…' : 'Refresh detection'}
     </Button>
   </div>
 
   {#if agentActivityStore.error}
-    <p role="alert" class="text-meta text-destructive">
-      Detection failed. {snapshot ? 'Showing the last successful observation; it may be out of date.' : 'No observation is available.'} {agentActivityStore.error}
-    </p>
+    <InlineNotice plain variant="destructive" title="Detection failed" message={`${snapshot ? 'Showing the last successful observation; it may be out of date.' : 'No observation is available.'} ${agentActivityStore.error}`} />
   {/if}
   {#if agentActivityStore.integrationsError}
-    <p role="alert" class="text-meta text-warning">Legacy integration status could not be refreshed. {agentActivityStore.integrationsError}</p>
+    <InlineNotice plain variant="warning" message={`Legacy integration status could not be refreshed. ${agentActivityStore.integrationsError}`} />
   {/if}
   {#if loading}
     <p role="status" class="text-meta text-muted-foreground">Checking supported tools and legacy integration status…</p>
@@ -84,28 +84,29 @@
 
   {#if snapshot}
     {#if snapshot.partial_errors.length > 0}
-      <p role="status" class="text-meta text-warning">Some detection checks were incomplete: {snapshot.partial_errors.join(' · ')}</p>
+      <p role="status" class="text-meta text-muted-foreground">Some detection checks were incomplete: {snapshot.partial_errors.join(' · ')}</p>
     {/if}
     {#if snapshot.adapters.length === 0}
       <p class="text-meta text-muted-foreground">No supported tool detection results were returned.</p>
     {:else}
-      <ul class="divide-y divide-border rounded-xl border border-border bg-card">
+      <ul class="rows border-y border-border">
         {#each snapshot.adapters as adapter (adapter.tool_id)}
           {@const stateLabel = status(adapter)}
           {@const integration = agentActivityStore.integrations.find(item => item.tool_id === adapter.tool_id)}
-          <li class="min-w-0 space-y-2 px-4 py-3">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <span class="text-body font-medium">{adapter.display_name}</span>
+          <li class="min-w-0 space-y-1 py-3">
+            <div class="flex flex-wrap items-center gap-x-3">
+              <ToolLogo names={[adapter.tool_id, adapter.display_name]} size={18} />
+              <span>{adapter.display_name}</span>
               <Badge variant={stateLabel.variant}>{stateLabel.label}</Badge>
             </div>
             <p class="break-words text-meta text-muted-foreground">{description(adapter)}</p>
             <details class="text-meta text-muted-foreground">
-              <summary class="w-fit cursor-pointer rounded-sm hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">Technical details</summary>
+              <summary class="w-fit rounded-sm hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">Technical details</summary>
               <div class="mt-2 space-y-1 break-words [overflow-wrap:anywhere]">
                 <p>{adapter.message}</p>
                 {#if adapter.installed_version}<p>Version: {adapter.installed_version}</p>{/if}
                 {#if adapter.evidence}<p>Evidence: {adapter.evidence.replaceAll('_', ' ')}</p>{/if}
-                {#if integration?.integration_active && integration.config_path}<p class="font-mono">Config: {integration.config_path}</p>{/if}
+                {#if integration?.integration_active && integration.config_path}<p>Config: {integration.config_path}</p>{/if}
               </div>
             </details>
             {#if integration?.integration_active}

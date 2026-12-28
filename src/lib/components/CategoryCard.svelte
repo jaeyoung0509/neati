@@ -52,7 +52,7 @@
   }
 </script>
 
-<div class="category-row group transition-ui hover:bg-accent/40">
+<div class="category-row">
   <div
     data-category-card-layout="stable"
     class="flex min-w-0 items-center gap-3"
@@ -61,7 +61,7 @@
     {#if cleanableItems.length > 0}
       <div class="shrink-0">
         <Checkbox
-          class="h-8 w-8"
+          class="h-8 w-6"
           checked={allSelected}
           indeterminate={!allSelected && cleanableItems.some(item => scanStore.selectedMap[item.id])}
           disabled={!scanStore.canClean}
@@ -71,7 +71,7 @@
       </div>
     {:else}
       <div
-        class="shrink-0 h-8 w-8 flex items-center justify-center text-meta text-muted-foreground"
+        class="shrink-0 h-8 w-6 flex items-center justify-center text-meta text-muted-foreground"
         aria-label="No selectable items"
       >
         -
@@ -84,19 +84,13 @@
       aria-label={`Open ${categoryResult.display_name} category`}
       onclick={() => onSelectCategory?.(categoryResult)}
     >
-    <div
-      class="shrink-0 h-9 w-9 rounded-lg flex items-center justify-center text-foreground transition-ui {allSelected
-        ? 'bg-accent'
-        : 'bg-secondary'}"
-    >
-      <Icon size={18} aria-hidden="true" />
-    </div>
+    <Icon size={18} strokeWidth={1.5} class="shrink-0 text-muted-foreground" aria-hidden="true" />
 
     <div data-region="identity" class="min-w-0 flex-1">
-      <h3 class="text-body font-medium leading-5 text-foreground tracking-tight break-normal [overflow-wrap:normal]">
+      <h3 class="text-body leading-5 text-foreground break-normal [overflow-wrap:normal]">
         {categoryResult.display_name}
       </h3>
-      <p data-region="metadata" class="mt-0.5 text-meta text-muted-foreground">
+      <p data-region="metadata" class="text-caption text-muted-foreground">
         {presented.length} {presented.length === 1 ? 'item' : 'items'}
         {#if availability.running > 0} · {formatBytes(availability.running)} requires idle apps{/if}
         {#if availability.review > 0} · {formatBytes(availability.review)} needs review{/if}
@@ -109,7 +103,7 @@
       data-region="metrics"
       class="shrink-0 text-right category-amount"
     >
-      <span class="block whitespace-nowrap text-body font-semibold tabular-nums text-foreground">
+      <span class="block whitespace-nowrap text-body tabular-nums text-foreground">
         {formatBytes(availability.ready)}
       </span>
       <span class="block whitespace-nowrap text-caption text-muted-foreground">
@@ -127,9 +121,6 @@
 </div>
 
 <style>
-  .category-detail { min-height: 44px; padding: 4px; scroll-margin-block: 16px 112px; }
-  .category-amount { width: 112px; }
-  @container (max-width: 560px) {
-    .category-amount { width: 96px; }
-  }
+  .category-detail { min-height: 48px; padding: 2px 4px; scroll-margin-block: 16px 112px; }
+  .category-amount { width: 96px; }
 </style>

@@ -23,10 +23,10 @@ describe('AI tool profiles', () => {
     settingsStore.settings = { ...previous, ai_tool_profiles: [{ tool: 'claude', path: '/Users/me/.claude-work' }] };
     try {
       const { body } = render(AiToolProfiles);
-      expect(body).toContain('Claude Code · .claude-work');
+      expect(body).toContain('aria-label="Name of Claude Code account .claude-work"');
       expect(body).toContain('aria-label="Remove Claude Code profile .claude-work"');
       expect(body).toContain('never cleaned automatically');
-      expect(body).toContain('Profile folder (full path)');
+      expect(body).toContain('Configuration folder (full path)');
     } finally {
       settingsStore.settings = previous;
     }

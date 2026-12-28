@@ -236,6 +236,7 @@ mod tests {
         AiToolProfile {
             tool,
             path: path.to_string_lossy().into_owned(),
+            label: None,
         }
     }
 
@@ -352,7 +353,8 @@ mod tests {
             validate_profile(
                 &AiToolProfile {
                     tool: AiProfileTool::Claude,
-                    path: ".claude-work".into()
+                    path: ".claude-work".into(),
+                    label: None,
                 },
                 &env
             ),
@@ -363,6 +365,7 @@ mod tests {
                 &AiToolProfile {
                     tool: AiProfileTool::Claude,
                     path: format!("{}/.claude-work/../.ssh", home.path().display()),
+                    label: None,
                 },
                 &env
             ),

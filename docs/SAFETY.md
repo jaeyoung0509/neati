@@ -617,6 +617,15 @@ new force-authorized lease created only when the same process remains after the
 grace period and a second user confirmation. If another process acquires the
 port, neati reports an ownership change and never signals the replacement.
 
+Leftover agent processes are the one workflow that stops processes from the
+command line. A process qualifies through the marks Claude Code documents, never
+through its name or its parent alone, and only when its session has ended. The
+environment and command line are reduced in Rust to those marks and a package or
+script name; neither is returned or logged. A person must answer for each one at a terminal.
+Ids are one-shot, the rule runs again on a fresh process table before any
+signal, and only `SIGTERM` is sent. See
+[Leftover agent processes](CLI.md#leftover-agent-processes).
+
 Local testing infrastructure is allowlisted with narrower executable checks.
 `agent-browser` must resolve inside its official package binary directory.
 Google Chrome for Testing must resolve to the exact testing app executable and

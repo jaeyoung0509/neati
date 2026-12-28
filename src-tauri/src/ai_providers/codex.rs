@@ -8,7 +8,8 @@ use crate::models::{
 use crate::tooling;
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
-use std::process::{Child, ChildStdin, Stdio};
+use std::path::Path;
+use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
@@ -36,9 +37,39 @@ impl ProviderAdapter for CodexAdapter {
         _ctx: &CollectionContext<'_>,
         on_progress: &dyn Fn(AiProviderUsage),
     ) -> Result<AiProviderUsage, ProviderError> {
-        let mut transport = ProcessTransport::start()?;
+        let mut transport = ProcessTransport::start(None)?;
         collect_protocol_with_progress(&mut transport, Instant::now() + DEADLINE, on_progress)
     }
+    fn collect_account(
+        &self,
+        _ctx: &CollectionContext<'_>,
+        profile: &Path,
+    ) -> Result<AiProviderUsage, ProviderError> {
+        let mut transport = ProcessTransport::start(Some(profile))?;
+        // Limits only: an extra account shows no token history.
+        collect_limits(&mut transport, Instant::now() + DEADLINE)
+    }
+}
+
+/// The folder Codex keeps one account in.
+const CODEX_HOME: &str = "CODEX_HOME";
+
+/// Variables that can sign Codex in ahead of the profile's own sign-in. One
+/// inherited by neati would make every extra account report the same usage.
+const CODEX_SIGN_IN_OVERRIDES: &[&str] = &["CODEX_API_KEY", "CODEX_ACCESS_TOKEN", "OPENAI_API_KEY"];
+
+/// The Codex app server, for the default account or for the one in `profile`.
+fn codex_command(profile: Option<&Path>) -> Command {
+    let mut command = tooling::command("codex");
+    // stdio is the documented default, including older supported CLIs.
+    command.arg("app-server");
+    if let Some(profile) = profile {
+        command.env(CODEX_HOME, profile);
+        for name in CODEX_SIGN_IN_OVERRIDES {
+            command.env_remove(name);
+        }
+    }
+    command
 }
 
 trait Transport {
@@ -54,10 +85,8 @@ struct ProcessTransport {
 }
 
 impl ProcessTransport {
-    fn start() -> Result<Self, ProviderError> {
-        // stdio is the documented default, including older supported CLIs.
-        let mut child = tooling::command("codex")
-            .arg("app-server")
+    fn start(profile: Option<&Path>) -> Result<Self, ProviderError> {
+        let mut child = codex_command(profile)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -192,6 +221,46 @@ fn collect_protocol_with_progress(
     deadline: Instant,
     on_progress: &dyn Fn(AiProviderUsage),
 ) -> Result<AiProviderUsage, ProviderError> {
+    let mut provider = collect_limits(transport, deadline)?;
+    if !provider.connected {
+        return Ok(provider);
+    }
+    on_progress(provider.clone());
+
+    // Token activity is optional and is not a quota/authentication prerequisite.
+    // Older servers may reject this method. Keep the successful rate limits.
+    if transport
+        .send(json!({"id":4,"method":"account/usage/read"}))
+        .is_err()
+    {
+        return Ok(provider);
+    }
+    let optional_deadline = deadline.min(Instant::now() + Duration::from_secs(2));
+    if let Ok(usage) = response(transport, 4, optional_deadline) {
+        let summary = usage.get("summary").unwrap_or(&Value::Null);
+        provider.summary.lifetime_tokens = u64_field(summary, "lifetimeTokens");
+        provider.summary.peak_daily_tokens = u64_field(summary, "peakDailyTokens");
+        provider.summary.current_streak_days = u64_field(summary, "currentStreakDays");
+        provider.summary.last_7d_tokens = usage
+            .get("dailyUsageBuckets")
+            .and_then(Value::as_array)
+            .and_then(|days| {
+                days.iter()
+                    .rev()
+                    .take(7)
+                    .filter_map(|day| u64_field(day, "tokens"))
+                    .try_fold(0u64, |sum, value| sum.checked_add(value))
+            });
+    }
+    Ok(provider)
+}
+
+/// The verified subscription limits, or a disconnected row that says why the
+/// account has none.
+fn collect_limits(
+    transport: &mut impl Transport,
+    deadline: Instant,
+) -> Result<AiProviderUsage, ProviderError> {
     transport.send(json!({"id":0,"method":"initialize","params":{"clientInfo":{"name":"neati","title":"neati","version":env!("CARGO_PKG_VERSION")}}}))?;
     response(transport, 0, deadline)?;
     transport.send(json!({"method":"initialized"}))?;
@@ -243,33 +312,6 @@ fn collect_protocol_with_progress(
     provider.connected = true;
     provider.collection_status = Some(UsageCollectionStatus::Fresh);
     provider.status_message = "Live ChatGPT subscription limits from Codex.".into();
-    on_progress(provider.clone());
-
-    // Token activity is optional and is not a quota/authentication prerequisite.
-    // Older servers may reject this method. Keep the successful rate limits.
-    if transport
-        .send(json!({"id":4,"method":"account/usage/read"}))
-        .is_err()
-    {
-        return Ok(provider);
-    }
-    let optional_deadline = deadline.min(Instant::now() + Duration::from_secs(2));
-    if let Ok(usage) = response(transport, 4, optional_deadline) {
-        let summary = usage.get("summary").unwrap_or(&Value::Null);
-        provider.summary.lifetime_tokens = u64_field(summary, "lifetimeTokens");
-        provider.summary.peak_daily_tokens = u64_field(summary, "peakDailyTokens");
-        provider.summary.current_streak_days = u64_field(summary, "currentStreakDays");
-        provider.summary.last_7d_tokens = usage
-            .get("dailyUsageBuckets")
-            .and_then(Value::as_array)
-            .and_then(|days| {
-                days.iter()
-                    .rev()
-                    .take(7)
-                    .filter_map(|day| u64_field(day, "tokens"))
-                    .try_fold(0u64, |sum, value| sum.checked_add(value))
-            });
-    }
     Ok(provider)
 }
 
@@ -492,6 +534,39 @@ mod tests {
             ]
         );
     }
+    #[test]
+    fn an_extra_account_is_selected_by_its_home_folder() {
+        use std::ffi::OsStr;
+        let folder = Path::new("/Users/person/.codex-work");
+        let command = codex_command(Some(folder));
+        assert_eq!(command.get_args().collect::<Vec<_>>(), ["app-server"]);
+        let env: std::collections::HashMap<_, _> = command.get_envs().collect();
+        assert_eq!(
+            env.get(OsStr::new("CODEX_HOME")),
+            Some(&Some(folder.as_os_str()))
+        );
+        for name in CODEX_SIGN_IN_OVERRIDES {
+            assert_eq!(env.get(OsStr::new(name)), Some(&None), "{name}");
+        }
+
+        let default = codex_command(None);
+        assert_eq!(default.get_args().collect::<Vec<_>>(), ["app-server"]);
+        assert!(default.get_envs().all(|(name, _)| name != "CODEX_HOME"
+            && !CODEX_SIGN_IN_OVERRIDES.iter().any(|item| name == *item)));
+    }
+
+    #[test]
+    fn an_extra_account_asks_for_limits_and_no_token_history() {
+        let mut transport = fixture();
+        let result = collect_limits(&mut transport, Instant::now() + DEADLINE).unwrap();
+        assert!(result.connected);
+        assert_eq!(result.windows[0].used_percent, 24.0);
+        assert!(transport
+            .sent
+            .iter()
+            .all(|message| message["method"] != "account/usage/read"));
+    }
+
     #[test]
     fn quota_is_published_even_when_optional_history_times_out() {
         use std::cell::Cell;

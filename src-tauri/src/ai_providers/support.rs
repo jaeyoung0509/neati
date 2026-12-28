@@ -32,6 +32,7 @@ pub fn base_provider(id: ProviderId, name: &str, auth_label: &str) -> AiProvider
         model_vendor: vendor,
         model_identity: model,
         subscription: None,
+        accounts: vec![],
     }
 }
 

@@ -44,16 +44,16 @@
 <!-- Agent Activity Notifications -->
 <div class="space-y-3">
   <div class="flex items-center justify-between">
-    <h3 class="text-meta font-semibold text-muted-foreground tracking-normal">
+    <h2 class="text-meta text-muted-foreground">
       Agent notifications
-    </h3>
+    </h2>
     <Badge variant="outline">Privacy Safe</Badge>
   </div>
-  <Card class="px-4 py-0 bg-card divide-y divide-border/60">
+  <Card class="px-4 py-0 divide-y divide-border">
     <!-- Master toggle -->
     <div class="flex items-center justify-between text-meta py-3.5">
       <div>
-        <div class="font-medium text-foreground">Enable Desktop Notifications</div>
+        <div class="text-body text-foreground">Enable Desktop Notifications</div>
         <div class="text-meta text-muted-foreground">Opt-in notifications for agent lifecycle and user attention events.</div>
       </div>
       <Switch
@@ -67,7 +67,7 @@
       <!-- Turn completed -->
       <div class="flex items-center justify-between text-meta py-3.5">
         <div>
-          <div class="font-medium text-foreground">Turn Completed</div>
+          <div class="text-body text-foreground">Turn Completed</div>
           <div class="text-meta text-muted-foreground">Notify when an agent finishes its active response turn.</div>
         </div>
         <Switch
@@ -80,7 +80,7 @@
       <!-- Approval or input needed -->
       <div class="flex items-center justify-between text-meta py-3.5">
         <div>
-          <div class="font-medium text-foreground">Needs Approval or Input</div>
+          <div class="text-body text-foreground">Needs Approval or Input</div>
           <div class="text-meta text-muted-foreground">Notify when an agent is waiting for confirmation, tool permission, or user input.</div>
         </div>
         <Switch
@@ -93,7 +93,7 @@
       <!-- Possibly inactive -->
       <div class="flex items-center justify-between text-meta py-3.5">
         <div>
-          <div class="font-medium text-foreground">Possibly Inactive</div>
+          <div class="text-body text-foreground">Possibly Inactive</div>
           <div class="text-meta text-muted-foreground">Notify if an agent has been running with no observable activity past the threshold.</div>
         </div>
         <Switch
@@ -106,7 +106,7 @@
       <!-- Hide project basename -->
       <div class="flex items-center justify-between text-meta py-3.5">
         <div>
-          <div class="font-medium text-foreground">Hide Project Name in Notifications</div>
+          <div class="text-body text-foreground">Hide Project Name in Notifications</div>
           <div class="text-meta text-muted-foreground">Replaces the project folder name with "an active project" in notification body text.</div>
         </div>
         <Switch
@@ -119,8 +119,8 @@
       <!-- Inactivity threshold slider -->
       <div class="text-meta pt-3 space-y-2">
         <div class="flex items-center justify-between">
-          <span class="font-medium text-foreground">Inactivity Alert Threshold</span>
-          <span class="font-mono text-muted-foreground">{settings.agent_notifications?.inactivity_threshold_minutes ?? 15} minutes</span>
+          <span class="text-body text-foreground">Inactivity Alert Threshold</span>
+          <span class="tabular-nums text-muted-foreground">{settings.agent_notifications?.inactivity_threshold_minutes ?? 15} minutes</span>
         </div>
         <input
           type="range"

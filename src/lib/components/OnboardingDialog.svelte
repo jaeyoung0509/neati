@@ -33,7 +33,7 @@
   </div>
 
   {#if step.id === 'access'}
-    <div class="mt-4 space-y-4 rounded-xl border border-border bg-secondary p-3">
+    <div class="mt-4 space-y-4 inset-surface p-3">
       <div class="space-y-1 text-meta">
         <div class="font-medium text-foreground">Full Disk Access</div>
         <div class="text-muted-foreground">Lets neati measure protected locations such as Mail and app containers. Scans work without it, with those locations left out.</div>

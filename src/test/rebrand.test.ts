@@ -31,15 +31,14 @@ describe('neati independent pre-release identity', () => {
     expect(read('scripts/install_release_app.sh')).not.toContain('previous neati.app');
   });
 
-  it('keeps the approved B silhouette identical in the monochrome template', () => {
+  it('keeps the silhouette identical in the monochrome template', () => {
     const master = read('src-tauri/icons/neati-mark.svg');
     const template = read('src-tauri/icons/tray-icon.svg');
-    const path = /<path d="([^"]+)"/.exec(master)?.[1];
+    const path = /<path[^>]* d="([^"]+)"/.exec(master)?.[1];
     expect(path).toBeTruthy();
     expect(template).toContain(`d="${path}"`);
-    expect(template).toContain('stroke="#000"');
-    expect(template).toContain('stroke-linecap="round"');
-    expect(master).toContain('stroke="#fff"');
+    // macOS tints a template image, so it carries one ink and nothing else.
+    for (const mark of [master, template]) expect(mark.match(/(?:fill|stroke)="#[0-9a-fA-F]+"/g)).toEqual(['fill="#000"']);
   });
 
   it('does not require or execute a legacy Windows uninstall', () => {

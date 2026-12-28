@@ -56,6 +56,13 @@ export class ProjectCleanupStore {
     return this.selectedItems.reduce((total, item) => total + item.allocated_bytes, 0);
   }
 
+  /** What Clean could remove here, selected or not, counting no folder twice. */
+  get readyBytes(): number {
+    if (this.phase !== 'ready') return 0;
+    const ids = new Set(nonOverlappingArtifactIds(this.items));
+    return this.items.reduce((total, item) => total + (ids.has(item.id) ? item.allocated_bytes : 0), 0);
+  }
+
   get hasSavedFolders(): boolean {
     return (settingsStore.settings.project_folders ?? []).length > 0;
   }

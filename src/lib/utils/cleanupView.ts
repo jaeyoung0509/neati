@@ -27,21 +27,21 @@ export function cleanupView(scan: ScanResult | null, freshness: CleanupFreshness
   const labels = cleanupEstimateLabels(freshness, discovery);
   const { current } = labels;
   let title = 'Start with a storage scan';
-  let description = 'Use Scan Storage to inspect application and development caches. Scanning does not delete anything.';
+  let description = 'neati looks through application and development caches. Looking does not delete anything.';
   let kind: 'initial' | 'failed' | 'paused' | 'stopped' | 'partial' | 'stale' | 'empty' | 'retained' | 'available' = 'initial';
   if (failed || freshness === 'failed') {
     kind = 'failed'; title = 'The storage scan did not finish';
-    description = 'Try Scan Storage again. Previous results, if shown, must be checked before cleaning.';
+    description = 'Scan again. Previous results, if shown, must be checked before cleaning.';
   } else if (scan && discovery.status !== 'exhausted') {
     kind = discovery.status;
     title = discovery.status === 'stopped' ? 'The storage scan was stopped' : 'The storage scan is incomplete';
     description = scanCompletionNotice(discovery) ?? title;
   } else if (freshness === 'unavailable' || freshness === 'partial') {
     kind = 'partial'; title = items.length > 0 ? 'Only checked items are shown' : 'No verified items to show yet';
-    description = 'Unread locations remain unknown. Review the inspection reasons above, then scan again.';
+    description = 'Unread locations remain unknown. Scan details says why. Then scan again.';
   } else if (scan && !current) {
     kind = 'stale'; title = 'These results need a fresh scan';
-    description = 'Use Scan Storage to check what is currently available. Previous results do not authorize cleanup.';
+    description = 'Scan again to see what is there now. Previous results do not authorize cleanup.';
   } else if (scan && items.length === 0) {
     kind = 'empty'; title = 'No cache items found in checked locations';
     description = 'This scan found no matching cache items. Other files and locations are outside this result.';

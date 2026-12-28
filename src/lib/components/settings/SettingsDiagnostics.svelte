@@ -12,7 +12,7 @@
   import Card from '../Card.svelte';
   import Badge from '../Badge.svelte';
   import ToolDetectionDisclosure from '../ai-activity/ToolDetectionDisclosure.svelte';
-  import { AlertTriangle, FileText, FolderOpen, ShieldCheck } from '@lucide/svelte';
+  import InlineNotice from '../InlineNotice.svelte';
 
   /** Where a report is filed; `null` hides the link. */
   let { issueUrl = null }: { issueUrl?: string | null } = $props();
@@ -40,7 +40,7 @@
     try {
       await tauriOpenLogsFolder();
     } catch (e) {
-      settingsStore.error = describeError(e, 'Failed to open logs folder');
+      settingsStore.error = describeError(e, 'Couldn’t open the logs folder');
     }
   }
 
@@ -73,32 +73,24 @@
 
 <!-- Diagnostics & Logs -->
 <div class="space-y-3">
-  <h3 class="text-meta font-semibold text-muted-foreground tracking-normal">
-    Diagnostics and logs
-  </h3>
   <ToolDetectionDisclosure />
-  <Card class="p-4 bg-card space-y-4">
+  <Card class="p-4 space-y-4">
     <div class="space-y-1">
-      <div class="text-meta font-medium text-foreground">Local System & Error Logs</div>
-      <p class="text-meta text-muted-foreground leading-relaxed">
-        neati keeps zero telemetry and never transmits analytics or secrets. Error and subprocess failure logs are stored locally on your machine at <code class="font-mono text-caption bg-secondary/80 px-1 py-0.5 rounded">{platformContextStore.logDirectory ?? LOG_DIRECTORY_FALLBACK}</code>.
+      <div class="text-body text-foreground">Logs on this Mac</div>
+      <p class="text-meta text-muted-foreground">
+        neati sends no analytics and no secrets anywhere. Its log stays at <span class="break-all text-foreground">{platformContextStore.logDirectory ?? LOG_DIRECTORY_FALLBACK}</span>.
       </p>
     </div>
 
     {#if diagnosticsData?.settings_corrupt_recovered}
-      <div class="flex items-center gap-2 rounded-lg border status-chip-warning px-3 py-2 text-meta text-warning">
-        <AlertTriangle size={14} class="shrink-0" />
-        <span>A damaged configuration file was detected, safely backed up, and reset to defaults.</span>
-      </div>
+      <InlineNotice plain variant="warning" message="Your settings file was damaged. neati kept a copy and started again with defaults." />
     {/if}
 
     <div class="flex flex-wrap gap-2 pt-1">
       <Button variant="secondary" size="sm" onclick={handleOpenLogs}>
-        <FolderOpen size={14} />
         <span>Open logs</span>
       </Button>
       <Button variant="secondary" size="sm" onclick={handleExportDiagnostics}>
-        <FileText size={14} />
         <span>{copiedDiagnostics.current ? 'Diagnostics copied' : 'Copy diagnostics'}</span>
       </Button>
       <Button
@@ -107,97 +99,62 @@
         onclick={handleRunSelfCheck}
         disabled={selfCheckRunning}
       >
-        <ShieldCheck size={14} />
         <span>{selfCheckRunning ? 'Checking environment…' : 'Check environment'}</span>
       </Button>
     </div>
     {#if issueUrl}
       <p class="text-meta text-muted-foreground">
         Found a problem? Copy diagnostics, then
-        <a class="text-primary underline underline-offset-2" href={issueUrl} target="_blank" rel="noreferrer noopener" title="Opens a new GitHub issue in your browser">open an issue</a>
+        <a class="link" href={issueUrl} target="_blank" rel="noreferrer noopener" title="Opens a new GitHub issue in your browser">open an issue</a>
         and paste it. Diagnostics contain no file names from your cleanups; review them before posting.
       </p>
     {/if}
 
-    <div class="space-y-2 border-t border-border/60 pt-3">
-      <div class="text-meta font-medium text-foreground">Uncaught Frontend Errors</div>
+    <div class="space-y-2">
+      <div class="text-body text-foreground">Errors in this window</div>
       {#if frontendErrorStore.entries.length === 0}
-        <p class="text-meta text-muted-foreground">No uncaught frontend errors.</p>
+        <p class="text-meta text-muted-foreground">None since neati started.</p>
       {:else}
-        <ul class="space-y-1.5">
+        <ul class="rows">
           {#each frontendErrorStore.entries as entry (entry.id)}
-            <li
-              class="rounded-lg border status-panel-destructive px-3 py-2 text-meta"
-              role="alert"
-            >
-              <div class="flex items-center gap-2 text-destructive">
-                <AlertTriangle size={14} class="shrink-0" />
-                <span class="font-medium">
-                  {entry.kind === 'rejection' ? 'Unhandled rejection' : 'Uncaught error'}
-                </span>
-                <span class="font-mono text-caption text-muted-foreground">{entry.at}</span>
-              </div>
-              <p class="mt-1 break-words font-mono text-caption text-foreground/90">
-                {entry.message}
-              </p>
+            <li class="py-2 text-meta" role="alert">
+              <p><i class="status-mark mr-2 mb-0.5 text-destructive" aria-hidden="true"></i>{entry.kind === 'rejection' ? 'Unhandled rejection' : 'Uncaught error'} <span class="text-muted-foreground">{entry.at}</span></p>
+              <p class="break-words text-muted-foreground">{entry.message}</p>
             </li>
           {/each}
         </ul>
       {/if}
     </div>
 
-    {#if selfCheckError}
-      <div
-        class="mt-3 flex items-start gap-2 rounded-lg border status-chip-destructive px-3 py-2 text-meta text-destructive"
-        role="alert"
-      >
-        <AlertTriangle size={14} class="mt-0.5 shrink-0" />
-        <span>{selfCheckError}</span>
-      </div>
-    {/if}
+    {#if selfCheckError}<InlineNotice plain variant="destructive" message={selfCheckError} />{/if}
 
     {#if selfCheck}
-      <div class="mt-3 space-y-2">
+      <div class="space-y-2">
         {#if selfCheck.failures > 0}
-          <div
-            class="flex items-center gap-2 rounded-lg border status-chip-destructive px-3 py-2 text-meta text-destructive"
-            role="alert"
-          >
-            <AlertTriangle size={14} class="shrink-0" />
-            <span>
-              {selfCheck.failures} self-check
-              {selfCheck.failures === 1 ? 'invariant failed' : 'invariants failed'} on this
-              machine. Report it with the Windows bug report template.
-            </span>
-          </div>
+          <InlineNotice plain variant="destructive" message={`${selfCheck.failures} self-check ${selfCheck.failures === 1 ? 'invariant' : 'invariants'} failed on this machine. Copy the diagnostics into a bug report.`} />
         {:else}
-          <div
-            class="flex items-center gap-2 rounded-lg border status-chip-success px-3 py-2 text-meta text-success"
-          >
-            <ShieldCheck size={14} class="shrink-0" />
-            <span>All {selfCheck.checks.length} environment self-checks passed.</span>
-          </div>
+          <InlineNotice plain variant="success" message={`All ${selfCheck.checks.length} environment self-checks passed.`} />
         {/if}
 
-        <div class="rounded-lg bg-secondary/40 border border-border/40 p-3 text-meta font-mono text-muted-foreground space-y-1">
-          <div class="text-foreground font-semibold">Environment fingerprint</div>
+        <div class="inset-surface p-3 text-meta text-muted-foreground space-y-1">
+          <div class="text-foreground">Environment fingerprint</div>
           {#each selfCheck.fingerprint as line}
             <div class="truncate">{line}</div>
           {/each}
         </div>
 
         <div
-          class="rounded-lg bg-secondary/40 border border-border/40 p-3 text-meta space-y-1"
+          class="inset-surface p-3 text-meta space-y-1"
           aria-label="Environment self-check results"
         >
           {#each selfCheck.checks as row}
             <div class="flex items-start gap-2">
               <span
-                class={row.outcome === 'pass' ? 'text-success font-semibold' : 'text-destructive font-semibold'}
+                class={row.outcome === 'pass' ? 'text-success' : 'text-destructive'}
               >
-                {row.outcome === 'pass' ? 'PASS' : 'FAIL'}
+                {row.outcome === 'pass' ? 'Pass' : 'Fail'}
               </span>
-              <span class="font-mono text-foreground">{row.name}</span>
+              <span class="text-foreground">{row.name}</span>
               <span class="text-muted-foreground truncate">{row.detail}</span>
             </div>
           {/each}
@@ -211,32 +168,32 @@
         role="region"
         aria-label="Application diagnostics"
         tabindex="0"
-        class="mt-3 rounded-lg bg-secondary/40 border border-border/40 p-3 text-meta font-mono text-muted-foreground space-y-1 overflow-x-auto max-h-48 overflow-y-auto scroll-stable focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        class="mt-3 inset-surface p-3 text-meta font-mono text-muted-foreground space-y-1 overflow-x-auto max-h-48 overflow-y-auto scroll-stable focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <div>
-          <span class="text-foreground font-semibold">neati:</span>
+          <span class="text-foreground">neati:</span>
           {diagnosticsData.app_version} ({diagnosticsData.arch}{diagnosticsData.emulated ? ', emulated' : ''})
         </div>
-        <div><span class="text-foreground font-semibold">OS:</span> {diagnosticsData.os_version}</div>
+        <div><span class="text-foreground">OS:</span> {diagnosticsData.os_version}</div>
         {#if diagnosticsData.native_arch}
-          <div><span class="text-foreground font-semibold">Native Arch:</span> {diagnosticsData.native_arch}</div>
+          <div><span class="text-foreground">Native arch:</span> {diagnosticsData.native_arch}</div>
         {/if}
         {#if diagnosticsData.webview_version}
-          <div><span class="text-foreground font-semibold">WebView:</span> {diagnosticsData.webview_version}</div>
+          <div><span class="text-foreground">WebView:</span> {diagnosticsData.webview_version}</div>
         {/if}
         {#if diagnosticsData.elevated !== null}
-          <div><span class="text-foreground font-semibold">Elevated:</span> {diagnosticsData.elevated ? 'yes' : 'no'}</div>
+          <div><span class="text-foreground">Elevated:</span> {diagnosticsData.elevated ? 'yes' : 'no'}</div>
         {/if}
         {#if diagnosticsData.locale}
-          <div><span class="text-foreground font-semibold">Locale:</span> {diagnosticsData.locale}</div>
+          <div><span class="text-foreground">Locale:</span> {diagnosticsData.locale}</div>
         {/if}
-        <div><span class="text-foreground font-semibold">Log:</span> {diagnosticsData.log_path}</div>
+        <div><span class="text-foreground">Log:</span> {diagnosticsData.log_path}</div>
         {#if diagnosticsData.log_failure}
-          <div class="pt-2 text-destructive font-semibold">Diagnostics encountered a write failure:</div>
+          <div class="pt-2 text-destructive">Diagnostics encountered a write failure:</div>
           <div class="text-destructive/80">{diagnosticsData.log_failure}</div>
         {/if}
         {#if diagnosticsData.recent_errors.length > 0}
-          <div class="pt-2 text-destructive font-semibold">Recent Errors ({diagnosticsData.recent_errors.length}):</div>
+          <div class="pt-2 text-destructive">Recent errors ({diagnosticsData.recent_errors.length}):</div>
           {#each diagnosticsData.recent_errors as err}
             <div class="text-destructive/80 truncate">{err}</div>
           {/each}

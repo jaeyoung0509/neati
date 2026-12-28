@@ -291,30 +291,27 @@ describe('AI Control Center Svelte component rendering', () => {
 
   it('renders all four section tabs and headers with provenance notice', () => {
     const rendered = render(AiControlCenterView);
-    expect(rendered.body).toContain('>Controls<');
-    expect(rendered.body).toContain('Verified sessions, account usage, and advisory controls.');
+    expect(rendered.body).toContain('What your agents are doing, what they may spend, and what neati may do for them.');
     expect(rendered.body).toContain('role="tablist"');
     expect(rendered.body).toContain('role="tabpanel"');
     expect(rendered.body).toContain('Overview');
-    expect(rendered.body).toContain('Usage &amp; Budgets');
-    expect(rendered.body).toContain('Resource Autopilot');
-    expect(rendered.body).toContain('Safety Posture');
+    expect(rendered.body).toContain('Budgets');
+    expect(rendered.body).toContain('Automation');
+    expect(rendered.body).toContain('Safety');
     const source = readFileSync(
       path.resolve(process.cwd(), 'src/routes/dashboard/AiControlCenterView.svelte'),
       'utf-8'
     );
-    expect(source).toContain('aria-label="Budget period"');
-    expect(source).toContain('<option value="weekly">Weekly</option>');
+    expect(source).toContain('ariaLabel="Budget period"');
+    expect(source).toContain("{ value: 'weekly', label: 'Weekly' }");
   });
 
-  it('renders overview metrics cards accurately', () => {
+  it('renders what runs, what is suggested and the local log', () => {
     const rendered = render(AiControlCenterView);
-    expect(rendered.body).toContain('Observed sessions');
-    expect(rendered.body).toContain('Provider sources');
-    expect(rendered.body).toContain('neati alerts');
-    expect(rendered.body).toContain('Safety findings');
-    expect(rendered.body).toContain('Recent local audit');
-    expect(rendered.body).toContain('Bounded local log · no telemetry · opaque project references');
+    expect(rendered.body).toContain('Running now');
+    expect(rendered.body).toContain('Suggestions');
+    expect(rendered.body).toContain('What happened here');
+    expect(rendered.body).toContain('A short log on this Mac only. It is never sent anywhere.');
   });
 
   it('renders recommendation items with action labels', () => {
@@ -336,7 +333,7 @@ describe('AI Control Center Svelte component rendering', () => {
       partial_errors: ['Provider rate limited', 'Symlink skipped'],
     };
     const rendered = render(AiControlCenterView);
-    expect(rendered.body).toContain('Partial snapshot: Provider rate limited · Symlink skipped');
+    expect(rendered.body).toContain('Provider rate limited · Symlink skipped');
   });
 
   it('surfaces both a current failure and a recovered failure observed by polling', () => {
@@ -347,12 +344,12 @@ describe('AI Control Center Svelte component rendering', () => {
       last_failure_reason: 'AI Control advisory tick panicked: bounded failure',
     };
     expect(render(AiControlCenterView).body).toContain(
-      'Background advisory tick failed: AI Control advisory tick panicked: bounded failure'
+      'AI Control advisory tick panicked: bounded failure. This is the last successful pass; the next one retries.'
     );
 
     aiControlStore.runtimeHealth = { ...aiControlStore.runtimeHealth, status: 'healthy' };
     expect(render(AiControlCenterView).body).toContain(
-      'Background advisory tick recovered after: AI Control advisory tick panicked: bounded failure'
+      'The background check recovered after: AI Control advisory tick panicked: bounded failure'
     );
   });
 
@@ -369,14 +366,14 @@ describe('AI Control Center Svelte component rendering', () => {
     const rendered = render(AiControlCenterView);
     expect(rendered.body).toContain('Review active dev ports');
     expect(rendered.body).toContain('Opens Development Servers. No mutations performed.');
-    expect(rendered.body).toContain('One-shot preview expires automatically. No action has run.');
+    expect(rendered.body).toContain('No action has run. This preview works once and expires on its own.');
     expect(rendered.body).toContain('Open Development Servers');
   });
 
   it('renders ephemeral git diff modal when diff is loaded', () => {
     aiControlStore.gitDiff = 'diff --git a/file.ts b/file.ts\n+new line';
     const rendered = render(AiControlCenterView);
-    expect(rendered.body).toContain('Ephemeral Git diff');
+    expect(rendered.body).toContain('Changes in this project');
     expect(rendered.body).toContain('+new line');
   });
 });

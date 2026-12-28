@@ -1,4 +1,4 @@
-/* neati · the mark's blue for actions and selection · frosted chrome · solid working surfaces */
+/* neati · one quiet page beside a glass sidebar · the crew carries the colour */
 /* Scan only the root app entrypoint and source tree. The onboarding site has a
    separate Tailwind build and must not inflate the desktop bundle. */
 @import "tailwindcss" source(none);
@@ -32,6 +32,7 @@
   --color-success: hsl(var(--success));
   --color-control: hsl(var(--control));
   --color-control-foreground: hsl(var(--control-foreground));
+  --color-switch: hsl(var(--switch));
   --color-warning: hsl(var(--warning));
   --color-ai: hsl(var(--ai));
   --color-ai-foreground: hsl(var(--primary-foreground));
@@ -40,27 +41,36 @@
   --color-ring: hsl(var(--ring));
   --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif;
   --font-mono: "SF Mono", ui-monospace, Menlo, Monaco, Consolas, "Segoe UI Mono", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", monospace;
-  /* Dense metadata steps. Never below 10 px, and never for a critical warning. */
-  --text-micro: 0.625rem;      /* 10 px · micro badges and status dots */
-  --text-micro--line-height: 0.875rem;
-  --text-caption: 0.6875rem;   /* 11 px · captions and timestamps */
-  --text-caption--line-height: 1rem;
-  --text-meta: 0.75rem;        /* 12 px · supporting information */
-  --text-meta--line-height: 1.125rem;
-  --text-body: 0.8125rem;      /* 13 px · body copy in dense surfaces */
+  /* One small scale (#579), set tight. Text is regular, a name is a touch
+     firmer and only a headline or a button is medium; hierarchy comes from size
+     and tone, never from heavy type. */
+  --font-weight-medium: 450;
+  --font-weight-semibold: 500;
+  --font-weight-bold: 500;
+  --text-micro: 0.71875rem;    /* 11.5 px · keys and counters */
+  --text-micro--line-height: 0.9375rem;
+  --text-caption: 0.78125rem;  /* 12.5 px · captions, paths and timestamps */
+  --text-caption--line-height: 1.0625rem;
+  --text-meta: 0.8125rem;      /* 13 px · supporting information */
+  --text-meta--line-height: 1.1875rem;
+  --text-body: 0.875rem;       /* 14 px · body copy and controls */
   --text-body--line-height: 1.25rem;
-  --text-title: 1.375rem;      /* 22 px · page headings */
-  --text-title--line-height: 1.75rem;
-  --text-metric: 1.75rem;      /* 28 px · key metrics */
-  --text-metric--line-height: 2rem;
-  --text-metric-lg: 2rem;      /* 32 px · the single headline metric of a page */
-  --text-metric-lg--line-height: 2.25rem;
-  /* Radii: 16–20 px major surfaces, 10–12 px controls, 20 px panel. */
-  --radius-sm: 0.5rem;
-  --radius-md: 0.625rem;
-  --radius-lg: 0.75rem;
-  --radius-xl: 1rem;
-  --radius-2xl: 1.25rem;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.25rem;
+  --text-metric: 1.0625rem;    /* 17 px · a reading beside others */
+  --text-metric--line-height: 1.5rem;
+  --text-title: 1.1875rem;     /* 19 px · dialogs and panels */
+  --text-title--line-height: 1.625rem;
+  --text-display: 2rem;        /* 32 px · the one headline of a page */
+  --text-display--line-height: 2.25rem;
+  /* Radii: controls and rows 9–10 px, surfaces 13 px, dialogs 16 px. The Quick Panel keeps the 20 px corner its native material
+     is clipped to. */
+  --radius-sm: 0.375rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.5625rem;
+  --radius-xl: 0.8125rem;
+  --radius-2xl: 1rem;
+  --radius-panel: 1.25rem;
   /* `transition-colors` and the like without an explicit duration (#568). */
   --default-transition-duration: var(--duration-fast);
   --default-transition-timing-function: var(--ease-out-cubic);
@@ -78,68 +88,118 @@
    own style, and nothing is filled forwards: a kept transform would trap fixed
    descendants. Leaving is always immediate. Reduced motion disables these with
    every other animation below. */
-@keyframes enter-page { from { opacity: 0.35; transform: translateY(3px); } }
+@keyframes enter-page { from { opacity: 0; transform: translateY(9px); } }
 @keyframes enter-reveal { from { opacity: 0; transform: translateY(-3px); } }
-@keyframes enter-dialog { from { opacity: 0; transform: translateY(6px) scale(0.985); } }
+@keyframes enter-dialog { from { opacity: 0; transform: translateY(8px) scale(0.97); } }
+@keyframes enter-menu { from { opacity: 0; transform: translateY(-5px) scale(0.92); } }
+@keyframes enter-bar { from { opacity: 0; transform: translateY(16px); } }
 @keyframes enter-fade { from { opacity: 0; } }
-@utility enter-page { animation: enter-page var(--duration-normal) var(--ease-out-cubic) backwards; }
+@utility enter-page { animation: enter-page var(--duration-page) var(--ease-out-cubic) backwards; }
+@utility enter-menu { animation: enter-menu var(--duration-overlay) var(--ease-spring) backwards; }
+@utility enter-bar { animation: enter-bar var(--duration-page) var(--ease-out-cubic) 100ms backwards; }
 @utility enter-reveal { animation: enter-reveal var(--duration-fast) var(--ease-out-cubic) backwards; }
 @utility enter-fade { animation: enter-fade var(--duration-fast) var(--ease-out-cubic) backwards; }
 /* A wait that ends sooner than this is not worth announcing. */
 @utility enter-late { animation: enter-fade var(--duration-fast) var(--ease-out-cubic) 150ms backwards; }
 
-/* Status surfaces: one border/background pair per tone (#430). A panel is a
-   low-emphasis box around explanatory content; a chip is a compact notice or
-   badge whose tint must read at small sizes. Text colour stays the caller's. */
-@utility status-panel-warning { border-color: hsl(var(--warning) / 0.3); background-color: hsl(var(--warning) / 0.05); }
-@utility status-panel-destructive { border-color: hsl(var(--destructive) / 0.3); background-color: hsl(var(--destructive) / 0.05); }
-@utility status-panel-success { border-color: hsl(var(--success) / 0.3); background-color: hsl(var(--success) / 0.05); }
-@utility status-panel-ai { border-color: hsl(var(--ai) / 0.3); background-color: hsl(var(--ai) / 0.05); }
-@utility status-chip-warning { border-color: hsl(var(--warning) / 0.3); background-color: hsl(var(--warning) / 0.1); }
-@utility status-chip-destructive { border-color: hsl(var(--destructive) / 0.3); background-color: hsl(var(--destructive) / 0.1); }
-@utility status-chip-success { border-color: hsl(var(--success) / 0.3); background-color: hsl(var(--success) / 0.1); }
-@utility status-chip-ai { border-color: hsl(var(--ai) / 0.3); background-color: hsl(var(--ai) / 0.1); }
+/* A grouped card (Settings, forms) is the page a shade darker with a hairline;
+   an overlay is the page itself, lifted. Lists need neither: they sit on the
+   page and separate by a hairline (#579). */
+@utility surface {
+  border-radius: var(--radius-xl);
+  background-color: color-mix(in srgb, hsl(var(--card)) 97%, hsl(var(--foreground)));
+  box-shadow: 0 0 0 0.5px hsl(var(--foreground) / 0.1);
+}
+@utility overlay-surface {
+  border-radius: var(--radius-2xl);
+  background-color: hsl(var(--overlay));
+  box-shadow: 0 0 0 0.5px hsl(var(--foreground) / 0.14), 0 1px 2px hsl(0 0% 0% / 0.04), 0 10px 32px hsl(0 0% 0% / 0.14);
+}
+
+/* A quiet box inside a surface, and a text field. A field keeps an essential
+   boundary in its fill and shows focus with the shared ring. */
+@utility inset-surface { border-radius: var(--radius-lg); background-color: hsl(var(--foreground) / 0.04); }
+@utility field {
+  border-radius: var(--radius-lg);
+  background-color: hsl(var(--foreground) / 0.045);
+  box-shadow: inset 0 0 0 0.5px hsl(var(--foreground) / 0.12);
+  color: hsl(var(--foreground));
+  &::placeholder { color: hsl(var(--muted-foreground)); }
+  &:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 0; }
+}
+
+/* The same box as Checkbox.svelte for inputs that need a plain element. */
+input[type='checkbox'].accent-control {
+  appearance: none;
+  display: inline-grid;
+  place-content: center;
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  border: 1px solid hsl(var(--border-strong));
+  border-radius: 5px;
+  background: hsl(var(--card));
+  transition: background-color var(--duration-fast) var(--ease-out-cubic), border-color var(--duration-fast) var(--ease-out-cubic);
+}
+input[type='checkbox'].accent-control:hover:not(:disabled) { border-color: hsl(var(--control)); }
+input[type='checkbox'].accent-control:checked { border-color: hsl(var(--control)); background: hsl(var(--control)); }
+input[type='checkbox'].accent-control:checked::before {
+  content: '';
+  width: 9px;
+  height: 5px;
+  border: solid hsl(var(--control-foreground));
+  border-width: 0 0 2px 2px;
+  transform: translateY(-1px) rotate(-45deg);
+}
+input[type='checkbox'].accent-control:disabled { opacity: 0.45; }
+input[type='checkbox'].accent-control:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 1px; }
+
+/* A state is told in ink with one small coloured mark, never by tinting the
+   box around it (#579). `status-mark` is that mark. */
+@utility status-mark {
+  display: inline-block;
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
 
 @layer base {
   :root {
-    /* White working cards on a tinted page, so surfaces separate by tone
-       before any line is drawn (#548). */
-    --background: 228 26% 95.5%;
-    --foreground: 225 24% 17%;
-    --card: 0 0% 100%;
-    --card-foreground: 225 24% 17%;
-    --primary: 221 64% 42%;
-    --primary-foreground: 0 0% 100%;
-    /* The primary action is the mark's own blue (#376CDA), deepened so white
-       text clears 4.5:1, with a short azure lift toward the end. */
-    --action: 221 66% 48%;
-    --action-end: 214 72% 45%;
-    --action-foreground: 0 0% 100%;
-    --secondary: 230 35% 94%;
-    --secondary-foreground: 225 24% 17%;
-    --muted: 230 35% 94%;
-    --muted-foreground: 222 10% 39%;
-    --accent: 223 82% 94%;
-    --accent-foreground: 222 38% 17%;
-    --destructive: 3 71% 41%;
+    /* Paper and ink (#579). The interface stays neutral; colour belongs to the
+       crew, to tool logos and to a state that needs attention. */
+    --background: 60 14% 99%;
+    --foreground: 40 5% 12%;
+    --card: 60 14% 99%;
+    --overlay: 60 14% 99%;
+    --card-foreground: 40 5% 12%;
+    --primary: 40 5% 12%;
+    --primary-foreground: 60 14% 99%;
+    --action: 40 5% 12%;
+    --action-foreground: 60 14% 99%;
+    --secondary: 40 11% 95%;
+    --secondary-foreground: 40 5% 12%;
+    --muted: 40 11% 95%;
+    --muted-foreground: 43 4% 42%;
+    --accent: 40 8% 93%;
+    --accent-foreground: 40 5% 12%;
+    --destructive: 356 62% 45%;
     --destructive-foreground: 0 0% 100%;
-    --success: 162 71% 24%;
-    /* Checked switches, checkboxes and selected options: the brand blue, so
-       green keeps meaning an observed success. */
-    --control: 221 66% 48%;
-    --control-foreground: 0 0% 100%;
-    --warning: 33 100% 27%;
-    --ai: 221 64% 42%;
-    --meter-start: 222 78% 55%;
-    --meter-middle: 209 87% 44%;
-    --meter-end: 193 74% 33%;
-    --meter-track: 218 24% 90%;
-    --border: 228 22% 89.5%;
-    /* Essential boundaries (inputs, interactive chrome) clear 3:1 on white;
+    --success: 145 40% 30%;
+    --control: 40 5% 12%;
+    --control-foreground: 60 14% 99%;
+    /* A switch that is on wears the logo's clay. */
+    --switch: 10 72% 57%;
+    --warning: 33 82% 31%;
+    --ai: 40 5% 12%;
+    --warning-fill: 36 82% 47%;
+    --tick-empty: 40 5% 12% / 0.1;
+    --border: 40 6% 91%;
+    /* Essential boundaries (inputs, interactive chrome) clear 3:1 on the page;
        decorative separators stay on --border, which is intentionally quieter. */
-    --border-strong: 225 13% 49%;
-    /* Cobalt focus is visible against the warm page and white working surfaces. */
-    --ring: 220 82% 36%;
+    --border-strong: 40 4% 52%;
+    --ring: 40 5% 34%;
     --glass-surface: 230 40% 97%;
     --glass-muted: 225 16% 25%;
     --glass-edge: 0 0% 100%;
@@ -150,63 +210,64 @@
     --duration-fast: 140ms;
     --duration-normal: 180ms;
     --duration-overlay: 200ms;
+    --duration-page: 320ms;
     --ease-out-cubic: cubic-bezier(0.215, 0.61, 0.355, 1);
-
-    /* Decorative spectrum, separate from semantic status colours. */
-    --cosmic-ice: 204 82% 65%;
-    --cosmic-cobalt: 221 78% 62%;
-    --cosmic-coral: 260 76% 82%;
-    --cosmic-line: 218 42% 57%;
-    --cosmic-night: 233 42% 28%;
-    --cosmic-surface: 225 60% 63%;
-    --cosmic-water: 211 85% 84%;
-    --cosmic-highlight: 238 80% 96%;
-    --cosmic-warm: 260 65% 75%;
+    /* Settles past its mark once, like something with weight. */
+    --ease-spring: cubic-bezier(0.3, 1.25, 0.45, 1);
   }
 
   .dark {
-    --background: 222 24% 8%;
-    --foreground: 230 35% 95%;
-    --card: 222 20% 13%;
-    --card-foreground: 230 35% 95%;
-    --primary: 220 86% 76%;
-    --primary-foreground: 224 48% 13%;
-    --action: 221 86% 72%;
-    --action-end: 210 82% 70%;
-    --action-foreground: 225 52% 12%;
-    --secondary: 222 20% 12%;
-    --secondary-foreground: 230 35% 95%;
-    --muted: 222 18% 16%;
-    --muted-foreground: 220 14% 74%;
-    --accent: 219 42% 24%;
-    --accent-foreground: 230 35% 95%;
-    --destructive: 4 75% 70%;
-    --destructive-foreground: 159 43% 9%;
-    --success: 157 58% 68%;
-    --control: 221 86% 72%;
-    --control-foreground: 225 52% 12%;
-    --warning: 38 76% 63%;
-    --ai: 217 85% 72%;
-    --meter-start: 225 90% 76%;
-    --meter-middle: 204 90% 69%;
-    --meter-end: 187 62% 60%;
-    --meter-track: 220 18% 23%;
-    --border: 220 16% 21%;
-    --border-strong: 220 20% 49%;
-    --ring: 217 88% 68%;
+    --background: 60 1% 13.5%;
+    --foreground: 48 11% 91%;
+    --card: 60 1% 13.5%;
+    --overlay: 40 2% 17%;
+    --card-foreground: 48 11% 91%;
+    --primary: 48 11% 91%;
+    --primary-foreground: 60 2% 10%;
+    --action: 48 11% 91%;
+    --action-foreground: 60 2% 10%;
+    --secondary: 60 2% 10.5%;
+    --secondary-foreground: 48 11% 91%;
+    --muted: 60 1% 17%;
+    --muted-foreground: 45 5% 67%;
+    --accent: 45 2% 20%;
+    --accent-foreground: 48 11% 91%;
+    --destructive: 356 78% 74%;
+    --destructive-foreground: 356 40% 10%;
+    --success: 147 38% 62%;
+    --control: 48 11% 91%;
+    --control-foreground: 60 2% 10%;
+    --switch: 10 72% 60%;
+    --warning: 37 66% 60%;
+    --ai: 48 11% 91%;
+    --warning-fill: 37 70% 58%;
+    --tick-empty: 48 11% 91% / 0.13;
+    --border: 45 2% 20%;
+    --border-strong: 45 3% 50%;
+    --ring: 48 8% 72%;
     --glass-surface: 222 24% 8%;
     --glass-muted: 220 14% 84%;
     --glass-edge: 220 20% 78%;
     --glass-opacity: 0.86;
-
-    --cosmic-ice: 205 76% 48%;
-    --cosmic-cobalt: 220 72% 60%;
-    --cosmic-coral: 260 62% 66%;
-    --cosmic-line: 218 46% 66%;
   }
 }
 
 /* Motion & Interaction Utilities */
+/* A disclosure opens with a chevron that turns, not the browser's triangle. */
+summary { list-style: none; cursor: pointer; }
+summary::-webkit-details-marker { display: none; }
+summary:not(.bare)::before {
+  content: '';
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin: 0 9px 2px 2px;
+  border: solid currentColor;
+  border-width: 1.4px 1.4px 0 0;
+  transform: rotate(45deg);
+  transition: transform var(--duration-normal) var(--ease-spring);
+}
+details[open] > summary:not(.bare)::before { transform: translateY(-1px) rotate(135deg); }
 /* The open attribute starts the reveal, so a disclosure needs no script. */
 details[open] > :not(summary) { animation: enter-reveal var(--duration-fast) var(--ease-out-cubic) backwards; }
 
@@ -217,32 +278,32 @@ dialog[open][data-dialog]::backdrop { animation: enter-fade var(--duration-overl
 dialog[open][data-dialog][data-follows]::backdrop { animation: none; }
 dialog[open][data-dialog][data-follows] { animation-name: enter-fade; }
 
-.meter-track {
-  background: hsl(var(--meter-track));
-  box-shadow: inset 0 1px 2px hsl(var(--foreground) / 0.06);
+/* Every gauge is a row of thin ticks (#579), filled up to the reading and flat:
+   no bevel, no gloss. The step is whole pixels, so ticks stay even on every
+   display, and both ends land on a tick. Two elements, however wide it is. */
+.ticks {
+  --tick-step: 5px;
+  position: relative;
+  width: calc(round(down, 100% + 3px, var(--tick-step)) - 3px);
+  height: 11px;
+  overflow: hidden;
+  background: hsl(var(--tick-empty));
+  -webkit-mask: repeating-linear-gradient(90deg, #000 0 2px, transparent 0 var(--tick-step));
+  mask: repeating-linear-gradient(90deg, #000 0 2px, transparent 0 var(--tick-step));
 }
-
-/* One flat hue for an ordinary amount (#548). A gradient that rescales with
-   every fill looked like a scale without being one; a spent limit is the only
-   gauge that changes color. */
-.meter-fill { background-color: hsl(var(--action)); }
-
-.accent-marker {
-  background-image: linear-gradient(180deg, hsl(var(--meter-start)), hsl(var(--meter-end)));
+.ticks > i {
+  position: absolute;
+  inset: 0;
+  background: hsl(var(--foreground));
+  clip-path: inset(0 calc(100% - round(up, var(--filled), var(--tick-step))) 0 0);
+  transition: clip-path 620ms var(--ease-out-cubic);
 }
+.ticks[data-tone='warning'] > i { background: hsl(var(--warning-fill)); }
+.ticks[data-tone='critical'] > i { background: hsl(var(--destructive)); }
 
 .neati-action {
   background-color: hsl(var(--action));
-  background-image: linear-gradient(160deg, hsl(var(--action)), hsl(var(--action-end)));
-  /* A top highlight and a soft brand shadow give the one primary action of a
-     task its weight without a heavy border. */
-  box-shadow:
-    inset 0 1px 0 hsl(0 0% 100% / 0.18),
-    0 1px 2px hsl(var(--action) / 0.28),
-    0 2px 8px hsl(var(--action) / 0.16);
-  font-weight: 600;
-  letter-spacing: -0.005em;
-  transition: filter var(--duration-fast) var(--ease-out-cubic), box-shadow var(--duration-fast) var(--ease-out-cubic),
+  transition: background-color var(--duration-fast) var(--ease-out-cubic),
     opacity var(--duration-fast) var(--ease-out-cubic), transform var(--duration-instant) var(--ease-out-cubic);
 }
 
@@ -252,43 +313,23 @@ dialog[open][data-dialog][data-follows] { animation-name: enter-fade; }
   outline: 2px solid hsl(var(--ring));
   outline-offset: 2px;
 }
-.liquid-sidebar nav button:focus-visible {
+.liquid-sidebar button:focus-visible {
   outline: 2px solid hsl(var(--ring));
   outline-offset: -2px;
 }
 
-.neati-action:hover:not(:disabled) {
-  filter: brightness(1.06);
-  box-shadow:
-    inset 0 1px 0 hsl(0 0% 100% / 0.22),
-    0 1px 2px hsl(var(--action) / 0.32),
-    0 4px 12px hsl(var(--action) / 0.2);
-}
+.neati-action:hover:not(:disabled) { background-color: hsl(var(--action) / 0.86); }
 
-/* Icon tiles are a pale tint of the brand blue; the saturated action colour
-   is reserved for the one primary action of a task. */
+/* An icon beside a name is ink on a quiet grey tile; colour stays with state. */
 .metric-icon-surface {
-  color: hsl(var(--primary));
-  background: linear-gradient(135deg, hsl(var(--accent)), hsl(var(--accent) / 0.55));
-  box-shadow: inset 0 0 0 1px hsl(var(--primary) / 0.1), inset 0 1px 0 hsl(var(--glass-edge) / 0.5);
-}
-
-.dark .metric-icon-surface {
-  background: linear-gradient(135deg, hsl(var(--accent)), hsl(var(--secondary)));
+  color: hsl(var(--foreground));
+  background: hsl(var(--foreground) / 0.06);
 }
 
 .transition-ui {
   transition-property: color, background-color, border-color, opacity, box-shadow, transform;
   transition-timing-function: var(--ease-out-cubic);
   transition-duration: var(--duration-instant);
-}
-
-/* Group comparable rows inside one surface instead of nesting a card around
-   every line. */
-.surface {
-  background-color: hsl(var(--card));
-  border: 1px solid hsl(var(--border));
-  border-radius: var(--radius-xl);
 }
 
 /* Tailwind's preflight no longer supplies the v3 default border color. Keep
@@ -304,12 +345,19 @@ dialog[open][data-dialog][data-follows] { animation-name: enter-fade; }
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    letter-spacing: -0.011em;
     font-feature-settings: "kern";
   }
 
   h1, h2, h3, h4 {
-    letter-spacing: -0.012em;
+    letter-spacing: -0.018em;
+    font-weight: 500;
   }
+
+  b, strong { font-weight: 500; }
+  code, kbd, .font-mono { letter-spacing: -0.02em; }
 
   h1, h2, h3, h4, p, label, summary {
     word-break: keep-all;
@@ -381,68 +429,72 @@ html.native-material-window #app {
   }
 }
 
-/* A bright working surface with restrained material on navigation chrome. */
-.dashboard-shell {
-  isolation: isolate;
-  background-image:
-    radial-gradient(ellipse 65% 38% at 95% -8%, hsl(var(--cosmic-cobalt) / 0.15), transparent 75%),
-    radial-gradient(ellipse 38% 28% at 66% -7%, hsl(var(--cosmic-ice) / 0.12), transparent 75%);
-}
+.dashboard-shell { isolation: isolate; }
 
+/* The content column: one measure, centred, with the inset stated once. */
+.page-inset {
+  --page-inset: 20px;
+  max-width: 46rem;
+  margin-inline: auto;
+  padding: 0 var(--page-inset) 28px;
+}
+@container (min-width: 44rem) { .page-inset { --page-inset: 32px; } }
+
+/* The glass sidebar. AppKit draws the material; this only tints it. */
 .liquid-sidebar {
   --muted-foreground: var(--glass-muted);
   z-index: 1;
   background: hsl(var(--glass-surface) / var(--glass-opacity));
-  background-image:
-    linear-gradient(145deg, hsl(var(--glass-edge) / 0.18), transparent 38%),
-    radial-gradient(ellipse 120% 42% at 0% 0%, hsl(var(--cosmic-cobalt) / 0.16), transparent 72%),
-    radial-gradient(ellipse 100% 50% at 100% 70%, hsl(var(--cosmic-coral) / 0.16), transparent 75%);
-  box-shadow: inset -1px 0 hsl(var(--glass-edge) / 0.42);
   -webkit-backdrop-filter: blur(22px) saturate(145%);
   backdrop-filter: blur(22px) saturate(145%);
 }
-
-.overview-stage {
-  position: relative;
+/* The page is a sheet laid on the window beside the glass. */
+.page-sheet {
+  margin: 8px 8px 8px 0;
+  border-radius: 10px;
+  background: hsl(var(--background));
+  box-shadow: 0 0 0 0.5px hsl(var(--foreground) / 0.12), 0 1px 3px hsl(0 0% 0% / 0.05);
 }
 
-.overview-hero {
-  position: relative;
-  overflow: hidden;
-  border: 1px solid hsl(var(--border));
-  background-color: hsl(var(--card));
-  isolation: isolate;
-  min-height: 152px;
-  padding: 20px 220px 20px 24px;
-  border-radius: var(--radius-2xl);
-  box-shadow: 0 5px 24px hsl(var(--cosmic-cobalt) / 0.06);
-  background-image:
-    radial-gradient(ellipse 44% 145% at 100% 110%, hsl(var(--cosmic-cobalt) / 0.12), transparent 72%),
-    radial-gradient(ellipse 36% 115% at 85% 0%, hsl(var(--cosmic-ice) / 0.13), transparent 72%),
-    radial-gradient(ellipse 30% 80% at 76% 100%, hsl(var(--cosmic-coral) / 0.08), transparent 72%);
+/* One selection slides between destinations; the crew member it lands on hops. */
+.side-pill {
+  position: absolute;
+  inset: 0 0 auto;
+  border-radius: var(--radius-lg);
+  background: hsl(0 0% 100% / 0.55);
+  box-shadow: 0 1px 2px hsl(0 0% 0% / 0.06);
+  transition: transform 340ms var(--ease-spring), height 240ms var(--ease-out-cubic);
 }
+.dark .side-pill { background: hsl(0 0% 100% / 0.12); box-shadow: none; }
+.side-item { transition: color var(--duration-fast) var(--ease-out-cubic); }
+.side-item .crew { transform-origin: 50% 92%; transition: transform 300ms var(--ease-spring); }
+.side-item:hover .crew { transform: translateY(-2px) scale(1.1); }
+.side-item:active .crew { transform: scale(0.94); }
+.side-item[aria-current='page'] .crew { transform: scale(1.14); animation: crew-hop 440ms var(--ease-out-cubic) backwards; }
+@keyframes crew-hop { 38% { translate: 0 -7px; } 70% { translate: 0 0; scale: 1.07 0.92; } }
+.side-list { transition: transform var(--duration-page) var(--ease-out-cubic), opacity var(--duration-overlay) var(--ease-out-cubic), visibility 0s; }
+.side-list[data-away='left'] { transform: translateX(-26px); opacity: 0; visibility: hidden; transition-delay: 0s, 0s, 200ms; }
+.side-list[data-away='right'] { transform: translateX(26px); opacity: 0; visibility: hidden; transition-delay: 0s, 0s, 200ms; }
 
-.overview-hero-value {
-  font-size: clamp(2.25rem, 4vw, 2.75rem);
-  font-weight: 600;
-  line-height: 1.1;
-  letter-spacing: -0.035em;
-}
-
-.overview-readings > :first-child { border-color: hsl(var(--border)); }
+/* A page's parts rise one after another. */
+.rise > * { animation: enter-page var(--duration-page) var(--ease-out-cubic) backwards; }
+.rise > :nth-child(2) { animation-delay: 22ms; }
+.rise > :nth-child(3) { animation-delay: 44ms; }
+.rise > :nth-child(4) { animation-delay: 66ms; }
+.rise > :nth-child(n + 5) { animation-delay: 88ms; }
 
 .quick-liquid-shell {
   --muted-foreground: var(--glass-muted);
   font-kerning: normal;
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0;
+  letter-spacing: -0.011em;
   border: 1px solid hsl(var(--foreground) / 0.16);
-  border-radius: var(--radius-2xl);
+  border-radius: var(--radius-panel);
   background: hsl(var(--glass-surface) / var(--glass-opacity));
   box-shadow: inset 0 1px 0 hsl(var(--glass-edge) / 0.5), 0 16px 36px hsl(var(--foreground) / 0.16);
   -webkit-backdrop-filter: blur(24px) saturate(135%);
   backdrop-filter: blur(24px) saturate(135%);
-  clip-path: inset(0 round var(--radius-2xl));
+  clip-path: inset(0 round var(--radius-panel));
 }
 
 .quick-liquid-shell[data-material='native'] {
@@ -475,24 +527,18 @@ html.native-material-window #app {
   padding: 8px 4px;
 }
 
-.quick-cleanup-summary {
-  margin: 2px 0 10px;
-  padding: 12px;
-  border: 0;
-  border-radius: var(--radius-xl);
-  background: hsl(var(--accent) / 0.28);
-  box-shadow: none;
-}
+.quick-cleanup-summary { padding: 6px 4px 12px; }
+.quick-crew { flex: none; margin-block: -4px; }
 
 .quick-cleanup-value {
-  font-size: 1.5rem;
-  line-height: 1.75rem;
-  letter-spacing: -0.035em;
+  font-size: 1.6875rem;
+  line-height: 2rem;
+  letter-spacing: -0.022em;
 }
 
 .quick-data-row {
-  min-height: 48px;
-  padding: 8px;
+  min-height: 40px;
+  padding: 5px 8px 5px 4px;
   transition: background-color var(--duration-fast) var(--ease-out-cubic);
 }
 
@@ -501,7 +547,7 @@ html.native-material-window #app {
 .quick-data-value {
   font-size: 1rem;
   line-height: 1.25rem;
-  font-weight: 550;
+  font-weight: 400;
   letter-spacing: 0;
 }
 
@@ -509,15 +555,8 @@ html.native-material-window #app {
   background: hsl(var(--accent) / 0.72);
 }
 
-@media (max-width: 379px) {
-  .quick-version {
-    display: none;
-  }
-}
-
-/* Atmospheric decoration (no animation). Semantic status colours stay separate. */
+/* Native material shows through the sidebar only; the page stays opaque. */
 .native-material-window .dashboard-shell { background: transparent; }
-.native-material-window .dashboard-shell > main { background: hsl(var(--background)); }
 .native-material-window .liquid-sidebar {
   background-color: hsl(var(--glass-surface) / 0.62);
   -webkit-backdrop-filter: none;
@@ -526,66 +565,13 @@ html.native-material-window #app {
 .native-material-window.dark .liquid-sidebar {
   background-color: hsl(var(--glass-surface) / 0.55);
 }
-/* The selected section is a raised, quiet pill (#541): the card surface with a
-   hairline and a soft lift, the label in the brand blue. The saturated action
-   blue stays for the one primary action of a task. */
-.liquid-sidebar nav button[aria-current='page'] {
-  color: hsl(var(--primary));
-  background: hsl(var(--card) / 0.92);
-  box-shadow:
-    0 0 0 0.5px hsl(var(--foreground) / 0.08),
-    0 1px 2px hsl(var(--foreground) / 0.06),
-    0 4px 12px -6px hsl(var(--foreground) / 0.12);
-}
-.dark .liquid-sidebar nav button[aria-current='page'] {
-  background: hsl(var(--accent) / 0.75);
-  box-shadow: 0 0 0 0.5px hsl(var(--glass-edge) / 0.14), 0 1px 2px hsl(0 0% 0% / 0.3);
-}
-
-/* Raised working surfaces (#541): a hairline and a soft, low shadow instead
-   of a strong outline, so cards separate by depth rather than by lines. */
-.surface-raised {
-  box-shadow:
-    0 1px 2px hsl(var(--foreground) / 0.035),
-    0 6px 20px -10px hsl(var(--foreground) / 0.1);
-}
-.dark .surface-raised {
-  box-shadow: 0 1px 2px hsl(0 0% 0% / 0.25), 0 8px 24px -12px hsl(0 0% 0% / 0.45);
-}
-
 /* A reading's unit is quieter than its number (#541): `9.7 GB`, `49%`. Only
    headline sizes shrink it; inline values keep one size. */
-:is(.text-metric, .text-metric-lg, .overview-hero-value, .quick-cleanup-value, .quick-data-value) .metric-unit {
-  font-size: max(0.6em, var(--text-caption));
+:is(.text-metric, .quick-data-value) .metric-unit {
+  font-size: max(0.5em, var(--text-caption));
   font-weight: 500;
   letter-spacing: 0;
   color: hsl(var(--muted-foreground));
-}
-
-.overview-ripples {
-  position: absolute;
-  pointer-events: none;
-  width: 290px;
-  right: -32px;
-  opacity: 0.7;
-  top: 50%;
-  transform: translateY(-50%);
-}
-
-.celestial-scene {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-
-@container (max-width: 600px) {
-  .overview-hero { padding-right: 155px; }
-  .overview-ripples { width: 210px; right: -32px; }
-}
-
-@container (max-width: 430px) {
-  .overview-hero { padding-right: 24px; }
-  .overview-ripples { display: none; }
 }
 
 .memory-pressure {
@@ -601,9 +587,40 @@ html.native-material-window #app {
   background: currentColor;
 }
 
-/* Rows of the Clean list, shared by cache categories and project folders. */
-.category-row { padding: 8px 16px 8px 12px; }
-.category-row + .category-row { border-top: 1px solid hsl(var(--border)); }
+/* Rows sit on the page and separate by a hairline (#579). */
+.rows > * { position: relative; }
+.rows > * + *::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1px;
+  background: hsl(var(--border));
+}
+.row { display: flex; align-items: center; gap: 12px; min-height: 48px; padding-block: 7px; }
+
+/* A link inside a sentence is ink with a faint line, not a blue shout. */
+.link { border-radius: 3px; color: hsl(var(--foreground)); text-decoration: underline; text-decoration-color: hsl(var(--foreground) / 0.25); text-decoration-thickness: 1px; text-underline-offset: 3px; transition: text-decoration-color var(--duration-fast); }
+.link:hover { text-decoration-color: currentColor; }
+.link:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
+
+/* What can be done to a row waits quietly until the row is pointed at. */
+.row-tools { display: inline-flex; flex: none; align-items: center; gap: 2px; margin-right: -8px; }
+.row-tools button { color: hsl(var(--muted-foreground)); }
+.row:is(:hover, :focus-within) .row-tools button { color: hsl(var(--foreground)); }
+button.danger:is(:hover, :focus-visible):not(:disabled) { color: hsl(var(--destructive)) !important; background: hsl(var(--destructive) / 0.08); }
+
+/* The one action of a page floats over the rows it acts on, always in reach. */
+.float-bar {
+  position: sticky;
+  bottom: 18px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 58px;
+  margin-top: 20px;
+  padding: 9px 11px 9px 19px;
+}
 
 @media (prefers-contrast: more) {
   :root { --border: 228 14% 60%; --muted-foreground: 222 18% 26%; }
@@ -617,15 +634,6 @@ html.native-material-window #app {
     background: hsl(var(--secondary));
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
-  }
-
-  .dashboard-shell,
-  .overview-hero {
-    background-image: none;
-  }
-
-  .overview-ripples {
-    display: none;
   }
 
   .native-material-window .liquid-sidebar,

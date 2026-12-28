@@ -1,7 +1,8 @@
 use super::decide::*;
 use super::*;
+use crate::ai_providers::AccountIdentity;
 use crate::models::{
-    AiProviderUsage, NeatiSettings, ProviderId, ResetCredit, SubscriptionStatus,
+    AiAccountUsage, AiProviderUsage, NeatiSettings, ProviderId, ResetCredit, SubscriptionStatus,
     UsageCollectionStatus, UsageSummary, UsageSupport, UsageWindow,
 };
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -34,6 +35,7 @@ fn provider(id: ProviderId, windows: Vec<UsageWindow>) -> AiProviderUsage {
         model_vendor: None,
         model_identity: None,
         subscription: None,
+        accounts: Vec::new(),
     }
 }
 
@@ -452,6 +454,7 @@ fn the_state_forgets_what_cannot_recur_and_stays_bounded() {
             .map(|index| SentAlert {
                 key: AlertKey::ResetCreditExpiring {
                     provider: ProviderId::Codex,
+                    account: None,
                     expires_at: NOW + index,
                 },
                 forget_at: NOW + DAY + index,
@@ -460,6 +463,7 @@ fn the_state_forgets_what_cannot_recur_and_stays_bounded() {
         watched: (0..MAX_WATCHED as u64 + 40)
             .map(|index| WatchedWindow {
                 provider: ProviderId::Codex,
+                account: None,
                 label: format!("Window {index}"),
                 resets_at: NOW + DAY + index,
                 used_percent: 95.0,
@@ -491,6 +495,7 @@ fn an_invalid_saved_entry_is_dropped() {
         sent: vec![SentAlert {
             key: AlertKey::NearLimit {
                 provider: ProviderId::Codex,
+                account: None,
                 label: "x".repeat(MAX_LABEL_CHARS + 1),
                 resets_at: None,
             },
@@ -499,12 +504,14 @@ fn an_invalid_saved_entry_is_dropped() {
         watched: vec![
             WatchedWindow {
                 provider: ProviderId::Codex,
+                account: None,
                 label: "Weekly".into(),
                 resets_at: NOW + HOUR,
                 used_percent: f64::INFINITY,
             },
             WatchedWindow {
                 provider: ProviderId::Codex,
+                account: None,
                 label: String::new(),
                 resets_at: NOW + HOUR,
                 used_percent: 95.0,
@@ -523,6 +530,162 @@ fn remaining_time_uses_the_quick_panel_units() {
     assert_eq!(format_remaining(3 * HOUR + 5 * 60 + 9), "3h 5m");
     assert_eq!(format_remaining(2 * DAY), "2d");
     assert_eq!(format_remaining(2 * DAY + 4 * HOUR + 59), "2d 4h");
+}
+
+// --- Extra accounts (#579) -------------------------------------------------
+
+fn account(id: &str, label: &str, windows: Vec<UsageWindow>) -> AiAccountUsage {
+    AiAccountUsage {
+        id: id.into(),
+        label: label.into(),
+        connected: true,
+        collection_status: None,
+        status_message: String::new(),
+        windows,
+        subscription: None,
+    }
+}
+
+fn identity(id: &str, label: &str) -> AccountIdentity {
+    AccountIdentity {
+        provider: ProviderId::Claude,
+        id: id.into(),
+        label: label.into(),
+    }
+}
+
+/// Claude's default account and two extra ones, all nearly out of the same
+/// window with the same reset time.
+fn three_accounts(resets_at: u64) -> AiUsageSnapshot {
+    let five_hours = || vec![window("5h", 95.0, Some(resets_at))];
+    let mut claude = provider(ProviderId::Claude, five_hours());
+    claude.accounts = vec![
+        account("aaaa", "Work", five_hours()),
+        account("bbbb", "Client", five_hours()),
+    ];
+    snapshot(NOW, vec![claude])
+}
+
+#[test]
+fn every_account_is_announced_once_under_its_own_label() {
+    let resets_at = NOW + 2 * HOUR;
+    let reading = three_accounts(resets_at);
+    let first = due(Some(&reading), &AlertState::default(), NOW);
+    assert_eq!(
+        titles(&first),
+        [
+            "Claude Code · 5h limit is 95% used",
+            "Claude Code · Work · 5h limit is 95% used",
+            "Claude Code · Client · 5h limit is 95% used",
+        ]
+    );
+    assert!(due(Some(&reading), &first.state, NOW + 300)
+        .alerts
+        .is_empty());
+
+    let reset = due(None, &first.state, resets_at);
+    assert_eq!(
+        titles(&reset),
+        [
+            "Claude Code · 5h limit has reset",
+            "Claude Code · Work · 5h limit has reset",
+            "Claude Code · Client · 5h limit has reset",
+        ]
+    );
+}
+
+#[test]
+fn a_record_from_before_accounts_still_silences_the_default_account() {
+    let resets_at = NOW + 2 * HOUR;
+    let saved = format!(
+        r#"{{"sent":[{{"key":{{"kind":"near_limit","provider":"claude","label":"5h","resets_at":{resets_at}}},"forget_at":{}}}],
+            "watched":[{{"provider":"claude","label":"5h","resets_at":{resets_at},"used_percent":95.0}}]}}"#,
+        resets_at + SENT_RETENTION_SECS
+    );
+    let state: AlertState = serde_json::from_str(&saved).unwrap();
+    let decision = due(Some(&three_accounts(resets_at)), &state, NOW);
+    assert_eq!(
+        titles(&decision),
+        [
+            "Claude Code · Work · 5h limit is 95% used",
+            "Claude Code · Client · 5h limit is 95% used",
+        ]
+    );
+    // The default account's entries are still written the way they were.
+    let written = serde_json::to_value(&decision.state).unwrap();
+    assert!(written["sent"][0]["key"].get("account").is_none());
+    assert_eq!(written["sent"][1]["key"]["account"], "aaaa");
+}
+
+#[test]
+fn an_account_that_did_not_answer_is_no_evidence_and_hides_no_other() {
+    let mut reading = three_accounts(NOW + HOUR);
+    let claude = &mut reading.providers[0];
+    claude.connected = false;
+    claude.accounts[0].collection_status = Some(UsageCollectionStatus::Timeout);
+    let decision = due(Some(&reading), &AlertState::default(), NOW);
+    assert_eq!(
+        titles(&decision),
+        ["Claude Code · Client · 5h limit is 95% used"]
+    );
+}
+
+#[test]
+fn an_accounts_expiring_free_reset_names_the_account() {
+    let mut reading = three_accounts(NOW + HOUR);
+    let claude = &mut reading.providers[0];
+    claude.windows.clear();
+    claude.accounts.truncate(1);
+    claude.accounts[0].windows.clear();
+    claude.accounts[0].subscription = Some(SubscriptionStatus {
+        reset_credits: vec![ResetCredit {
+            title: "Limit reset".into(),
+            expires_at: Some(NOW + 5 * HOUR),
+        }],
+        ..SubscriptionStatus::default()
+    });
+    let decision = due(Some(&reading), &AlertState::default(), NOW);
+    assert_eq!(
+        decision.alerts,
+        vec![UsageAlert {
+            kind: UsageAlertKind::ResetCreditExpiring,
+            title: "Claude Code · Work · a free limit reset expires in 5h".into(),
+            body: "Redeem it in Claude Code.".into(),
+        }]
+    );
+}
+
+#[test]
+fn a_removed_accounts_reset_is_not_announced_and_a_renamed_one_uses_its_new_name() {
+    let resets_at = NOW + HOUR;
+    let seen = due(
+        Some(&three_accounts(resets_at)),
+        &AlertState::default(),
+        NOW,
+    )
+    .state;
+    let kept = seen.clone().for_accounts(&[identity("bbbb", "Acme")]);
+    assert_eq!(kept.sent, seen.sent, "what was said stays remembered");
+    assert_eq!(
+        titles(&due(None, &kept, resets_at)),
+        [
+            "Claude Code · 5h limit has reset",
+            "Claude Code · Acme · 5h limit has reset",
+        ]
+    );
+}
+
+#[test]
+fn a_check_follows_the_saved_profiles() {
+    let resets_at = NOW + HOUR;
+    let cache = Cache::holding(Some(three_accounts(resets_at)));
+    let (alerts_on, _) = alerts(true, cache.clone(), None);
+    assert_eq!(alerts_on.tick(NOW).len(), 3);
+    // No profile is saved, so at the next check no extra account is watched.
+    *cache.snapshot.lock().unwrap() = None;
+    let reset = alerts_on.tick(resets_at);
+    assert_eq!(reset.len(), 1);
+    assert_eq!(reset[0].title, "Claude Code · 5h limit has reset");
 }
 
 // --- The adapter ----------------------------------------------------------

@@ -206,7 +206,7 @@ async function scan(kind: string) {
   }
   if (kind === 'cleaning') {
     scanStore.isCleaning = true;
-    scanStore.cleanProgress = { currentItem: 'Verified cache', index: 2, total: 8, percent: 25 };
+    scanStore.cleanProgress = { currentItem: 'Verified cache', index: 2, total: 8, percent: 25, clearedBytes: 0 };
   }
   if (kind === 'failed') {
     mockApi.startScan = async () => { throw new Error('The storage check did not complete. Try scanning again.'); };

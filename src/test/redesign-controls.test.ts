@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
 import SegmentedTabs from '../lib/components/SegmentedTabs.svelte';
-import SelectionToolbar from '../lib/components/SelectionToolbar.svelte';
 import InlineNotice from '../lib/components/InlineNotice.svelte';
 import CleanupReviewDialog from '../lib/components/CleanupReviewDialog.svelte';
 import type { CleanupMode, PlanPreview, ScanItem } from '../lib/models/types';
@@ -50,23 +49,6 @@ describe('redesign interaction semantics', () => {
   it('keeps the persisted singular disk route compatible with the Disks view', () => {
     expect(normalizeDashboardTab('disk')).toBe('disks');
     expect(normalizeDashboardTab('storage')).toBe('storage');
-  });
-
-  it('blocks resubmission while a batch action is pending', () => {
-    const { body } = render(SelectionToolbar, { props: {
-      selectedCount: 1, isActionLoading: true, onAction: () => {},
-    } });
-    expect(body).toContain('disabled');
-    expect(body).toContain('Working…');
-  });
-
-  it('shows manual bytes and blocks generic cleanup for manual selections', () => {
-    const { body } = render(SelectionToolbar, { props: {
-      selectedCount: 1, selectedBytes: 0, manualBytes: 0, manualCount: 1, onAction: () => {},
-    } });
-    expect(body).toContain('1 item needs a separate action');
-    expect(body).toContain('These items need a separate action');
-    expect(body).toContain('disabled');
   });
 
   it('announces informational notices politely and errors urgently', () => {

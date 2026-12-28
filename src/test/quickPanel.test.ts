@@ -20,6 +20,7 @@ import {
   formatQuickProviderUsage,
   resetCreditSummary,
   quickProviderUsageWindow,
+  quickUsageReading,
   formatQuickReset,
   quickPanelHeight,
   reorderOrdered,
@@ -140,6 +141,7 @@ describe('compact AI summary', () => {
     const provider: AiProviderUsage = {
       id: 'codex', name: 'Codex', installed: true, connected: true,
       auth_label: '', status_message: '', support: 'live',
+      accounts: [],
       windows: [{ label: '5h limit', used_percent: 17, resets_at: 1_800_000_000 }],
       summary: { lifetime_tokens: null, last_7d_tokens: null, peak_daily_tokens: null,
         current_streak_days: null, local_sessions: null, local_cost_usd: null,
@@ -207,6 +209,7 @@ describe('quick panel AI provider projection', () => {
     auth_label: '',
     status_message: '',
     support: 'live',
+    accounts: [],
     windows: [],
     summary: { ...defaultSummary, ...(partial.summary ?? {}) },
     action_url: null,
@@ -219,6 +222,7 @@ describe('quick panel AI provider projection', () => {
       createMockProvider({
         id: 'codex',
         name: 'Codex',
+        accounts: [],
         windows: [{ label: '5h limit', used_percent: 45, resets_at: Date.now() + 3600000 }],
       }),
       createMockProvider({
@@ -314,13 +318,13 @@ describe('quick panel AI provider projection', () => {
       const loadingBody = render(QuickPanel).body;
       expect(loadingBody).toContain(longName);
       expect(loadingBody).toContain('Updating usage…');
-      expect(loadingBody.match(new RegExp(longName, 'g'))).toHaveLength(1);
+      expect(visibleText(loadingBody).match(new RegExp(longName, 'g'))).toHaveLength(1);
 
       usageStore.isLoading = false;
       usageStore.loadingProviders = [];
       const unavailableBody = render(QuickPanel).body;
       expect(unavailableBody).toContain('Not connected');
-      expect(unavailableBody.match(new RegExp(longName, 'g'))).toHaveLength(1);
+      expect(visibleText(unavailableBody).match(new RegExp(longName, 'g'))).toHaveLength(1);
     } finally {
       settingsStore.settings = previousSettings;
       usageStore.snapshot = previousSnapshot;
@@ -336,6 +340,7 @@ describe('quick panel AI provider projection', () => {
       createMockProvider({
         id: 'antigravity',
         name: 'Antigravity',
+        accounts: [],
         windows: [{ label: 'Gemini · Weekly', used_percent: 21, resets_at: Date.now() + 10000 }],
       }),
     ];
@@ -430,9 +435,9 @@ describe('quick cleanup state', () => {
       };
       scanStore.updateFreshness();
       const body = render(QuickPanel).body;
-      expect(body).toContain('Partial scan · No eligible caches');
+      expect(body).toContain('Partial scan');
       expect(body).toContain('Details');
-      const clean = body.match(/<button[^>]*>[\s\S]*?<\/button>/g)?.find(button => button.includes('<span>Clean</span>'));
+      const clean = body.match(/<button[^>]*>[\s\S]*?<\/button>/g)?.find(button => />\s*(?:<!--.*?-->)*Clean(?:<!--.*?-->)*\s*<\/button>/.test(button));
       expect(clean).toContain('disabled');
       expect(body).toContain('No eligible caches in checked locations');
       expect(body).not.toContain('Scan Again');
@@ -487,12 +492,12 @@ describe('quick cleanup state', () => {
       oneButtonCleanStore.phase = 'ready';
       const body = render(QuickPanel).body;
       expect(visibleText(body)).toContain('1 MB');
-      expect(body).toContain('Ready to clean · Partial scan');
+      expect(body).toContain('aria-label="Partial scan"');
       // One click deletes, so the consequence is on screen, not in a tooltip (#548).
-      expect(body).toContain('Clean deletes permanently.');
-      expect(body).toContain('Review first');
+      expect(body).toContain('Deletes permanently');
+      expect(body).toContain('Review what Clean deletes in the main window');
       const button = body.match(/<button[^>]*>[\s\S]*?<\/button>/g)
-        ?.find(element => element.includes('<span>Clean</span>'));
+        ?.find(element => />\s*(?:<!--.*?-->)*Clean(?:<!--.*?-->)*\s*<\/button>/.test(element));
       expect(button).toBeDefined();
       expect(button).not.toContain('disabled=""');
       expect(body).not.toContain('Review Safe');
@@ -550,6 +555,7 @@ describe('named windows, credit continuation and limit resets (#531, #533)', () 
   const base: AiProviderUsage = {
     id: 'codex', name: 'Codex', installed: true, connected: true, auth_label: 'ChatGPT sign-in',
     status_message: 'Live', support: 'live', summary, action_url: null,
+    accounts: [],
     windows: [{ label: '5h', used_percent: 38, resets_at: null }],
   };
 
@@ -560,6 +566,7 @@ describe('named windows, credit continuation and limit resets (#531, #533)', () 
   it('says a spent window continues on credits instead of a bare 100%', () => {
     const provider: AiProviderUsage = {
       ...base,
+      accounts: [],
       windows: [
         { label: 'Credit limit', used_percent: 87, resets_at: null },
         { label: 'Weekly', used_percent: 100, resets_at: null },
@@ -592,7 +599,7 @@ describe('the window that decides whether work can go on (#548)', () => {
     id: 'claude', name: 'Claude Code', installed: true, connected: true, auth_label: '', status_message: '', support: 'live',
     summary: { lifetime_tokens: null, last_7d_tokens: null, peak_daily_tokens: null, current_streak_days: null,
       local_sessions: null, local_cost_usd: null, usage_usd: null, limit_remaining_usd: null },
-    action_url: null, windows, ...extra,
+    action_url: null, accounts: [], windows, ...extra,
   });
 
   it('shows the window closest to its limit, not the first one', () => {
@@ -603,6 +610,15 @@ describe('the window that decides whether work can go on (#548)', () => {
     ]);
     expect(quickProviderUsageWindow(usage, false)?.label).toBe('Weekly · Fable');
     expect(formatQuickProviderUsage(usage, false)).toContain('Weekly · Fable · 81% used');
+  });
+
+  it('puts one short value on the line: the share, or when a spent limit returns (#579)', () => {
+    const now = 1_800_000_000_000;
+    const window = (used_percent: number | null, resets_at: number | null = null, label = 'Weekly') => ({ label, used_percent, resets_at });
+    expect(quickUsageReading(provider([]), window(81, null, 'Weekly · Fable'), now)).toEqual({ scope: 'Fable', value: '81%', spent: false });
+    expect(quickUsageReading(provider([]), window(100, now / 1000 + 3 * 86_400), now)).toEqual({ scope: null, value: 'back in 3d', spent: true });
+    // No reading is never shown as 0%.
+    expect(quickUsageReading(provider([]), window(null), now)).toEqual({ scope: null, value: '—', spent: false });
   });
 
   it('names a spent limit once, whatever its label', () => {

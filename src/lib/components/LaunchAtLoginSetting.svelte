@@ -1,4 +1,5 @@
 <script lang="ts">
+  import InlineNotice from './InlineNotice.svelte';
   import { onMount } from 'svelte';
   import { launchAtLoginStore } from '../stores/launchAtLogin.svelte';
   import Switch from './Switch.svelte';
@@ -10,7 +11,7 @@
 <div class="space-y-1 text-meta" data-launch-at-login>
   <div class="flex items-center justify-between gap-3">
     <div>
-      <div class="font-medium text-foreground">Start neati when you log in</div>
+      <div class="text-body text-foreground">Start neati when you log in</div>
       <div class="text-muted-foreground">
         {#if reason}
           {reason}
@@ -27,6 +28,6 @@
     />
   </div>
   {#if launchAtLoginStore.error}
-    <p role="alert" class="text-destructive">{launchAtLoginStore.error}</p>
+    <InlineNotice plain variant="destructive" message={launchAtLoginStore.error} />
   {/if}
 </div>

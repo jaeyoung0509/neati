@@ -1,3 +1,5 @@
+import { accountsOf, windowModel, type UsageAccount } from './usageAccounts';
+import { formatTimeUntil } from './format';
 import type { AgentQuickSessionRow, AiProviderUsage, ProviderId, UsageWindow } from '../models/types';
 import { resolveBrandIdentity } from './brandIcons';
 
@@ -112,6 +114,7 @@ export function projectAiProviders(
       status_message: isLoading ? 'Loading live usage...' : 'Usage not loaded',
       collection_status: isLoading ? null : 'unavailable',
       support: 'live',
+      accounts: [],
       windows: [],
       summary: {
         lifetime_tokens: null,
@@ -192,6 +195,50 @@ export function formatQuickProviderUsage(provider: AiProviderUsage, loading: boo
   if (provider.summary.local_sessions != null) return `${provider.summary.local_sessions} local sessions`;
   if (provider.summary.usage_usd != null) return `$${provider.summary.usage_usd.toFixed(2)} local usage`;
   return provider.support === 'manual' ? 'Manual data' : 'Usage unavailable';
+}
+
+export interface QuickAccountLine {
+  key: string;
+  /** Null for the only account of a tool. */
+  label: string | null;
+  /** The account's own reading, in the shape the usage texts take. */
+  usage: AiProviderUsage;
+  account: UsageAccount;
+}
+
+/**
+ * The closest limit in two words: which one, when it is not the whole
+ * account's, and how much of it is used or when a spent one is back.
+ */
+export function quickUsageReading(
+  provider: AiProviderUsage,
+  window: Pick<UsageWindow, 'label' | 'used_percent' | 'resets_at'>,
+  now = Date.now(),
+): { scope: string | null; value: string; spent: boolean } {
+  const used = window.used_percent;
+  const scope = windowModel(window) ?? (provider.subscription?.continues_on_credits ? 'credits' : null);
+  // A window without a reading is not an unused one.
+  if (used === null) return { scope, value: '—', spent: false };
+  const back = used >= 100 && window.resets_at ? formatTimeUntil(window.resets_at, now) : '';
+  return { scope, value: back ? `back in ${back}` : `${used}%`, spent: used >= 100 };
+}
+
+/** Every account of a tool, one line each (#579). */
+export function quickAccountLines(provider: AiProviderUsage): QuickAccountLine[] {
+  return accountsOf(provider).map((account, index) => ({
+    key: account.key,
+    label: account.label,
+    account,
+    usage: index === 0 ? provider : {
+      ...provider,
+      connected: account.connected,
+      status_message: account.message,
+      collection_status: provider.accounts[index - 1].collection_status,
+      windows: [...account.windows],
+      subscription: account.subscription,
+      summary: { ...provider.summary, local_sessions: null, usage_usd: null },
+    },
+  }));
 }
 
 export interface ResetCreditSummary {

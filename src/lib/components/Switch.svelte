@@ -2,7 +2,6 @@
   interface Props {
     checked: boolean;
     disabled?: boolean;
-    color?: string;
     ariaLabel: string;
     onchange?: (checked: boolean) => void;
   }
@@ -10,7 +9,6 @@
   let {
     checked = false,
     disabled = false,
-    color = 'peer-checked:bg-control peer-checked:border-control',
     ariaLabel,
     onchange,
   }: Props = $props();
@@ -34,10 +32,14 @@
     class="sr-only peer"
   />
   <div
-    class="w-9 h-5 border border-transparent bg-muted-foreground/70 peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-1 peer-focus-visible:ring-offset-background rounded-full transition-colors duration-fast ease-out {color} relative"
+    class="relative h-5 w-[34px] rounded-full bg-muted-foreground/45 transition-colors duration-fast ease-out peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-1 peer-focus-visible:ring-offset-background peer-checked:bg-switch"
   >
-    <div
-      class="absolute top-[1px] left-[1px] rounded-full h-4 w-4 shadow-sm transition-transform duration-fast ease-standard {checked ? 'translate-x-4 bg-control-foreground' : 'translate-x-0 bg-card'}"
-    ></div>
+    <div class="thumb absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow-sm {checked ? 'translate-x-3.5' : ''}"></div>
   </div>
 </label>
+
+<style>
+  .thumb { transition: translate 260ms var(--ease-spring), width var(--duration-fast) var(--ease-out-cubic); }
+  /* It gives a little under the finger. */
+  label:active .thumb { width: 19px; }
+</style>

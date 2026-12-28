@@ -24,14 +24,14 @@ describe('what a clean kept (#574)', () => {
     ]);
     expect(cleanOutcome(result)).toBe('success');
     const text = body(result);
-    expect(text).toContain('Cleanup complete');
+    expect(text).toContain('All tidy');
     expect(text).toContain('1 item was already gone.');
     expect(text).not.toContain('skipped');
   });
 
   it('does not claim everything is gone when a finished target kept files', () => {
     const text = body(run([item('a', { error_message: '4 protected, recent or already gone entries were left alone' })]));
-    expect(text).toContain('Cleanup complete');
+    expect(text).toContain('All tidy');
     expect(text).toContain('Files that apps still need were left in place');
     expect(text).not.toContain('Everything you selected was permanently removed');
   });

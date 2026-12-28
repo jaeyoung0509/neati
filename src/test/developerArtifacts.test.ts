@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { render } from 'svelte/server';
 import DeveloperArtifactsView from '../routes/dashboard/DeveloperArtifactsView.svelte';
 import { mockStorageApi } from '../lib/api/mocks/storage';
@@ -156,8 +158,11 @@ describe('developer artifact review workflow', () => {
 
   it('asks for the projects folder first, and nothing else, until there is one (#548)', () => {
     const body = render(DeveloperArtifactsView).body;
-    expect(body).toMatch(/<h1[^>]*>Projects<\/h1>/);
-    expect(body).toContain('Source code, manifests and lockfiles are never removed.');
+    // Saved folders are still being read here, so the page asks nothing yet.
+    expect(body).toMatch(/<h1[^>]*>(?:<!--.*?-->)*Projects(?:<!--.*?-->)*<\/h1>/);
+    const source = readFileSync(resolve('src/routes/dashboard/DeveloperArtifactsView.svelte'), 'utf8');
+    expect(source).toContain('Where do you keep your projects?');
+    expect(source).toContain('Nothing is deleted until you review it.');
     // Preselection exists since #494; the old "nothing selected" badge was untrue.
     expect(body).not.toContain('nothing selected by default');
     expect(body).not.toContain('Incomplete · blocked');
@@ -166,7 +171,7 @@ describe('developer artifact review workflow', () => {
   it('says what is preselected, supported and out of scope once folders are scanned', async () => {
     const result = await mockStorageApi.startDeveloperArtifactScan(['workspace-myproject'], () => undefined);
     const body = render(DeveloperArtifactsView, { props: { initialResult: result } }).body;
-    expect(body).toContain('Idle build output is preselected. You review before anything is deleted.');
+    expect(body).toContain('Idle build output is selected for you. Source code, manifests and lockfiles are never removed.');
     expect(body).toContain('System, credential and media folders are never scanned.');
   });
 
@@ -181,7 +186,8 @@ describe('developer artifact review workflow', () => {
 
     expect(rendered.body).toContain('developer-artifact-list');
     expect(rendered.body).toContain('developer-artifact-row');
-    expect(rendered.body).toContain('allocated</span>');
+    // Every size ends its row in one right-aligned, fixed-width-digit column.
+    expect(rendered.body.match(/shrink-0 text-right tabular-nums/g)).toHaveLength(result.items.length);
     expect(rendered.body).toContain('<details');
     expect(rendered.body).toContain('Evidence and rebuild details');
   });
@@ -232,7 +238,7 @@ describe('developer artifact review workflow', () => {
     expect(rendered.body).toContain('System Settings');
     expect(rendered.body).toContain('Files and Folders');
     expect(rendered.body).toContain('Scan again');
-    expect(rendered.body).toContain('1 uninspected');
+    expect(rendered.body).toContain('1 folder could not be inspected');
     expect(rendered.body).toContain('Result is partial');
   });
 

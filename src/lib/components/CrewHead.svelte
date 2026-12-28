@@ -34,7 +34,7 @@
 <header class="crew-head" data-view-title>
   {#if scene}<div class="mb-4">{@render scene()}</div>{/if}
   <div class="flex items-end justify-between gap-6">
-    <div class="min-w-0 flex-1 pb-1">
+    <div class="min-w-0 flex-1 self-start pb-1">
       <h1 class="text-display">
         {#if typeof title === 'string'}{title}{:else}{@render title()}{/if}
       </h1>

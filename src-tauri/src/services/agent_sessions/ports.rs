@@ -3,16 +3,19 @@
 //! An interface adapter (the CLI, the window's [`super::desk::SessionDesk`])
 //! lists sessions, prepares and writes a bundle, and verifies and imports one
 //! through [`SessionLibrary`] only. Nothing here names Tauri, a terminal or
-//! stdout, and nothing here deletes a session file.
+//! stdout. Deleting a conversation is its own port, [`DeleteSession`], which
+//! only the window is given.
 
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use crate::agent_sessions::bundle::{ExportSession, VerifiedBundle};
+use crate::agent_sessions::removal::ApprovedSession;
 use crate::agent_sessions::SessionCancel;
 use crate::models::{
     AgentSessionInventory, SecretFinding, SessionBundleEntry, SessionBundleProject,
-    SessionExportOutcome, SessionImportOutcome, SessionRemap,
+    SessionDeleteOutcome, SessionDeletePreview, SessionExportOutcome, SessionImportOutcome,
+    SessionKeepOutcome, SessionRemap,
 };
 use crate::services::ports::PortFuture;
 
@@ -82,4 +85,33 @@ pub trait SessionLibrary: Send + Sync {
         remaps: Vec<SessionRemap>,
         cancel: SessionCancel,
     ) -> PortFuture<'_, Result<SessionImportOutcome, String>>;
+}
+
+/// Copies in neati's own folder (#588). The tool's files are never changed.
+pub trait KeepSessions: Send + Sync {
+    /// Copies the sessions `references` name. One that could not be copied is
+    /// reported and does not stop the others.
+    fn keep(
+        &self,
+        references: Vec<String>,
+        cancel: SessionCancel,
+    ) -> PortFuture<'_, Result<SessionKeepOutcome, String>>;
+
+    /// The bundle behind a kept copy's id, for the ordinary verified import.
+    fn copy_path(&self, id: &str) -> Result<PathBuf, String>;
+}
+
+/// Deleting one conversation a person named (#588).
+pub trait DeleteSession: Send + Sync {
+    /// Checks that `key` may be deleted now and freezes its files.
+    fn approve(
+        &self,
+        key: String,
+    ) -> PortFuture<'_, Result<(ApprovedSession, SessionDeletePreview), String>>;
+
+    /// Checks everything again and removes exactly the approved files.
+    fn delete(
+        &self,
+        approved: ApprovedSession,
+    ) -> PortFuture<'_, Result<SessionDeleteOutcome, String>>;
 }

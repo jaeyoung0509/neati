@@ -11,8 +11,9 @@ use crate::agent_leftovers::NativeProcessTable;
 use crate::agent_sessions::picker::NativeBundlePicker;
 use crate::commands::DesktopState;
 use crate::services::agent_leftovers::{AgentLeftovers, LeftoverProcesses};
+use crate::services::agent_sessions::care::{RemovalAdapters, SessionCareService};
 use crate::services::agent_sessions::desk::SessionDesk;
-use crate::services::agent_sessions::ports::SessionLibrary;
+use crate::services::agent_sessions::ports::{KeepSessions, SessionLibrary};
 use crate::services::agent_sessions::AgentSessionLibrary;
 use crate::services::command_line::CommandLineService;
 use crate::services::insights::{InsightQueries, MachineInsights};
@@ -35,6 +36,9 @@ pub struct ApplicationPorts {
     pub command_line: Arc<CommandLineService>,
     /// Agent session inventory and bundles (#508, #509).
     pub sessions: Arc<dyn SessionLibrary>,
+    /// Copies of sessions in neati's own folder (#588). Deleting one is held
+    /// by the window's desk only.
+    pub session_copies: Arc<dyn KeepSessions>,
     /// The same library for the window, with held previews and system
     /// dialogs.
     pub session_desk: Arc<SessionDesk>,
@@ -56,16 +60,30 @@ pub fn application_ports(state: &DesktopState) -> ApplicationPorts {
     let clean: Arc<dyn CleanUseCase> = Arc::new(OneButtonClean::new(caches, projects, worktrees));
     let sessions: Arc<dyn SessionLibrary> =
         Arc::new(AgentSessionLibrary::new(state.environment.clone()));
+    let processes = Arc::new(NativeProcessTable::new(state.environment.clone()));
+    let session_care = Arc::new(SessionCareService::new(
+        state.environment.clone(),
+        RemovalAdapters {
+            processes: processes.clone(),
+            use_probe: Arc::new(|paths| {
+                neati_platform::open_files::observe_open_files_batch(paths, &|| false)
+            }),
+            backend: Arc::new(neati_platform::NativeRemovalBackend),
+        },
+    ));
     ApplicationPorts {
         leftovers: Arc::new(AgentLeftovers::new(
-            Arc::new(NativeProcessTable::new(state.environment.clone())),
+            processes,
             state.environment.user_home(),
         )),
         session_desk: Arc::new(SessionDesk::new(
             sessions.clone(),
+            session_care.clone(),
+            session_care.clone(),
             Arc::new(NativeBundlePicker),
         )),
         sessions,
+        session_copies: session_care,
         clean_sessions: Arc::new(OneButtonSessions::new(clean.clone())),
         clean,
         insights: Arc::new(MachineInsights::new(

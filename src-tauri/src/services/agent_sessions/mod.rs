@@ -6,9 +6,11 @@
 //! one-shot previews for the window, which picks files with system dialogs.
 //!
 //! Invariants: the inventory is read-only; a bundle never overwrites a file;
-//! secrets are reported as counts per kind; nothing reaches the network; no
-//! session file is ever deleted.
+//! secrets are reported as counts per kind; nothing reaches the network.
+//! [`care`] keeps copies and deletes the one conversation a person confirmed
+//! (#588); nothing else removes a session file.
 
+pub mod care;
 pub mod desk;
 pub mod ports;
 #[cfg(test)]
@@ -23,11 +25,14 @@ use neati_platform::PlatformEnvironment;
 use crate::agent_sessions::bundle::{self, ExportSession};
 use crate::agent_sessions::inventory::{
     discover, native_folder_state, project_inventory, DiscoveredSession, InventoryLimits,
+    SessionCare,
 };
+use crate::agent_sessions::kept::KeptCopies;
+use crate::agent_sessions::retention::{retention, RetentionSources};
 use crate::agent_sessions::{SessionCancel, SessionRoots};
 use crate::models::{
-    AgentSessionInventory, ProjectFolderState, SessionBundleEntry, SessionBundleProject,
-    SessionExportOutcome, SessionImportOutcome, SessionRemap,
+    AgentSessionInventory, AgentSessionTool, ProjectFolderState, SessionBundleEntry,
+    SessionBundleProject, SessionExportOutcome, SessionImportOutcome, SessionRemap,
 };
 use crate::services::ports::PortFuture;
 
@@ -40,6 +45,7 @@ pub struct AgentSessionLibrary {
     limits: InventoryLimits,
     version: String,
     folder_state: FolderState,
+    retention_sources: Option<RetentionSources>,
 }
 
 impl AgentSessionLibrary {
@@ -49,7 +55,14 @@ impl AgentSessionLibrary {
             limits: InventoryLimits::default(),
             version: env!("CARGO_PKG_VERSION").to_string(),
             folder_state: Arc::new(native_folder_state),
+            retention_sources: None,
         }
+    }
+
+    /// The same library with stated retention settings (tests, fixtures).
+    pub fn with_retention_sources(mut self, sources: RetentionSources) -> Self {
+        self.retention_sources = Some(sources);
+        self
     }
 
     /// The same library with other read limits (tests, fixtures).
@@ -63,6 +76,12 @@ impl AgentSessionLibrary {
             "The home folder is unknown, so agent sessions cannot be found.".to_string()
         })
     }
+}
+
+/// The folder that holds this person's kept copies, beside neati's settings.
+fn kept_copies(environment: &PlatformEnvironment) -> Option<KeptCopies> {
+    crate::settings_store::config_dir(environment)
+        .map(|folder| KeptCopies::new(folder.join(crate::agent_sessions::kept::FOLDER)))
 }
 
 async fn blocking<T: Send + 'static>(
@@ -88,7 +107,7 @@ pub fn resolve_selection(
         SessionSelection::Only(references) => references,
     };
     if references.is_empty() {
-        return Err("Choose at least one session to export.".to_string());
+        return Err("Choose at least one session.".to_string());
     }
     let mut chosen: BTreeMap<String, DiscoveredSession> = BTreeMap::new();
     for reference in references {
@@ -99,7 +118,7 @@ pub fn resolve_selection(
         match matches.as_slice() {
             [] => {
                 return Err(format!(
-                    "{reference} is not a session in the current inventory. Nothing was exported."
+                    "{reference} is not a session in the current inventory. Nothing was changed."
                 ))
             }
             [session] => {
@@ -107,7 +126,7 @@ pub fn resolve_selection(
             }
             _ => {
                 return Err(format!(
-                    "{reference} names more than one session; use its key. Nothing was exported."
+                    "{reference} names more than one session; use its key. Nothing was changed."
                 ))
             }
         }
@@ -173,13 +192,36 @@ impl SessionLibrary for AgentSessionLibrary {
             let roots = self.roots()?;
             let limits = self.limits;
             let folder_state = self.folder_state.clone();
+            let sources = self
+                .retention_sources
+                .clone()
+                .unwrap_or_else(|| RetentionSources::native(&roots));
+            let kept = kept_copies(&self.environment);
             blocking(
                 move || {
                     let discovery = discover(&roots, &limits, &cancel);
+                    let policies =
+                        AgentSessionTool::ALL.map(|tool| (tool, retention(tool, &sources)));
+                    let retention = |tool| {
+                        policies
+                            .iter()
+                            .find(|(known, _)| *known == tool)
+                            .map_or(policies[0].1, |(_, policy)| *policy)
+                    };
+                    let states = kept.as_ref().map(KeptCopies::states);
+                    let care = SessionCare {
+                        retention: &retention,
+                        kept: &|session| states.as_ref().and_then(|states| states(session)),
+                        copies: kept
+                            .as_ref()
+                            .map(|kept| kept.list(&discovery.sessions))
+                            .unwrap_or_default(),
+                    };
                     Ok(project_inventory(
                         &discovery,
                         neati_platform::unix_timestamp(),
                         &*folder_state,
+                        &care,
                     ))
                 },
                 "agent session inventory",

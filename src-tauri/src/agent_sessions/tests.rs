@@ -19,6 +19,17 @@ use crate::models::{
     AgentSessionIssue, AgentSessionTool, ProjectFolderState, SecretKind, SessionRemap,
 };
 
+fn no_care() -> super::inventory::SessionCare<'static> {
+    super::inventory::SessionCare {
+        retention: &|_| crate::models::SessionRetention {
+            days: None,
+            source: crate::models::SessionRetentionSource::NotDocumented,
+        },
+        kept: &|_| None,
+        copies: Vec::new(),
+    }
+}
+
 const BODY: &str = "TRANSCRIPT_BODY_MARKER";
 const QUEUED: &str = "QUEUED_PROMPT_MARKER";
 const CLAUDE_ID: &str = "0b5c7e2a-1111-4c3e-9a1b-2c3d4e5f6a7b";
@@ -195,7 +206,7 @@ fn export_of(sessions: &[DiscoveredSession]) -> Vec<ExportSession> {
 fn the_inventory_groups_by_project_and_flags_orphans() {
     let home = Home::populated();
     let discovery = home.discover();
-    let inventory = project_inventory(&discovery, 1, &folder_state);
+    let inventory = project_inventory(&discovery, 1, &folder_state, &no_care());
 
     let claude = home.session(AgentSessionTool::Claude, CLAUDE_ID);
     assert_eq!(claude.title.as_deref(), Some("Fix the flaky parser test"));
@@ -296,7 +307,7 @@ fn the_inventory_groups_by_project_and_flags_orphans() {
 #[test]
 fn no_transcript_text_but_the_capped_title_crosses_ipc() {
     let home = Home::populated();
-    let inventory = project_inventory(&home.discover(), 1, &folder_state);
+    let inventory = project_inventory(&home.discover(), 1, &folder_state, &no_care());
     let json = serde_json::to_string(&inventory).expect("the inventory serializes");
     assert!(json.contains("Fix the flaky parser test"));
     for marker in [BODY, QUEUED, "tool output", "project memory", "sub task"] {
@@ -354,7 +365,7 @@ fn a_stopped_inventory_reads_nothing_more() {
 #[test]
 fn a_home_without_session_folders_is_empty_not_an_error() {
     let home = Home::empty();
-    let inventory = project_inventory(&home.discover(), 1, &folder_state);
+    let inventory = project_inventory(&home.discover(), 1, &folder_state, &no_care());
     assert!(inventory.projects.is_empty());
     assert!(inventory
         .tools
@@ -821,7 +832,7 @@ fn a_remap_moves_claude_sessions_and_rewrites_only_cwd_fields() {
         "non-JSONL files are copied as they were"
     );
     // The moved session is listed under its new project.
-    let inventory = project_inventory(&target.discover(), 1, &folder_state);
+    let inventory = project_inventory(&target.discover(), 1, &folder_state, &no_care());
     assert_eq!(inventory.projects.len(), 1);
     assert_eq!(inventory.projects[0].cwd.as_deref(), Some(new.as_str()));
     assert_eq!(inventory.projects[0].folder, ProjectFolderState::Present);

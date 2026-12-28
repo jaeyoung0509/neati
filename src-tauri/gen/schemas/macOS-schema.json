@@ -249,6 +249,12 @@
           "markdownDescription": "Enables the create_delete_plan command without any pre-configured scope."
         },
         {
+          "description": "Enables the delete_agent_session command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-delete-agent-session",
+          "markdownDescription": "Enables the delete_agent_session command without any pre-configured scope."
+        },
+        {
           "description": "Enables the delete_ai_provider_credential command without any pre-configured scope.",
           "type": "string",
           "const": "allow-delete-ai-provider-credential",
@@ -507,6 +513,18 @@
           "markdownDescription": "Enables the install_update command without any pre-configured scope."
         },
         {
+          "description": "Enables the keep_agent_sessions command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-keep-agent-sessions",
+          "markdownDescription": "Enables the keep_agent_sessions command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the list_agent_leftovers command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-list-agent-leftovers",
+          "markdownDescription": "Enables the list_agent_leftovers command without any pre-configured scope."
+        },
+        {
           "description": "Enables the list_development_listeners command without any pre-configured scope.",
           "type": "string",
           "const": "allow-list-development-listeners",
@@ -523,6 +541,12 @@
           "type": "string",
           "const": "allow-open-full-disk-access-settings",
           "markdownDescription": "Enables the open_full_disk_access_settings command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the open_kept_session command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-open-kept-session",
+          "markdownDescription": "Enables the open_kept_session command without any pre-configured scope."
         },
         {
           "description": "Enables the open_logs_folder command without any pre-configured scope.",
@@ -571,6 +595,12 @@
           "type": "string",
           "const": "allow-post-agent-event",
           "markdownDescription": "Enables the post_agent_event command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the prepare_agent_session_delete command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-prepare-agent-session-delete",
+          "markdownDescription": "Enables the prepare_agent_session_delete command without any pre-configured scope."
         },
         {
           "description": "Enables the prepare_app_uninstall command without any pre-configured scope.",
@@ -759,6 +789,12 @@
           "markdownDescription": "Enables the start_temporary_storage_scan command without any pre-configured scope."
         },
         {
+          "description": "Enables the stop_agent_leftovers command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-stop-agent-leftovers",
+          "markdownDescription": "Enables the stop_agent_leftovers command without any pre-configured scope."
+        },
+        {
           "description": "Enables the suggest_ai_tool_profiles command without any pre-configured scope.",
           "type": "string",
           "const": "allow-suggest-ai-tool-profiles",
@@ -853,6 +889,12 @@
           "type": "string",
           "const": "deny-create-delete-plan",
           "markdownDescription": "Denies the create_delete_plan command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the delete_agent_session command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-delete-agent-session",
+          "markdownDescription": "Denies the delete_agent_session command without any pre-configured scope."
         },
         {
           "description": "Denies the delete_ai_provider_credential command without any pre-configured scope.",
@@ -1113,6 +1155,18 @@
           "markdownDescription": "Denies the install_update command without any pre-configured scope."
         },
         {
+          "description": "Denies the keep_agent_sessions command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-keep-agent-sessions",
+          "markdownDescription": "Denies the keep_agent_sessions command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the list_agent_leftovers command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-list-agent-leftovers",
+          "markdownDescription": "Denies the list_agent_leftovers command without any pre-configured scope."
+        },
+        {
           "description": "Denies the list_development_listeners command without any pre-configured scope.",
           "type": "string",
           "const": "deny-list-development-listeners",
@@ -1129,6 +1183,12 @@
           "type": "string",
           "const": "deny-open-full-disk-access-settings",
           "markdownDescription": "Denies the open_full_disk_access_settings command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the open_kept_session command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-open-kept-session",
+          "markdownDescription": "Denies the open_kept_session command without any pre-configured scope."
         },
         {
           "description": "Denies the open_logs_folder command without any pre-configured scope.",
@@ -1177,6 +1237,12 @@
           "type": "string",
           "const": "deny-post-agent-event",
           "markdownDescription": "Denies the post_agent_event command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the prepare_agent_session_delete command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-prepare-agent-session-delete",
+          "markdownDescription": "Denies the prepare_agent_session_delete command without any pre-configured scope."
         },
         {
           "description": "Denies the prepare_app_uninstall command without any pre-configured scope.",
@@ -1363,6 +1429,12 @@
           "type": "string",
           "const": "deny-start-temporary-storage-scan",
           "markdownDescription": "Denies the start_temporary_storage_scan command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the stop_agent_leftovers command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-stop-agent-leftovers",
+          "markdownDescription": "Denies the stop_agent_leftovers command without any pre-configured scope."
         },
         {
           "description": "Denies the suggest_ai_tool_profiles command without any pre-configured scope.",

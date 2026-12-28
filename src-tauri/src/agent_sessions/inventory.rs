@@ -12,10 +12,12 @@ use std::time::UNIX_EPOCH;
 
 use crate::models::{
     AgentSessionInventory, AgentSessionIssue, AgentSessionProject, AgentSessionSummary,
-    AgentSessionTool, AgentSessionToolTotal, ProjectFolderState,
+    AgentSessionTool, AgentSessionToolTotal, KeptCopyState, KeptSession, ProjectFolderState,
+    SessionRetention,
 };
 
 use super::records::{last_timestamp, read_head, HeadFacts};
+use super::retention::deleted_after;
 use super::{open_no_follow, relative_slash_path, SessionCancel, SessionRoots};
 
 /// How much the inventory may read.
@@ -68,6 +70,8 @@ pub struct DiscoveredSession {
     pub started_at: Option<u64>,
     pub last_activity_at: Option<u64>,
     pub dates_from_records: bool,
+    /// When the session's own file last changed, as the file system states it.
+    pub modified: Option<u64>,
     pub archived: bool,
     pub issue: Option<AgentSessionIssue>,
     /// Claude's session folder name, the grouping fallback without a `cwd`.
@@ -407,6 +411,7 @@ fn read_session(
         started_at,
         last_activity_at,
         dates_from_records,
+        modified: candidate.modified,
         archived: candidate.archived,
         issue,
         claude_folder: candidate.claude_folder,
@@ -456,12 +461,21 @@ fn display_name(cwd: &str) -> String {
         .to_string()
 }
 
+/// What the inventory adds from outside the session files: how long a tool
+/// keeps them, and which ones neati holds a copy of (#588).
+pub struct SessionCare<'a> {
+    pub retention: &'a dyn Fn(AgentSessionTool) -> SessionRetention,
+    pub kept: &'a dyn Fn(&DiscoveredSession) -> Option<KeptCopyState>,
+    pub copies: Vec<KeptSession>,
+}
+
 /// The inventory the window and the CLI show: sessions grouped by project,
 /// newest first, with totals per tool.
 pub fn project_inventory(
     discovery: &Discovery,
     observed_at: u64,
     folder_state: &dyn Fn(&str) -> ProjectFolderState,
+    care: &SessionCare<'_>,
 ) -> AgentSessionInventory {
     let mut groups: BTreeMap<String, AgentSessionProject> = BTreeMap::new();
     let mut states: BTreeMap<String, ProjectFolderState> = BTreeMap::new();
@@ -503,6 +517,8 @@ pub fn project_inventory(
             file_count: u32::try_from(session.files.len()).unwrap_or(u32::MAX),
             archived: session.archived,
             issue: session.issue,
+            deleted_after: deleted_after(&(care.retention)(session.tool), session.modified),
+            kept: (care.kept)(session),
         });
     }
     let mut projects: Vec<_> = groups.into_values().collect();
@@ -543,6 +559,7 @@ pub fn project_inventory(
                     .iter()
                     .map(|session| session.size_bytes())
                     .fold(0u64, u64::saturating_add),
+                retention: (care.retention)(tool),
             }
         })
         .collect();
@@ -575,6 +592,7 @@ pub fn project_inventory(
         observed_at,
         projects,
         tools,
+        kept_copies: care.copies.clone(),
         truncated: discovery.truncated,
         cancelled: discovery.cancelled,
         incomplete_reasons: reasons,

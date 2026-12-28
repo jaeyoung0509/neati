@@ -1,8 +1,29 @@
 use crate::models::NeatiSettings;
+use neati_platform::PlatformEnvironment;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 const SETTINGS_FILE: &str = "settings.json";
+/// The bundle identifier Tauri names the configuration directory after.
+const APP_IDENTIFIER: &str = "com.neati.desktop";
+
+/// Where Tauri's `app_config_dir` puts neati's settings on this platform.
+pub fn config_dir(environment: &PlatformEnvironment) -> Option<PathBuf> {
+    if environment.flavor().is_windows() {
+        return environment
+            .roaming_app_data()
+            .map(|root| root.join(APP_IDENTIFIER));
+    }
+    let home = environment.user_home()?;
+    if cfg!(target_os = "macos") {
+        Some(
+            home.join("Library/Application Support")
+                .join(APP_IDENTIFIER),
+        )
+    } else {
+        Some(home.join(".config").join(APP_IDENTIFIER))
+    }
+}
 
 pub fn settings_path(config_dir: &Path) -> PathBuf {
     config_dir.join(SETTINGS_FILE)

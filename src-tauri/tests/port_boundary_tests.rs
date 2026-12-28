@@ -75,6 +75,55 @@ fn cli_handlers_reach_only_the_driving_ports() {
 }
 
 #[test]
+fn the_terminal_interface_reaches_only_its_two_ports() {
+    // #582: a full-screen interface is still an adapter. It may not read the
+    // machine itself, start a process, open a connection, or name a port it
+    // was not given.
+    let ui = files("src/cli/ui", &[]);
+    assert_eq!(
+        ui.iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>(),
+        ["mod.rs", "state.rs", "terminal.rs", "text.rs", "view.rs"]
+    );
+    let mut forbidden = CONCRETE_SERVICES.to_vec();
+    forbidden.extend([
+        "ApplicationPorts",
+        "OneButtonSessions",
+        "PlatformEnvironment",
+        "std::fs",
+        "Command::new",
+        "reqwest",
+        "remove_file",
+        "remove_dir",
+    ]);
+    let found = offenders(&ui, &forbidden);
+    assert!(
+        found.is_empty(),
+        "the terminal interface reaches outward:\n{}",
+        found.join("\n")
+    );
+    // The rules about removal are pure: no port, no thread, no drawing.
+    let rules: Vec<_> = ui
+        .into_iter()
+        .filter(|(name, _)| name == "state.rs")
+        .collect();
+    let found = offenders(
+        &rules,
+        &[
+            "CleanUseCase",
+            "InsightQueries",
+            "block_on",
+            "thread::",
+            "Frame",
+        ],
+    );
+    assert!(
+        found.is_empty(),
+        "the interface's rules reach outward:\n{}",
+        found.join("\n")
+    );
+}
+
+#[test]
 fn the_one_button_core_names_no_service_and_no_interface() {
     let core = files("src/services/one_button_clean", &["adapters.rs"]);
     assert_eq!(
@@ -168,7 +217,7 @@ fn the_share_use_case_names_no_interface_and_no_native_adapter() {
 #[test]
 fn ports_are_bound_only_in_the_composition_root() {
     let mut bindings = Vec::new();
-    for directory in ["src/cli", "src/services", "src/commands"] {
+    for directory in ["src/cli", "src/cli/ui", "src/services", "src/commands"] {
         for (name, text) in files(directory, &[]) {
             if code(&text).any(|line| {
                 line.contains("ServiceCacheCleanup::new")

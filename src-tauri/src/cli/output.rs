@@ -3,7 +3,7 @@
 //! Progress is drawn only when stderr is a terminal and `--quiet` is absent,
 //! so an agent that reads stdout gets one clean JSON object and nothing else.
 
-use std::io::{IsTerminal, Write};
+use std::io::{BufRead, IsTerminal, Write};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -47,6 +47,20 @@ pub fn print_error(command: &str, json: bool, message: &str) {
     } else {
         eprintln!("neati: {message}");
     }
+}
+
+/// Asks the person at the terminal; `true` only for an explicit yes. The
+/// caller checks first that someone is there to answer.
+pub fn confirm(question: &str) -> Result<bool, String> {
+    let mut stderr = std::io::stderr();
+    let _ = write!(stderr, "{question}");
+    let _ = stderr.flush();
+    let mut answer = String::new();
+    std::io::stdin()
+        .lock()
+        .read_line(&mut answer)
+        .map_err(|error| error.to_string())?;
+    Ok(matches!(answer.trim(), "y" | "Y" | "yes" | "Yes" | "YES"))
 }
 
 /// Replaces the home prefix with `~` for display.

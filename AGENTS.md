@@ -254,6 +254,16 @@ safety conventions below when changing neati.
   references narrow that set, and an unknown reference refuses the whole run.
   Without `--yes` it is a preview unless a person answers the terminal prompt;
   `--json` without `--yes` never removes.
+- `neati ui` (#582) is the full-screen interface in `cli/ui`, built on ratatui.
+  It receives `CleanUseCase` and `InsightQueries` only, takes no path, and
+  removes nothing outside the one-button set. The confirmation is drawn from a
+  frozen `CleanPreview` and `y` executes that same value, once; `state.rs` is
+  pure and holds every rule about when that may happen. It refuses without a
+  terminal on stdin and stdout. Nothing polls: the loop sleeps on one channel,
+  and a one-second clock runs only during a scan or a removal. Every way out,
+  including a panic and a signal, restores the terminal through `terminal.rs`.
+  Show every state as text as well as colour, and pass every name from the disk
+  through `text::clean`.
 - Removal in reviewed workflows (Large Files, App Uninstaller, Temporary
   Folders, home Trash, Docker, local models, memory and port actions, Keep
   Awake) stays app-only until each gets its own CLI confirmation design in
@@ -278,6 +288,22 @@ safety conventions below when changing neati.
 - The `--json` contract is `neati.cli/1`, and its types belong to the CLI
   adapter, never to a use case. A breaking field change bumps the schema name
   and the skill in the same change.
+
+## Leftover agent processes
+
+- `agent_leftovers` finds processes an ended Claude Code session left running.
+  `rule.rs` is pure and decides everything; `processes.rs` reads the native
+  table and reduces environments and command lines to the documented session
+  marks and a package or script name. Neither is ever returned or logged.
+- Evidence is `CLAUDECODE` with `CLAUDE_CODE_SESSION_ID`, plus an ended
+  `CLAUDE_PID` or, for MCP servers, no open session that could own it. A name,
+  an age or launchd as parent is never evidence. Add another agent only with
+  documented or verified marks of its own.
+- Unknown facts hold a unit; they never free it. A held unit is listed with a
+  typed reason and gets no id.
+- Stopping takes a person's answer for each leftover. Do not add a flag, a JSON
+  path or a schedule that answers for them. Only shown processes are signalled,
+  after the rule ran again on a fresh table, with `SIGTERM` and never by force.
 
 ## Agent sessions (#508, #509)
 

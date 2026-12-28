@@ -1,4 +1,5 @@
 pub mod agent_activity;
+pub mod agent_leftovers;
 pub mod agent_sessions;
 pub mod ai_control_center;
 pub mod ai_providers;

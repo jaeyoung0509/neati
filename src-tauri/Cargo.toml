@@ -51,11 +51,15 @@ jiff = "1"
 plist = "1.7"
 rayon = "1.12"
 tempfile = "3.13"
-tokio = { version = "1", features = ["sync", "time", "rt", "macros", "process", "io-util"] }
+tokio = { version = "1", features = ["sync", "time", "rt", "macros", "process", "io-util", "signal"] }
 # Session bundles (#509). Both crates are already in the lockfile through the
 # updater and the icon pipeline; only the Deflate method is enabled.
 zip = { version = "9.8", default-features = false, features = ["deflate-flate2"] }
 flate2 = "1.1"
+# The terminal interface (#582). Only the crossterm backend and the line count
+# its scrolling needs; no calendar, macros or palette.
+ratatui = { version = "0.30.2", default-features = false, features = ["crossterm", "unstable-rendered-line-info"] }
+unicode-width = "0.2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 tauri = { version = "2.0", features = ["macos-private-api"] }

@@ -64,9 +64,9 @@ person's choice.
 
 The CLI is the app's own `Neati` executable. `main.rs` hands the arguments to
 `cli::run` before Tauri starts. Only a recognised command word (`status`,
-`scan`, `projects`, `clean`, `ports`, `ai`, `history`, `doctor`, `skill`,
-`sessions`, `help`, `version`) is the CLI's. Any other launch is the app's, including no
-arguments, the login item's `--background` and `--doctor`.
+`scan`, `projects`, `clean`, `ui`, `ports`, `ai`, `history`, `doctor`, `skill`,
+`sessions`, `leftovers`, `help`, `version`) is the CLI's. Any other launch is
+the app's, including no arguments, the login item's `--background` and `--doctor`.
 
 - With Homebrew, the cask links the executable onto `PATH` as `neati`.
 - Without Homebrew, call `/Applications/neati.app/Contents/MacOS/Neati <command>`,
@@ -89,6 +89,7 @@ console, and Windows support is paused (#445).
 | `worktrees [--folder PATH]` | Linked Git worktrees in the project folders and whether each is finished (#505). Read-only |
 | `clean` | Preview of the one-button Clean set. Read-only |
 | `clean --yes [--only REF] [--skip REF]` | Permanently removes the previewed set |
+| `ui` | A full-screen interface for a person: choose, confirm and clean the same set, and read AI usage and system readings (#582). Needs a terminal; has no `--json` |
 | `ports` | Development listeners. Read-only; stopping stays in the app |
 | `ai [--refresh]` | AI tool usage by account, derived data only |
 | `history` | Completed cleanups as counts |
@@ -97,6 +98,8 @@ console, and Windows support is paused (#445).
 | `sessions` | Claude Code and Codex sessions by project. Read-only |
 | `sessions export --out FILE [--only KEY,…] [--allow-secrets]` | Writes one new bundle file. Never replaces FILE |
 | `sessions import FILE [--remap OLD=NEW]` | Verifies a bundle and adds its sessions. Never replaces a file |
+| `leftovers` | Processes that ended Claude Code sessions left running. Read-only |
+| `leftovers stop [--only PID,…]` | Asks the person at the terminal about each one, then asks it to exit |
 
 `--json` prints one object with `"schema": "neati.cli/1"`. Progress goes to
 stderr, and only when stderr is a terminal and `--quiet` is absent.
@@ -161,6 +164,106 @@ The CLI never accepts a path to remove. Reviewable, recent, advisory and
 protected items are reported and left alone. The same goes for Large Files,
 App Uninstaller, Temporary Folders, home Trash, Docker, local models, and
 memory and port actions. Those keep the app's confirmation flows.
+
+## The terminal interface (#582)
+
+`neati ui` opens a full-screen view for a person at a terminal. It is built on
+[ratatui](https://ratatui.rs) with the crossterm backend, and it is one more
+driving adapter: `cli/ui/` receives `CleanUseCase` and `InsightQueries` and
+nothing else. Agents and scripts keep using the commands above.
+
+| Pane | What it shows |
+| --- | --- |
+| Clean | The one-button Clean set, grouped as Dusty (caches), Bricks (projects) and Twig (worktrees), largest first. The current row shows its full path and reference |
+| Usage | Tally's AI tool usage, read-only. Opening it does what `neati ai` does; `r` does what `neati ai --refresh` does |
+| System | Disk, memory, development servers and past cleanups, read-only |
+
+| Key | Effect |
+| --- | --- |
+| `↑` `↓` or `k` `j`, PgUp PgDn, Home End or `g` `G` | Move |
+| `1` `2` `3`, Tab, Shift-Tab, `←` `→` | Change pane |
+| Space | Leave the current unit or group out, or put it back |
+| `a` | Select everything, or nothing |
+| `c` | Open the confirmation |
+| `y` | In the confirmation only: remove the listed units |
+| Esc, `n`, `q` | In the confirmation: go back, nothing is removed |
+| `r` | Check again |
+| `?` | Help |
+| `q`, Ctrl-C | Leave |
+
+Removal follows the rules of `clean`, with a person choosing on screen:
+
+- Everything in the set starts selected, as in the app. What a person leaves
+  out stays out when they check again, until they leave.
+- `c` freezes the selection with `CleanPreview::narrowed_to`. The confirmation
+  names every unit with its size and path, and `y` executes exactly that frozen
+  preview, once, without another scan. An empty selection removes nothing.
+- Enter never removes, and pasted text is ignored. `y` counts only after the
+  confirmation has been on screen for half a second, and not while the window
+  is smaller than 40×14, where the list could not be read.
+- A list older than the five-minute scan window must be checked again first.
+- A removal cannot be stopped partway. `q` or Ctrl-C leaves when it ends. A
+  second Ctrl-C leaves at once (exit code 130) and says that the item in
+  progress may be partly removed.
+- Names from the disk are composed (NFC), and control characters and direction
+  marks are replaced, so a name cannot drive the terminal or read as another.
+
+The interface needs a terminal for both input and output. In a pipe, in CI or
+with `TERM=dumb` it exits 1 and names `neati clean`, `neati status` and
+`neati ai`. It uses the terminal's own colours and background, drops colour with
+`NO_COLOR`, and writes every state as text as well.
+
+It reads each pane when it is first opened and on `r`, never on a timer. While
+nothing is running the process waits for a key. A one-second clock runs only
+during a scan or a removal, for the elapsed time.
+
+The terminal is given back on a normal exit, an error, a panic, Ctrl-C,
+SIGINT, SIGTERM and SIGHUP. SIGKILL cannot be handled; `reset` repairs the
+terminal after one.
+
+## Leftover agent processes
+
+`leftovers` runs through its own driving port, `LeftoverProcesses`
+(`services/agent_leftovers.rs`). `agent_leftovers/` finds the processes. The
+rule in `rule.rs` is pure and the native table is read in `processes.rs`.
+
+**Evidence.** Claude Code [documents](https://code.claude.com/docs/en/env-vars)
+the variables it sets for what it starts. neati reads only these and drops the
+rest of the environment at once.
+
+| Variable | Set on | Used for |
+| --- | --- | --- |
+| `CLAUDECODE=1` and `CLAUDE_CODE_SESSION_ID` | Commands, hooks, stdio MCP servers | Both are required, because IDE terminals carry only the first |
+| `CLAUDE_PID` | Commands and hooks | Whether that exact session ended. A process that started later than the leftover is a reused PID |
+| `CLAUDE_PROJECT_DIR` | MCP servers, which have no `CLAUDE_PID` | Which open sessions could still own the server |
+
+A process is listed only when launchd adopted it, or adopted the wrapper shell
+or marked process above it. Being adopted by launchd is never evidence on its
+own. A background command of a session that is still open is not listed.
+
+**Held.** These are listed with `"stoppable": false` and `held_because`:
+
+- `agent_session`: a coding agent runs inside it.
+- `session_may_be_running`: an open Claude Code session that started earlier
+  may own it. Unknown folders count as a match.
+- `terminal`: a process in it has a terminal, or that is unknown.
+- `application`: a process in it runs from an app bundle.
+- `protected`: neati, another person's process, or only processes on the
+  shared protected list.
+
+**Stopping.** `leftovers stop` asks about each leftover by itself. No flag answers for the
+person, so an agent, a pipe and `--json` never stop anything. The service hands
+out one-shot ids for the processes it showed and accepts nothing else. Right
+before signalling, it reads the process table again and applies the rule again.
+Only processes that were shown, with the same PID, start time and executable,
+get `SIGTERM`. Shells are not signalled; they end when what they wait for ends.
+neati waits up to 5 seconds and reports what is still running. There is no
+forced stop.
+
+**Limits.** macOS only. Only Claude Code is covered; processes of other agents
+are not listed. macOS hides the environment of its own programs, such as
+`/bin/sleep`, so those are found only below a marked process. A leftover can be
+something the person wanted to keep, such as a server started with `nohup`.
 
 ## Agent sessions (#508, #509)
 
@@ -276,6 +379,12 @@ Each layer is tested at its own boundary.
   - `--only` removes exactly one unit; the neighbouring caches and the
     browser's cookies stay.
   - A path or an unknown reference refuses.
+- **Terminal interface** (`cli/ui/tests.rs`) runs the real loop and screens
+  against fake ports and ratatui's `TestBackend`.
+  - A cancelled confirmation executes nothing. A confirmed one executes once,
+    with exactly the units it named.
+  - Every unit appears in the confirmation, however long it is.
+  - Screens hold from 1×1 to 200×60, with Korean names and with `NO_COLOR`.
 - **Boundary**: `tests/port_boundary_tests.rs`.
 - **Unit**: `selection.rs`, `args.rs`, `context.rs` and `skill.rs` test
   narrowing, the grammar, settings reading and skill installation.

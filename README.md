@@ -274,6 +274,7 @@ neati projects --folder ~/code
 neati projects add ~/code   # remember it (quit neati first)
 neati large-files           # read-only; remove them in the app
 neati ports
+neati leftovers             # what ended Claude Code sessions left running
 neati ai
 ```
 

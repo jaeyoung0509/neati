@@ -91,7 +91,7 @@ fn push_windows(lines: &mut Vec<String>, windows: &[UsageWindow], status_message
     }
 }
 
-fn support_label(support: &UsageSupport) -> &'static str {
+pub(super) fn support_label(support: &UsageSupport) -> &'static str {
     match support {
         UsageSupport::Live => "live",
         UsageSupport::Local => "local logs",

@@ -53,6 +53,8 @@ pub enum Command {
     Apps,
     Docker,
     Clean(CleanOptions),
+    /// The full-screen terminal interface (#582).
+    Ui,
     Ports,
     Ai {
         refresh: bool,
@@ -70,6 +72,13 @@ pub enum Command {
     SessionsExport(SessionExportOptions),
     /// Imports a session bundle (#509). Never replaces a file.
     SessionsImport(SessionImportOptions),
+    /// Processes finished Claude Code sessions left running. Read-only.
+    Leftovers,
+    /// Stops leftovers after a person at the terminal agreed.
+    LeftoversStop {
+        /// PIDs from this run's own list; empty means all of them.
+        only: Vec<u32>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -170,12 +179,14 @@ pub fn parse(args: &[String]) -> Parsed {
         "apps" => no_options(rest, Command::Apps),
         "docker" => no_options(rest, Command::Docker),
         "clean" => parse_clean(rest),
+        "ui" => parse_ui(rest),
         "ports" => no_options(rest, Command::Ports),
         "ai" => parse_ai(rest),
         "history" => no_options(rest, Command::History),
         "doctor" => no_options(rest, Command::Doctor),
         "skill" => parse_skill(rest),
         "sessions" => parse_sessions(rest),
+        "leftovers" => parse_leftovers(rest),
         _ => return Parsed::NotCli,
     };
     match result {
@@ -371,6 +382,16 @@ fn parse_clean(rest: &[String]) -> Result<Invocation, String> {
     Ok(globals.finish(Command::Clean(options)))
 }
 
+/// `ui` draws a screen: it takes no option, and has no JSON or quiet form.
+fn parse_ui(rest: &[String]) -> Result<Invocation, String> {
+    match rest.first() {
+        None => Ok(Globals::default().finish(Command::Ui)),
+        Some(argument) => Err(format!(
+            "ui takes no options ({argument}). For scripts, use `neati clean --json`."
+        )),
+    }
+}
+
 fn parse_ai(rest: &[String]) -> Result<Invocation, String> {
     let mut globals = Globals::default();
     let mut refresh = false;
@@ -492,6 +513,32 @@ fn parse_sessions(rest: &[String]) -> Result<Invocation, String> {
     }
 }
 
+/// `leftovers`, `leftovers stop [--only PID,…]`.
+fn parse_leftovers(rest: &[String]) -> Result<Invocation, String> {
+    if rest.first().map(String::as_str) != Some("stop") {
+        return no_options(rest, Command::Leftovers);
+    }
+    let mut globals = Globals::default();
+    let mut only = Vec::new();
+    let mut arguments = rest[1..].iter();
+    while let Some(argument) = arguments.next() {
+        match argument.as_str() {
+            "--only" => {
+                for reference in references(&mut arguments, "--only")? {
+                    only.push(
+                        reference
+                            .parse()
+                            .map_err(|_| format!("--only needs a PID, not {reference}."))?,
+                    );
+                }
+            }
+            other if globals.take(other) => {}
+            other => return Err(unknown(other)),
+        }
+    }
+    Ok(globals.finish(Command::LeftoversStop { only }))
+}
+
 fn value<'a>(
     arguments: &mut impl Iterator<Item = &'a String>,
     flag: &str,
@@ -550,6 +597,14 @@ mod tests {
         assert_eq!(parse_words(&["--background"]), Parsed::NotCli);
         assert_eq!(parse_words(&["-psn_0_12345"]), Parsed::NotCli);
         assert_eq!(parse_words(&["--doctor"]), Parsed::NotCli);
+    }
+
+    #[test]
+    fn ui_takes_no_option_and_no_path() {
+        assert_eq!(run(&["ui"]).command, Command::Ui);
+        for argument in ["--json", "--quiet", "--yes", "--folder", "/Users/me/code"] {
+            assert!(matches!(parse_words(&["ui", argument]), Parsed::Usage(_)));
+        }
     }
 
     #[test]
@@ -730,6 +785,22 @@ mod tests {
             parse_words(&["large-files", "--root", "/"]),
             Parsed::Usage(_)
         ));
+    }
+
+    #[test]
+    fn leftovers_stop_takes_pids_and_has_no_flag_that_approves() {
+        assert_eq!(run(&["leftovers"]).command, Command::Leftovers);
+        assert_eq!(
+            run(&["leftovers", "stop", "--only", "10,20"]).command,
+            Command::LeftoversStop { only: vec![10, 20] }
+        );
+        for words in [
+            &["leftovers", "stop", "--yes"][..],
+            &["leftovers", "stop", "--only", "node"],
+            &["leftovers", "10"],
+        ] {
+            assert!(matches!(parse_words(words), Parsed::Usage(_)), "{words:?}");
+        }
     }
 
     #[test]

@@ -59,7 +59,7 @@
       <Button variant="primary" size="md" onclick={folders.choose} disabled={review.busy} class="gap-1.5"><FolderOpen size={14} aria-hidden="true" />Choose folder…</Button>
     {/if}
     <p class="border-t border-border pt-3 text-meta text-muted-foreground">
-      Not sure? <button type="button" class="rounded font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onclick={folders.scanHome}>Scan your home folder once</button>. It is not remembered and is not part of Clean.
+      Not sure? <button type="button" class="rounded font-medium text-primary underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onclick={folders.scanHome}>Scan your home folder once</button>. It is not remembered and is not part of Clean.
     </p>
   </Card>
 {:else}
@@ -125,14 +125,14 @@
     {/if}
 
     {#if folders.isRestoring && folders.workspaces.length === 0}
-      <div class="flex items-center gap-2 rounded-lg border border-dashed border-border/80 p-4 text-meta text-muted-foreground" role="status">
+      <div class="flex items-center gap-2 inset-surface p-4 text-meta text-muted-foreground" role="status">
         <LoadingIndicator size="xs" class="text-primary" />
         Restoring saved project folders…
       </div>
     {:else}
       <div class="grid gap-2 sm:grid-cols-2">
         {#each folders.workspaces as workspace (workspace.id)}
-          <div class="flex items-center gap-2 rounded-lg border border-border/70 bg-secondary/20 px-3 py-2">
+          <div class="flex items-center gap-2 inset-surface px-3 py-2">
             <input
               type="checkbox"
               checked={folders.selectedIds.includes(workspace.id)}
@@ -159,7 +159,7 @@
           <LoadingIndicator size="xs" word="scanning" class="shrink-0 text-primary" />
           <span class="truncate">{review.activity || 'Scanning selected workspaces…'}</span>
         </span>
-        <span class="font-mono">{review.measuredCount} / {review.discoveredCount} measured · {review.skippedEntries} skipped</span>
+        <span class="tabular-nums">{review.measuredCount} / {review.discoveredCount} measured · {review.skippedEntries} skipped</span>
       </div>
     {/if}
   </Card>

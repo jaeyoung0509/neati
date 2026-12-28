@@ -59,7 +59,7 @@
     </div>
 
     {#if readingState !== 'fresh'}
-      <div class="rounded-lg border border-border bg-secondary/60 px-3 py-2.5 text-meta leading-relaxed text-muted-foreground">
+      <div class="inset-surface px-3 py-2.5 text-meta leading-relaxed text-muted-foreground">
         <span class="font-semibold text-foreground">{stateLabel}.</span>
         <span class="ml-1.5">{stateNote}</span>
       </div>
@@ -72,11 +72,11 @@
     <dl class="flex flex-wrap items-center gap-x-5 gap-y-1 text-meta text-muted-foreground">
       <div class="flex items-center gap-1.5">
         <dt>Logical cores</dt>
-        <dd class="font-mono text-foreground">{cpu ? cpu.cores : '—'}</dd>
+        <dd class="tabular-nums font-medium text-foreground">{cpu ? cpu.cores : '—'}</dd>
       </div>
       <div class="flex items-center gap-1.5">
         <dt>Sampling window</dt>
-        <dd class="font-mono text-foreground">{samplingWindow}</dd>
+        <dd class="tabular-nums font-medium text-foreground">{samplingWindow}</dd>
       </div>
       <div class="flex items-center gap-1.5">
         <dt>Last reading</dt>
@@ -87,7 +87,7 @@
     <div class="space-y-1.5 border-t border-border pt-3">
       <div class="flex items-center justify-between gap-2 text-meta text-muted-foreground">
         <span>Recorded history</span>
-        <span class="font-mono">{history.length} {history.length === 1 ? 'sample' : 'samples'}</span>
+        <span class="tabular-nums">{history.length} {history.length === 1 ? 'sample' : 'samples'}</span>
       </div>
       <MetricSparkline
         samples={history}

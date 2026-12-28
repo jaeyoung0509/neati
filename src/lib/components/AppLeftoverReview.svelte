@@ -38,7 +38,7 @@
   }
 </script>
 
-<details open={opened} class="rounded-xl border border-border bg-card" ontoggle={(event) => {
+<details open={opened} class="surface" ontoggle={(event) => {
   opened = event.currentTarget.open;
   if (opened && !inventory && !loading && !error) void refresh();
 }}>
@@ -70,7 +70,7 @@
         {#if visibleItems.length === 0}
           <p class="rounded-lg bg-secondary p-3 text-meta text-muted-foreground">{inventory.quality === 'fresh' ? 'No possible leftovers were identified in the checked locations. Other locations or owners may be outside this bounded review.' : 'No resource rows are available from this partial review. Unchecked locations and owners remain unknown.'}</p>
         {:else}
-          <ul class="divide-y divide-border rounded-lg border border-border" aria-label="Read-only application resource inventory">
+          <ul class="divide-y divide-border inset-surface" aria-label="Read-only application resource inventory">
             {#each visibleItems as item (item.id)}
               <li class="space-y-2 px-3 py-3">
                 <div class="flex items-start justify-between gap-3">

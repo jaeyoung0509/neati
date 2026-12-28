@@ -62,9 +62,7 @@
 </script>
 
 <div
-  class="group flex min-h-[56px] items-center justify-between gap-3 rounded-xl px-3 py-2 transition-ui {isSelected
-    ? 'bg-accent'
-    : 'hover:bg-accent/40'}"
+  class="group flex min-h-[56px] items-center justify-between gap-3 px-4 py-2.5 transition-ui hover:bg-foreground/[0.03]"
 >
   <div class="flex items-start space-x-3 flex-1 min-w-0 pr-3">
     {#if isAdvisoryItem}
@@ -73,7 +71,7 @@
         onclick={handleReveal}
         disabled={!canReveal()}
         title={canReveal() ? platformContextStore.revealLabel : revealUnavailableReason()}
-        class="mt-0.5 inline-flex h-7 items-center gap-1 shrink-0 rounded-md border border-border-strong bg-transparent px-2 text-caption font-medium text-muted-foreground transition-ui hover:bg-accent hover:text-foreground cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+        class="mt-0.5 inline-flex h-7 items-center gap-1 shrink-0 rounded-full bg-foreground/[0.06] px-2.5 text-caption font-medium text-muted-foreground transition-ui hover:bg-accent hover:text-foreground cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
       >
         <span>Show location</span>
         <ArrowUpRight size={10} />
@@ -113,7 +111,7 @@
       {/if}
 
       <p class="mt-0.5 truncate text-meta text-muted-foreground">
-        {#if item.description}{item.description} · {/if}<span class="font-mono text-caption">{item.path}</span>{#if item.file_count > 0} · {item.file_count} files{/if}{#if item.last_modified} · modified {formatTimeAgo(item.last_modified)}{/if}
+        {#if item.description}{item.description}{' · '}{/if}<span class="font-mono text-caption">{item.path}</span>{#if item.file_count > 0}{' · '}{item.file_count.toLocaleString()} files{/if}{#if item.last_modified}{' · '}modified {formatTimeAgo(item.last_modified)}{/if}
       </p>
       {#if unestimated}
         <p class="mt-1 text-meta text-muted-foreground">{cacheMetadata.provider} decides what is unused. Reclaim size is not estimated; {formatBytes(item.size.allocated ?? item.size.logical)} is the observed store size.</p>

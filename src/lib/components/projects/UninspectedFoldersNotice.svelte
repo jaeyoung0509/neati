@@ -32,7 +32,7 @@
         </p>
         <div class="space-y-1.5">
           {#each entries as entry (entry.path)}
-            <div class="rounded-lg border border-border/70 bg-background/60 p-2.5 text-caption">
+            <div class="inset-surface p-2.5 text-caption">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <span class="font-medium text-foreground">{entry.name}</span>
                 <span class={`rounded border px-1.5 py-0.5 ${entry.retryable ? 'status-chip-warning text-warning' : 'border-border bg-secondary text-muted-foreground'}`}>

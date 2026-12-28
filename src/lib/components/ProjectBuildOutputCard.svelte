@@ -12,9 +12,12 @@
    * compiler output from saved project folders, removed by the same Clean
    * action as caches. Everything else stays in Projects for review.
    */
-  let { disabled = false, onOpenProjects }: {
+  let { disabled = false, onOpenProjects, tone, dimmed = false, onhover }: {
     disabled?: boolean;
     onOpenProjects?: () => void;
+    tone?: string;
+    dimmed?: boolean;
+    onhover?: (hovering: boolean) => void;
   } = $props();
 
   let store = projectCleanupStore;
@@ -29,8 +32,14 @@
   }
 </script>
 
-<div class="category-row" data-project-build-output>
-  <div class="flex min-h-11 min-w-0 items-center gap-3">
+<div
+  class="category-row transition-ui {dimmed ? 'opacity-50' : ''}"
+  data-project-build-output
+  role="presentation"
+  onmouseenter={() => onhover?.(true)}
+  onmouseleave={() => onhover?.(false)}
+>
+  <div class="flex min-h-12 min-w-0 items-center gap-3 pr-1">
     {#if store.phase === 'ready' && items.length > 0}
       <div class="shrink-0">
       <Checkbox
@@ -45,11 +54,9 @@
     {:else}
       <div class="flex h-8 w-8 shrink-0 items-center justify-center text-meta text-muted-foreground" aria-hidden="true">-</div>
     {/if}
-    <div class="ml-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-secondary text-muted-foreground" aria-hidden="true">
-      <Hammer size={18} />
-    </div>
+    <span class="share-tile ml-1 {tone ?? 'share-off'}" aria-hidden="true"><Hammer size={16} strokeWidth={1.75} /></span>
     <div class="min-w-0 flex-1">
-      <p class="text-body font-medium text-foreground">Project folders</p>
+      <p class="text-body font-semibold text-foreground">Project folders</p>
       {#if !store.hasSavedFolders}
         <p class="text-meta text-muted-foreground">Add the folder that holds your projects to clean its build output too.</p>
       {:else if store.phase === 'scanning'}
@@ -79,9 +86,9 @@
     {/if}
   </div>
   {#if store.phase === 'ready' && items.length > 0}
-    <ul class="mt-2 space-y-1 pl-11" aria-label="Project leftovers">
+    <ul class="mt-1 space-y-0.5 pb-1.5 pl-12" aria-label="Project leftovers">
       {#each items as item (item.id)}
-        <li class="flex items-center gap-3">
+        <li class="flex items-center gap-3 pr-1">
           <Checkbox
             class="h-7 w-7 shrink-0"
             checked={selected.has(item.id)}

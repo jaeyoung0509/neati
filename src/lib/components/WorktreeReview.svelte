@@ -80,7 +80,7 @@
         {store.inventory.repositories === 1 ? 'repository' : 'repositories'}.
       </Card>
     {:else}
-      <div class="overflow-hidden rounded-xl border border-border bg-card divide-y divide-border">
+      <div class="overflow-hidden surface divide-y divide-border">
         {#each store.items as item (item.id)}
           {@const removable = item.state === 'finished'}
           <article class="flex items-start gap-3 px-4 py-3" data-worktree-state={item.state}>
@@ -100,7 +100,7 @@
                   <Badge variant="ai">{worktreeAgentLabel(item.agent)}</Badge>
                 {/if}
                 <span
-                  class={`rounded border px-1.5 py-0.5 text-caption ${removable ? 'border-primary/40 bg-primary/10 text-foreground' : 'border-border bg-secondary/60 text-muted-foreground'}`}
+                  class={`rounded-full px-2 py-0.5 text-caption ${removable ? 'bg-primary/10 text-foreground' : 'bg-foreground/[0.06] text-muted-foreground'}`}
                   title={worktreeStateDetail(item, idleDays)}
                 >{worktreeStateLabel(item.state)}</span>
               </div>
@@ -120,7 +120,7 @@
       </div>
 
       {#if store.missing.length > 0}
-        <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-secondary/50 px-3 py-2 text-meta">
+        <div class="flex flex-wrap items-center justify-between gap-3 inset-surface px-3 py-2 text-meta">
           <p class="text-muted-foreground">
             {store.missing.length} {store.missing.length === 1 ? 'worktree record points' : 'worktree records point'} to a folder that is gone.
             Git can forget them; nothing on disk changes and branches stay.

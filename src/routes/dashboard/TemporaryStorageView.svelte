@@ -56,7 +56,7 @@
       <div class="flex flex-wrap items-end justify-between gap-3"><div><p class="text-meta text-muted-foreground">{review.result ? 'Previous review' : 'Observed allocations in temporary folders'}</p><p class="text-metric tabular-nums">{review.inventory.partial && !review.inventory.physical_overlap ? '≥ ' : ''}{formatBytes(review.inventory.observed_allocated_bytes)}</p><p class="text-meta text-muted-foreground">{review.inventory.items.length} folders · {review.inventory.unknown_estimates} partial or unknown estimates · separate from ready-to-clean cache totals</p>{#if review.inventory.physical_overlap}<p class="text-meta text-muted-foreground">Shared physical storage detected; distinct storage is unverified.</p>{/if}</div>{#if review.inventory.partial}<span class="rounded-md border border-border px-2 py-1 text-caption">Partial inventory</span>{/if}</div>
       <details class="text-meta text-muted-foreground"><summary class="cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Inspection notes</summary><ul class="mt-2 space-y-1">{#each review.inventory.notes as note}<li>{note}</li>{/each}</ul></details>
       {#if review.inventory.items.length === 0}<Card class="p-6 text-body">{review.inventory.partial ? 'No measured units yet. Some locations could not be inspected.' : 'No temporary units were found in the inspected roots.'}</Card>{/if}
-      <div class="overflow-hidden rounded-xl border border-border bg-card divide-y divide-border">
+      <div class="overflow-hidden surface divide-y divide-border">
         {#each review.inventory.items as item (item.id)}
           <section class="p-4 space-y-2" aria-label={item.name}>
             <div class="flex items-start justify-between gap-3"><div class="min-w-0"><h2 class="text-body font-semibold break-all">{item.name}</h2><p class="mt-1 font-mono text-caption text-muted-foreground break-all">{item.path}</p></div><p class="shrink-0 font-mono text-body tabular-nums">{item.allocated_bytes === null ? 'Not estimated' : `${item.partial ? '≥ ' : ''}${formatBytes(item.allocated_bytes)}`}</p></div>
@@ -67,7 +67,7 @@
         {/each}
       </div>
       {#if review.result}<p role="status" class="text-body">{isTauri() ? `Permanently removed ${review.result.removed_count} units` : `Previewed ${review.result.removed_count} removals; no files changed`} · {review.result.skipped_count + review.result.failed_count} kept. Scan again to refresh.</p>{/if}
-      {#if selected.length}<div class="sticky bottom-0 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4"><p class="text-body">{scopeCount(selected.length)} selected · {formatBytes(selectedBytes)} known bytes{unknownSelected ? ` · ${unknownSelected} partial or unknown estimates` : ''}</p><Button disabled={!!review.busy} onclick={prepare}>{review.busy === 'prepare' ? 'Preparing review…' : 'Review selected'}</Button></div>{/if}
+      {#if selected.length}<div class="sticky bottom-0 flex flex-wrap items-center justify-between gap-3 surface p-4"><p class="text-body">{scopeCount(selected.length)} selected · {formatBytes(selectedBytes)} known bytes{unknownSelected ? ` · ${unknownSelected} partial or unknown estimates` : ''}</p><Button disabled={!!review.busy} onclick={prepare}>{review.busy === 'prepare' ? 'Preparing review…' : 'Review selected'}</Button></div>{/if}
     {/if}
   {:else}<Card class="p-6 text-body text-muted-foreground">Scan the stated temporary roots to review the largest units first.</Card>{/if}
 </div>

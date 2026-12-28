@@ -8,7 +8,7 @@
   import { withMinimumDuration } from '../../lib/utils/async';
   import { tauriShowInFileManager } from '../../lib/utils/tauri';
   import Button from '../../lib/components/Button.svelte';
-  import Card from '../../lib/components/Card.svelte';
+  import Dialog from '../../lib/components/Dialog.svelte';
   import Badge from '../../lib/components/Badge.svelte';
   import LoadingIndicator from '../../lib/components/LoadingIndicator.svelte';
   import LoadingActionContent from '../../lib/components/LoadingActionContent.svelte';
@@ -18,9 +18,7 @@
   import {
     Boxes,
     RotateCw,
-    Trash2,
     FolderOpen,
-    AlertTriangle,
     Search,
   } from '@lucide/svelte';
 
@@ -47,11 +45,11 @@
     );
   });
 
-  const sourceBadges = {
-    ollama: { label: 'Ollama', variant: 'secondary' as const },
-    huggingface: { label: 'HuggingFace', variant: 'warning' as const },
-    lmstudio: { label: 'LM Studio', variant: 'default' as const },
-    mlx: { label: 'Apple MLX', variant: 'success' as const },
+  const sourceLabels: Record<string, string> = {
+    ollama: 'Ollama',
+    huggingface: 'HuggingFace',
+    lmstudio: 'LM Studio',
+    mlx: 'Apple MLX',
   };
 
   function confirmDelete(model: LocalModelItem) {
@@ -84,7 +82,7 @@
     subtitle="Ollama, HuggingFace Hub, LM Studio, and Apple MLX downloaded model weights."
   >
     {#snippet badge()}
-      <Badge variant="outline" class="font-mono">
+      <Badge variant="outline" class="tabular-nums">
         {#if localModelsStore.isUnavailable}
           Unavailable
         {:else if localModelsStore.isPartial}
@@ -143,7 +141,7 @@
       type="text"
       bind:value={searchQuery}
       placeholder="Search local models..."
-      class="w-full h-8 pl-8 pr-3 text-meta rounded-lg border border-border bg-card text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+      class="w-full h-8 pl-8 pr-3 text-meta field"
     />
   </div>
 
@@ -162,26 +160,20 @@
         onDismiss={() => (revealError = null)}
       />
     {/if}
-    <div class="space-y-2.5">
+    <div class="surface divide-y divide-border overflow-hidden">
       {#each filteredModels as model (model.id)}
         <div
-          class="group flex flex-col gap-3 rounded-xl border border-border/70 bg-card/70 p-3.5 transition-colors hover:border-border @2xl:flex-row @2xl:items-center @2xl:justify-between"
+          class="group flex flex-col gap-3 px-4 py-3 @2xl:flex-row @2xl:items-center @2xl:justify-between"
         >
           <div class="min-w-0 flex-1 space-y-1">
             <div class="flex flex-wrap items-center gap-2">
-              <span class="min-w-0 break-words text-meta font-semibold text-foreground">{model.name}</span>
-              <Badge variant={sourceBadges[model.source]?.variant || 'secondary'}>
-                {sourceBadges[model.source]?.label || model.source}
-              </Badge>
-              {#if model.format}
-                <span class="text-caption text-muted-foreground font-mono bg-secondary/80 px-1.5 py-0.5 rounded">
-                  {model.format}
-                </span>
-              {/if}
+              <span class="min-w-0 break-words text-body font-medium text-foreground">{model.name}</span>
+              <Badge variant="outline">{sourceLabels[model.source] ?? model.source}</Badge>
+              {#if model.format}<span class="text-meta text-muted-foreground">{model.format}</span>{/if}
             </div>
 
-            <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-meta text-muted-foreground">
-              <span class="block max-w-full truncate" title={model.path}>{model.path}</span>
+            <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-meta text-muted-foreground">
+              <span class="block max-w-full truncate font-mono text-caption" title={model.path}>{model.path}</span>
               {#if model.last_modified}
                 <span class="whitespace-nowrap">Modified {formatTimeAgo(model.last_modified)}</span>
               {/if}
@@ -189,7 +181,7 @@
           </div>
 
           <div class="flex shrink-0 items-center justify-end gap-3">
-            <span class="text-meta font-mono font-bold text-foreground">
+            <span class="text-body font-semibold tabular-nums text-foreground">
               {#if model.quality === 'partial'}
                 ≥ {formatBytes(model.size_bytes)}
               {:else if model.quality === 'unavailable'}
@@ -218,11 +210,10 @@
             <Button
               variant="outline"
               size="sm"
-              class="h-7 px-2 text-meta text-destructive hover:text-destructive hover:border-destructive/30 gap-1"
+              class="h-7 px-2 text-meta text-destructive hover:text-destructive"
               onclick={() => confirmDelete(model)}
             >
-              <Trash2 size={12} />
-              <span>Delete</span>
+              Delete
             </Button>
           </div>
         </div>
@@ -256,36 +247,22 @@
     {/if}
   {/if}
 
-  <!-- Delete Confirmation Modal -->
   {#if modelToDelete}
-    <div class="fixed inset-0 z-50 bg-background/80 backdrop-blur-sm flex items-center justify-center p-4">
-      <Card class="w-full max-w-sm bg-card border-border shadow-2xl p-5 space-y-4">
-        <div class="flex items-center gap-2.5 text-warning">
-          <AlertTriangle size={20} />
-          <h3 class="text-sm font-semibold text-foreground">Delete Model Weights?</h3>
-        </div>
-
-        <p class="text-meta text-muted-foreground leading-relaxed">
-          Are you sure you want to delete <span class="font-semibold text-foreground">{modelToDelete.name}</span> ({formatBytes(modelToDelete.size_bytes)})? You will need to re-download this model if you want to use it again.
-        </p>
-
-        <div class="flex items-center justify-end gap-2 pt-2">
-          <Button variant="ghost" size="sm" onclick={() => (modelToDelete = null)}>
-            Cancel
-          </Button>
-          <Button
-            variant="destructive"
-            size="sm"
-            disabled={localModelsStore.isDeleting}
-            onclick={executeDeleteModel}
-            class="min-w-[95px] gap-1.5"
-          >
-            <LoadingActionContent busy={localModelsStore.isDeleting} busyLabel="Deleting…" word="cleaning">
-              <Trash2 size={12} aria-hidden="true" /><span>Delete Model</span>
-            </LoadingActionContent>
-          </Button>
-        </div>
-      </Card>
-    </div>
+    <Dialog
+      onCancel={() => { if (!localModelsStore.isDeleting) modelToDelete = null; }} initialFocus="#model-delete-cancel"
+      aria-labelledby="model-delete-title" aria-describedby="model-delete-description"
+      size="sm" class="space-y-4"
+    >
+      <h3 id="model-delete-title" class="text-title font-semibold">Delete {modelToDelete.name}?</h3>
+      <p id="model-delete-description" class="text-meta leading-relaxed text-muted-foreground">
+        {formatBytes(modelToDelete.size_bytes)} of model weights are deleted permanently. Using this model again means downloading it again.
+      </p>
+      <div class="flex justify-end gap-2">
+        <Button id="model-delete-cancel" variant="ghost" size="sm" disabled={localModelsStore.isDeleting} onclick={() => (modelToDelete = null)}>Cancel</Button>
+        <Button variant="destructive" size="sm" disabled={localModelsStore.isDeleting} onclick={executeDeleteModel} class="min-w-[95px]">
+          <LoadingActionContent busy={localModelsStore.isDeleting} busyLabel="Deleting…" word="cleaning">Delete model</LoadingActionContent>
+        </Button>
+      </div>
+    </Dialog>
   {/if}
 </div>

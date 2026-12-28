@@ -38,7 +38,7 @@
   </div>
 
   {#if available}
-    <div class="space-y-2 rounded-xl border border-border bg-secondary p-3">
+    <div class="space-y-2 inset-surface p-3">
       <div class="font-medium text-foreground">neati {available.version} is available</div>
       {#if available.notes}<p class="whitespace-pre-line text-muted-foreground">{available.notes}</p>{/if}
       <p class="text-muted-foreground">

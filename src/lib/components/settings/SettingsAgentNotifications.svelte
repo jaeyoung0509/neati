@@ -120,7 +120,7 @@
       <div class="text-meta pt-3 space-y-2">
         <div class="flex items-center justify-between">
           <span class="font-medium text-foreground">Inactivity Alert Threshold</span>
-          <span class="font-mono text-muted-foreground">{settings.agent_notifications?.inactivity_threshold_minutes ?? 15} minutes</span>
+          <span class="tabular-nums text-muted-foreground">{settings.agent_notifications?.inactivity_threshold_minutes ?? 15} minutes</span>
         </div>
         <input
           type="range"

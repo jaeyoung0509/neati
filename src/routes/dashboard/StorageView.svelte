@@ -19,6 +19,7 @@
   import CleanProgressCard from '../../lib/components/CleanProgressCard.svelte';
   import CategoryCard from '../../lib/components/CategoryCard.svelte';
   import Checkbox from '../../lib/components/Checkbox.svelte';
+  import ShareBar, { shareTone, type SharePart } from '../../lib/components/ShareBar.svelte';
   import StorageSummary from '../../lib/components/StorageSummary.svelte';
   import StorageScanProgress from '../../lib/components/StorageScanProgress.svelte';
   import StorageScanDetails from '../../lib/components/StorageScanDetails.svelte';
@@ -37,8 +38,10 @@
   // on first use (#540).
   import LazyView from '../../lib/components/LazyView.svelte';
   import { lazyStorageViews } from './dashboardViews';
-  import { isActionable, summarizeCategory } from '../../lib/utils/cleanup';
+  import { cleanupAvailability, isActionable, summarizeCategory } from '../../lib/utils/cleanup';
   import { RotateCw, HardDrive, ExternalLink } from '@lucide/svelte';
+
+  const PROJECTS_PART = 'project-folders';
 
   interface Props {
     onSelectCategory: (category: CategoryResult) => void;
@@ -87,6 +90,23 @@
       summarizeCategory(b.items).cleanable_bytes - summarizeCategory(a.items).cleanable_bytes
     )
   );
+  /** The list and the share bar show the same parts in the same order (#579). */
+  let shareParts = $derived.by((): SharePart[] => {
+    const parts: SharePart[] = orderedCategories.map((category) => ({
+      id: category.category,
+      bytes: cleanupAvailability(category.items).ready,
+      off: !category.items.some((item) => scanStore.selectedMap[item.id]),
+    }));
+    parts.push({ id: PROJECTS_PART, bytes: projectCleanupStore.readyBytes, off: projectCleanupStore.selectedIds.length === 0 });
+    return parts.filter((part) => part.bytes > 0).sort((a, b) => b.bytes - a.bytes);
+  });
+  let tones = $derived(new Map(shareParts.map((part, rank) => [part.id, shareTone(rank, part.off)])));
+  let rowIds = $derived.by(() => {
+    const ranked = shareParts.map((part) => part.id);
+    const rest = [...orderedCategories.map((category) => category.category as string), PROJECTS_PART];
+    return [...ranked, ...rest.filter((id) => !ranked.includes(id))];
+  });
+  let hoveredPart = $state<string | null>(null);
   let hasSelectedAction = $derived(
     scan?.categories.some(category => category.items.some(
       item => scanStore.selectedMap[item.id] && isActionable(item)
@@ -353,36 +373,25 @@
 
     <!-- Scan freshness / remediation notice -->
     {#if scan && !scanStore.isScanning && !scanStore.isCleaning && !scanStore.isRefreshingAfterClean}
-    <div class="space-y-2">
     {#if (scanStore.freshness !== 'fresh' && scanStore.freshness !== 'failed') || scanStore.discovery.status !== 'exhausted'}
       <ScanFreshnessNotice compact showRetry={false} />
     {/if}
-      <div class="flex flex-wrap items-start justify-between gap-2">
-        <div class="min-w-0 flex-1"><StorageScanDetails {scan} discovery={scanStore.discovery} /></div>
-        <Button variant="ghost" size="xs" onclick={() => tauriOpenStorageSettings()} class="shrink-0 gap-1.5 text-muted-foreground">
-          <ExternalLink size={12} aria-hidden="true" />Storage Settings
-        </Button>
-      </div>
-    </div>
     {/if}
 
     <!-- Categories Section -->
     {#if !scanStore.isScanning && !scanStore.isCleaning && !scanStore.isRefreshingAfterClean}
     <div class="space-y-3">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <h2 class="text-sm font-semibold text-foreground">Choose what to clean</h2>
-        {#if scan}
-          <span class="text-meta text-muted-foreground">Largest first</span>
-        {/if}
-      </div>
-
+      <h2 class="sr-only">Choose what to clean</h2>
       {#if scan && presentation.items.length > 0}
         {#if presentation.kind === 'retained'}
           <p class="text-body text-muted-foreground">{presentation.description}</p>
         {/if}
-        <div class="category-list surface-raised overflow-hidden rounded-xl border border-border bg-card">
+        {#if shareParts.length > 1}
+          <ShareBar parts={shareParts} active={hoveredPart} onhover={(id) => (hoveredPart = id)} />
+        {/if}
+        <div class="category-list surface overflow-hidden">
           {#if scanStore.canClean && scanStore.bulkSelection.count > 0}
-          <div class="flex flex-wrap items-center gap-x-2 border-b border-border px-3 py-2">
+          <div class="flex flex-wrap items-center gap-x-2 border-b border-border py-1 pl-2 pr-4">
             <Checkbox
               class="min-h-8 gap-3 px-2"
               label="Select all"
@@ -393,21 +402,33 @@
               onchange={(checked) => scanStore.setAllSelected(checked)}
             />
             <span class="text-meta text-muted-foreground">{scanStore.bulkSelection.count} available · running apps excluded</span>
+            <span class="ml-auto text-meta text-muted-foreground">Largest first</span>
           </div>
           {/if}
-          {#each orderedCategories as categoryResult (categoryResult.category)}
-            <CategoryCard
-              {categoryResult}
-              onSelectCategory={(cat) => onSelectCategory(cat)}
-            />
+          {#each rowIds as id (id)}
+            {@const categoryResult = orderedCategories.find((category) => category.category === id)}
+            {@const dimmed = hoveredPart !== null && hoveredPart !== id}
+            {#if categoryResult}
+              <CategoryCard
+                {categoryResult}
+                tone={tones.get(id)}
+                {dimmed}
+                onhover={(hovering) => (hoveredPart = hovering && tones.has(id) ? id : null)}
+                onSelectCategory={(cat) => onSelectCategory(cat)}
+              />
+            {:else}
+              <ProjectBuildOutputCard
+                tone={tones.get(id)}
+                {dimmed}
+                onhover={(hovering) => (hoveredPart = hovering && tones.has(id) ? id : null)}
+                disabled={!scanStore.canClean || isPreparingReview || scanStore.isCleaning}
+                onOpenProjects={() => handleTabClick('developer-artifacts')}
+              />
+            {/if}
           {/each}
-          <ProjectBuildOutputCard
-            disabled={!scanStore.canClean || isPreparingReview || scanStore.isCleaning}
-            onOpenProjects={() => handleTabClick('developer-artifacts')}
-          />
         </div>
       {:else}
-        <EmptyState icon={HardDrive} title={presentation.title} description={presentation.description} class="border-solid bg-card py-6" />
+        <EmptyState icon={HardDrive} title={presentation.title} description={presentation.description} class="py-10" />
       {/if}
     </div>
     {/if}
@@ -415,11 +436,20 @@
       <ProjectCleanReceipt outcome={projectOutcome} />
     {/if}
     {#if scan && !scanStore.isScanning && !scanStore.isCleaning && !scanStore.isRefreshingAfterClean}
-      <CleanupGuidanceList {scan} bind:open={itemDetailsOpen} summaryId={`${storagePanelId}-item-details`} onCategory={onSelectCategory} onQuit={platformContextStore.context?.platform === 'macos' ? previewQuit : undefined} onNavigate={onNavigateTab} current={scanStore.canClean} />
+      <!-- Explanations wait below the list, closed; the decision comes first. -->
+      <div class="flex flex-wrap items-start justify-between gap-2">
+        <div class="min-w-0 flex-1">
+          <StorageScanDetails {scan} discovery={scanStore.discovery} />
+          <CleanupGuidanceList {scan} bind:open={itemDetailsOpen} summaryId={`${storagePanelId}-item-details`} onCategory={onSelectCategory} onQuit={platformContextStore.context?.platform === 'macos' ? previewQuit : undefined} onNavigate={onNavigateTab} current={scanStore.canClean} />
+        </div>
+        <Button variant="ghost" size="xs" onclick={() => tauriOpenStorageSettings()} class="shrink-0 gap-1.5 text-muted-foreground">
+          <ExternalLink size={12} aria-hidden="true" />Storage Settings
+        </Button>
+      </div>
     {/if}
     <!-- Review follows the list in both visual and keyboard order. -->
       {#if scan && (presentation.items.some(isActionable) || projectSelection.length > 0) && !scanStore.isScanning && !scanStore.isCleaning && !scanStore.isRefreshingAfterClean}
-      <div class="storage-selection">
+      <div class="storage-selection overlay-surface">
       <SelectionToolbar
         selectedCount={scanStore.selectedCount + projectSelection.length}
         selectedBytes={scanStore.reclaimableBytes + projectCleanupStore.selectedBytes}
@@ -468,25 +498,14 @@
   @container (min-width: 480px) {
     .storage-workspace :global(.storage-header) { flex-direction: row; align-items: center; }
   }
-  /* A dock over the list, not another card in it (#548): it stays in reach
-     while the rows it acts on scroll beneath. */
+  /* The one action floats over the rows it acts on, always in reach (#579). */
   .storage-selection {
     position: sticky;
-    bottom: 12px;
+    bottom: 16px;
     z-index: 2;
-    border-radius: var(--radius-2xl);
-    box-shadow: 0 1px 2px hsl(var(--foreground) / 0.06), 0 10px 30px -10px hsl(var(--foreground) / 0.24);
+    padding: 10px 10px 10px 20px;
+    border-radius: 1.75rem;
   }
-  /* Rows fade out behind the dock instead of being cut by its edge. */
-  .storage-selection::before {
-    content: '';
-    position: absolute;
-    z-index: -1;
-    inset: -20px 0 -12px;
-    background: linear-gradient(transparent, hsl(var(--background)) 20px);
-    pointer-events: none;
-  }
-  :global(.dark) .storage-selection { box-shadow: 0 10px 30px -8px hsl(0 0% 0% / 0.6); }
 </style>
 
 {#if quitPreview}

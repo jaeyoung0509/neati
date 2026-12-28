@@ -16,7 +16,7 @@
   } = $props();
 </script>
 
-<div class="flex flex-col items-center justify-center gap-3 rounded-xl border border-border/70 bg-card/60 px-6 py-10 text-center {className}" role="status" aria-live="polite">
+<div class="flex flex-col items-center justify-center gap-3 surface px-6 py-10 text-center {className}" role="status" aria-live="polite">
   <LoadingIndicator size="md" {word} class="text-primary" />
   <p class="text-body font-medium text-foreground">{message}</p>
   {#if detail}<p class="text-meta text-muted-foreground">{detail}</p>{/if}

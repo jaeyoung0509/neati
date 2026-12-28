@@ -181,7 +181,7 @@
           </div>
           <ProgressBar
             value={(memory.used_bytes / memory.total_bytes) * 100}
-            height="h-2"
+            height="h-3"
             color="bg-primary"
           />
           <div class="flex flex-wrap justify-between gap-x-3 text-caption text-muted-foreground">
@@ -204,7 +204,7 @@
           {#if memory.swap_total_bytes > 0}
             <ProgressBar
               value={(memory.swap_used_bytes / memory.swap_total_bytes) * 100}
-              height="h-2"
+              height="h-3"
               color="bg-primary"
             />
           {/if}
@@ -233,7 +233,7 @@
           <h3 class="text-meta font-semibold tracking-normal text-muted-foreground">
             {compact ? 'Apps using memory' : 'Top Resource Consuming Processes'}
           </h3>
-          <span class="rounded bg-secondary px-1.5 py-0.5 font-mono text-caption text-muted-foreground">
+          <span class="rounded-full bg-foreground/[0.06] px-2 py-0.5 tabular-nums text-caption text-muted-foreground">
             2.5s live
           </span>
         </div>
@@ -245,7 +245,7 @@
             bind:value={searchQuery}
             placeholder="Search process, PID, or parent…"
             aria-label="Search processes by name, PID, or parent process"
-            class="h-8 w-full rounded-lg border border-border bg-card pl-8 pr-7 text-meta text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+            class="h-8 w-full field pl-8 pr-7 text-meta"
           />
           {#if searchQuery}
             <button
@@ -274,7 +274,7 @@
             >
               <div class="flex min-w-0 items-center gap-3 pr-2">
                 <div
-                  class="w-12 shrink-0 font-mono text-caption text-muted-foreground"
+                  class="w-12 shrink-0 tabular-nums text-caption text-muted-foreground"
                   title={proc.pids && proc.pids.length > 1 ? `PIDs: ${proc.pids.join(', ')}` : undefined}
                 >
                   PID {proc.pid}
@@ -358,7 +358,7 @@
           </div>
         </div>
 
-        <div class="rounded-lg border border-border bg-secondary/60 px-3 py-2.5 text-meta leading-relaxed text-muted-foreground">
+        <div class="inset-surface px-3 py-2.5 text-meta leading-relaxed text-muted-foreground">
           {#if isWindows}
             Windows does not provide a safe generic graceful action for this process group. Force Quit stops every verified process immediately.
           {:else if forceAuthorized}

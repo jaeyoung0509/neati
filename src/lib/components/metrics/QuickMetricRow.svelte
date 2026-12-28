@@ -55,7 +55,7 @@
       <span class="block truncate text-caption text-muted-foreground" title={detail}>{detail}</span>
     {/if}
     {#if meterValue !== null}
-      <span class="meter-track mt-1.5 block h-1.5 overflow-hidden rounded-full" aria-hidden="true">
+      <span class="meter-track mt-1.5 block h-2 overflow-hidden rounded-full" aria-hidden="true">
         <span class="meter-fill block h-full rounded-full" style={`width: ${meterValue}%`}></span>
       </span>
     {/if}

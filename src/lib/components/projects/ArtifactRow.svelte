@@ -27,7 +27,7 @@
 </script>
 
 <article
-  class={`developer-artifact-row flex items-start gap-3 border-l-2 px-4 py-3 transition-colors ${selected ? 'bg-accent/75' : 'hover:bg-secondary/55'} ${selected ? 'border-l-primary' : 'border-l-transparent'}`}
+  class="developer-artifact-row flex items-start gap-3 px-4 py-3 transition-colors hover:bg-foreground/[0.03]"
 >
   <input
     type="checkbox"
@@ -39,14 +39,14 @@
   />
   <div class="min-w-0 flex-1 space-y-1">
     <div class="flex flex-wrap items-center gap-2">
-      <span class="text-meta font-semibold">{item.project_name}</span>
+      <span class="text-body font-medium">{item.project_name}</span>
       <span class="text-caption text-muted-foreground">{ecosystemLabel(item)} · {kind}</span>
       {#if item.status !== 'complete'}
-        <span class={`rounded border px-1.5 py-0.5 text-caption ${item.status === 'measurement_incomplete' || item.status === 'observation_only' ? 'border-border bg-secondary/60 text-muted-foreground' : 'status-chip-destructive text-destructive'}`}>{artifactStatusLabel(item.status)}</span>
+        <span class={`rounded-full px-2 py-0.5 text-caption ${item.status === 'measurement_incomplete' || item.status === 'observation_only' ? 'bg-foreground/[0.06] text-muted-foreground' : 'status-chip-destructive border text-destructive'}`}>{artifactStatusLabel(item.status)}</span>
       {/if}
       {#if item.clean_inclusion !== 'not_offered' && item.status === 'complete'}
         <span
-          class={`rounded border px-1.5 py-0.5 text-caption ${item.clean_inclusion === 'included' ? 'border-primary/40 bg-primary/10 text-foreground' : 'border-border bg-secondary/60 text-muted-foreground'}`}
+          class={`rounded-full px-2 py-0.5 text-caption ${item.clean_inclusion === 'included' ? 'bg-primary/10 text-foreground' : 'bg-foreground/[0.06] text-muted-foreground'}`}
           title={cleanInclusionDetail(item.clean_inclusion)}
           data-clean-inclusion={item.clean_inclusion}
         >{cleanInclusionLabel(item.clean_inclusion)}</span>

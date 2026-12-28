@@ -74,7 +74,7 @@ describe('keyboard access (#548)', () => {
   it('gives surfaces that own their box-shadow an outline for focus', () => {
     // An unlayered box-shadow hides Tailwind's shadow-based ring.
     const css = readFileSync(new URL('../app.css', import.meta.url), 'utf8');
-    for (const selector of ['.neati-action:focus-visible', '.liquid-sidebar nav button:focus-visible']) {
+    for (const selector of ['.neati-action:focus-visible', '.window-bar nav button:focus-visible']) {
       expect(css.split(selector)[1]?.split('}')[0]).toContain('outline: 2px solid hsl(var(--ring))');
     }
   });

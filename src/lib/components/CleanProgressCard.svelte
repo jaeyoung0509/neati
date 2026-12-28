@@ -17,7 +17,7 @@
   } = $props();
 </script>
 
-<Card class="{compact ? 'p-3.5' : 'p-4'} bg-secondary/60 border-primary/40 transition-colors duration-normal">
+<Card class={compact ? 'p-3.5' : 'p-4'}>
   <div class={compact ? 'space-y-1.5' : 'space-y-2'} aria-busy="true" data-clean-progress>
     <div class="flex items-center gap-2 text-meta font-medium text-foreground">
       <LoadingIndicator word="cleaning" size="xs" />
@@ -26,6 +26,6 @@
         {#if startedAt !== null}<span class="text-muted-foreground"> · <ElapsedTime since={startedAt} /></span>{/if}
       </p>
     </div>
-    <ProgressBar value={progress.percent} height="h-2" color="bg-primary" />
+    <ProgressBar value={progress.percent} height="h-3" color="bg-primary" />
   </div>
 </Card>

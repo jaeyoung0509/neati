@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Select from '../../lib/components/Select.svelte';
   import { onMount, untrack } from 'svelte';
   import { CheckSquare, Square, Trash2 } from '@lucide/svelte';
   import type { DeveloperArtifactScanResult } from '../../lib/models/types';
@@ -122,7 +123,7 @@
       onConfirm={() => review.execute()}
       onCancel={() => review.dismissPlan()}
     >
-      <div class="rounded-lg border border-border/70 bg-background/60 p-3">
+      <div class="inset-surface p-3">
         <p class="text-meta text-muted-foreground">Only the exact generated directories below will be permanently deleted. Project source and project configuration stay; verified generated metadata is deleted with its output.</p>
         {#if review.plannedItems.some((item) => isFrameworkOutput(item.kind))}<p class="mt-1 text-meta text-muted-foreground">Deletion cannot be undone from Trash. Rebuild verified generated outputs with their owning tools.</p>{/if}
         <div class="mt-2">
@@ -161,12 +162,16 @@
     </div>
     <div class="flex flex-wrap items-center gap-2">
       <label for="developer-artifact-sort" class="text-meta text-muted-foreground">Sort</label>
-      <select id="developer-artifact-sort" bind:value={sortBy} class="h-8 rounded-lg border border-border bg-background px-2.5 text-meta">
-        <option value="size">Largest first</option>
-        <option value="activity">Most recently changed</option>
-        <option value="project">Project name</option>
-        <option value="type">Artifact type</option>
-      </select>
+      <Select
+        id="developer-artifact-sort"
+        bind:value={sortBy}
+        options={[
+          { value: 'size', label: 'Largest first' },
+          { value: 'activity', label: 'Most recently changed' },
+          { value: 'project', label: 'Project name' },
+          { value: 'type', label: 'Artifact type' },
+        ]}
+      />
       {#if review.items.length > 0}
         <Button variant="ghost" size="sm" onclick={() => review.selectAll()} disabled={review.busy}><CheckSquare size={13} /> Select rebuildable</Button>
         <Button variant="ghost" size="sm" onclick={() => review.deselectAll()} disabled={review.busy}><Square size={13} /> Clear</Button>
@@ -191,7 +196,7 @@
       <Card class="p-8 text-center text-meta text-muted-foreground">{review.result ? 'No build output or dependencies found in these folders.' : 'Scan your folders to see their build output and dependencies.'}</Card>
     {/if}
   {:else}
-    <div class="developer-artifact-list overflow-hidden rounded-xl border border-border bg-card divide-y divide-border">
+    <div class="developer-artifact-list overflow-hidden surface divide-y divide-border">
       {#each sortedItems as item (item.id)}
         <ArtifactRow
           {item}

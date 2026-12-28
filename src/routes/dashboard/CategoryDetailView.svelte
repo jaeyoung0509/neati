@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Select from '../../lib/components/Select.svelte';
   import type { CategoryResult, PlanPreview } from '../../lib/models/types';
   import CleanProgressCard from '../../lib/components/CleanProgressCard.svelte';
   import { scanStore } from '../../lib/stores/scan.svelte';
@@ -194,7 +195,7 @@
       {/if}
     </div>
   {:else if categoryResult.category === 'container'}
-    <div class="flex items-center justify-between p-3.5 rounded-xl border border-border bg-secondary text-foreground text-meta">
+    <div class="flex items-center justify-between p-3.5 inset-surface text-foreground text-meta">
       <div class="flex items-center gap-2.5">
         <Container size={16} class="text-primary shrink-0" />
         <span>Docker and OrbStack data are stateful resources. neati reports their storage without deleting it; use the owning container manager for changes.</span>
@@ -235,21 +236,21 @@
         bind:value={searchQuery}
         aria-label="Filter cleanup items by name or path"
         placeholder="Filter by name or path..."
-        class="w-full h-8 pl-8 pr-3 text-meta rounded-lg border border-border bg-card text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+        class="w-full h-8 pl-8 pr-3 text-meta field"
       />
     </div>
 
     <div class="flex flex-col items-stretch gap-1 sm:items-end sm:self-auto">
       <div class="flex items-center gap-2">
-        <select
+        <Select
           bind:value={sortMode}
-          aria-label="Sort cleanup items"
-          class="h-8 rounded-lg border border-border bg-card px-2.5 text-meta text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
-        >
-          <option value="size">Largest first</option>
-          <option value="modified">Recently modified</option>
-          <option value="name">Name A–Z</option>
-        </select>
+          ariaLabel="Sort cleanup items"
+          options={[
+            { value: 'size', label: 'Largest first' },
+            { value: 'modified', label: 'Recently modified' },
+            { value: 'name', label: 'Name A–Z' },
+          ]}
+        />
 
       </div>
 
@@ -262,13 +263,13 @@
 
   <!-- Items List -->
   {#if filteredItems.length > 0}
-    <div class="space-y-2">
+    <div class="surface divide-y divide-border overflow-hidden">
       {#each filteredItems as item (item.id)}
         <ItemRow {item} />
       {/each}
     </div>
   {:else}
-    <div class="py-16 text-center text-meta text-muted-foreground">
+    <div class="surface py-16 text-center text-meta text-muted-foreground">
       No items match your search.
     </div>
   {/if}

@@ -21,6 +21,7 @@
   import { APP_VERSION, formatVersion } from '../../lib/utils/version';
   import { formatBytes } from '../../lib/utils/format';
   import { SECTIONS, sectionForRoute, sectionTabForRoute, sectionEntryRoute, dashboardNavigationOwner, dashboardStage, dashboardViewForRoute, BETA_NOTE, initialDashboardRoute, normalizeDashboardTab, visibleSectionRoutes, moreSectionRoutes, type SectionDef, type SectionId, type SectionRoute } from '../../lib/utils/dashboardNavigation';
+  import { providePageHeaderSlot } from '../../lib/utils/pageHeaderSlot.svelte';
   import SectionMoreMenu from '../../lib/components/SectionMoreMenu.svelte';
   import SegmentedTabs from '../../lib/components/SegmentedTabs.svelte';
   import { isTauri, tauriStartWindowDrag, tauriTakePendingNavigation, observeDashboardNavigation } from '../../lib/utils/tauri';
@@ -31,12 +32,9 @@
   import {
     AlertCircle,
     Brush,
-    ChevronsLeft,
-    ChevronsRight,
     House,
     RotateCw,
     Settings,
-    Shield,
     Sparkles,
   } from '@lucide/svelte';
 
@@ -67,9 +65,6 @@
   let workflowsMounted = false;
   let stopFreshness: (() => void) | undefined;
   let settings = $derived(settingsStore.settings);
-  let sidebarCollapsed = $derived(settings.sidebar_collapsed ?? false);
-  /** Words beside the sidebar's icons: they fade in place, so nothing jumps. */
-  let sidebarWord = $derived(`transition-opacity duration-fast ${sidebarCollapsed ? 'opacity-0' : ''}`);
   // Only the platform that actually draws an overlay title bar reserves the top
   // band or gets a drag strip; a native caption bar would otherwise show dead
   // pixels below it.
@@ -83,7 +78,7 @@
     ai: Sparkles,
     settings: Settings,
   };
-  /** Sidebar entries; Settings keeps its own place at the bottom. */
+  /** The window bar's sections; Settings keeps its own place at the end. */
   const mainSections = SECTIONS.filter((section) => section.id !== 'settings');
   /** The route each section last showed, so returning to it resumes there. */
   let lastRouteBySection = $state<Partial<Record<SectionId, string>>>({});
@@ -104,6 +99,8 @@
   let showSectionTabs = $derived(
     currentSection.routes.length > 1 && !selectedCategory && currentTab !== 'memory'
   );
+  const headerSlot = providePageHeaderSlot();
+  $effect.pre(() => { headerSlot.active = showSectionTabs; });
   function sectionTabItem(entry: SectionRoute) {
     return {
       id: entry.route,
@@ -262,10 +259,6 @@
     lastRouteBySection[sectionForRoute(currentTab).id] = currentTab;
   }
 
-  async function toggleSidebar() {
-    await settingsStore.save({ sidebar_collapsed: !settingsStore.settings.sidebar_collapsed });
-  }
-
   function handleWindowDrag(event: MouseEvent) {
     if (event.button !== 0) return;
     const target = event.target;
@@ -274,126 +267,64 @@
   }
 </script>
 
-<div class="dashboard-shell flex h-screen w-full bg-background text-foreground overflow-hidden font-sans select-none relative">
-  {#if overlayTitleBar}
-    <!-- Window drag region for the macOS overlay title bar -->
-    <div
-      class="titlebar-drag-region absolute top-0 left-0 right-0 h-7 z-30"
-      aria-hidden="true"
-      onmousedown={handleWindowDrag}
-    ></div>
-  {/if}
-  <!-- Sidebar Navigation -->
-  <aside
-    class="liquid-sidebar {sidebarCollapsed ? 'w-16' : 'w-56'} p-3 shrink-0 border-r border-border flex flex-col justify-between {overlayTitleBar
-      ? 'pt-9'
-      : ''} relative overflow-hidden transition-[width] duration-normal ease-standard"
+<div class="dashboard-shell flex h-screen w-full flex-col overflow-hidden bg-background font-sans text-foreground select-none">
+  <!-- The window bar (#579): sections in the middle, the window's own controls
+       at its ends. Its empty space drags the window. -->
+  <header
+    role="presentation"
+    class="window-bar relative grid h-13 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-4 pr-3 {overlayTitleBar ? 'titlebar-drag-region pl-22' : 'pl-5'}"
+    onmousedown={overlayTitleBar ? handleWindowDrag : undefined}
   >
-    <!-- Icons keep their place while the width changes; words only fade (#568). -->
-    <div class="relative shrink-0 transition-[height] duration-normal ease-standard {sidebarCollapsed ? 'h-20' : 'h-11'}">
-        <div
-          class="flex h-7 items-center gap-2.5 overflow-hidden px-2 {overlayTitleBar ? 'titlebar-drag-region' : ''}"
-          role="presentation"
-          onmousedown={overlayTitleBar ? handleWindowDrag : undefined}
-        >
-          <span class="shrink-0"><BrandIcon identity="neati" label="neati" size={24} /></span>
-          <span class="shrink-0 {sidebarWord}" aria-hidden={sidebarCollapsed}><NeatiWordmark /></span>
-        </div>
+    <span class="flex min-w-0 items-center"><NeatiWordmark /></span>
 
-        <Button
-          variant="ghost"
-          size="icon"
-          class="no-drag absolute transition-[left,top,background-color,color,border-color] duration-normal h-7 w-7 shrink-0 rounded-md border border-transparent text-muted-foreground hover:border-border hover:bg-card hover:text-foreground {sidebarCollapsed ? 'left-1.5 top-9' : 'left-[calc(100%-1.75rem)] top-0'}"
-          aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          onclick={toggleSidebar}
+    <nav class="no-drag flex items-center gap-0.5 rounded-full bg-foreground/[0.06] p-[3px]" aria-label="Main Navigation">
+      {#each mainSections as section (section.id)}
+        {@const Icon = sectionIcons[section.id]}
+        {@const available = isSectionAvailable(section)}
+        {@const active = currentSection.id === section.id}
+        {@const reclaimable = section.id === 'clean' ? scanStore.reclaimableBytes + projectCleanupStore.readyBytes : 0}
+        <button
+          type="button"
+          onclick={() => selectSection(section)}
+          disabled={!available}
+          aria-current={active ? 'page' : undefined}
+          aria-label={reclaimable > 0 ? `${section.label}, ${formatBytes(reclaimable)} reclaimable` : section.label}
+          title={available ? undefined : `${section.label} is unavailable on this platform`}
+          data-section={section.id}
+          class="flex h-7 items-center gap-1.5 rounded-full px-3.5 text-body font-medium whitespace-nowrap transition-ui focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring {active
+            ? 'text-foreground'
+            : available
+              ? 'text-muted-foreground hover:text-foreground'
+              : 'cursor-not-allowed text-muted-foreground/50'}"
         >
-          {#if sidebarCollapsed}
-            <ChevronsRight size={15} strokeWidth={1.8} />
-          {:else}
-            <ChevronsLeft size={15} strokeWidth={1.8} />
+          <Icon size={14} strokeWidth={2} class="shrink-0" aria-hidden="true" />
+          {section.label}
+          {#if reclaimable > 0}
+            <span class="text-meta tabular-nums text-muted-foreground" title="Reclaimable storage available">{formatBytes(reclaimable)}</span>
           {/if}
-        </Button>
-    </div>
+        </button>
+      {/each}
+    </nav>
 
-    <div class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
-      <!-- Navigation Links -->
-      <nav class="space-y-0.5 no-drag" aria-label="Main Navigation">
-        {#each mainSections as section (section.id)}
-          {@const Icon = sectionIcons[section.id]}
-          {@const available = isSectionAvailable(section)}
-          {@const active = currentSection.id === section.id}
-          {@const reclaimable = section.id === 'clean' ? scanStore.reclaimableBytes + projectCleanupStore.selectedBytes : 0}
-          <button
-            type="button"
-            onclick={() => selectSection(section)}
-            disabled={!available}
-            aria-current={active ? 'page' : undefined}
-            aria-label={reclaimable > 0 ? `${section.label}, ${formatBytes(reclaimable)} reclaimable` : section.label}
-            title={available ? (sidebarCollapsed ? section.label : undefined) : `${section.label} is unavailable on this platform`}
-            data-section={section.id}
-            class="relative w-full flex items-center gap-2.5 overflow-hidden whitespace-nowrap px-2.5 py-2 rounded-lg text-body font-medium transition-[background-color,color,box-shadow] duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring {active
-              ? 'bg-accent text-primary font-semibold'
-              : available
-                ? 'text-muted-foreground hover:text-foreground hover:bg-card'
-                : 'text-muted-foreground/50 cursor-not-allowed'}"
-          >
-            <Icon size={17} strokeWidth={1.75} class="shrink-0" />
-            <span class="shrink-0 {sidebarWord}">{section.label}</span>
-            {#if reclaimable > 0}
-              <span class="ml-auto inline-flex shrink-0 items-center gap-1.5 text-caption font-medium tabular-nums text-primary {sidebarWord}" title="Reclaimable storage available">
-                <span aria-hidden="true" class="h-1.5 w-1.5 rounded-full bg-primary/90"></span>
-                {formatBytes(reclaimable)}
-              </span>
-              {#if sidebarCollapsed}
-                <span class="enter-fade absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-primary" aria-hidden="true"></span>
-              {/if}
-            {/if}
-          </button>
-        {/each}
-      </nav>
-    </div>
-
-    <!-- Settings stays reachable above the footer when the navigation scrolls. -->
-    <div class="shrink-0 space-y-2">
-      <div class="border-t border-border/70 pt-2">
-        <div class="whitespace-nowrap px-2.5 pb-1 text-caption font-medium tracking-normal text-muted-foreground select-none {sidebarWord}" aria-hidden="true">
-          Preferences
-        </div>
-        <nav class="no-drag" aria-label="Preferences">
+    <div class="flex items-center justify-end gap-2">
+      <PreviewModeIndicator class="no-drag" />
+      <nav class="no-drag" aria-label="Preferences">
         <button
           type="button"
           onclick={() => selectTab('settings')}
           aria-current={currentTab === 'settings' ? 'page' : undefined}
           aria-label="Settings"
-          title={sidebarCollapsed ? 'Settings' : undefined}
-          class="relative w-full flex items-center gap-2.5 overflow-hidden whitespace-nowrap px-2.5 py-2 rounded-lg text-body font-medium transition-[background-color,color,box-shadow] duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring {currentTab ===
-          'settings'
-            ? 'bg-accent text-primary font-semibold'
-            : 'text-muted-foreground hover:text-foreground hover:bg-card'}"
+          title="Settings"
+          class="flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-ui hover:bg-foreground/[0.06] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <Settings size={17} strokeWidth={1.75} class="shrink-0" />
-          <span class="shrink-0 {sidebarWord}">Settings</span>
+          <Settings size={16} strokeWidth={1.75} aria-hidden="true" />
         </button>
-        </nav>
-      </div>
-      <div
-        class="overflow-hidden whitespace-nowrap px-2.5 py-2 rounded-lg bg-card/70 border border-border text-meta text-muted-foreground flex items-center gap-2"
-        title="Path, symlink and filesystem identity are re-derived immediately before deletion, and a refused item is reported instead of being removed."
-      >
-        <Shield size={14} class="text-muted-foreground shrink-0" />
-        <span class="shrink-0 {sidebarWord}">Verified on delete</span>
-      </div>
-      <PreviewModeIndicator compact={sidebarCollapsed} />
-      <div class="flex items-center justify-between gap-2 overflow-hidden whitespace-nowrap px-2.5 text-caption text-muted-foreground font-mono select-none {sidebarWord}" aria-hidden={sidebarCollapsed}>
-        <span>neati</span>
-        <span>{formatVersion(APP_VERSION)}</span>
-      </div>
+      </nav>
     </div>
-  </aside>
+  </header>
 
   <!-- Main Content Area with fluid native transition -->
-  <main bind:this={contentColumn} class="@container min-w-0 flex-1 h-full overflow-y-auto scroll-stable scroll-pb-24 {overlayTitleBar ? 'pt-7' : ''}">
+  <main bind:this={contentColumn} class="@container min-h-0 w-full flex-1 overflow-y-auto scroll-stable scroll-pb-24">
     {#if !capabilitiesReady}
       <div class="flex h-full items-center justify-center text-body text-muted-foreground p-4 @2xl:p-6">Loading platform capabilities…</div>
     {:else if capabilitiesFailed}
@@ -425,17 +356,17 @@
         </Card>
       </div>
     {:else}
-      <div class="p-4 @2xl:p-6">
+      <div class="page-inset">
         {#if showSectionTabs}
-          <!-- The rule spans the strip, so More reads as part of it. -->
-          <div class="mb-5 flex items-center gap-4 border-b border-border">
+          <!-- The tabs are the page title, so no view repeats its name. -->
+          <div class="mb-5 flex min-h-9 flex-wrap items-center gap-x-5 gap-y-3">
             <SegmentedTabs
               tabs={sectionTabs}
               activeTab={currentSectionTab}
               onSelect={(route) => selectTab(route)}
               ariaLabel={`${currentSection.label} views`}
-              appearance="underline"
-              class="min-w-0 !border-b-0"
+              appearance="title"
+              class="min-w-0"
             />
             {#if sectionMoreItems.length > 0}
               <SectionMoreMenu
@@ -444,6 +375,9 @@
                 sectionLabel={currentSection.label}
                 onSelect={(route) => selectTab(route)}
               />
+            {/if}
+            {#if headerSlot.actions}
+              <div class="ml-auto flex flex-wrap items-center gap-2">{@render headerSlot.actions()}</div>
             {/if}
           </div>
         {/if}

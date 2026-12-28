@@ -123,7 +123,7 @@
                   aria-valuetext={`${usageWindow.used_percent}% used`}
                   title={`${usageWindow.label} · ${usageWindow.used_percent}% used`}
                 >
-                  <ProgressBar value={usageWindow.used_percent} height="h-1" color={usageWindow.used_percent >= 100 ? 'bg-warning' : 'bg-primary'} />
+                  <ProgressBar value={usageWindow.used_percent} height="h-2" color={usageWindow.used_percent >= 100 ? 'bg-warning' : 'bg-primary'} />
                 </div>
               {/if}
             </div>

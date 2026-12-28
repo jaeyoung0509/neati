@@ -232,7 +232,7 @@
       <!-- What was kept needs attention; the finished list folds away beside it. -->
       <details class="space-y-1.5" open={outcome === 'success'}>
         <summary class="w-fit cursor-pointer rounded-sm text-meta font-medium text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Completed items ({fullSuccessItems.length})</summary>
-        <div class="mt-1.5 divide-y divide-border rounded-xl border border-border">
+        <div class="mt-1.5 divide-y divide-border inset-surface">
           {#each fullSuccessItems as item}
             <div class="px-2.5 py-2 text-meta">
               <div class="flex items-center justify-between gap-2">

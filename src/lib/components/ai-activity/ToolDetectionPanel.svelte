@@ -89,7 +89,7 @@
     {#if snapshot.adapters.length === 0}
       <p class="text-meta text-muted-foreground">No supported tool detection results were returned.</p>
     {:else}
-      <ul class="divide-y divide-border rounded-xl border border-border bg-card">
+      <ul class="divide-y divide-border surface">
         {#each snapshot.adapters as adapter (adapter.tool_id)}
           {@const stateLabel = status(adapter)}
           {@const integration = agentActivityStore.integrations.find(item => item.tool_id === adapter.tool_id)}

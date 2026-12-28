@@ -244,7 +244,7 @@ describe('Storage scan summary', () => {
     ], 'mixed');
     const summary = render(StorageSummary).body;
     const card = render(CategoryCard, { props: { categoryResult: category } }).body;
-    const headline = summary.match(/<p class="[^"]*text-metric-lg[^"]*">([\s\S]*?)<\/p>/)?.[1];
+    const headline = summary.match(/<p class="[^"]*headline-value[^"]*">([\s\S]*?)<\/p>/)?.[1];
     expect(headline?.replace(/<[^>]*>/g, '').trim()).toBe('1 KB');
     expect(summary).toContain('1 GB requires idle apps');
     expect(card).toContain('1 GB requires idle apps');

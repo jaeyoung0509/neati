@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Select from '../Select.svelte';
   import { onMount } from 'svelte';
   import type { AutomaticCleanInterval, AutomaticCleanStatus } from '../../models/types';
   import { settingsStore } from '../../stores/settings.svelte';
@@ -77,16 +78,12 @@
         {#if settings.enabled}
           <div class="mt-2 flex items-center gap-2">
             <label for="automatic-clean-interval" class="text-muted-foreground">How often</label>
-            <select
+            <Select
               id="automatic-clean-interval"
               value={settings.interval}
-              onchange={(event) =>
-                void save(true, (event.target as HTMLSelectElement).value as AutomaticCleanInterval)}
-              class="h-8 rounded-md border border-border-strong bg-card px-2 text-meta text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <option value="daily">Daily</option>
-              <option value="weekly">Weekly</option>
-            </select>
+              options={[{ value: 'daily', label: 'Daily' }, { value: 'weekly', label: 'Weekly' }] satisfies { value: AutomaticCleanInterval; label: string }[]}
+              onchange={(interval) => void save(true, interval)}
+            />
           </div>
         {/if}
       </div>

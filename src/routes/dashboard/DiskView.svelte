@@ -79,7 +79,6 @@
   <PageHeader
     title="Disks"
     subtitle="Volumes, free space, and cleanup opportunities"
-    badge="Disks"
   >
     {#snippet actions()}
       <Button variant="outline" size="sm" class="gap-1.5" onclick={() => tauriOpenStorageSettings()}>
@@ -101,7 +100,7 @@
       <div class="flex items-start justify-between gap-6">
         <div>
           <p class="text-caption tracking-normal text-muted-foreground">Primary storage</p>
-          <p class="mt-1 text-sm font-semibold">{primary.name || 'Primary Volume'}</p>
+          <p class="mt-1 text-title font-semibold">{primary.name || 'Primary Volume'}</p>
           <p class="mt-0.5 text-caption font-mono text-muted-foreground">{primary.mount_point} · {primary.file_system} · {primary.disk_type}</p>
         </div>
         <div class="text-right">
@@ -110,8 +109,8 @@
         </div>
       </div>
       <div class="mt-5 space-y-2">
-        <ProgressBar value={primary.percent_used ?? 0} height="h-2" />
-        <div class="flex justify-between text-caption font-mono text-muted-foreground">
+        <ProgressBar value={primary.percent_used ?? 0} height="h-5" />
+        <div class="flex justify-between text-meta tabular-nums text-muted-foreground">
           <span>{formatBytes(primary.used_bytes)} used</span>
           <span>{primary.percent_used != null ? `${primary.percent_used.toFixed(1)}%` : '—'}</span>
         </div>
@@ -134,10 +133,10 @@
               <div class="min-w-0">
                 <div class="flex items-center gap-2">
                   <p class="truncate text-meta font-medium">{volume.name || volume.mount_point}</p>
-                  {#if volume.is_primary}<span class="rounded-full border status-chip-success px-1.5 py-0.5 text-micro text-success">Primary</span>{/if}
-                  {#if volume.is_removable}<span class="rounded-full border border-border px-1.5 py-0.5 text-micro text-muted-foreground">External</span>{/if}
+                  {#if volume.is_primary}<span class="rounded-full bg-foreground/[0.06] px-2 py-0.5 text-caption text-muted-foreground">Primary</span>{/if}
+                  {#if volume.is_removable}<span class="rounded-full bg-foreground/[0.06] px-2 py-0.5 text-caption text-muted-foreground">External</span>{/if}
                 </div>
-                <p class="mt-1 truncate text-micro font-mono text-muted-foreground">{volume.mount_point}</p>
+                <p class="mt-1 truncate text-caption font-mono text-muted-foreground">{volume.mount_point}</p>
               </div>
               <Button
                 variant="ghost"
@@ -160,7 +159,7 @@
                 <span class="tabular-nums">{formatBytes(volume.used_bytes)} / {formatBytes(volume.total_bytes)}</span>
                 <span class="text-muted-foreground">{volume.percent_used != null ? `${volume.percent_used.toFixed(1)}%` : '—'}</span>
               </div>
-              <ProgressBar value={volume.percent_used ?? 0} height="h-1.5" />
+              <ProgressBar value={volume.percent_used ?? 0} height="h-2.5" />
             </div>
           </Card>
         {/each}
@@ -174,7 +173,7 @@
         <h3 class="text-sm font-semibold">Cleanup Opportunities</h3>
         <p class="mt-0.5 text-caption text-muted-foreground">Largest detected categories first</p>
       </div>
-      <span class="flex items-center gap-1.5 font-mono text-meta text-muted-foreground">
+      <span class="flex items-center gap-1.5 tabular-nums text-meta text-muted-foreground">
         <span>{!scanStore.lastScan && scanStore.isScanning ? 'Scanning…' : scanObservedRange.isAmbiguous ? `${formatBytes(scanObservedRange.lower)} – ${formatBytes(scanObservedRange.upper)} observed` : `${formatBytes(scanObservedRange.upper)} detected`}</span>
         {#if notCleanableBytes > 0}
           <span
@@ -191,7 +190,7 @@
             <p class="text-meta font-medium">{category.display_name}</p>
             <p class="mt-0.5 text-caption text-muted-foreground">{formatBytes(category.safe_bytes)} safe · {formatBytes(category.rebuild_bytes)} rebuild</p>
           </div>
-          <span class="font-mono text-meta font-semibold">
+          <span class="tabular-nums text-body font-semibold">
             {(category.ambiguous_overlap_bytes ?? 0) > 0
               ? `${formatBytes(observedByteRange(category.total_bytes, category.ambiguous_overlap_bytes ?? 0).lower)} – ${formatBytes(category.total_bytes)}`
               : formatBytes(category.total_bytes)}

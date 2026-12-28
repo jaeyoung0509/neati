@@ -47,7 +47,7 @@ function readHslTokens(css: string, selector: ':root' | '.dark'): Map<string, [n
   if (!block) throw new Error(`Missing ${selector} theme block`);
 
   return new Map(
-    Array.from(block.matchAll(/--([a-z-]+):\s*([\d.]+)\s+([\d.]+)%\s+([\d.]+)%/g), (match) => [
+    Array.from(block.matchAll(/--([a-z0-9-]+):\s*([\d.]+)\s+([\d.]+)%\s+([\d.]+)%/g), (match) => [
       match[1],
       [Number(match[2]), Number(match[3]), Number(match[4])] as [number, number, number],
     ])
@@ -112,29 +112,29 @@ describe('design-system source contracts', () => {
     expect(css).toContain('scrollbar-gutter: stable');
   });
 
-  it('keeps the brand on cool pastel neutrals and cobalt while success stays semantic', () => {
+  it('keeps structure in warm ink and coral for cleanable space, while success stays semantic', () => {
     const css = readFileSync(`${srcRoot}/app.css`, 'utf8');
-    const light = readHslTokens(css, ':root');
-    const background = light.get('background');
-    if (!background) throw new Error('Missing light --background token');
-    expect(background[0]).toBeGreaterThanOrEqual(220);
-    expect(background[0]).toBeLessThanOrEqual(250);
-
     for (const selector of [':root', '.dark'] as const) {
       const tokens = readHslTokens(css, selector);
-      for (const brandRole of ['primary', 'ai']) {
-        const token = tokens.get(brandRole);
-        if (!token) throw new Error(`Missing ${selector} --${brandRole} token`);
-        expect(token[0], `${selector} --${brandRole} must stay in the cobalt family`)
-          .toBeGreaterThanOrEqual(210);
-        expect(token[0], `${selector} --${brandRole} must stay in the cobalt family`)
-          .toBeLessThanOrEqual(230);
+      const token = (name: string) => {
+        const value = tokens.get(name);
+        if (!value) throw new Error(`Missing ${selector} --${name} token`);
+        return value;
+      };
+      // Ink and paper: no action, control or surface carries a hue of its own.
+      for (const role of ['background', 'foreground', 'primary', 'action', 'control', 'ai', 'ring']) {
+        expect(token(role)[1], `${selector} --${role} must stay near neutral`).toBeLessThanOrEqual(16);
       }
-      const success = tokens.get('success');
-      if (!success) throw new Error(`Missing ${selector} --success token`);
-      expect(success[0]).toBeGreaterThan(100);
-      expect(success[0]).toBeLessThan(180);
+      // One family by rank, strongest first.
+      for (const rank of [1, 2, 3, 4, 5]) {
+        expect(token(`data-${rank}`)[0], `${selector} --data-${rank} must stay in the coral family`).toBeGreaterThanOrEqual(10);
+        expect(token(`data-${rank}`)[0], `${selector} --data-${rank} must stay in the coral family`).toBeLessThanOrEqual(40);
+      }
+      expect(token('success')[0]).toBeGreaterThan(100);
+      expect(token('success')[0]).toBeLessThan(180);
     }
+    // Coral belongs to cleanable space only: the share ramp and the disk bar.
+    expect(css.match(/var\(--data-\d\)/g)).toHaveLength(5);
   });
 
   it('meets role-based text, action, and focus contrast in both themes', () => {
@@ -158,7 +158,6 @@ describe('design-system source contracts', () => {
       }
       expect(contrastFor('primary-foreground', 'primary')).toBeGreaterThanOrEqual(4.5);
       expect(contrastFor('action-foreground', 'action')).toBeGreaterThanOrEqual(4.5);
-      expect(contrastFor('action-foreground', 'action-end')).toBeGreaterThanOrEqual(4.5);
       for (const stop of ['meter-start', 'meter-middle', 'meter-end']) {
         expect(contrastFor(stop, 'meter-track'), `${selector} ${stop} against gauge track`)
           .toBeGreaterThanOrEqual(3);
@@ -171,7 +170,7 @@ describe('design-system source contracts', () => {
         const badgeSurface = surface.map((channel, i) => .9 * channel + .1 * success[i]) as [number, number, number];
         expect(contrastRatio(success, badgeSurface), `${selector} success badge text`).toBeGreaterThanOrEqual(4.5);
       }
-      // Checked controls use the brand blue, not success green (#521).
+      // Checked controls use ink, not success green (#521).
       expect(contrastFor('control-foreground', 'control'), `${selector} checked control mark`).toBeGreaterThanOrEqual(4.5);
       for (const surfaceName of ['background', 'card']) {
         expect(contrastFor('control', surfaceName), `${selector} checked control against ${surfaceName}`).toBeGreaterThanOrEqual(3);
@@ -207,7 +206,7 @@ describe('design-system source contracts', () => {
     }));
     for (const selector of [
       ".native-liquid-glass .quick-liquid-shell[data-material='native']",
-      '.native-liquid-glass.native-material-window .liquid-sidebar',
+      '.native-liquid-glass.native-material-window .window-bar',
     ]) {
       const matching = rules.filter(rule => rule.selectors.includes(selector));
       expect(matching[0]?.declarations).toContain('background-color: hsl(var(--glass-surface) / 0.18)');
@@ -215,7 +214,7 @@ describe('design-system source contracts', () => {
     }
     for (const selector of [
       ".native-liquid-glass.dark .quick-liquid-shell[data-material='native']",
-      '.native-liquid-glass.native-material-window.dark .liquid-sidebar',
+      '.native-liquid-glass.native-material-window.dark .window-bar',
     ]) {
       const matching = rules.filter(rule => rule.selectors.includes(selector));
       expect(matching[0]?.declarations).toContain('background-color: hsl(var(--glass-surface) / 0.55)');

@@ -181,7 +181,7 @@
       {#each projects as project, index (project.key)}
         {@const selection = projectSelection(index)}
         {@const folderLabel = folderStateLabel(project.folder)}
-        <section class="rounded-xl border border-border bg-card" aria-label={project.display_name}>
+        <section class="surface" aria-label={project.display_name}>
           <header class="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-4 py-3">
             <Checkbox
               checked={selection.checked}
@@ -314,7 +314,7 @@
         <div class="space-y-2">
           <p class="text-meta font-semibold text-foreground">Project folders that are not on this Mac</p>
           <p class="text-meta text-muted-foreground">Choose where each project lives now, or import the sessions with the recorded folder.</p>
-          <ul class="divide-y divide-border rounded-lg border border-border">
+          <ul class="divide-y divide-border inset-surface">
             {#each missingProjects as project (project.original_cwd)}
               {@const chosen = sessions.remaps[project.original_cwd]}
               <li class="flex flex-wrap items-center gap-2 px-3 py-2">

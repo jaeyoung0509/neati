@@ -204,7 +204,7 @@
               {/if}
             </div>
 
-            <div class="mt-4 pt-3 border-t border-border/50 grid grid-cols-3 gap-2 text-caption text-muted-foreground font-mono">
+            <div class="mt-4 pt-3 border-t border-border/50 grid grid-cols-3 gap-2 text-caption text-muted-foreground tabular-nums">
               <div>Elapsed: <span class="text-foreground">{sessionDuration(session.elapsed_seconds)}</span></div>
               <div>CPU: <span class="text-foreground">{session.cpu_percent?.toFixed(1) ?? '0.0'}%</span></div>
               <div>Memory: <span class="text-foreground">{formatBytes(session.memory_bytes)}</span></div>

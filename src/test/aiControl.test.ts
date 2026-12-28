@@ -303,8 +303,8 @@ describe('AI Control Center Svelte component rendering', () => {
       path.resolve(process.cwd(), 'src/routes/dashboard/AiControlCenterView.svelte'),
       'utf-8'
     );
-    expect(source).toContain('aria-label="Budget period"');
-    expect(source).toContain('<option value="weekly">Weekly</option>');
+    expect(source).toContain('ariaLabel="Budget period"');
+    expect(source).toContain("{ value: 'weekly', label: 'Weekly' }");
   });
 
   it('renders overview metrics cards accurately', () => {

@@ -121,7 +121,6 @@
   <PageHeader
     title="Ports"
     subtitle="Inspect local development and testing ports, then release one verified listener at a time."
-    badge="TCP Listeners"
   >
     {#snippet actions()}
       <Button
@@ -147,7 +146,7 @@
         bind:value={searchQuery}
         placeholder="Search port, server, project…"
         aria-label="Search development server ports"
-        class="h-8 w-full rounded-lg border border-border bg-card pl-8 pr-7 text-meta text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+        class="h-8 w-full field pl-8 pr-7 text-meta"
       />
       {#if searchQuery}
         <button
@@ -179,44 +178,44 @@
   {/if}
 
   {#if filteredListeners.length > 0}
-    <div class="divide-y divide-border/60 overflow-hidden rounded-xl border border-border/80 bg-card/70">
+    <div class="divide-y divide-border/60 overflow-hidden surface">
       {#each filteredListeners as listener (listener.id)}
-        <div class="group flex flex-col justify-between gap-2.5 p-3 text-meta transition-colors hover:bg-secondary/30 @2xl:flex-row @2xl:items-center">
+        <div class="group flex flex-col justify-between gap-2.5 px-4 py-3 text-meta transition-colors hover:bg-secondary/30 @2xl:flex-row @2xl:items-center">
           <div class="flex min-w-0 items-center gap-3">
-            <div class="w-20 shrink-0 font-mono text-sm font-bold text-foreground">
-              {listener.port}<span class="ml-0.5 text-caption font-normal text-muted-foreground">/TCP</span>
+            <div class="w-16 shrink-0 text-body font-semibold tabular-nums text-foreground">
+              {listener.port}
             </div>
             <div class="min-w-0 space-y-0.5">
               <div class="flex flex-wrap items-center gap-2">
                 <span class="font-semibold text-foreground">{listener.server_name}</span>
                 {#if listener.project_name}
-                  <span class="max-w-full truncate rounded bg-secondary px-1.5 py-0.5 text-caption font-medium text-muted-foreground" title={listener.project_name}>{listener.project_name}</span>
+                  <span class="max-w-full truncate rounded-full bg-foreground/[0.06] px-2 py-0.5 text-caption font-medium text-muted-foreground" title={listener.project_name}>{listener.project_name}</span>
                 {/if}
-                <span class="font-mono text-meta text-muted-foreground">PID {listener.pid}</span>
+                <span class="tabular-nums text-meta text-muted-foreground">PID {listener.pid}</span>
               </div>
               {#if listener.working_directory}
-                <p class="truncate font-mono text-meta text-muted-foreground" title={listener.working_directory}>{listener.working_directory}</p>
+                <p class="truncate font-mono text-caption text-muted-foreground" title={listener.working_directory}>{listener.working_directory}</p>
               {/if}
             </div>
           </div>
 
           <div class="flex min-w-0 flex-wrap items-center justify-between gap-2 pt-1 @2xl:shrink-0 @2xl:justify-end @2xl:pt-0">
-            <div class="flex min-w-0 items-center gap-1.5 font-mono text-meta">
+            <div class="flex min-w-0 items-center gap-1.5 text-meta tabular-nums">
               <span class="truncate text-muted-foreground" title={listener.bind_address}>{listener.bind_address}</span>
               {#if listener.exposure === 'all_interfaces'}
-                <span class="inline-flex items-center gap-1 rounded border status-chip-warning px-1.5 py-0.5 text-meta font-medium text-warning" title="Exposed to all local and external network interfaces">
+                <span class="inline-flex items-center gap-1 rounded-full border status-chip-warning px-2 py-0.5 text-meta font-medium text-warning" title="Exposed to all local and external network interfaces">
                   <TriangleAlert size={10} /> All interfaces
                 </span>
               {:else if listener.exposure === 'network'}
-                <span class="inline-flex items-center gap-1 rounded border border-border bg-secondary px-1.5 py-0.5 text-meta font-medium text-foreground">
+                <span class="inline-flex items-center gap-1 rounded-full bg-foreground/[0.06] px-2 py-0.5 text-meta font-medium text-foreground">
                   <Globe size={10} /> Network
                 </span>
               {:else}
-                <span class="inline-flex items-center gap-1 rounded bg-secondary px-1.5 py-0.5 text-meta font-medium text-muted-foreground">Loopback</span>
+                <span class="inline-flex items-center gap-1 rounded-full bg-foreground/[0.06] px-2 py-0.5 text-meta font-medium text-muted-foreground">Loopback</span>
               {/if}
             </div>
-            <span class="w-14 shrink-0 text-right font-mono text-meta text-muted-foreground">{formatProcessAge(listener.started_at)}</span>
-            <div class="w-20 shrink-0 text-right">
+            <span class="w-16 shrink-0 whitespace-nowrap text-right tabular-nums text-meta text-muted-foreground">{formatProcessAge(listener.started_at)}</span>
+            <div class="flex w-28 shrink-0 justify-end">
               {#if listener.can_release}
                 <Button
                   id={releaseButtonId(listener)}
@@ -232,7 +231,7 @@
                   </LoadingActionContent>
                 </Button>
               {:else}
-                <span class="inline-flex cursor-help items-center gap-1 rounded bg-secondary/40 px-2 py-1 text-meta font-medium text-muted-foreground" title={listener.blocked_reason || 'Protected process cannot be released'}>
+                <span class="inline-flex cursor-help items-center gap-1 px-2 py-1 text-meta font-medium text-muted-foreground" title={listener.blocked_reason || 'Protected process cannot be released'}>
                   <ShieldCheck size={11} class="opacity-70" /> Protected
                 </span>
               {/if}
@@ -242,7 +241,7 @@
       {/each}
     </div>
   {:else if searchQuery.trim()}
-    <div class="space-y-2 rounded-xl border border-border/80 bg-card/70 p-8 text-center">
+    <div class="space-y-2 surface p-8 text-center">
       <p class="text-meta text-muted-foreground">No development servers matching "{searchQuery}"</p>
       <Button variant="ghost" size="sm" onclick={() => (searchQuery = '')} class="text-meta">Clear Search</Button>
     </div>
@@ -271,7 +270,7 @@
             </p>
           </div>
         </div>
-        <div class="rounded-lg border border-border/70 bg-secondary/40 px-3 py-2.5 text-meta leading-relaxed text-muted-foreground">Active browser tabs, hot module reload sessions, or in-flight HTTP requests to this server will stop. neati will check if the port is freed.</div>
+        <div class="inset-surface px-3 py-2.5 text-meta leading-relaxed text-muted-foreground">Active browser tabs, hot module reload sessions, or in-flight HTTP requests to this server will stop. neati will check if the port is freed.</div>
         <div class="flex justify-end gap-2 pt-1">
           <Button id="release-cancel" variant="ghost" size="sm" onclick={closeDialogs}>Cancel</Button>
           <Button variant="outline" size="sm" disabled={developmentPortsStore.releasingId !== null} onclick={handleReleaseNormally}>Release Normally</Button>

@@ -194,7 +194,7 @@
             {awakeStore.readError ?? 'The current session could not be read.'} neati tries again while this page is open.
           {:else if awakeState.is_active}
             {#if remaining}
-              Manual session · <strong class="text-foreground font-mono">{remaining}</strong> · {awakeState.behavior === 'keep_display_awake' ? 'Display stays awake.' : 'Display may sleep.'}
+              Manual session · <strong class="text-foreground tabular-nums">{remaining}</strong> · {awakeState.behavior === 'keep_display_awake' ? 'Display stays awake.' : 'Display may sleep.'}
             {:else if awakeState.trigger === 'manual'}
               Manual indefinite session active · {awakeState.behavior === 'keep_display_awake' ? 'Display stays awake.' : 'Display may sleep.'}
             {:else if activeRule}
@@ -226,7 +226,7 @@
   <AwakeManualDurations />
 
   {#if rules.length > 0 && rules.every((rule) => !rule.enabled)}
-    <Card class="p-4 status-panel-ai space-y-3">
+    <Card class="p-4">
       <div class="flex items-start gap-3">
         <div class="h-8 w-8 rounded-lg bg-ai/10 text-ai flex items-center justify-center shrink-0 mt-0.5">
           <AlertCircle size={16} aria-hidden="true" />
@@ -259,7 +259,7 @@
     </div>
 
     {#if typedRules.length === 0}
-      <Card class="p-7 text-center space-y-3 bg-card/40 border-dashed">
+      <Card class="p-7 text-center space-y-3 ">
         <div class="h-10 w-10 rounded-full bg-ai/10 text-ai flex items-center justify-center mx-auto">
           <AppWindow size={20} aria-hidden="true" />
         </div>

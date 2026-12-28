@@ -17,9 +17,14 @@
   interface Props {
     categoryResult: CategoryResult;
     onSelectCategory?: (category: CategoryResult) => void;
+    /** The part this row has in the share bar, as its `share-*` class. */
+    tone?: string;
+    /** Another part of the share bar is being pointed at. */
+    dimmed?: boolean;
+    onhover?: (hovering: boolean) => void;
   }
 
-  let { categoryResult, onSelectCategory }: Props = $props();
+  let { categoryResult, onSelectCategory, tone, dimmed = false, onhover }: Props = $props();
 
   const icons = {
     ai: Bot,
@@ -52,7 +57,12 @@
   }
 </script>
 
-<div class="category-row group transition-ui hover:bg-accent/40">
+<div
+  class="category-row group transition-ui hover:bg-foreground/[0.03] {dimmed ? 'opacity-50' : ''}"
+  role="presentation"
+  onmouseenter={() => onhover?.(true)}
+  onmouseleave={() => onhover?.(false)}
+>
   <div
     data-category-card-layout="stable"
     class="flex min-w-0 items-center gap-3"
@@ -84,19 +94,13 @@
       aria-label={`Open ${categoryResult.display_name} category`}
       onclick={() => onSelectCategory?.(categoryResult)}
     >
-    <div
-      class="shrink-0 h-9 w-9 rounded-lg flex items-center justify-center text-foreground transition-ui {allSelected
-        ? 'bg-accent'
-        : 'bg-secondary'}"
-    >
-      <Icon size={18} aria-hidden="true" />
-    </div>
+    <span class="share-tile {tone ?? 'share-off'}" aria-hidden="true"><Icon size={16} strokeWidth={1.75} /></span>
 
     <div data-region="identity" class="min-w-0 flex-1">
-      <h3 class="text-body font-medium leading-5 text-foreground tracking-tight break-normal [overflow-wrap:normal]">
+      <h3 class="text-body font-semibold leading-5 text-foreground tracking-tight break-normal [overflow-wrap:normal]">
         {categoryResult.display_name}
       </h3>
-      <p data-region="metadata" class="mt-0.5 text-meta text-muted-foreground">
+      <p data-region="metadata" class="text-meta text-muted-foreground">
         {presented.length} {presented.length === 1 ? 'item' : 'items'}
         {#if availability.running > 0} · {formatBytes(availability.running)} requires idle apps{/if}
         {#if availability.review > 0} · {formatBytes(availability.review)} needs review{/if}
@@ -127,9 +131,6 @@
 </div>
 
 <style>
-  .category-detail { min-height: 44px; padding: 4px; scroll-margin-block: 16px 112px; }
-  .category-amount { width: 112px; }
-  @container (max-width: 560px) {
-    .category-amount { width: 96px; }
-  }
+  .category-detail { min-height: 48px; padding: 2px 4px; scroll-margin-block: 16px 112px; }
+  .category-amount { width: 96px; }
 </style>

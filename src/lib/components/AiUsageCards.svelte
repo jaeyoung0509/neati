@@ -54,7 +54,8 @@
         {#if loading}
           <span class="inline-flex h-5 shrink-0 items-center gap-1.5 text-caption text-muted-foreground"><LoadingIndicator size="xs" class="text-primary" />Loading</span>
         {:else}
-          <span class="shrink-0 text-caption px-2 py-0.5 rounded-md border {provider.connected ? 'status-chip-success text-success' : provider.support === 'local' ? 'status-chip-ai text-ai' : 'border-border text-muted-foreground'}">
+          <span class="shrink-0 inline-flex items-center gap-1.5 text-caption text-muted-foreground">
+            {#if provider.connected}<i class="h-1.5 w-1.5 rounded-full bg-success" aria-hidden="true"></i>{/if}
             {provider.collection_status && provider.collection_status !== 'fresh'
               ? provider.collection_status === 'signed_out' ? 'Sign-in required' : 'Usage unavailable'
               : provider.connected ? 'Connected' : provider.support === 'manual' ? 'Manual' : 'Available'}
@@ -98,9 +99,9 @@
                 </span>
               </div>
               {#if hasReading}
-                <ProgressBar value={usageWindow.used_percent!} height="h-1.5" color={usageWindow.used_percent! >= 100 ? 'bg-warning' : 'bg-primary'} />
+                <ProgressBar value={usageWindow.used_percent!} height="h-2.5" color={usageWindow.used_percent! >= 100 ? 'bg-warning' : 'bg-primary'} />
               {:else}
-                <div class="meter-track h-1.5 rounded-full" aria-hidden="true"></div>
+                <div class="meter-track h-2.5 rounded-full" aria-hidden="true"></div>
               {/if}
               {#if usageWindow.resets_at}
                 <p class="text-right text-caption text-muted-foreground" title={formatResetDate(usageWindow.resets_at)}>

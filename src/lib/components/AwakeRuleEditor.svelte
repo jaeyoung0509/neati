@@ -170,7 +170,7 @@
             <FolderOpen size={15} class="shrink-0 text-muted-foreground" aria-hidden="true" />
           </button>
           {#if newApplication}
-            <div class="rounded-lg border border-border/70 bg-secondary/30 px-3 py-2 text-caption text-muted-foreground">
+            <div class="inset-surface px-3 py-2 text-caption text-muted-foreground">
               <div class="flex items-center justify-between gap-3"><span class="font-medium text-foreground">{newApplication.display_name}</span><span class="text-success">Verified picker identity</span></div>
               <p class="mt-1 truncate" title={newApplication.path}>{newApplication.path}</p>
             </div>
@@ -184,7 +184,7 @@
             {#each AWAKE_AGENT_OPTIONS as agent}
               {@const selected = selectedAgents.includes(agent.id)}
               <button type="button" aria-pressed={selected} onclick={() => (selectedAgents = toggleAwakeAgent(selectedAgents, agent.id))} class="flex items-center gap-2 rounded-lg border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring {selected ? 'status-chip-ai text-foreground' : 'border-border/70 text-muted-foreground hover:bg-secondary/50'}">
-                <span class="flex h-4 w-4 items-center justify-center rounded border {selected ? 'border-ai bg-ai text-white' : 'border-border'}" aria-hidden="true">{#if selected}<Check size={11} />{/if}</span>
+                <span class="flex h-4 w-4 items-center justify-center rounded border {selected ? 'border-control bg-control text-control-foreground' : 'border-border'}" aria-hidden="true">{#if selected}<Check size={11} />{/if}</span>
                 <span class="min-w-0"><span class="block text-meta font-medium">{agent.label}</span><span class="block text-caption text-muted-foreground">{agent.hint}</span></span>
               </button>
             {/each}
@@ -231,7 +231,7 @@
         </fieldset>
 
         {#if newApplication}
-          <div class="rounded-lg border border-border/70 bg-secondary/25 p-3" aria-live="polite">
+          <div class="inset-surface p-3" aria-live="polite">
             <p class="text-caption font-semibold tracking-normal text-muted-foreground">Before saving</p>
             <p class="mt-1 text-meta leading-relaxed text-foreground">{awakeRuleSummary({ id: 'preview', app_name: newApplication.display_name, executable_pattern: newApplication.executable_name, requires_process_pattern: null, application: newApplication, agent_ids: selectedAgents, behavior: newBehavior, power_condition: newPowerCondition, enabled: false })}</p>
             <p class="mt-1 text-caption text-warning">New rules are saved off. Turn the rule on after reviewing it.</p>
@@ -241,9 +241,9 @@
     {:else}
       <div class="space-y-4 pt-5">
         <div class="rounded-lg border status-panel-warning p-3 text-meta text-muted-foreground">Legacy matching may inspect process name, executable path, and command line. Keep this path for older/custom workflows; typed app rules are safer for known agents.</div>
-        <div class="space-y-1.5"><label for="legacy-app-name" class="text-meta font-medium text-muted-foreground">Rule name</label><input id="legacy-app-name" type="text" bind:value={newAppName} placeholder="e.g. Blender render" class="h-9 w-full rounded-lg border border-border bg-background px-3 text-meta text-foreground focus:outline-none focus:ring-1 focus:ring-ring" /></div>
-        <div class="space-y-1.5"><label for="legacy-primary" class="text-meta font-medium text-muted-foreground">Executable fragments</label><input id="legacy-primary" type="text" bind:value={newExecutable} placeholder="custom process fragment" class="h-9 w-full rounded-lg border border-border bg-background px-3 font-mono text-meta text-foreground focus:outline-none focus:ring-1 focus:ring-ring" /></div>
-        <div class="space-y-1.5"><label for="legacy-required" class="text-meta font-medium text-muted-foreground">Also require process (optional)</label><input id="legacy-required" type="text" bind:value={newRequiresPattern} placeholder="secondary fragment or pipe-separated OR values" class="h-9 w-full rounded-lg border border-border bg-background px-3 font-mono text-meta text-foreground focus:outline-none focus:ring-1 focus:ring-ring" /></div>
+        <div class="space-y-1.5"><label for="legacy-app-name" class="text-meta font-medium text-muted-foreground">Rule name</label><input id="legacy-app-name" type="text" bind:value={newAppName} placeholder="e.g. Blender render" class="h-9 w-full field px-3 text-meta" /></div>
+        <div class="space-y-1.5"><label for="legacy-primary" class="text-meta font-medium text-muted-foreground">Executable fragments</label><input id="legacy-primary" type="text" bind:value={newExecutable} placeholder="custom process fragment" class="h-9 w-full field px-3 font-mono text-meta" /></div>
+        <div class="space-y-1.5"><label for="legacy-required" class="text-meta font-medium text-muted-foreground">Also require process (optional)</label><input id="legacy-required" type="text" bind:value={newRequiresPattern} placeholder="secondary fragment or pipe-separated OR values" class="h-9 w-full field px-3 font-mono text-meta" /></div>
         <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <label class="flex cursor-pointer gap-2 rounded-lg border border-border/70 p-3"><input type="radio" name="legacy-power" value="ac_power_only" bind:group={newPowerCondition} class="mt-0.5 accent-control" /><span class="text-meta">Plugged in only</span></label>
           <label class="flex cursor-pointer gap-2 rounded-lg border border-border/70 p-3"><input type="radio" name="legacy-power" value="always" bind:group={newPowerCondition} class="mt-0.5 accent-warning" /><span class="text-meta">AC or battery</span></label>

@@ -183,12 +183,12 @@
       onAction={() => void platformCapabilitiesStore.load(true)}
     />
   {:else if platformCapabilitiesStore.feature('installed_apps') && !isInstalledAppsInspectable}
-    <div class="rounded-xl border border-border bg-secondary/40 p-3 space-y-1.5 text-meta text-muted-foreground">
+    <div class="inset-surface p-3 space-y-1.5 text-meta text-muted-foreground">
       <p class="font-medium text-foreground">Applications unavailable</p>
       <p>{installedAppsReason}</p>
     </div>
   {:else if platformCapabilitiesStore.feature('app_uninstall') && !isUninstallAvailable}
-    <div class="rounded-xl border border-border bg-secondary/40 p-3 space-y-1.5 text-meta text-muted-foreground">
+    <div class="inset-surface p-3 space-y-1.5 text-meta text-muted-foreground">
       <p class="font-medium text-foreground">Uninstallation unavailable</p>
       <p>{uninstallReason}</p>
     </div>
@@ -241,7 +241,7 @@
           bind:value={query}
           placeholder="Search applications"
           aria-label="Search applications"
-          class="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring w-full h-8 rounded-lg border border-border bg-background pl-8 pr-3 text-meta outline-none focus:border-ring"
+          class="focus-visible:outline-none w-full h-8 field pl-8 pr-3 text-meta outline-none"
         />
       </div>
 
@@ -299,7 +299,7 @@
                         <span class="px-1.5 py-0.5 rounded text-micro bg-warning/10 text-warning border border-warning/20">Running</span>
                       {/if}
                     </div>
-                    <div class="text-caption text-muted-foreground font-mono truncate mt-0.5">
+                    <div class="text-caption text-muted-foreground tabular-nums truncate mt-0.5">
                       {observedSize(app.allocated_size, app.size_quality)}
                       {app.version ? ` · ${app.version}` : ''}
                     </div>
@@ -440,7 +440,7 @@
                   Only high-confidence exact bundle matches are selected by default.
                 </p>
               </div>
-              <span class="shrink-0 whitespace-nowrap text-caption text-muted-foreground font-mono">
+              <span class="shrink-0 whitespace-nowrap text-caption text-muted-foreground tabular-nums">
                 {review.selectedRelatedIds.length} selected
               </span>
             </div>
@@ -452,7 +452,7 @@
             {:else}
               <div class="space-y-2">
                 {#each review.inspection.related_items as item (item.id)}
-                  <label class="block p-3 rounded-lg border border-border/70 bg-secondary/15 cursor-pointer hover:bg-secondary/30">
+                  <label class="block p-3 inset-surface cursor-pointer hover:bg-secondary/30">
                     <div class="flex items-start gap-3">
                       <input
                         type="checkbox"
@@ -474,7 +474,7 @@
                         <p class="text-caption text-muted-foreground font-mono break-all mt-1">{item.display_path}</p>
                         <p class="text-caption text-muted-foreground mt-1">{item.evidence}</p>
                       </div>
-                      <span class="text-caption font-mono shrink-0">
+                      <span class="text-caption tabular-nums shrink-0">
                         {observedSize(item.allocated_size, item.quality)}
                       </span>
                     </div>

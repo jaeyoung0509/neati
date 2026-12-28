@@ -184,7 +184,7 @@
     <!-- After the row's actions, so the summary's first control stays its action. -->
     <button
       type="button"
-      class="quick-project-folders-hint mt-1 inline-flex min-h-7 items-center rounded text-left text-caption text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      class="quick-project-folders-hint mt-1 inline-flex min-h-7 items-center rounded text-left text-caption text-primary underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       onclick={() => onOpenRoute('developer_artifacts')}
     >Add your projects folder to clean build output</button>
   {/if}

@@ -137,7 +137,7 @@
     role="tablist"
     aria-orientation="horizontal"
     aria-label="AI Activity sections"
-    class="inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-lg border border-border bg-card p-1"
+    class="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-full bg-foreground/[0.06] p-[3px]"
   >
     {#each AI_ACTIVITY_TAB_ORDER as tab}
       {@const isSelected = visibleSubTab === tab}
@@ -148,9 +148,9 @@
         aria-selected={isSelected}
         aria-controls={panelId(tab)}
         tabindex={isSelected ? 0 : -1}
-        class="h-7 shrink-0 rounded-md px-3 text-meta font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring {isSelected
-          ? 'bg-accent font-semibold text-foreground'
-          : 'text-muted-foreground hover:bg-secondary hover:text-foreground'}"
+        class="h-7 shrink-0 rounded-full px-3 text-meta font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring {isSelected
+          ? 'bg-card text-foreground shadow-sm dark:bg-foreground/10'
+          : 'text-muted-foreground hover:text-foreground'}"
         onclick={() => selectSubTab(tab)}
         onkeydown={(event) => handleTabKeydown(event, tab)}
       >

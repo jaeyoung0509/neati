@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Select from '../../lib/components/Select.svelte';
   import { onMount } from 'svelte';
   import type { LargeFileFilter } from '../../lib/models/types';
   import LoadingActionContent from '../../lib/components/LoadingActionContent.svelte';
@@ -91,7 +92,7 @@
           <div class="text-meta font-medium mb-2">Folders</div>
           <div class="flex flex-wrap gap-2">
             {#each LARGE_FILE_ROOTS as root}
-              <label class="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-border/70 bg-secondary/20 text-meta cursor-pointer hover:bg-secondary/40">
+              <label class="inline-flex items-center gap-2 px-3 py-2 inset-surface text-meta cursor-pointer hover:bg-secondary/40">
                 <input
                   type="checkbox"
                   checked={selectedRoots.includes(root.id)}
@@ -107,36 +108,24 @@
 
         <div class="flex flex-wrap items-center gap-3">
           <label for="large-file-filter" class="text-meta font-medium">File type</label>
-          <select
+          <Select
             id="large-file-filter"
             value={scanFilter}
-            onchange={(event) => changeScanFilter((event.currentTarget as HTMLSelectElement).value as LargeFileFilter)}
+            onchange={changeScanFilter}
             disabled={review.busy}
-            class="h-8 rounded-lg border border-border bg-background px-2.5 text-meta"
-          >
-            <option value="all">All large files</option>
-            <option value="installers">Installers &amp; disk images</option>
-          </select>
+            options={[
+              { value: 'all', label: 'All large files' },
+              { value: 'installers', label: 'Installers & disk images' },
+            ] satisfies { value: LargeFileFilter; label: string }[]}
+          />
           <label for="large-file-threshold" class="text-meta font-medium">Minimum size</label>
-          <select
+          <Select
             id="large-file-threshold"
             bind:value={thresholdMb}
             disabled={review.busy}
-            class="h-8 rounded-lg border border-border bg-background px-2.5 text-meta"
-          >
-            {#if scanFilter === 'installers'}
-              <option value={10}>10 MB</option>
-              <option value={50}>50 MB</option>
-              <option value={100}>100 MB</option>
-              <option value={500}>500 MB</option>
-            {:else}
-              <option value={100}>100 MB</option>
-              <option value={500}>500 MB</option>
-            {/if}
-            <option value={1024}>1 GB</option>
-            <option value={2048}>2 GB</option>
-            <option value={5120}>5 GB</option>
-          </select>
+            options={(scanFilter === 'installers' ? [10, 50, 100, 500, 1024, 2048, 5120] : [100, 500, 1024, 2048, 5120])
+              .map((mb) => ({ value: mb, label: mb < 1024 ? `${mb} MB` : `${mb / 1024} GB` }))}
+          />
           <span class="text-meta text-muted-foreground">
             Smallest size: {scanFilter === 'installers' ? '10 MB' : '100 MB'}
           </span>
@@ -169,7 +158,7 @@
     {#if review.isScanning}
       <div class="pt-3 border-t border-border/60 flex flex-wrap items-center justify-between gap-2 text-meta text-muted-foreground">
         <span>Scanning {review.activeRoot || 'selected folders'}…</span>
-        <span class="font-mono">{review.entriesScanned.toLocaleString()} entries · {review.matchesFound} matches</span>
+        <span class="tabular-nums">{review.entriesScanned.toLocaleString()} entries · {review.matchesFound} matches</span>
       </div>
     {/if}
   </Card>
@@ -271,7 +260,7 @@
                 aria-label={`Select ${item.name}`}
                 class="accent-control shrink-0"
               />
-              <div class="h-9 w-9 rounded-lg bg-secondary/60 border border-border/60 flex items-center justify-center shrink-0">
+              <div class="h-8 w-8 rounded-lg bg-foreground/[0.05] flex items-center justify-center shrink-0">
                 <FileSearch size={16} class="text-muted-foreground" />
               </div>
               <div class="min-w-0 flex-1">

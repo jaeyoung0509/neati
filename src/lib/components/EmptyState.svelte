@@ -21,10 +21,10 @@
   }: Props = $props();
 </script>
 
-<div class="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border bg-secondary p-8 text-center {className}">
+<div class="flex flex-col items-center justify-center gap-3 surface p-8 text-center {className}">
   {#if Icon}
-    <div class="h-10 w-10 rounded-full border border-border bg-card flex items-center justify-center text-muted-foreground">
-      <Icon size={20} aria-hidden="true" />
+    <div class="h-10 w-10 rounded-full bg-foreground/[0.06] flex items-center justify-center text-muted-foreground">
+      <Icon size={18} aria-hidden="true" />
     </div>
   {/if}
   <div class="max-w-sm space-y-1">

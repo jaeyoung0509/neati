@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Select from './Select.svelte';
   import { onMount } from 'svelte';
   import type { AiProfileTool, AiToolProfile, AiToolProfileSuggestion } from '../models/types';
   import { settingsStore } from '../stores/settings.svelte';
@@ -62,7 +63,7 @@
   </p>
 
   {#if profiles.length > 0}
-    <ul class="divide-y divide-border rounded-xl border border-border">
+    <ul class="divide-y divide-border inset-surface">
       {#each profiles as profile (profile.tool + ':' + profile.path)}
         <li class="flex items-center justify-between gap-3 px-3 py-2">
           <div class="min-w-0">
@@ -76,7 +77,7 @@
   {/if}
 
   {#if openSuggestions.length > 0 && !atLimit}
-    <div class="space-y-2 rounded-xl border border-border bg-secondary p-3">
+    <div class="space-y-2 inset-surface p-3">
       <div class="font-medium text-foreground">Folders that look like another profile</div>
       <ul class="space-y-1">
         {#each openSuggestions as suggestion (suggestion.tool + ':' + suggestion.path)}
@@ -91,12 +92,10 @@
   {/if}
 
   <form class="flex flex-wrap items-end gap-2" onsubmit={(event) => { event.preventDefault(); void add({ tool, path }); }}>
-    <label class="space-y-1">
-      <span class="block text-muted-foreground">Tool</span>
-      <select bind:value={tool} disabled={busy || atLimit} class="h-8 rounded-md border border-border-strong bg-card px-2 text-meta text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-        {#each AI_PROFILE_TOOLS as option (option.id)}<option value={option.id}>{option.label}</option>{/each}
-      </select>
-    </label>
+    <div class="space-y-1">
+      <label class="block text-muted-foreground" for={id + '-tool'}>Tool</label>
+      <Select id={id + '-tool'} bind:value={tool} disabled={busy || atLimit} options={AI_PROFILE_TOOLS.map((option) => ({ value: option.id, label: option.label }))} />
+    </div>
     <label class="min-w-0 flex-1 space-y-1" for={id + '-path'}>
       <span class="block text-muted-foreground">Profile folder (full path)</span>
       <input
@@ -107,7 +106,7 @@
         placeholder="/Users/you/.claude-work"
         autocomplete="off"
         spellcheck="false"
-        class="h-8 w-full rounded-md border border-border-strong bg-card px-2 font-mono text-meta text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        class="h-8 w-full field px-2 font-mono text-meta"
       />
     </label>
     <Button type="submit" size="sm" disabled={busy || atLimit || path.trim().length === 0}>{busy ? 'Saving…' : 'Add profile'}</Button>

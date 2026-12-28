@@ -136,7 +136,7 @@
             </div>
 
             {#if project.sessions.length > 0}
-              <div class="mt-4 divide-y divide-border/50 rounded-lg border border-border/60 bg-background/40">
+              <div class="mt-4 divide-y divide-border/50 inset-surface">
                 {#each project.sessions as session (session.id)}
                   {@const status = statusBadge(session.status)}
                   {@const evidence = evidenceBadge(session.evidence)}

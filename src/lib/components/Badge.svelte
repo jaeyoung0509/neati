@@ -16,16 +16,16 @@
   const variantStyles = {
     default: 'bg-primary text-primary-foreground',
     secondary: 'bg-secondary text-secondary-foreground',
-    outline: 'border border-border-strong text-foreground',
-    success: 'status-chip-success text-success border',
-    warning: 'status-chip-warning text-warning border',
-    destructive: 'status-chip-destructive text-destructive border',
-    ai: 'status-chip-ai text-ai border',
+    outline: 'bg-foreground/[0.06] text-muted-foreground',
+    success: 'status-chip-success text-success',
+    warning: 'status-chip-warning text-warning',
+    destructive: 'status-chip-destructive text-destructive',
+    ai: 'status-chip-ai text-ai',
   };
 </script>
 
 <span
-  class="inline-flex shrink-0 items-center whitespace-nowrap px-2 py-0.5 rounded-full text-caption font-medium tracking-tight {variantStyles[
+  class="inline-flex shrink-0 items-center whitespace-nowrap px-2 py-0.5 rounded-full text-caption font-medium {variantStyles[
     variant
   ]} {className}"
 >

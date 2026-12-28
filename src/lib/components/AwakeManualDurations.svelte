@@ -34,17 +34,17 @@
 </script>
 
 <section class="space-y-3" aria-labelledby="manual-heading">
-  <div class="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+  <div class="flex flex-col gap-3 @2xl:flex-row @2xl:items-end @2xl:justify-between">
     <div>
-      <h2 id="manual-heading" class="text-sm font-semibold tracking-tight text-foreground">Quick Manual Duration</h2>
+      <h2 id="manual-heading" class="text-sm font-semibold tracking-tight text-foreground">Keep awake for</h2>
       <p class="text-meta text-muted-foreground mt-0.5">Temporarily keep the computer awake regardless of automatic rules.</p>
     </div>
-    <div class="flex items-center gap-1.5 p-1 rounded-lg bg-card/80 border border-border/70 text-meta" role="group" aria-label="Manual sleep behavior">
+    <div class="flex items-center gap-0.5 self-start rounded-full bg-foreground/[0.06] p-[3px] text-meta" role="group" aria-label="Manual sleep behavior">
       <button
         type="button"
         aria-pressed={manualBehavior === 'prevent_system_sleep'}
         onclick={() => (manualBehavior = 'prevent_system_sleep')}
-        class="px-2.5 py-1 rounded text-meta font-medium transition-colors {manualBehavior === 'prevent_system_sleep' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}"
+        class="h-7 px-3 rounded-full text-meta font-medium transition-colors {manualBehavior === 'prevent_system_sleep' ? 'bg-card text-foreground shadow-sm dark:bg-foreground/10' : 'text-muted-foreground hover:text-foreground'}"
         title="Work continues while you are away; the display may turn off"
       >
         Computer awake
@@ -53,7 +53,7 @@
         type="button"
         aria-pressed={manualBehavior === 'keep_display_awake'}
         onclick={() => (manualBehavior = 'keep_display_awake')}
-        class="px-2.5 py-1 rounded text-meta font-medium transition-colors {manualBehavior === 'keep_display_awake' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}"
+        class="h-7 px-3 rounded-full text-meta font-medium transition-colors {manualBehavior === 'keep_display_awake' ? 'bg-card text-foreground shadow-sm dark:bg-foreground/10' : 'text-muted-foreground hover:text-foreground'}"
         title="Keeps both the computer and display awake while idle"
       >
         Computer + display
@@ -61,14 +61,14 @@
     </div>
   </div>
 
-  <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+  <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
     {#each DURATIONS as duration (duration.label)}
       {@const starting = isStarting(duration.minutes)}
-      <Button variant="outline" size="md" onclick={() => start(duration.minutes)} disabled={locked} aria-busy={starting} class="flex-col h-auto py-3 text-meta gap-1">
+      <Button variant="outline" size="md" onclick={() => start(duration.minutes)} disabled={locked} aria-busy={starting} class="h-10 gap-2 text-meta">
         {#if duration.minutes === null}
-          <Moon size={16} class="text-warning" aria-hidden="true" />
+          <Moon size={14} class="text-warning" aria-hidden="true" />
         {:else}
-          <Clock size={16} class="text-muted-foreground" aria-hidden="true" />
+          <Clock size={14} class="text-muted-foreground" aria-hidden="true" />
         {/if}
         <span class="font-medium text-foreground">
           <LoadingActionContent busy={starting} busyLabel="Starting…">{duration.label}</LoadingActionContent>

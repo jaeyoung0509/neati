@@ -50,7 +50,7 @@
 <div
   role="group"
   aria-label="Cleanup selection and actions"
-  class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-border bg-card py-3 pl-5 pr-3 {className}"
+  class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 {className}"
 >
   <div class="min-w-0">
   <div class="flex flex-wrap items-center gap-2">
@@ -113,7 +113,7 @@
     </span>
 
     {#if safeBytes > 0 || rebuildBytes > 0 || manualCount > 0}
-      <span class="inline-flex items-center gap-1.5 text-meta font-mono">
+      <span class="inline-flex items-center gap-1.5 text-meta tabular-nums">
         {#if safeBytes > 0}
           <span class="text-success">✓ <ByteValue bytes={safeBytes} /> Safe</span>
         {/if}
@@ -140,13 +140,13 @@
     {#if onAction}
       <Button
         variant={rebuildBytes > 0 ? "secondary" : "primary"}
-        size="sm"
+        size="md"
         disabled={isActionDisabled || isActionLoading || selectedCount === 0 || manualCount > 0}
         title={manualCount > 0 ? "These items need a separate action" : undefined}
         onclick={onAction}
         class="gap-1.5"
       >
-        <Trash2 size={13} />
+        <Trash2 size={14} />
         <span>{isActionLoading ? "Working…" : actionLabel}</span>
       </Button>
     {/if}

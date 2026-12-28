@@ -81,7 +81,7 @@
     <div class="min-w-0">
       <div class="flex flex-wrap items-center gap-2 text-sm font-semibold">
         {title}
-        <span class="rounded border px-1.5 py-0.5 font-mono text-caption {chip}">{formatCountdown(remainingSecs)}</span>
+        <span class="rounded-full border px-2 py-0.5 tabular-nums text-caption {chip}">{formatCountdown(remainingSecs)}</span>
       </div>
       <p class="mt-1 text-meta text-muted-foreground">{summary}</p>
     </div>

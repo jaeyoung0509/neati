@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { render } from 'svelte/server';
 import Dashboard from '../routes/dashboard/Dashboard.svelte';
@@ -9,6 +9,13 @@ import { platformContextStore } from '../lib/stores/platformContext.svelte';
 import { goldenCapabilitiesByPlatform } from '../lib/models/platformCapabilities';
 import { mockApi } from '../lib/api/mock';
 import { MAX_PRIMARY_TABS, SECTIONS, dashboardNavigationOwner, initialDashboardRoute, moreSectionRoutes, sectionEntryRoute, sectionForRoute, sectionTabForRoute, visibleSectionRoutes } from '../lib/utils/dashboardNavigation';
+
+/** What the shell hands the More menu: its list opens in a portal, so it is not in the server markup. */
+const more = vi.hoisted(() => ({ items: [] as { label: string; hint?: string; badge?: string; disabled?: boolean; title?: string }[] }));
+vi.mock('../lib/components/SectionMoreMenu.svelte', async (importOriginal) => {
+  const { default: Menu } = await importOriginal<{ default: (renderer: unknown, props: { items: typeof more.items }) => void }>();
+  return { default: (renderer: unknown, props: { items: typeof more.items }) => { more.items = props.items; Menu(renderer, props); } };
+});
 
 beforeEach(() => {
   scanStore.lastScan = {
@@ -63,14 +70,12 @@ afterEach(() => {
   platformContextStore.reset();
 });
 
-describe('Dashboard sidebar affordances', () => {
-  it('keeps the collapse control labelled and the Storage status visually quiet', () => {
+describe('Dashboard navigation affordances', () => {
+  it('states what Clean can remove beside its section, quietly (#579)', () => {
     const rendered = render(Dashboard);
 
-    expect(rendered.body).toContain('aria-label="Collapse sidebar"');
-    expect(rendered.body).toContain('title="Collapse sidebar"');
-    expect(rendered.body).toContain('rounded-md border border-transparent');
-    expect(rendered.body).toContain('text-caption font-medium tabular-nums text-primary');
+    expect(rendered.body).not.toContain('Collapse sidebar');
+    expect(rendered.body).toMatch(/<header[^>]*class="window-bar/);
     expect(rendered.body).toContain('14 MB');
   });
 
@@ -95,14 +100,6 @@ describe('Dashboard sidebar affordances', () => {
     }
     expect(rendered.body).not.toContain('data-navigation-parent');
     expect(rendered.body).not.toContain('>Tools</div>');
-  });
-
-  it('keeps every sidebar icon and word mounted while collapsing, so only width and opacity move (#568)', () => {
-    const source = readFileSync(new URL('../routes/dashboard/Dashboard.svelte', import.meta.url), 'utf8');
-    const sidebar = source.slice(source.indexOf('<aside'), source.indexOf('</aside>'));
-    expect(sidebar).toContain('transition-[width] duration-normal');
-    expect(sidebar).not.toMatch(/justify-center px-0|\{#if !sidebarCollapsed\}/);
-    expect(sidebar.match(/\{sidebarWord\}/g)?.length).toBeGreaterThanOrEqual(7);
   });
 
   it('titles the open view with the name its section tab uses', () => {
@@ -146,14 +143,11 @@ describe('Dashboard sidebar affordances', () => {
     for (const label of ['Large Files', 'Apps', 'Containers', 'Models', 'Disks']) {
       expect(tablist).not.toContain(`>${label}</span>`);
     }
-    const more = rendered.body.split('<ul')[1]?.split('</ul>')[0] ?? '';
     expect(rendered.body).toContain('aria-label="More Clean views"');
-    for (const label of ['Large Files', 'Apps', 'Containers', 'Models']) {
-      expect(more).toContain(`>${label}</span>`);
-    }
+    expect(more.items.map((item) => item.label)).toEqual(['Large Files', 'Apps', 'Containers', 'Models']);
     // A noun alone does not say what the view is for (#548).
-    expect(more).toContain('Docker images, volumes and build cache');
-    expect(more.match(/>\s*Beta\s*</g)).toHaveLength(2);
+    expect(more.items.find((item) => item.label === 'Containers')?.hint).toBe('Docker images, volumes and build cache');
+    expect(more.items.filter((item) => item.badge === 'Beta')).toHaveLength(2);
   });
 });
 
@@ -175,21 +169,16 @@ describe('Cleanup-first navigation', () => {
 
   it('closes the Apps tab only when installed apps cannot be inspected', () => {
     // Apps lives in the Clean section's More menu (#519).
-    const appsTab = (body: string) => body.match(/<button[^>]*>(?:(?!<\/button>).)*>Apps<\/span>/s)?.[0] ?? '';
+    const appsTab = () => { more.items = []; void render(Dashboard).body; return more.items.find((item) => item.label === 'Apps'); };
     platformCapabilitiesStore.capabilities = {
       ...goldenCapabilitiesByPlatform.macos,
       installed_apps: { status: 'unavailable', reason: 'Application inventory is not supported here.' },
     };
-    const closed = appsTab(render(Dashboard).body);
-    expect(closed).toMatch(/\sdisabled(=|\s|>)/);
-    expect(closed).toContain('Application inventory is not supported here.');
+    expect(appsTab()).toMatchObject({ disabled: true, title: 'Application inventory is not supported here.' });
 
     for (const installed_apps of [{ status: 'available' as const }, { status: 'read_only' as const, reason: 'Inspection only' }]) {
       platformCapabilitiesStore.capabilities = { ...goldenCapabilitiesByPlatform.macos, installed_apps };
-      const open = appsTab(render(Dashboard).body);
-      expect(open).toContain('>Apps</span>');
-      // The attribute, not the `disabled:` styling variants in the class list.
-      expect(open).not.toMatch(/\sdisabled(=|\s|>)/);
+      expect(appsTab()).toMatchObject({ disabled: false });
     }
   });
 
@@ -281,14 +270,13 @@ describe('Cleanup-first navigation', () => {
 });
 
 describe('Dashboard platform chrome', () => {
-  it('reserves the overlay top band only when the backend reports one', async () => {
+  it('reserves room for the window controls only when the backend reports one', async () => {
     platformCapabilitiesStore.capabilities = goldenCapabilitiesByPlatform.macos;
 
     platformContextStore.context = await mockApi.getPlatformContext();
     const overlay = render(Dashboard);
-    expect(overlay.body).toContain('titlebar-drag-region absolute top-0 left-0 right-0 h-7 z-30');
-    expect(overlay.body).toContain('pt-9');
-    expect(overlay.body).toContain('pt-7');
+    // The window bar drags the window and clears the traffic lights.
+    expect(overlay.body).toMatch(/<header[^>]*titlebar-drag-region pl-22/);
 
     platformContextStore.context = {
       ...(await mockApi.getPlatformContext()),
@@ -297,10 +285,9 @@ describe('Dashboard platform chrome', () => {
       native_caption_bar: true,
     };
     const nativeCaption = render(Dashboard);
-    // A native caption bar must neither reserve the band nor expose a drag strip.
+    // A native caption bar must neither reserve room for them nor expose a drag strip.
     expect(nativeCaption.body).not.toContain('titlebar-drag-region');
-    expect(nativeCaption.body).not.toContain('pt-9');
-    expect(nativeCaption.body).not.toContain('pt-7');
+    expect(nativeCaption.body).not.toContain('pl-22');
   });
 
   it('renders a retryable capability failure instead of an unsupported platform', () => {

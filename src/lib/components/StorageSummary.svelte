@@ -3,7 +3,6 @@
   import Badge from './Badge.svelte';
   import Button from './Button.svelte';
   import AnimatedValue from './AnimatedValue.svelte';
-  import RippleScene from './RippleScene.svelte';
   import { scanStore } from '../stores/scan.svelte';
   import { projectCleanupStore } from '../stores/projectCleanup.svelte';
   import { cleanupAvailability, observedByteRange, summarizeCategory } from '../utils/cleanup';
@@ -24,24 +23,24 @@
   let availability = $derived(cleanupAvailability(presentation.items));
   let observed = $derived(observedByteRange(scan?.total_bytes ?? 0, scan?.ambiguous_overlap_bytes));
   let isCurrent = $derived(presentation.current);
+  // One Clean removes both, so one number leads and the split follows (#579).
+  let projectBytes = $derived(projectCleanupStore.readyBytes);
 </script>
 
-<section class="storage-summary surface-raised" aria-label="Storage scan summary">
-  <div class="summary-ripples"><RippleScene /></div>
+<section class="storage-summary" aria-label="Storage scan summary">
   <div class="summary-primary">
     <div class="flex flex-wrap items-center gap-2">
       <p class="text-meta font-medium text-muted-foreground">{scan ? presentation.estimateLabel : 'Available to clean'}</p>
       {#if scanStore.freshness === 'partial'}<Badge variant="outline">Partial scan</Badge>{/if}
     </div>
-    <p class="mt-1 text-metric-lg font-semibold tracking-tight tabular-nums text-foreground">
-      <AnimatedValue value={scan && presentation.hasMeasuredResults ? formatBytes(availability.ready) : '—'} />
+    <p class="headline-value mt-2 tabular-nums text-foreground">
+      <AnimatedValue value={scan && presentation.hasMeasuredResults ? formatBytes(availability.ready + projectBytes) : '—'} />
     </p>
-    {#if projectCleanupStore.phase === 'ready' && projectCleanupStore.selectedBytes > 0}
-      <!-- Clean also removes these, so the summary and the dock agree (#548). -->
-      <p class="mt-1 text-meta text-muted-foreground">Caches · plus <span class="font-medium tabular-nums text-foreground">{formatBytes(projectCleanupStore.selectedBytes)}</span> in project folders</p>
+    {#if projectBytes > 0 && scan && presentation.hasMeasuredResults}
+      <p class="mt-2 text-meta text-muted-foreground"><span class="font-medium tabular-nums text-foreground">{formatBytes(availability.ready)}</span> in caches · <span class="font-medium tabular-nums text-foreground">{formatBytes(projectBytes)}</span> in project folders</p>
     {/if}
     {#if !scan || !presentation.hasMeasuredResults || (!isCurrent && scanStore.discovery.status === 'exhausted')}
-      <p class="mt-1 text-meta text-muted-foreground">
+      <p class="mt-2 text-meta text-muted-foreground">
         {#if !scan}Scan caches to see what can be cleaned.
         {:else if !presentation.hasMeasuredResults}Unread locations remain unknown.
         {:else}Scan again to verify these results.{/if}
@@ -50,8 +49,8 @@
 
   </div>
   <div class="summary-context text-meta text-muted-foreground">
-    <p>Found in scanned locations</p>
-    <p class="mt-1 text-sm font-medium tabular-nums text-foreground">
+    <p>Found in caches</p>
+    <p class="mt-0.5 text-body font-medium tabular-nums text-foreground">
       {#if !scan || !presentation.hasMeasuredResults}—
       {:else if observed.isAmbiguous}{formatBytes(observed.lower)}–{formatBytes(observed.upper)}
       {:else}{formatBytes(observed.upper)}{/if}
@@ -83,27 +82,18 @@
 </section>
 
 <style>
+  /* The page's one headline sits on the page itself, not in a card (#579). */
   .storage-summary {
-    position: relative;
-    isolation: isolate;
-    overflow: hidden;
-    padding: 20px;
-    border: 1px solid hsl(var(--border));
-    border-radius: 16px;
-    background: hsl(var(--card));
     display: grid;
-    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
-    align-items: center;
-    column-gap: 24px;
-    row-gap: 12px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    gap: 12px 24px;
   }
-  .summary-ripples { position: absolute; width: 320px; right: -48px; top: -8px; opacity: 0.28; z-index: -1; }
   .summary-primary { min-width: 0; }
-  .summary-actions { grid-column: 1 / -1; border-top: 1px solid hsl(var(--border)); padding-top: 8px; }
-  .summary-context { border-left: 1px solid hsl(var(--border)); padding-left: 24px; }
+  .summary-context { text-align: right; }
+  .summary-actions { grid-column: 1 / -1; }
   @container (max-width: 460px) {
-    .storage-summary { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-    .summary-context { border: 0; padding-left: 0; }
-    .summary-ripples { display: none; }
+    .storage-summary { grid-template-columns: minmax(0, 1fr); }
+    .summary-context { text-align: left; }
   }
 </style>

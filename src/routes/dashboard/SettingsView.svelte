@@ -84,7 +84,7 @@
   let activeGroup = $derived<SettingsGroup>(group ?? settingsGroupStore.current);
 </script>
 
-<div class="space-y-6 max-w-2xl">
+<div class="mx-auto max-w-2xl space-y-6">
   <!-- Page Header -->
   <PageHeader
     title="Settings"
@@ -104,7 +104,6 @@
     activeTab={activeGroup}
     onSelect={(group) => (settingsGroupStore.current = group as SettingsGroup)}
     ariaLabel="Settings groups"
-    appearance="underline"
   />
 
   {#key activeGroup}
@@ -333,7 +332,7 @@
     <Card class="p-4 bg-card text-meta space-y-2">
       <div class="flex items-center justify-between gap-3">
         <span class="font-medium text-foreground">neati Developer System Manager</span>
-        <Badge variant="outline" class="font-mono">{formatVersion(APP_VERSION)}</Badge>
+        <Badge variant="outline" class="tabular-nums">{formatVersion(APP_VERSION)}</Badge>
       </div>
       {#if releasesUrl}
         <a
@@ -347,7 +346,7 @@
       <p class="text-muted-foreground leading-relaxed">
         neati is an ultra-lightweight open-source utility designed to safely manage AI caches, developer build artifacts, Docker storage, local LLMs, memory pressure, and keep-awake power assertions.
       </p>
-      <div class="pt-2 text-meta text-muted-foreground font-mono">
+      <div class="pt-2 text-meta text-muted-foreground">
         Built with Tauri 2 + Svelte 5 + Rust. Zero analytics, zero cloud, 100% local.
       </div>
     </Card>

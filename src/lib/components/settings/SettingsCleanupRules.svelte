@@ -32,18 +32,18 @@
 
 <div class="space-y-3">
   <div>
-    <h3 class="text-meta font-semibold text-muted-foreground tracking-normal">
+    <h2 class="text-meta text-muted-foreground">
       Project cleanup rules
-    </h3>
+    </h2>
     <p class="text-meta text-muted-foreground mt-1">
       Applies to project folders you added. Clean permanently removes what a rule includes, and the
       project rebuilds or reinstalls it when needed. Anything a process has open is always left alone.
     </p>
   </div>
-  <Card class="px-4 py-0 bg-card divide-y divide-border/60">
+  <Card class="px-4 py-0 divide-y divide-border">
     <div class="flex items-start justify-between gap-5 text-meta py-3.5">
       <div class="min-w-0">
-        <label for="cleanup-build-output-days" class="font-medium text-foreground">Build output</label>
+        <label for="cleanup-build-output-days" class="text-body text-foreground">Build output</label>
         <div class="text-meta text-muted-foreground mt-0.5">
           Cargo target, Gradle, Maven, CMake, Swift, Zig, .NET obj and similar compiler output.
         </div>
@@ -58,7 +58,7 @@
 
     <div class="flex items-start justify-between gap-5 text-meta py-3.5">
       <div class="min-w-0">
-        <div class="font-medium text-foreground">Old Cargo build units</div>
+        <div class="text-body text-foreground">Old Cargo build units</div>
         <div class="text-meta text-muted-foreground mt-0.5">
           In Rust projects whose target folder is kept, the units no build has used since a newer build.
           Version bumps and branch switches leave them behind. The current build stays, so nothing rebuilds.
@@ -84,7 +84,7 @@
 
     <div class="flex items-start justify-between gap-5 text-meta py-3.5">
       <div class="min-w-0">
-        <div class="font-medium text-foreground">Dependency folders of inactive projects</div>
+        <div class="text-body text-foreground">Dependency folders of inactive projects</div>
         <div class="text-meta text-muted-foreground mt-0.5">
           node_modules, Python environments, vendor, bundles and deps. Only when the project's lockfile
           sits beside them, so a reinstall reproduces them. Reinstalling downloads them again.
@@ -110,7 +110,7 @@
 
     <div class="flex items-start justify-between gap-5 text-meta py-3.5">
       <div class="min-w-0">
-        <div class="font-medium text-foreground">Finished Git worktrees</div>
+        <div class="text-body text-foreground">Finished Git worktrees</div>
         <div class="text-meta text-muted-foreground mt-0.5">
           Checkouts whose work is committed and on a branch, that nothing uses. Git removes them; branches and commits
           stay. Worktrees with uncommitted or untracked files, locks or submodules are never included.

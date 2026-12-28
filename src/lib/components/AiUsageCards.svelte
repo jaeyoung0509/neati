@@ -1,16 +1,17 @@
 <script lang="ts">
   import type { AiProviderUsage } from '../models/types';
-  import { formatResetDate, formatTimeUntil } from '../utils/format';
-  import Button from './Button.svelte';
-  import Card from './Card.svelte';
-  import ProgressBar from './ProgressBar.svelte';
-  import AnimatedValue from './AnimatedValue.svelte';
-  import LoadingIndicator from './LoadingIndicator.svelte';
-  import LoadingActionContent from './LoadingActionContent.svelte';
-  import ElapsedTime from './ElapsedTime.svelte';
   import { openRouterWaitHint, type OpenRouterAction } from '../utils/providerSignIn';
-  import { resetCreditSummary } from '../utils/quickPanel';
+  import { accountsOf } from '../utils/usageAccounts';
+  import AccountUsageRow from './AccountUsageRow.svelte';
+  import Button from './Button.svelte';
+  import ElapsedTime from './ElapsedTime.svelte';
+  import LoadingActionContent from './LoadingActionContent.svelte';
+  import ToolLogo from './ToolLogo.svelte';
 
+  /**
+   * Every account of every tool, one line each (#579). A tool with several
+   * accounts names itself once above them; a tool without a reading says why.
+   */
   interface Props {
     providers: readonly AiProviderUsage[];
     isProviderLoading?: (id: string) => boolean;
@@ -28,178 +29,100 @@
     onDisconnectOpenRouter,
   }: Props = $props();
 
-  const compactNumber = new Intl.NumberFormat('en', {
-    notation: 'compact',
-    maximumFractionDigits: 1,
-  });
+  const hasReading = (provider: AiProviderUsage) =>
+    accountsOf(provider).some((account) => account.windows.length > 0)
+    || provider.summary.local_sessions != null
+    || (provider.id === 'openrouter' && provider.connected);
+  // A tool being read keeps its place instead of jumping between the lists.
+  let read = $derived(providers.filter((provider) => hasReading(provider) || isProviderLoading(provider.id)));
+  let quiet = $derived(providers.filter((provider) => !read.includes(provider)));
 
-  function formatTokens(value?: number | null) {
-    return value == null ? '—' : compactNumber.format(value);
+  function localLine(provider: AiProviderUsage): string | null {
+    const { local_sessions, local_cost_usd, usage_usd, limit_remaining_usd } = provider.summary;
+    const parts = [
+      local_sessions != null ? `${local_sessions} local ${local_sessions === 1 ? 'session' : 'sessions'} in 7 days` : null,
+      local_cost_usd != null ? `$${local_cost_usd.toFixed(2)} local cost` : null,
+      usage_usd != null ? `$${usage_usd.toFixed(2)} used` : null,
+      limit_remaining_usd != null ? `$${limit_remaining_usd.toFixed(2)} left` : null,
+    ].filter(Boolean);
+    return parts.length > 0 ? parts.join(' · ') : null;
   }
 </script>
 
-<div class="grid grid-cols-1 gap-4 @2xl:grid-cols-2">
-  {#each providers as provider (provider.id)}
-    {@const loading = isProviderLoading(provider.id)}
-    <Card class="flex min-h-[190px] flex-col p-4">
-      <div class="flex items-start justify-between gap-3">
-        <div class="min-w-0">
-          <div class="min-w-0">
-            <h3 class="truncate text-body font-semibold">
-              {provider.name}{provider.model_identity ? ` · ${provider.model_identity}` : ''}
-            </h3>
-            <p class="truncate text-caption text-muted-foreground">{provider.auth_label}{provider.subscription?.plan_label ? ` · ${provider.subscription.plan_label}` : ''}</p>
-          </div>
-        </div>
-        {#if loading}
-          <span class="inline-flex h-5 shrink-0 items-center gap-1.5 text-caption text-muted-foreground"><LoadingIndicator size="xs" class="text-primary" />Loading</span>
-        {:else}
-          <span class="shrink-0 inline-flex items-center gap-1.5 text-caption text-muted-foreground">
-            {#if provider.connected}<i class="h-1.5 w-1.5 rounded-full bg-success" aria-hidden="true"></i>{/if}
-            {provider.collection_status && provider.collection_status !== 'fresh'
-              ? provider.collection_status === 'signed_out' ? 'Sign-in required' : 'Usage unavailable'
-              : provider.connected ? 'Connected' : provider.support === 'manual' ? 'Manual' : 'Available'}
-          </span>
-        {/if}
-      </div>
+{#snippet routerAction(provider: AiProviderUsage)}
+  {#if provider.id === 'openrouter' && !isProviderLoading(provider.id)}
+    {#if !provider.connected && onConnectOpenRouter}
+      <Button variant="outline" size="sm" disabled={openRouterAction !== null} aria-busy={openRouterAction?.kind === 'connecting'} onclick={onConnectOpenRouter}>
+        <LoadingActionContent busy={openRouterAction?.kind === 'connecting'} busyLabel="Waiting for browser…" word="working">Connect with OpenRouter</LoadingActionContent>
+      </Button>
+    {:else if provider.connected && onDisconnectOpenRouter}
+      <Button
+        variant="ghost"
+        size="sm"
+        disabled={openRouterAction !== null}
+        aria-busy={openRouterAction?.kind === 'disconnecting'}
+        title="Removes the key from neati. Revoke it in the OpenRouter dashboard to invalidate it everywhere."
+        onclick={onDisconnectOpenRouter}
+      >
+        <LoadingActionContent busy={openRouterAction?.kind === 'disconnecting'} busyLabel="Disconnecting…" word="working">Disconnect OpenRouter</LoadingActionContent>
+      </Button>
+    {/if}
+  {/if}
+{/snippet}
 
-      {#if loading}
-        <div
-          class="mt-4 flex-1 space-y-4"
-          role="status"
-          aria-label={`Loading ${provider.name} usage`}
-        >
-          <div class="space-y-2">
-            <div class="flex items-center justify-between gap-4">
-              <span class="h-2.5 w-16 rounded bg-secondary"></span>
-              <span class="h-2.5 w-14 rounded bg-secondary"></span>
-            </div>
-            <div class="h-1.5 w-full rounded-full bg-secondary"></div>
-            <div class="ml-auto h-2 w-28 rounded bg-secondary"></div>
-          </div>
-          <div class="grid grid-cols-3 gap-2 border-t border-border pt-3">
-            {#each Array(3) as _}
-              <div class="space-y-1.5">
-                <div class="mx-auto h-2 w-10 rounded bg-secondary"></div>
-                <div class="mx-auto h-3 w-8 rounded bg-secondary"></div>
-              </div>
+<div class="space-y-6">
+  {#if read.length > 0}
+    <div class="rise space-y-5">
+      {#each read as provider (provider.id)}
+        {@const accounts = accountsOf(provider)}
+        {@const loading = isProviderLoading(provider.id)}
+        <section aria-label={provider.name} data-usage-tool={provider.id}>
+          {#if accounts.length > 1}
+            <h2 class="flex items-center gap-2.5 border-b border-border pb-2 text-body">
+              <ToolLogo names={[provider.id, provider.name]} size={18} />{provider.name}
+              <span class="ml-auto text-caption text-muted-foreground">{accounts.length} accounts</span>
+            </h2>
+          {/if}
+          <div class="rows {accounts.length > 1 ? '' : 'border-b border-border'}">
+            {#each accounts as account (account.key)}
+              {#if account.windows.length > 0 || loading || accounts.length > 1}
+                <AccountUsageRow {account} {provider} {loading} />
+              {:else}
+                <div class="row">
+                  <ToolLogo names={[provider.id, provider.name]} size={20} />
+                  <p class="min-w-0 flex-1 text-body">{provider.name}
+                    <span class="block text-caption text-muted-foreground tabular-nums">{localLine(provider) ?? provider.status_message}</span>
+                  </p>
+                  {@render routerAction(provider)}
+                </div>
+              {/if}
             {/each}
           </div>
-          <span class="sr-only">Loading usage metadata…</span>
-        </div>
-      {:else if provider.windows.length}
-        <div class="mt-4 space-y-3">
-          {#each provider.windows as usageWindow}
-            {@const hasReading = usageWindow.used_percent != null && Number.isFinite(usageWindow.used_percent)}
-            <div class="space-y-1.5">
-              <div class="flex justify-between gap-3 text-meta">
-                <span class="truncate text-muted-foreground">{usageWindow.label}</span>
-                <span class="shrink-0 tabular-nums">
-                  <AnimatedValue value={!hasReading ? '—' : usageWindow.used_percent! >= 100 ? 'Limit reached' : `${Math.round(usageWindow.used_percent!)}% used`} class={hasReading && usageWindow.used_percent! >= 100 ? 'font-medium text-warning' : ''} />
+        </section>
+      {/each}
+    </div>
+  {/if}
+
+  {#if quiet.length > 0}
+    <section aria-label="Tools without usage">
+      <h2 class="border-b border-border pb-2 text-meta text-muted-foreground">No limits to show</h2>
+      <ul class="rows">
+        {#each quiet as provider (provider.id)}
+          <li class="row">
+            <ToolLogo names={[provider.id, provider.name]} size={20} class="opacity-70" />
+            <p class="min-w-0 flex-1 text-body">{provider.name}
+              <span class="block text-caption text-muted-foreground">{provider.collection_status === 'signed_out' ? `Sign-in required · ${provider.status_message}` : provider.status_message}</span>
+              {#if provider.id === 'openrouter' && openRouterAction?.kind === 'connecting'}
+                <span class="block text-caption text-muted-foreground" data-openrouter-wait>
+                  <span role="status">Waiting for OpenRouter…</span> <ElapsedTime since={openRouterAction.startedAt} />
+                  <span class="block">{openRouterWaitHint()}</span>
                 </span>
-              </div>
-              {#if hasReading}
-                <ProgressBar value={usageWindow.used_percent!} height="h-2.5" color={usageWindow.used_percent! >= 100 ? 'bg-warning' : 'bg-primary'} />
-              {:else}
-                <div class="meter-track h-2.5 rounded-full" aria-hidden="true"></div>
               {/if}
-              {#if usageWindow.resets_at}
-                <p class="text-right text-caption text-muted-foreground" title={formatResetDate(usageWindow.resets_at)}>
-                  Resets {formatResetDate(usageWindow.resets_at)}
-                  {#if formatTimeUntil(usageWindow.resets_at)}
-                    <span> · in {formatTimeUntil(usageWindow.resets_at)}</span>
-                  {/if}
-                </p>
-              {/if}
-            </div>
-          {/each}
-          {#if provider.subscription?.continues_on_credits}
-            <p class="text-caption text-muted-foreground">A limit is spent; work continues on credits.</p>
-          {/if}
-          {#if resetCreditSummary(provider)}
-            {@const resets = resetCreditSummary(provider)!}
-            <p class="text-caption text-muted-foreground"><span class="font-medium text-foreground">{resets.label}</span> · {resets.description.replace(/^\d+ /, '')}</p>
-          {/if}
-        </div>
-      {:else if provider.summary.local_sessions != null}
-        <div class="mt-4 grid grid-cols-2 gap-2">
-          <div class="rounded-lg bg-secondary p-2.5">
-            <p class="text-caption text-muted-foreground">7d sessions</p>
-            <p class="text-title font-semibold tabular-nums"><AnimatedValue value={String(provider.summary.local_sessions ?? '—')} /></p>
-          </div>
-          <div class="rounded-lg bg-secondary p-2.5">
-            <p class="text-caption text-muted-foreground">Local cost</p>
-            <p class="text-title font-semibold tabular-nums"><AnimatedValue value={provider.summary.local_cost_usd == null ? '—' : `$${provider.summary.local_cost_usd.toFixed(2)}`} /></p>
-          </div>
-        </div>
-      {:else if provider.id === 'openrouter' && provider.connected}
-        <div class="mt-4 grid grid-cols-2 gap-2">
-          <div class="rounded-lg bg-secondary p-2.5">
-            <p class="text-caption text-muted-foreground">Total usage</p>
-            <p class="text-title font-semibold tabular-nums"><AnimatedValue value={provider.summary.usage_usd == null ? '—' : `$${provider.summary.usage_usd.toFixed(2)}`} /></p>
-          </div>
-          <div class="rounded-lg bg-secondary p-2.5">
-            <p class="text-caption text-muted-foreground">Limit remaining</p>
-            <p class="text-title font-semibold tabular-nums">
-              <AnimatedValue value={provider.summary.limit_remaining_usd == null ? '—' : `$${provider.summary.limit_remaining_usd.toFixed(2)}`} />
             </p>
-          </div>
-        </div>
-      {:else}
-        <div class="flex-1 flex items-center py-4">
-          <p class="text-meta leading-relaxed text-muted-foreground">{provider.status_message}</p>
-        </div>
-      {/if}
-
-      {#if !loading && provider.id === 'openrouter' && !provider.connected && onConnectOpenRouter}
-        <div class="mt-auto space-y-1.5">
-          {#if openRouterAction?.kind === 'connecting'}
-            <p class="text-caption text-muted-foreground" data-openrouter-wait>
-              <span role="status">Waiting for OpenRouter…</span>
-              <ElapsedTime since={openRouterAction.startedAt} />
-              <span class="block">{openRouterWaitHint()}</span>
-            </p>
-          {/if}
-          <Button
-            variant="outline"
-            size="sm"
-            class="w-full gap-1.5"
-            disabled={openRouterAction !== null}
-            aria-busy={openRouterAction?.kind === 'connecting'}
-            onclick={onConnectOpenRouter}
-          >
-            <LoadingActionContent busy={openRouterAction?.kind === 'connecting'} busyLabel="Waiting for browser…" word="working">
-              Connect with OpenRouter
-            </LoadingActionContent>
-          </Button>
-        </div>
-      {:else if !loading && provider.id === 'openrouter' && provider.connected && onDisconnectOpenRouter}
-        <div class="mt-auto space-y-1.5">
-          <p class="text-caption text-muted-foreground">
-            Disconnecting removes the key from neati. Revoke it in the OpenRouter dashboard to invalidate it everywhere.
-          </p>
-          <Button
-            variant="outline"
-            size="sm"
-            class="w-full gap-1.5"
-            disabled={openRouterAction !== null}
-            aria-busy={openRouterAction?.kind === 'disconnecting'}
-            onclick={onDisconnectOpenRouter}
-          >
-            <LoadingActionContent busy={openRouterAction?.kind === 'disconnecting'} busyLabel="Disconnecting…" word="working">
-              Disconnect OpenRouter
-            </LoadingActionContent>
-          </Button>
-        </div>
-      {/if}
-
-      {#if !loading && provider.id === 'codex' && provider.summary.lifetime_tokens != null}
-        <div class="mt-auto pt-4"><div class="grid grid-cols-3 gap-2 border-t border-border pt-3 text-center">
-          <div><p class="text-caption text-muted-foreground">Lifetime</p><p class="text-meta font-medium tabular-nums">{formatTokens(provider.summary.lifetime_tokens)}</p></div>
-          <div><p class="text-caption text-muted-foreground">Recent 7 days</p><p class="text-meta font-medium tabular-nums">{formatTokens(provider.summary.last_7d_tokens)}</p></div>
-          <div><p class="text-caption text-muted-foreground">Streak</p><p class="text-meta font-medium tabular-nums">{provider.summary.current_streak_days ?? '—'}d</p></div>
-        </div></div>
-      {/if}
-    </Card>
-  {/each}
+            {@render routerAction(provider)}
+          </li>
+        {/each}
+      </ul>
+    </section>
+  {/if}
 </div>

@@ -7,20 +7,19 @@
   interface Props {
     items: CleanItemResult[];
     fallback: string;
-    class?: string;
   }
 
-  let { items, fallback, class: className = '' }: Props = $props();
+  let { items, fallback }: Props = $props();
   let groups = $derived(groupByReason(items, fallback));
 </script>
 
-<div class="divide-y rounded-xl border {className}">
+<div class="rows border-y border-border">
   {#each groups as group (group.reason)}
-    <div class="space-y-1 p-2.5 text-meta">
+    <div class="space-y-1 py-2.5 text-meta">
       {#each group.items as item (item.item_id)}
         {@const amounts = cleanItemAmounts(item)}
         <div class="flex items-center justify-between gap-2">
-          <span class="min-w-0 break-words font-medium text-foreground">{item.name}</span>
+          <span class="min-w-0 break-words text-body text-foreground">{item.name}</span>
           {#if amounts.removed > 0 || amounts.moved > 0}
             <span class="shrink-0 text-right tabular-nums text-muted-foreground">
               {#if amounts.removed > 0}<span class="block">{formatBytes(amounts.removed)} removed</span>{/if}

@@ -272,6 +272,7 @@ describe('Project Cockpit', () => {
           auth_label: 'CLI',
           status_message: 'Connected',
           action_url: null,
+          accounts: [],
           windows: [
             { label: '5h limit', used_percent: 45, resets_at: 2_000_000_000 },
             { label: 'Weekly', used_percent: 21, resets_at: 2_000_100_000 },
@@ -290,13 +291,11 @@ describe('Project Cockpit', () => {
       ],
     };
     const rendered = render(ProjectCockpitView);
-    expect(rendered.body).toContain('Accounts &amp; usage');
-    expect(rendered.body).toContain('Codex CLI');
-    expect(visibleText(rendered.body)).toContain('45% used');
+    expect(rendered.body).toContain('Codex');
+    expect(visibleText(rendered.body)).toContain('45%');
     expect(rendered.body).toContain('Weekly');
-    expect(rendered.body).toContain('Lifetime');
-    expect(rendered.body).toContain('Recent 7 days');
-    expect(rendered.body).toContain('Resets');
+    // Every limit, its reset and the token totals wait in the hover card.
+    expect(rendered.body).toContain('aria-haspopup="dialog"');
   });
 
   it('renders stable provider card shells before streamed values arrive', () => {
@@ -305,16 +304,11 @@ describe('Project Cockpit', () => {
     usageStore.loadingProviders = ['codex', 'claude', 'opencode', 'openrouter', 'antigravity'];
 
     const rendered = render(ProjectCockpitView);
-    const providerNames = ['Codex', 'Claude Code', 'OpenCode', 'OpenRouter', 'Antigravity'];
-
-    for (const name of providerNames) {
-      expect(rendered.body).toContain(`Loading ${name} usage`);
-    }
-    expect(rendered.body.indexOf('Loading Codex usage')).toBeLessThan(
-      rendered.body.indexOf('Loading Claude Code usage')
-    );
-    expect(rendered.body.indexOf('Loading Claude Code usage')).toBeLessThan(
-      rendered.body.indexOf('Loading OpenCode usage')
-    );
+    // Every tool being read keeps its place, in one order, before any value.
+    const places = ['codex', 'claude', 'opencode', 'openrouter', 'antigravity']
+      .map((id) => rendered.body.indexOf(`data-usage-tool="${id}"`));
+    expect(places).not.toContain(-1);
+    expect(places).toEqual([...places].sort((left, right) => left - right));
+    expect(rendered.body).toContain('Reading…');
   });
 });

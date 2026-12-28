@@ -2,7 +2,7 @@
   import Card from './Card.svelte';
   import ElapsedTime from './ElapsedTime.svelte';
   import LoadingIndicator from './LoadingIndicator.svelte';
-  import ProgressBar from './ProgressBar.svelte';
+  import TickGauge from './TickGauge.svelte';
   import { cleanPhaseLabel, type CleanProgress } from '../utils/cleanProgress';
 
   /**
@@ -23,9 +23,9 @@
       <LoadingIndicator word="cleaning" size="xs" />
       <p class="min-w-0 break-words">
         <span role="status" aria-live="polite">{cleanPhaseLabel(progress.currentItem, progress.index, progress.total)}</span>
-        {#if startedAt !== null}<span class="text-muted-foreground"> · <ElapsedTime since={startedAt} /></span>{/if}
+        {#if startedAt !== null}<span class="text-muted-foreground">{' '}· <ElapsedTime since={startedAt} /></span>{/if}
       </p>
     </div>
-    <ProgressBar value={progress.percent} height="h-3" color="bg-primary" />
+    <TickGauge value={progress.percent} />
   </div>
 </Card>

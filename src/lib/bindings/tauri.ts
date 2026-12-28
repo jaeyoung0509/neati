@@ -620,6 +620,52 @@ export type AgentSkillTarget =
 /**  `~/.codex/skills` */
 "codex";
 
+/**
+ *  Usage of one extra account: a profile folder the person confirmed for a
+ *  tool that reports usage per account.
+ */
+export type AiAccountUsage = AiAccountUsage_Serialize | AiAccountUsage_Deserialize;
+
+/**
+ *  Usage of one extra account: a profile folder the person confirmed for a
+ *  tool that reports usage per account.
+ */
+export type AiAccountUsage_Deserialize = {
+	/**  Stable for the profile folder, and not the folder itself. */
+	id: string,
+	/**
+	 *  The person's name for the account, or one derived from the folder
+	 *  name. Never read from the account.
+	 */
+	label: string,
+	connected: boolean,
+	collection_status: UsageCollectionStatus | null,
+	status_message: string,
+	/**  Empty unless the account answered. */
+	windows: UsageWindow_Deserialize[],
+	subscription: SubscriptionStatus_Deserialize | null,
+};
+
+/**
+ *  Usage of one extra account: a profile folder the person confirmed for a
+ *  tool that reports usage per account.
+ */
+export type AiAccountUsage_Serialize = {
+	/**  Stable for the profile folder, and not the folder itself. */
+	id: string,
+	/**
+	 *  The person's name for the account, or one derived from the folder
+	 *  name. Never read from the account.
+	 */
+	label: string,
+	connected: boolean,
+	collection_status: UsageCollectionStatus | null,
+	status_message: string,
+	/**  Empty unless the account answered. */
+	windows: UsageWindow_Serialize[],
+	subscription: SubscriptionStatus_Serialize | null,
+};
+
 export type AiControlCenterSnapshot = AiControlCenterSnapshot_Serialize | AiControlCenterSnapshot_Deserialize;
 
 export type AiControlCenterSnapshot_Deserialize = {
@@ -707,6 +753,11 @@ export type AiProviderUsage_Deserialize = {
 	 *  credits after a window is spent, and the free limit resets on hand.
 	 */
 	subscription?: SubscriptionStatus_Deserialize | null,
+	/**
+	 *  The extra accounts of this tool the person added in Settings (#579),
+	 *  in settings order. Every field above is the default account.
+	 */
+	accounts?: AiAccountUsage_Deserialize[],
 };
 
 export type AiProviderUsage_Serialize = {
@@ -728,6 +779,11 @@ export type AiProviderUsage_Serialize = {
 	 *  credits after a window is spent, and the free limit resets on hand.
 	 */
 	subscription?: SubscriptionStatus_Serialize | null,
+	/**
+	 *  The extra accounts of this tool the person added in Settings (#579),
+	 *  in settings order. Every field above is the default account.
+	 */
+	accounts: AiAccountUsage_Serialize[],
 };
 
 /**
@@ -740,6 +796,11 @@ export type AiToolProfile = {
 	tool: AiProfileTool,
 	/**  Absolute path of the profile directory. */
 	path: string,
+	/**
+	 *  The name the person chose for this account; without one, a name is
+	 *  derived from the folder.
+	 */
+	label?: string | null,
 };
 
 /**

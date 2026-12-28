@@ -1,12 +1,12 @@
-import type { PlanPreview, PlanTargetPreview, ScanItem } from '../models/types';
+import type { PlanTargetPreview, ScanItem } from '../models/types';
 
-export function summarizeCleanupReview(plan: PlanPreview, items: ScanItem[] = []) {
+export function summarizeCleanupReview(targets: readonly PlanTargetPreview[], items: ScanItem[] = []) {
   const byId = new Map(items.map(item => [item.id, item]));
   const groups = new Map<string, {
     label: string; consequence: string; mode: PlanTargetPreview['mode'];
     targets: PlanTargetPreview[]; bytes: number; unestimated: number;
   }>();
-  for (const target of plan.targets) {
+  for (const target of targets) {
     const item = byId.get(target.item_id);
     const label = item?.cache_metadata?.provider?.trim()
       || item?.ownership?.owner?.trim() || 'Other selected items';

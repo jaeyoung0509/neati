@@ -17,13 +17,13 @@ describe('first-load states', () => {
   it('shows Dev Servers as checking until the first listener answer', () => {
     developmentPortsStore.hasLoaded = false;
     const pending = render(DevelopmentServersView).body;
-    expect(pending).toContain('Checking listening ports…');
-    expect(pending).not.toContain('No supported development or testing tools are listening.');
+    expect(pending).toContain('Checking ports…');
+    expect(pending).not.toContain('Nothing is listening');
 
     developmentPortsStore.hasLoaded = true;
     const empty = render(DevelopmentServersView).body;
-    expect(empty).toContain('No supported development or testing tools are listening.');
-    expect(empty).not.toContain('Checking listening ports…');
+    expect(empty).toContain('Nothing is listening');
+    expect(empty).not.toContain('Checking ports…');
   });
 
   it('shows Containers as checking until the Docker probe answers', () => {

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import InlineNotice from './InlineNotice.svelte';
   import { describeError } from '../utils/errors';
   import { onMount } from 'svelte';
   import type { CleanupHistoryEntry } from '../models/types';
@@ -28,7 +29,7 @@
 
 <div class="space-y-3 text-meta" data-cleanup-history>
   {#if error}
-    <p role="alert" class="text-destructive">{error}</p>
+    <InlineNotice plain variant="destructive" message={error} />
     <Button size="sm" variant="outline" onclick={() => void load()}>Try again</Button>
   {:else if entries === null}
     <p role="status" class="text-muted-foreground">Reading cleanup history…</p>

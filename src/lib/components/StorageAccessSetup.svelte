@@ -1,4 +1,5 @@
 <script lang="ts">
+  import InlineNotice from './InlineNotice.svelte';
   import { onMount } from 'svelte';
   import { scanStore } from '../stores/scan.svelte';
   import { storageAccessStore } from '../stores/storageAccess.svelte';
@@ -72,7 +73,7 @@
   </p>
   {/if}
   {#if storageAccessStore.error}
-    <p class="text-destructive" role="alert">{storageAccessStore.error}</p>
+    <InlineNotice plain variant="destructive" message={storageAccessStore.error} />
   {/if}
   {#if !compact}{@render actions()}{/if}
 </div>

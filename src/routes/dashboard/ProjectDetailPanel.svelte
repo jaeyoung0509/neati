@@ -1,4 +1,5 @@
 <script lang="ts">
+  import InlineNotice from '../../lib/components/InlineNotice.svelte';
   import { onDestroy } from 'svelte';
   import {
     ArrowLeft,
@@ -107,7 +108,7 @@
             <Badge variant="outline">Worktree</Badge>
           {/if}
           {#if project.identity.branch}
-            <Badge variant="secondary" class="font-mono">{project.identity.branch}</Badge>
+            <Badge variant="secondary" >{project.identity.branch}</Badge>
           {/if}
           {#if project.identity.is_detached}
             <Badge variant="warning">Detached HEAD</Badge>
@@ -116,7 +117,7 @@
             <Badge variant="warning">Modified working tree</Badge>
           {/if}
         </div>
-        <p class="mt-1 font-mono text-meta text-muted-foreground">{project.identity.display_path}</p>
+        <p class="mt-1 text-meta text-muted-foreground">{project.identity.display_path}</p>
       </div>
 
       <div class="flex items-center gap-4 text-meta text-muted-foreground divide-x divide-border/60">
@@ -147,9 +148,7 @@
   {/if}
 
   {#if revealError}
-    <div role="alert" class="rounded-xl border status-panel-destructive px-4 py-3 text-meta text-destructive">
-      {revealError}
-    </div>
+    <InlineNotice variant="destructive" message={revealError} />
   {/if}
 
   <div class="space-y-3">
@@ -239,7 +238,7 @@
       {:else}
         <div class="flex flex-wrap gap-2 pt-1">
           {#each project.dev_ports as port}
-            <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-secondary/80 text-foreground text-meta font-mono">
+            <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-secondary/80 text-foreground text-meta">
               <span class="w-1.5 h-1.5 rounded-full bg-success"></span>
               <span>localhost:{port}</span>
             </div>

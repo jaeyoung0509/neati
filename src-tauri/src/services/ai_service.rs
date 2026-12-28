@@ -18,7 +18,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use crate::ai_control_center::runtime::AiControlRuntime;
 use crate::ai_control_center::state::AiControlCenterState;
-use crate::ai_providers::{CredentialStore, ProviderCollectionService};
+use crate::ai_providers::{CredentialStore, ProviderCollectionService, UsageRequest};
 use crate::collection::SingleFlight;
 use crate::execution_budget::ExecutionBudgets;
 use crate::metrics::MemorySampler;
@@ -168,7 +168,7 @@ impl AiService {
         force: bool,
         progress: Arc<dyn ProviderUsageSink>,
     ) -> Result<AiUsageSnapshot, String> {
-        let provider_ids = self.settings.snapshot()?.ai_accounts_quota_providers;
+        let request = UsageRequest::from_settings(&self.settings.snapshot()?, &self.environment);
         crate::ai_snapshots::fetch_usage_snapshot(
             &self.usage_cache,
             &self.usage_singleflight,
@@ -176,7 +176,7 @@ impl AiService {
             &self.runtime_metrics,
             self.collection.clone(),
             self.credentials.clone(),
-            provider_ids,
+            request,
             force,
             move |provider| progress.emit(provider),
         )
@@ -511,7 +511,7 @@ impl AiService {
         // Clone settings-derived inputs under short locks; no I/O held.
         let settings = self.settings.snapshot()?;
         let preferences = settings.ai_control.clone();
-        let provider_ids = settings.ai_accounts_quota_providers.clone();
+        let usage_request = UsageRequest::from_settings(&settings, &self.environment);
         let inactivity_threshold_secs =
             u64::from(settings.agent_notifications.inactivity_threshold_minutes) * 60;
         let config_dir = config_dir.to_path_buf();
@@ -537,7 +537,7 @@ impl AiService {
             &self.runtime_metrics,
             self.collection.clone(),
             self.credentials.clone(),
-            provider_ids,
+            usage_request,
             false,
             |_| {},
         )
@@ -1147,7 +1147,7 @@ impl SettingsChangeReaction for AiService {
     }
 
     fn saved(&self, change: &SettingsChange) {
-        if change.provider_selection_changed {
+        if change.provider_selection_changed || change.ai_tool_profiles_changed {
             crate::ai_snapshots::invalidate_snapshot(&self.usage_cache, &self.usage_generation);
             self.control().last_snapshot = None;
         }
@@ -1360,6 +1360,36 @@ mod tests {
         assert_eq!(metrics.collection_admissions, 0);
         assert_eq!(metrics.collections_started, 0);
         assert_eq!(metrics.cache_hits, 0);
+    }
+
+    /// #579: an account the person removed or renamed must not be answered
+    /// from the cache, nor published by a collection that began before.
+    #[test]
+    fn changing_profiles_drops_the_usage_collected_for_the_previous_ones() {
+        let service = service_with_capabilities(crate::models::PlatformCapabilities::macos());
+        let hold = || {
+            *service.usage_cache.lock().unwrap() = Some(AiUsageSnapshot {
+                providers: Vec::new(),
+                fetched_at: 7,
+            });
+        };
+        let generation = || {
+            service
+                .usage_generation
+                .load(std::sync::atomic::Ordering::SeqCst)
+        };
+        hold();
+        let before = generation();
+        service.saved(&SettingsChange::default());
+        assert!(service.cached_usage_snapshot().is_some());
+        assert_eq!(generation(), before);
+
+        service.saved(&SettingsChange {
+            ai_tool_profiles_changed: true,
+            ..SettingsChange::default()
+        });
+        assert!(service.cached_usage_snapshot().is_none());
+        assert_ne!(generation(), before);
     }
 
     #[derive(Default)]

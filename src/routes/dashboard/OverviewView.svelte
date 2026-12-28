@@ -1,55 +1,60 @@
 <script lang="ts">
-  import { projectCleanupStore } from '../../lib/stores/projectCleanup.svelte';
   import { onMount } from 'svelte';
-  import { settingsStore } from '../../lib/stores/settings.svelte';
-  import { scanStore } from '../../lib/stores/scan.svelte';
-  import { memoryStore } from '../../lib/stores/memory.svelte';
-  import { systemMetricsStore } from '../../lib/stores/systemMetrics.svelte';
+  import { ChevronRight, RotateCw } from '@lucide/svelte';
+  import { CleanFlow } from '../../lib/stores/cleanFlow.svelte';
   import { awakeStore } from '../../lib/stores/awake.svelte';
+  import { memoryStore } from '../../lib/stores/memory.svelte';
   import { platformCapabilitiesStore } from '../../lib/stores/platformCapabilities.svelte';
-  import { formatBytes, formatTimeAgo } from '../../lib/utils/format';
+  import { platformContextStore } from '../../lib/stores/platformContext.svelte';
+  import { projectCleanupStore } from '../../lib/stores/projectCleanup.svelte';
+  import { scanStore } from '../../lib/stores/scan.svelte';
+  import { settingsStore } from '../../lib/stores/settings.svelte';
+  import { systemMetricsStore } from '../../lib/stores/systemMetrics.svelte';
+  import { usageStore } from '../../lib/stores/usage.svelte';
+  import { worktreeStore } from '../../lib/stores/worktrees.svelte';
   import { awakeSessionLabel, awakeSessionRemaining } from '../../lib/utils/awake';
-  import { observeWhileVisible } from '../../lib/utils/visiblePolling';
   import { cleanupSummaryState, scanCompletionNotice } from '../../lib/utils/cleanupSummary';
-  import {
-    memoryPressureLabel,
-  } from '../../lib/utils/systemReadings';
-  import PageHeader from '../../lib/components/PageHeader.svelte';
-  import LoadingIndicator from '../../lib/components/LoadingIndicator.svelte';
-  import LoadingActionContent from '../../lib/components/LoadingActionContent.svelte';
-  import Button from '../../lib/components/Button.svelte';
-  import ProgressBar from '../../lib/components/ProgressBar.svelte';
-  import EmptyState from '../../lib/components/EmptyState.svelte';
-  import MetricTile from '../../lib/components/metrics/MetricTile.svelte';
-  import MetricSparkline from '../../lib/components/metrics/MetricSparkline.svelte';
+  import type { CrewName } from '../../lib/utils/crew';
+  import { formatBytes } from '../../lib/utils/format';
+  import { memoryPressureLabel } from '../../lib/utils/systemReadings';
+  import { usageHeadline } from '../../lib/utils/usageAccounts';
+  import { observeWhileVisible } from '../../lib/utils/visiblePolling';
   import AnimatedValue from '../../lib/components/AnimatedValue.svelte';
-  import { Moon, RefreshCw } from '@lucide/svelte';
+  import Button from '../../lib/components/Button.svelte';
+  import CrewHead from '../../lib/components/CrewHead.svelte';
+  import CrewMember from '../../lib/components/CrewMember.svelte';
+  import EmptyState from '../../lib/components/EmptyState.svelte';
+  import FloatBar from '../../lib/components/FloatBar.svelte';
+  import InlineNotice from '../../lib/components/InlineNotice.svelte';
+  import LoadingActionContent from '../../lib/components/LoadingActionContent.svelte';
+  import ProjectCleanReceipt from '../../lib/components/ProjectCleanReceipt.svelte';
+  import TickGauge from '../../lib/components/TickGauge.svelte';
+  import CleanFlowDialogs from '../../lib/components/clean/CleanFlowDialogs.svelte';
+  import CleanRunStatus from '../../lib/components/clean/CleanRunStatus.svelte';
+  import CleanScene from '../../lib/components/clean/CleanScene.svelte';
+  import ProjectFolderChoice from '../../lib/components/clean/ProjectFolderChoice.svelte';
 
+  /**
+   * Home (#579): how much room this Mac has, what each crew member found, and
+   * the one button that cleans caches and project build output together.
+   */
   interface Props {
     onNavigateTab?: (tab: string) => void;
   }
 
   let { onNavigateTab }: Props = $props();
 
-  let refreshing = $state(false);
-  let disk = $derived(memoryStore.disk);
-
-  async function refreshReadings() {
-    if (refreshing) return;
-    refreshing = true;
-    try {
-      await Promise.all([systemMetricsStore.refresh(), memoryStore.refresh()]);
-    } finally { refreshing = false; }
-  }
-
+  const regionId = $props.id();
+  const flow = new CleanFlow('everything');
 
   let settings = $derived(settingsStore.settings);
-  // Clean covers application and tool caches. Project build output is found
-  // only in saved project folders, so say so while none is saved (#486).
+  // Project build output is found only in saved project folders, so say so
+  // while none is saved (#486).
   let projectFoldersUnscanned = $derived(
     settingsStore.hasLoaded && (settings.project_folders ?? []).length === 0
   );
   let scan = $derived(scanStore.lastScan);
+  let disk = $derived(memoryStore.disk);
   let memory = $derived(memoryStore.memory);
   let cpu = $derived(systemMetricsStore.cpu);
   let awake = $derived(awakeStore.state);
@@ -62,13 +67,12 @@
   let batteryCapability = $derived(platformCapabilitiesStore.feature('battery_metrics'));
   let awakeAvailable = $derived(platformCapabilitiesStore.isAvailable('keep_awake'));
 
-  let quickCleanableBytes = $derived(
-    cleanupAvailable && scan ? scanStore.quickCleanableBytes(settings) : 0
-  );
-  // One Clean removes both, so Home counts both (#579).
-  let projectReadyBytes = $derived(cleanupAvailable ? projectCleanupStore.selectedBytes : 0);
-  let readyBytes = $derived(quickCleanableBytes + projectReadyBytes);
-  let scannedAgo = $derived(scan ? formatTimeAgo(scan.finished_at) : null);
+  // The number on the button is what the button removes: the current choice.
+  let cacheBytes = $derived(cleanupAvailable && scan ? scanStore.reclaimableBytes : 0);
+  let projectBytes = $derived(cleanupAvailable ? projectCleanupStore.selectedBytes : 0);
+  let readyBytes = $derived(cacheBytes + projectBytes);
+  let working = $derived(flow.isWorking || scanStore.isRefreshingAfterClean);
+
   let cleanupState = $derived(cleanupSummaryState({
     available: cleanupAvailable,
     hasScan: !!scan,
@@ -76,83 +80,57 @@
     cleaning: scanStore.isCleaning,
     freshness: scanStore.freshness,
     discovery: scanStore.discovery,
-    cleanableBytes: quickCleanableBytes,
+    cleanableBytes: cacheBytes,
   }));
-  let cleanupBusy = $derived(
-    cleanupState === 'scanning' || cleanupState === 'refreshing' || cleanupState === 'cleaning'
-  );
-  /**
-   * The one action of Home (#548): review what can be cleaned, or get a scan
-   * when there is nothing current to review.
-   */
-  let cleanupAction = $derived.by((): { label: string; run: () => void } => {
-    const open = () => onNavigateTab?.('storage');
-    if (cleanupState === 'cleaning') return { label: 'View cleanup', run: open };
-    if (cleanupBusy) return { label: 'View scan', run: open };
-    if (cleanupState === 'ready' || (cleanupState === 'partial' && readyBytes > 0)) {
-      return { label: 'Review and clean', run: open };
-    }
-    // A paused scan can continue from Clean; starting over here would drop it.
-    if (['unknown', 'stale', 'failed', 'stopped'].includes(cleanupState)) {
-      return { label: cleanupState === 'unknown' ? 'Scan storage' : 'Scan again', run: () => void scanStore.runScan() };
-    }
-    return { label: 'Open Clean', run: open };
-  });
+  let cachesKnown = $derived(['ready', 'clean', 'partial'].includes(cleanupState));
+  let needsScan = $derived(['unknown', 'stale', 'failed', 'stopped'].includes(cleanupState));
 
-  let hasReadyAmount = $derived(
-    cleanupState === 'ready' || cleanupState === 'clean' || (cleanupState === 'partial' && readyBytes > 0)
-  );
-  // The estimate is part of what is in use, and only a current one is drawn.
-  let diskReadyBytes = $derived(disk && hasReadyAmount && !cleanupBusy
-    ? Math.min(readyBytes, Math.max(0, disk.total_bytes - disk.available_bytes)) : 0);
-  let keptBytes = $derived(disk ? Math.max(0, disk.total_bytes - disk.available_bytes - diskReadyBytes) : 0);
-
-  let cleanupValue = $derived.by(() => {
-    switch (cleanupState) {
-      case 'unavailable': return 'Unavailable';
-      case 'unknown':
-      case 'stale': return 'Scan needed';
-      case 'failed': return 'Scan failed';
-      case 'paused': return 'Scan incomplete';
-      case 'stopped': return 'Scan stopped';
-      case 'partial': return readyBytes > 0 ? formatBytes(readyBytes) : 'Partial scan';
-      case 'ready':
-      case 'clean': return formatBytes(readyBytes);
-      default: return '';
-    }
-  });
-
-  let cleanupDetail = $derived.by(() => {
+  let foundDetail = $derived.by(() => {
     switch (cleanupState) {
       case 'unavailable': return platformCapabilitiesStore.feature('cleanup')?.reason ?? 'Cleanup is not available here.';
-      case 'unknown': return 'No storage inventory has been measured yet.';
-      case 'stale': return 'The last scan is out of date.';
-      case 'failed': return 'Scan could not finish. Open Clean for details.';
+      case 'unknown': return 'Your crew hasn’t looked around yet.';
+      case 'stale': return 'The last look around is out of date.';
+      case 'failed': return 'The last scan could not finish.';
       case 'paused':
       case 'stopped': return scanCompletionNotice(scanStore.discovery) ?? '';
-      case 'partial': return readyBytes > 0
-        ? 'Some locations weren’t checked, so there may be more.'
-        : 'Some locations weren’t checked.';
-      case 'ready': return 'Safe development and app caches neati can reclaim.';
-      case 'clean': return 'Nothing verifiably cleanable in the last measured inventory.';
-      default: return '';
+      case 'scanning':
+      case 'refreshing': return 'Your crew is looking around. Nothing is deleted while it looks.';
+      default: return readyBytes > 0 ? null : 'Your crew found nothing to clean.';
     }
   });
 
-  let cpuFreshness = $derived(
-    cpu?.sampled_at != null ? formatTimeAgo(Math.floor(cpu.sampled_at / 1000)) : null
-  );
-  let memoryFreshness = $derived(
-    memory?.timestamp != null ? formatTimeAgo(memory.timestamp) : null
-  );
+  interface Line { who: CrewName; route: string; text: string; amount?: string; working?: boolean }
+  let lines = $derived.by((): Line[] => {
+    const finished = worktreeStore.finished.length;
+    const cacheText = cleanupState === 'scanning' || cleanupState === 'refreshing' ? 'Looking for old caches…'
+      : cleanupState === 'paused' ? 'The scan isn’t finished'
+      : !cachesKnown ? 'Caches haven’t been checked'
+      : cacheBytes > 0 ? 'Old caches your tools can download again' : 'No old caches';
+    const projectText = projectFoldersUnscanned ? 'Add the folder that holds your projects'
+      : projectCleanupStore.phase === 'scanning' ? projectCleanupStore.activity || 'Checking your project folders…'
+      : projectCleanupStore.phase === 'error' ? 'Project folders could not be checked'
+      : projectBytes > 0 ? 'Build output from your projects' : 'No build output to clear';
+    const treeText = worktreeStore.phase === 'scanning' ? 'Checking your worktrees…'
+      : !worktreeStore.inventory ? 'Look for finished worktrees'
+      : finished > 0 ? `${finished} finished ${finished === 1 ? 'worktree' : 'worktrees'} to clear away` : 'No finished worktrees';
+    return [
+      { who: 'dusty', route: 'storage', text: cacheText, amount: cachesKnown && cacheBytes > 0 ? formatBytes(cacheBytes) : undefined, working: scanStore.isScanning },
+      { who: 'bricks', route: 'developer-artifacts', text: projectText, amount: projectBytes > 0 ? formatBytes(projectBytes) : undefined, working: projectCleanupStore.phase === 'scanning' },
+      { who: 'twig', route: 'worktrees', text: treeText, amount: finished > 0 ? formatBytes(worktreeStore.finished.reduce((sum, item) => sum + item.allocated_bytes, 0)) : undefined, working: worktreeStore.phase === 'scanning' },
+      { who: 'tally', route: 'projects', text: usageHeadline(usageStore.snapshot?.providers ?? [], now).title },
+    ];
+  });
+  let pointed = $state<CrewName | null>(null);
 
+  let memoryPercent = $derived(memory && memory.total_bytes > 0 ? (memory.used_bytes / memory.total_bytes) * 100 : null);
 
   /**
-   * Overview composes the existing stores. It never mounts a full route to
+   * Home composes the existing stores. It never mounts a full route to
    * collect data, and it releases the shared CPU/battery poller as soon as the
    * window is hidden.
    */
   onMount(() => {
+    void platformContextStore.load();
     let stopFreshness: (() => void) | undefined;
     let polling = false;
     // Saved project folders feed one-button Clean (#494); scan them once.
@@ -197,212 +175,162 @@
       stopMetrics();
       stopFreshness?.();
       stopAwake?.();
+      flow.dispose();
     };
   });
 </script>
 
-<div class="space-y-4">
-  <PageHeader
-    title="Overview"
-  >
-    {#snippet actions()}
-      <Button
-        variant="outline"
-        size="sm"
-        class="gap-1.5"
-        aria-label="Refresh system readings"
-        disabled={refreshing}
-        onclick={() => void refreshReadings()}
-      >
-        <LoadingActionContent busy={refreshing} busyLabel="Refreshing…">
-          <RefreshCw size={14} aria-hidden="true" /><span>Refresh</span>
-        </LoadingActionContent>
-      </Button>
+{#snippet scene()}<CleanScene {flow} />{/snippet}
+
+<div id={regionId} role="region" aria-label="Home" tabindex="-1" class="outline-none">
+  <CrewHead crew={['dusty', 'bricks', 'twig', 'tally']} scene={working ? scene : undefined}>
+    {#snippet title()}
+      {#if working}<AnimatedValue value={formatBytes(scanStore.cleanProgress.clearedBytes)} /> cleaned up
+      {:else if disk}<AnimatedValue intro value={formatBytes(disk.available_bytes)} /> free
+      {:else}Home{/if}
     {/snippet}
-  </PageHeader>
-
-  <!-- One question, one picture, one action: how full is this Mac, and how
-       much of that can go. -->
-  <section class="surface p-6" aria-label="Cleanup summary">
-    <div class="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
-      <div class="min-w-0">
-        <div class="flex items-center gap-2">
-          <span class="text-meta font-medium text-muted-foreground">Ready to clean</span>
-          {#if scannedAgo && !cleanupBusy && cleanupState !== 'stale' && cleanupState !== 'failed'}
-            <span class="text-meta text-muted-foreground/80">Scanned {scannedAgo.toLowerCase()}</span>
-          {/if}
-        </div>
-        {#if cleanupBusy}
-          <p class="mt-2 flex min-h-14 items-center gap-2 text-body font-medium text-foreground" role="status" aria-live="polite">
-            <LoadingIndicator size="sm" word={cleanupState === 'cleaning' ? 'cleaning' : 'scanning'} class="text-primary" />
-            <span class="min-w-0">{cleanupState === 'cleaning' ? 'Cleaning safe caches…' : scanStore.isRefreshingAfterClean ? 'Checking storage after cleanup…' : 'Checking storage…'}</span>
-          </p>
-        {:else}
-          <p class="mt-2 {hasReadyAmount ? 'headline-value' : 'text-title font-semibold'} tabular-nums text-foreground"><AnimatedValue value={cleanupValue} /></p>
-        {/if}
-      </div>
-      <div class="flex flex-wrap items-center gap-1">
-        <Button variant="ghost" size="md" disabled={!memoryAvailable} onclick={() => onNavigateTab?.('memory')}>
-          Running apps…
-        </Button>
-        <Button variant="primary" size="md" disabled={!cleanupAvailable} onclick={cleanupAction.run}>
-          {cleanupAction.label}
-        </Button>
-      </div>
-    </div>
-
-    {#if disk && disk.total_bytes > 0}
-      <button
-        type="button"
-        class="group mt-6 block w-full rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-card"
-        aria-label={`Disk, ${Math.round(disk.percent_used ?? 0)}% used, ${formatBytes(disk.available_bytes)} free of ${formatBytes(disk.total_bytes)}, Open disk details`}
-        onclick={() => onNavigateTab?.('disks')}
-      >
-        <span class="gauge-groove" aria-hidden="true">
-          <span class="gauge-solid share-off" style="flex-grow: {keptBytes}"></span>
-          {#if diskReadyBytes > 0}<span class="gauge-solid share-1" style="flex-grow: {diskReadyBytes}"></span>{/if}
-          <span class="disk-room" style="flex-grow: {disk.available_bytes}"></span>
-        </span>
-        <span class="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-meta text-muted-foreground" aria-hidden="true">
-          <span class="disk-key"><i class="share-off"></i>In use <b>{formatBytes(keptBytes)}</b></span>
-          {#if diskReadyBytes > 0}<span class="disk-key"><i class="share-1"></i>Can be cleaned <b>{formatBytes(diskReadyBytes)}</b></span>{/if}
-          <span class="disk-key"><i class="disk-empty"></i>Free <b>{formatBytes(disk.available_bytes)}</b></span>
-          <span class="ml-auto transition-ui group-hover:text-foreground">{formatBytes(disk.total_bytes)} disk</span>
-        </span>
-      </button>
-    {/if}
-
-    {#if !cleanupBusy || projectFoldersUnscanned || projectCleanupStore.phase === 'scanning'}
-      <div class="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-meta text-muted-foreground">
-        {#if !cleanupBusy}<p class="break-words">{cleanupDetail}</p>{/if}
-        {#if !cleanupBusy && projectReadyBytes > 0}
-          <p>Includes <span class="font-medium tabular-nums text-foreground">{formatBytes(projectReadyBytes)}</span> of build output in your projects.</p>
-        {/if}
-        {#if !projectFoldersUnscanned && projectCleanupStore.phase === 'scanning'}
-          <p class="flex items-center gap-1.5" role="status">
-            <LoadingIndicator size="xs" word="scanning" class="text-primary" />
-            Checking project folders…
-          </p>
-        {/if}
-        {#if projectFoldersUnscanned && !cleanupBusy}
-          <p class="flex flex-wrap items-center gap-x-1">
-            Build output in your projects isn’t counted yet.
-            <Button variant="ghost" size="xs" class="underline underline-offset-2" onclick={() => onNavigateTab?.('developer-artifacts')}>Add a projects folder</Button>
-          </p>
-        {/if}
-      </div>
-    {/if}
-  </section>
-
-  <!-- What this Mac is doing now. -->
-  <section class="grid gap-4 sm:grid-cols-3" aria-label="System readings">
-    <MetricTile
-      label="CPU"
-      value={cpu?.usage_percent != null ? `${Math.round(cpu.usage_percent)}%` : '—'}
-      valueClass={cpu?.usage_percent != null ? 'text-foreground' : 'text-muted-foreground'}
-      freshness={cpuFreshness}
-      detail={cpu && cpu.state !== 'fresh'
-        ? cpu.state === 'stale'
-          ? 'Last measured reading; sampling is paused.'
-          : cpu.state === 'warmup'
-            ? 'Waiting for a second reading.'
-            : cpu.reason ?? 'CPU readings are not available on this platform.'
-        : cpu
-          ? `All ${cpu.cores} logical cores over ${(cpu.sample_interval_ms ?? 0) / 1000}s`
-          : 'No CPU reading yet.'}
-      actionLabel="Open Performance CPU detail"
-      onclick={() => onNavigateTab?.('cpu')}
-    >
-      {#snippet visual()}
-        {#if systemMetricsStore.cpuHistory.length > 0}
-          <MetricSparkline samples={systemMetricsStore.cpuHistory} endAt={systemMetricsStore.cpuHistoryEndAt} compact />
-        {:else}
-          <span class="text-caption text-muted-foreground">No history recorded yet</span>
-        {/if}
-      {/snippet}
-    </MetricTile>
-
-    <MetricTile
-      label="Memory"
-      value={memory ? formatBytes(memory.used_bytes) : '—'}
-      tone={memory?.pressure === 'critical' ? 'critical' : memory?.pressure === 'warning' ? 'warning' : 'default'}
-      freshness={memoryFreshness}
-      detail={memory
-        ? `${formatBytes(memory.total_bytes)} total${memory.swap_used_bytes > 0 ? ` · ${formatBytes(memory.swap_used_bytes)} swap` : ''}`
-        : memoryStore.error ?? (memoryAvailable ? 'Reading memory…' : platformCapabilitiesStore.feature('memory_metrics')?.reason ?? 'Memory readings are not available on this platform.')}
-      actionLabel="Open Performance memory detail"
-      onclick={() => onNavigateTab?.('memory')}
-    >
-      {#snippet visual()}
-        {#if memory && memory.total_bytes > 0}
-          <span class="flex w-full flex-col gap-1.5">
-            <span class="memory-pressure text-caption font-medium {memory.pressure === 'critical' ? 'text-destructive' : memory.pressure === 'warning' ? 'text-warning' : 'text-muted-foreground'}">
-              <span class="memory-pressure-dot" aria-hidden="true"></span>
-              {`${memoryPressureLabel(memory.pressure)} pressure`}
-            </span>
-            <ProgressBar
-              value={(memory.used_bytes / memory.total_bytes) * 100}
-              height="h-2.5"
-              color={memory.pressure === 'critical' ? 'bg-destructive' : memory.pressure === 'warning' ? 'bg-warning' : 'bg-primary'}
-            />
-          </span>
-        {/if}
-      {/snippet}
-    </MetricTile>
-
-    <div class="surface flex min-w-0 flex-col gap-2 p-5" role="group" aria-label="Keep Awake">
-      <div class="flex items-center justify-between gap-2">
-        <span class="text-meta font-medium text-muted-foreground">Keep Awake</span>
-        <Moon size={14} class="text-muted-foreground" aria-hidden="true" />
-      </div>
-      <p class="min-h-8 text-title font-semibold tracking-[-0.025em] text-foreground">{awakeAvailable && awake.is_active ? 'On' : 'Off'}</p>
-      <p class="min-w-0 text-meta text-muted-foreground">
-          {#if !awakeAvailable}
-            {platformCapabilitiesStore.feature('keep_awake')?.reason ?? 'Keep Awake is unavailable on this platform.'}
-          {:else if awake.is_active}
-            {awakeSessionLabel(awake)}{awakeRemaining ? ` · ${awakeRemaining}` : ''}
-          {:else}
-            {awake.active_rules_count === 0 ? 'No rules enabled; sleep is allowed.' : `${awake.active_rules_count} ${awake.active_rules_count === 1 ? 'rule' : 'rules'} on; nothing matches now.`}
-          {/if}
-      </p>
-      <div class="mt-auto flex items-center gap-1 pt-1">
-      {#if awakeAvailable && awake.is_active}
-        <Button variant="secondary" size="sm" disabled={awakeStore.isLoading} aria-busy={awakeStore.pending?.kind === 'stop-manual'} onclick={() => void awakeStore.disableManual()} aria-label="Stop keeping this Mac awake">
-          <LoadingActionContent busy={awakeStore.pending?.kind === 'stop-manual'} busyLabel="Stopping…"><span>Stop</span></LoadingActionContent>
-        </Button>
-      {:else}
+    {#snippet detail()}
+      {#if working}<CleanRunStatus />
+      {:else if foundDetail}<p>{foundDetail}</p>
+      {:else}<p>Your crew found <span class="tabular-nums text-foreground">{formatBytes(readyBytes)}</span> more.{#if cleanupState === 'partial'}{' '}Some locations weren’t checked, so there may be more.{/if}</p>{/if}
+    {/snippet}
+    {#snippet tools()}
+      {#if cleanupAvailable}
         <Button
-          variant="secondary"
+          variant="ghost"
           size="sm"
-          disabled={!awakeAvailable || awakeStore.isLoading}
-          aria-busy={awakeStore.pending?.kind === 'manual'}
-          onclick={() => void awakeStore.setManual(3600, 'prevent_system_sleep').catch(() => undefined)}
-          aria-label="Keep this Mac awake for one hour"
+          class="gap-1.5"
+          motion="paint"
+          id="home-scan-button"
+          disabled={scanStore.isScanning || working}
+          onclick={() => { void scanStore.runScan(); void projectCleanupStore.refresh(); }}
         >
-          <LoadingActionContent busy={awakeStore.pending?.kind === 'manual'} busyLabel="Starting…"><span>Keep awake 1 h</span></LoadingActionContent>
+          <LoadingActionContent busy={scanStore.isScanning} busyLabel="Scanning…" word="scanning">
+            <RotateCw size={14} strokeWidth={1.6} aria-hidden="true" /><span>{scan ? 'Scan again' : 'Scan'}</span>
+          </LoadingActionContent>
         </Button>
       {/if}
-        <Button variant="ghost" size="sm" onclick={() => onNavigateTab?.('awake')} aria-label="Open Keep Awake">
-          <span>Rules</span>
-        </Button>
-      </div>
-    </div>
-  </section>
+    {/snippet}
+  </CrewHead>
 
-  {#if !cleanupAvailable && !memoryAvailable && !awakeAvailable}
-    <EmptyState
-      title="No platform adapters are available"
-      description="This platform has no implementing adapter for the inspected features, so Overview reports nothing instead of an empty success."
-    />
-  {/if}
+  <div class="space-y-7">
+    {#if scanStore.error && !working}
+      <InlineNotice variant="destructive" message={scanStore.error} />
+    {/if}
+    {#if flow.projectOutcome && !flow.showResult && projectCleanupStore.phase !== 'cleaning'}
+      <ProjectCleanReceipt outcome={flow.projectOutcome} />
+    {/if}
+
+    <section class="rows rise border-y border-border" aria-label="What your crew found">
+      {#each lines as line (line.who)}
+        <button
+          type="button"
+          class="row group w-full gap-3.5 rounded-lg py-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          onclick={() => onNavigateTab?.(line.route)}
+          onpointerenter={() => (pointed = line.who)}
+          onpointerleave={() => (pointed = null)}
+        >
+          <CrewMember who={line.who} size={46} active={pointed === line.who || !!line.working} motion={pointed === line.who || line.working ? 'work' : 'idle'} />
+          <span class="min-w-0 flex-1 truncate text-body">{line.text}</span>
+          {#if line.amount}<span class="shrink-0 text-body tabular-nums"><AnimatedValue value={line.amount} /></span>{/if}
+          <ChevronRight size={16} strokeWidth={1.6} class="shrink-0 text-muted-foreground transition-transform duration-fast group-hover:translate-x-0.5" aria-hidden="true" />
+        </button>
+      {/each}
+    </section>
+
+    {#if projectCleanupStore.items.length > 0 && !working}
+      <ProjectFolderChoice disabled={flow.isPreparing} />
+    {/if}
+
+    <section class="readings" aria-label="This Mac">
+      {#if disk && disk.total_bytes > 0}
+        <button type="button" class="reading" onclick={() => onNavigateTab?.('disks')} aria-label={`Disk, ${Math.round(disk.percent_used ?? 0)}% used, ${formatBytes(disk.available_bytes)} free of ${formatBytes(disk.total_bytes)}, Open disk details`}>
+          <span class="reading-name">Disk <b><AnimatedValue value={`${Math.round(disk.percent_used ?? 0)}% used`} /></b></span>
+          <TickGauge value={disk.percent_used ?? null} tone={(disk.percent_used ?? 0) >= 95 ? 'critical' : (disk.percent_used ?? 0) >= 85 ? 'warning' : 'default'} />
+        </button>
+      {/if}
+      {#if memoryAvailable}
+        <button type="button" class="reading" onclick={() => onNavigateTab?.('memory')} aria-label={memory ? `Memory, ${formatBytes(memory.used_bytes)} of ${formatBytes(memory.total_bytes)}, ${memoryPressureLabel(memory.pressure)} pressure, Open memory details` : memoryStore.error ? 'Memory could not be read, Open memory details' : 'Memory, not read yet, Open memory details'} title={memoryStore.error ? `Memory could not be read. ${memory ? 'This is the last reading.' : ''}` : undefined}>
+          <span class="reading-name">Memory <b>{#if memory}<AnimatedValue value={formatBytes(memory.used_bytes)} />{memoryStore.error ? ' · old reading' : ''}{:else}{memoryStore.error ? 'Couldn’t read' : '—'}{/if}</b></span>
+          <TickGauge value={memoryPercent} tone={memory?.pressure === 'critical' ? 'critical' : memory?.pressure === 'warning' ? 'warning' : 'default'} />
+        </button>
+      {/if}
+      {#if cpuAvailable}
+        <button type="button" class="reading" onclick={() => onNavigateTab?.('cpu')} aria-label={cpu?.usage_percent != null ? `CPU, ${Math.round(cpu.usage_percent)}%${cpu.state === 'stale' ? ', last measured reading' : ''}, Open CPU details` : 'CPU, not read yet, Open CPU details'}>
+          <span class="reading-name">CPU <b>{#if cpu?.usage_percent != null}<AnimatedValue value={`${Math.round(cpu.usage_percent)}%`} />{:else}—{/if}</b></span>
+          <TickGauge value={cpu?.usage_percent ?? null} />
+        </button>
+      {/if}
+    </section>
+
+    {#if awakeAvailable}
+      <div class="row border-t border-border" role="group" aria-label="Keep Awake">
+        <p class="min-w-0 flex-1 text-body">
+          {awake.is_active ? 'Staying awake' : 'Keep this Mac awake'}
+          <span class="block text-caption text-muted-foreground">
+            {#if awake.is_active}{awakeSessionLabel(awake)}{awakeRemaining ? ` · ${awakeRemaining}` : ''}
+            {:else}{awake.active_rules_count === 0 ? 'It may sleep now' : `${awake.active_rules_count} ${awake.active_rules_count === 1 ? 'rule' : 'rules'} on, nothing matches now`}{/if}
+          </span>
+        </p>
+        <Button variant="ghost" size="sm" onclick={() => onNavigateTab?.('awake')} aria-label="Open Keep Awake">Rules</Button>
+        {#if awake.is_active}
+          <Button variant="outline" size="sm" disabled={awakeStore.isLoading} aria-busy={awakeStore.pending?.kind === 'stop-manual'} onclick={() => void awakeStore.disableManual()} aria-label="Stop keeping this Mac awake">
+            <LoadingActionContent busy={awakeStore.pending?.kind === 'stop-manual'} busyLabel="Stopping…">Stop</LoadingActionContent>
+          </Button>
+        {:else}
+          <Button variant="outline" size="sm" disabled={awakeStore.isLoading} aria-busy={awakeStore.pending?.kind === 'manual'} onclick={() => void awakeStore.setManual(3600, 'prevent_system_sleep').catch(() => undefined)} aria-label="Keep this Mac awake for one hour">
+            <LoadingActionContent busy={awakeStore.pending?.kind === 'manual'} busyLabel="Starting…">1 hour</LoadingActionContent>
+          </Button>
+        {/if}
+      </div>
+    {/if}
+
+    {#if !cleanupAvailable && !memoryAvailable && !awakeAvailable}
+      <EmptyState
+        title="No platform adapters are available"
+        description="This platform has no implementing adapter for the inspected features, so Home reports nothing instead of an empty success."
+      />
+    {/if}
+
+    {#if cleanupAvailable && !working && !scanStore.isScanning && (readyBytes > 0 || flow.selectedItems.length > 0 || needsScan || cleanupState === 'paused')}
+      <FloatBar label="Clean everything">
+        <p class="min-w-0 flex-1 text-meta text-muted-foreground">
+          {#if needsScan || cleanupState === 'paused'}
+            <span class="text-body text-foreground">Look around first</span>
+            <span class="block">Nothing is deleted by a scan</span>
+          {:else}
+            <span class="text-body text-foreground"><AnimatedValue value={formatBytes(readyBytes)} /> ready</span>
+            {#if scanStore.manualSelectedCount > 0}<span class="block text-foreground">Something selected in Caches needs its own action first</span>{/if}
+            <span class="block">Deleted permanently</span>
+          {/if}
+        </p>
+        {#if cleanupState === 'paused'}
+          <!-- A paused scan continues from Caches; starting over here would drop it. -->
+          <Button variant="primary" size="lg" onclick={() => onNavigateTab?.('storage')}>Open Caches</Button>
+        {:else if needsScan}
+          <Button variant="primary" size="lg" onclick={() => { void scanStore.runScan(); void projectCleanupStore.refresh(); }}>{cleanupState === 'unknown' ? 'Scan' : 'Scan again'}</Button>
+        {:else}
+          <Button
+            variant="primary"
+            size="lg"
+            disabled={flow.isPreparing || projectCleanupStore.phase === 'scanning' || (flow.selectedItems.length === 0 && flow.selectedProjects.length === 0) || scanStore.manualSelectedCount > 0}
+            title={projectCleanupStore.phase === 'scanning' ? 'Your project folders are still being checked' : undefined}
+            onclick={() => void flow.start()}
+          >
+            <LoadingActionContent busy={flow.isPreparing} busyLabel="Preparing…">Clean everything</LoadingActionContent>
+          </Button>
+        {/if}
+      </FloatBar>
+    {/if}
+  </div>
 </div>
 
+<CleanFlowDialogs {flow} {regionId} returnFocusId="home-scan-button" />
+
 <style>
-  /* Free space is the empty end of the groove (#579). */
-  .disk-room { flex-basis: 0; transition: flex-grow var(--duration-overlay) var(--ease-out-cubic); }
-  .disk-key { display: inline-flex; align-items: center; gap: 6px; }
-  .disk-key i { width: 9px; height: 9px; border-radius: 50%; background: var(--share); }
-  .disk-key .share-off { box-shadow: 0 0 0 0.5px hsl(var(--foreground) / 0.2), 0 1px 2px hsl(var(--foreground) / 0.25); }
-  .disk-key .disk-empty { background: hsl(var(--foreground) / 0.12); }
-  .disk-key b { font-weight: 500; font-variant-numeric: tabular-nums; color: hsl(var(--foreground)); }
+  .readings { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: 12px 28px; }
+  .reading { display: block; min-width: 0; padding-block: 4px; border-radius: 6px; text-align: left; }
+  .reading:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 4px; }
+  .reading-name { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 7px; font-size: var(--text-meta); color: hsl(var(--muted-foreground)); }
+  .reading-name b { font-weight: 400; color: hsl(var(--foreground)); }
 </style>

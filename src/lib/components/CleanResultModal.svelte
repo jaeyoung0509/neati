@@ -5,7 +5,8 @@
   import CleanResultGroups from './CleanResultGroups.svelte';
   import ProjectCleanReceipt from './ProjectCleanReceipt.svelte';
   import Button from './Button.svelte';
-  import { CheckCircle2, AlertTriangle, X, AlertCircle, CircleMinus } from '@lucide/svelte';
+  import { X } from '@lucide/svelte';
+  import CrewMember from './CrewMember.svelte';
   import Dialog from './Dialog.svelte';
   import { platformContextStore } from '../stores/platformContext.svelte';
 
@@ -103,32 +104,16 @@
   onclick={handleBackdropClick}
   onkeydown={handleKeydown}
 >
-  <div class="sticky top-0 z-10 bg-card flex items-center justify-between pb-3 border-b border-border">
-    <div class="flex items-center gap-2">
-      <div
-        class={`h-8 w-8 rounded-full flex items-center justify-center ${
-          outcome === 'success'
-            ? 'bg-success/20 text-success'
-            : outcome === 'partial'
-              ? 'bg-warning/20 text-warning'
-              : 'bg-destructive/20 text-destructive'
-        }`}
-      >
-        {#if outcome === 'success'}
-          <CheckCircle2 size={18} />
-        {:else if outcome === 'partial'}
-          <AlertTriangle size={18} />
-        {:else}
-          <AlertCircle size={18} />
-        {/if}
-      </div>
+  <div class="sticky top-0 z-10 flex items-center justify-between bg-[hsl(var(--overlay))] pb-3">
+    <div class="flex items-center gap-3">
+      <CrewMember who="dusty" size={52} class="-my-2" />
       <div>
-        <h3 id={id + '-title'} class="text-title font-semibold tracking-tight text-foreground">
+        <h3 id={id + '-title'} class="text-title">
           {outcome === 'success'
-            ? 'Cleanup complete'
+            ? 'All tidy'
             : outcome === 'partial'
               ? 'Some items were kept'
-              : 'Cleanup failed'}
+              : 'Nothing was cleaned'}
         </h3>
         <p id={id + '-description'} class="text-meta text-muted-foreground">
           {outcome === 'success'
@@ -153,8 +138,8 @@
   </div>
 
   <div class="py-4 space-y-4">
-    <div class="rounded-xl bg-secondary p-3 text-center">
-      <div class="text-metric font-semibold tabular-nums text-foreground">
+    <div>
+      <div class="text-display tabular-nums">
         {formatBytes(movedOnly ? movedToTrashBytes : removedBytes)}
       </div>
       <div class="mt-0.5 text-meta text-muted-foreground">
@@ -176,8 +161,8 @@
     </div>
 
     {#if !movedOnly && movedToTrashBytes > 0}
-      <div class="rounded-xl bg-secondary p-3 text-center">
-        <div class="text-title font-semibold tabular-nums text-foreground">
+      <div>
+        <div class="text-title tabular-nums">
           {formatBytes(movedToTrashBytes)}
         </div>
         <div class="mt-0.5 text-meta text-muted-foreground">
@@ -193,33 +178,24 @@
     <!-- Failed Items -->
     {#if failedItems.length > 0}
       <div class="space-y-1.5">
-        <div class="flex items-center gap-1.5 text-meta font-medium text-destructive">
-          <AlertCircle size={14} />
-          <span>{failedCount} {failedCount === 1 ? 'item' : 'items'} failed</span>
-        </div>
-        <CleanResultGroups items={failedItems} fallback="Could not be cleaned" class="divide-destructive/15 status-panel-destructive" />
+        <p><i class="status-mark mr-2 mb-0.5 text-destructive" aria-hidden="true"></i>{failedCount} {failedCount === 1 ? 'item' : 'items'} failed</p>
+        <CleanResultGroups items={failedItems} fallback="Could not be cleaned" />
       </div>
     {/if}
 
     <!-- Skipped Items: not removed, and nothing failed -->
     {#if skippedItems.length > 0}
       <div class="space-y-1.5">
-        <div class="flex items-center gap-1.5 text-meta font-medium text-muted-foreground">
-          <CircleMinus size={14} />
-          <span>{skippedCount} {skippedCount === 1 ? 'item' : 'items'} skipped</span>
-        </div>
-        <CleanResultGroups items={skippedItems} fallback="Nothing was removed here" class="divide-border border-border bg-secondary" />
+        <p><i class="status-mark mr-2 mb-0.5 text-muted-foreground" aria-hidden="true"></i>{skippedCount} {skippedCount === 1 ? 'item' : 'items'} skipped</p>
+        <CleanResultGroups items={skippedItems} fallback="Nothing was removed here" />
       </div>
     {/if}
 
     <!-- Partial Items -->
     {#if partialItems.length > 0}
       <div class="space-y-1.5">
-        <div class="flex items-center gap-1.5 text-meta font-medium text-warning">
-          <AlertTriangle size={14} />
-          <span>{partialCount} {partialCount === 1 ? 'item needs' : 'items need'} attention</span>
-        </div>
-        <CleanResultGroups items={partialItems} fallback="Some files were locked or in use" class="divide-warning/15 status-panel-warning" />
+        <p><i class="status-mark mr-2 mb-0.5 text-[hsl(var(--warning-fill))]" aria-hidden="true"></i>{partialCount} {partialCount === 1 ? 'item needs' : 'items need'} attention</p>
+        <CleanResultGroups items={partialItems} fallback="Some files were locked or in use" />
       </div>
     {/if}
 
@@ -231,10 +207,10 @@
     {#if fullSuccessItems.length > 0}
       <!-- What was kept needs attention; the finished list folds away beside it. -->
       <details class="space-y-1.5" open={outcome === 'success'}>
-        <summary class="w-fit cursor-pointer rounded-sm text-meta font-medium text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Completed items ({fullSuccessItems.length})</summary>
-        <div class="mt-1.5 divide-y divide-border inset-surface">
+        <summary class="w-fit cursor-pointer rounded-sm text-meta text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Done ({fullSuccessItems.length})</summary>
+        <div class="rows mt-1.5 border-y border-border">
           {#each fullSuccessItems as item}
-            <div class="px-2.5 py-2 text-meta">
+            <div class="py-2 text-meta">
               <div class="flex items-center justify-between gap-2">
                 <span class="min-w-0 break-words text-foreground">{item.name}</span>
                 <span class="shrink-0 text-right tabular-nums text-muted-foreground">

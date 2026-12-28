@@ -19,7 +19,7 @@
     ariaLabel?: string;
     panelId?: string;
     class?: string;
-    /** `title` reads as the page heading: large words, no box. */
+    /** `title` sits in the page's top band: plain words, no box. */
     appearance?: 'segmented' | 'title';
   }
 
@@ -42,7 +42,7 @@
   bind:this={tablist}
   role="tablist"
   aria-label={ariaLabel}
-  class="text-muted-foreground max-w-full {appearance === 'title' ? 'flex flex-wrap items-center gap-x-5 gap-y-1' : 'inline-flex items-center gap-0.5 rounded-full bg-foreground/[0.06] p-[3px] overflow-x-auto'} {className}"
+  class="text-muted-foreground max-w-full {appearance === 'title' ? 'flex items-center gap-x-1 overflow-x-auto' : 'inline-flex items-center gap-0.5 rounded-[10px] bg-foreground/[0.06] p-[3px] overflow-x-auto'} {className}"
 >
   {#each tabs as tab, index (tab.id)}
     {@const isSelected = activeTab === tab.id}
@@ -57,9 +57,9 @@
       title={tab.title}
       onclick={() => onSelect(tab.id)}
       onkeydown={(event) => handleSegmentedTabKeydown(event, index, tabs, tablist, onSelect)}
-      class="shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 transition-[background-color,color,border-color] duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring {appearance === 'title' ? 'h-9 rounded-md text-title font-semibold tracking-[-0.025em]' : 'h-7 rounded-full px-3 text-meta font-medium'} {isSelected
+      class="shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 transition-[background-color,color,border-color] duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring {appearance === 'title' ? 'h-7 rounded-lg px-2 text-body' : 'h-7 rounded-lg px-3 text-meta'} {isSelected
         ? `text-foreground ${appearance === 'segmented' ? 'bg-card shadow-sm dark:bg-foreground/10' : ''}`
-        : appearance === 'title' ? 'text-muted-foreground/70 hover:text-foreground' : 'text-muted-foreground hover:text-foreground'}"
+        : appearance === 'title' ? 'text-muted-foreground hover:text-foreground' : 'text-muted-foreground hover:text-foreground'}"
     >
       {#if tab.icon}
         <tab.icon size={14} class={isSelected ? "text-foreground" : "text-muted-foreground"} />

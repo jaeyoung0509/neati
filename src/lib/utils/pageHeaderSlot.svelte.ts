@@ -1,12 +1,15 @@
 import { getContext, setContext, type Snippet } from 'svelte';
+import type { CrewName } from './crew';
 
 /**
- * The window's title row (#579). A section's tabs are its page title, so a
- * view hands its actions to that row instead of drawing a second heading.
+ * The band above a page (#579). It holds the section's tabs, and a view hands
+ * its own quiet actions to it so the page starts with its headline.
  */
 export class PageHeaderSlot {
   /** Whether the shell is showing the title row for the open view. */
   active = $state(false);
+  /** Who works in the open section; stands beside the page's headline. */
+  crew = $state<CrewName | undefined>(undefined);
   actions = $state.raw<Snippet | undefined>(undefined);
   #owner: object | undefined;
 

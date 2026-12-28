@@ -35,7 +35,7 @@
     {id}
     aria-label={ariaLabel ? `${ariaLabel}: ${current}` : undefined}
     class={cn(
-      'inline-flex h-8 shrink-0 cursor-default items-center justify-between gap-2 rounded-full bg-foreground/[0.06] pl-3 pr-2 text-meta font-medium text-foreground transition-ui hover:bg-foreground/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-45',
+      'inline-flex h-8 shrink-0 cursor-default items-center justify-between gap-3 rounded-[9px] bg-background pl-3 pr-2 text-meta shadow-[0_0_0_0.5px_hsl(var(--foreground)/0.18)] text-foreground transition-ui hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-45',
       className,
     )}
   >
@@ -46,7 +46,7 @@
     <Select.Content
       sideOffset={4}
       collisionPadding={12}
-      class="overlay-surface enter-reveal z-50 max-h-(--bits-select-content-available-height) min-w-(--bits-select-anchor-width) overflow-y-auto p-1 text-foreground outline-none"
+      class="overlay-surface enter-menu origin-(--bits-select-content-transform-origin) z-50 rounded-xl! max-h-(--bits-select-content-available-height) min-w-(--bits-select-anchor-width) overflow-y-auto p-1 text-foreground outline-none"
     >
       <Select.Viewport>
         {#each items as item (item.value)}
@@ -57,7 +57,7 @@
           >
             {#snippet children({ selected })}
               <span>{item.label}</span>
-              <Check size={13} strokeWidth={2.5} aria-hidden="true" class={selected ? 'text-primary' : 'invisible'} />
+              <Check size={13} strokeWidth={2.5} aria-hidden="true" class={selected ? 'text-foreground' : 'invisible'} />
             {/snippet}
           </Select.Item>
         {/each}

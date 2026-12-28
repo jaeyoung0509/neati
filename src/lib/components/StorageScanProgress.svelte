@@ -58,29 +58,14 @@
   </div>
   {#if scanStore.currentRoot && isFilesystemRoot(scanStore.currentRoot.path)}
     <details class="relative mt-4 text-caption text-muted-foreground">
-      <summary class="w-fit cursor-pointer rounded-sm underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Show current path</summary>
+      <summary class="w-fit cursor-pointer rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Show current path</summary>
       <code class="mt-2 block break-all rounded-lg bg-secondary p-2 font-mono">{scanStore.currentRoot.path}</code>
     </details>
   {/if}
 </section>
-<section class="scan-results-placeholder surface p-4" aria-label="Results being checked">
-  <div class="flex flex-wrap items-center justify-between gap-2">
-    <h2 class="text-body font-semibold">Your cleanup results</h2>
-    <span class="text-meta text-muted-foreground">Available after this scan</span>
-  </div>
-  <div class="mt-3 space-y-3" aria-hidden="true">
-    {#each [0, 1, 2] as index}
-      <div class="flex h-10 items-center gap-3">
-        <span class="h-4 w-4 rounded bg-secondary"></span>
-        <span class="flex-1 space-y-2"><span class="block h-2 w-28 rounded bg-secondary"></span><span class="block h-2 rounded bg-secondary" style:width={`${38 + index * 10}%`}></span></span>
-        <span class="h-2 w-16 rounded bg-secondary"></span>
-      </div>
-    {/each}
-  </div>
-</section>
 
 <style>
-  .scan-progress { padding: 16px; border: 1px solid hsl(var(--border)); border-radius: var(--radius-xl); background: hsl(var(--card)); }
-  .scan-facts { grid-template-columns: minmax(0, 1fr) auto auto; border-top: 1px solid hsl(var(--border)); padding-top: 12px; }
+  .scan-progress { padding-block: 14px; border-block: 1px solid hsl(var(--border)); }
+  .scan-facts { grid-template-columns: minmax(0, 1fr) auto auto; }
   @container (max-width: 460px) { .scan-facts { grid-template-columns: minmax(0, 1fr) auto; } .scan-facts > :last-child { grid-column: 1 / -1; } }
 </style>

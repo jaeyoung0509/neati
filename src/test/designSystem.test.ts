@@ -59,11 +59,11 @@ describe('design-system source contracts', () => {
     const css = readFileSync(`${srcRoot}/app.css`, 'utf8');
     expect(css).toContain('--font-sans: -apple-system, BlinkMacSystemFont');
     expect(css).toContain('--text-body--line-height: 1.25rem');
-    expect(css).toContain('--text-meta--line-height: 1.125rem');
+    expect(css).toContain('--text-meta--line-height: 1.1875rem');
     expect(css).toContain('word-break: keep-all');
     expect(css).toContain('overflow-wrap: anywhere');
     expect(css).not.toContain('@font-face');
-    const header = readFileSync(`${srcRoot}/lib/components/PageHeader.svelte`, 'utf8');
+    const header = readFileSync(`${srcRoot}/lib/components/CrewHead.svelte`, 'utf8');
     expect(header).toContain('max-w-prose text-body');
   });
   it('uses semantic colors instead of raw status palette utilities', () => {
@@ -112,7 +112,7 @@ describe('design-system source contracts', () => {
     expect(css).toContain('scrollbar-gutter: stable');
   });
 
-  it('keeps structure in warm ink and coral for cleanable space, while success stays semantic', () => {
+  it('keeps every surface and control in ink and paper, while success stays semantic (#579)', () => {
     const css = readFileSync(`${srcRoot}/app.css`, 'utf8');
     for (const selector of [':root', '.dark'] as const) {
       const tokens = readHslTokens(css, selector);
@@ -125,16 +125,11 @@ describe('design-system source contracts', () => {
       for (const role of ['background', 'foreground', 'primary', 'action', 'control', 'ai', 'ring']) {
         expect(token(role)[1], `${selector} --${role} must stay near neutral`).toBeLessThanOrEqual(16);
       }
-      // One family by rank, strongest first.
-      for (const rank of [1, 2, 3, 4, 5]) {
-        expect(token(`data-${rank}`)[0], `${selector} --data-${rank} must stay in the coral family`).toBeGreaterThanOrEqual(10);
-        expect(token(`data-${rank}`)[0], `${selector} --data-${rank} must stay in the coral family`).toBeLessThanOrEqual(40);
-      }
       expect(token('success')[0]).toBeGreaterThan(100);
       expect(token('success')[0]).toBeLessThan(180);
     }
-    // Coral belongs to cleanable space only: the share ramp and the disk bar.
-    expect(css.match(/var\(--data-\d\)/g)).toHaveLength(5);
+    // Colour belongs to the crew, tool logos and states: no retired ramp or gradient gauge.
+    expect(css).not.toMatch(/--(?:data-\d|meter-)/);
   });
 
   it('meets role-based text, action, and focus contrast in both themes', () => {
@@ -158,10 +153,10 @@ describe('design-system source contracts', () => {
       }
       expect(contrastFor('primary-foreground', 'primary')).toBeGreaterThanOrEqual(4.5);
       expect(contrastFor('action-foreground', 'action')).toBeGreaterThanOrEqual(4.5);
-      for (const stop of ['meter-start', 'meter-middle', 'meter-end']) {
-        expect(contrastFor(stop, 'meter-track'), `${selector} ${stop} against gauge track`)
-          .toBeGreaterThanOrEqual(3);
-      }
+      // Gauge ticks: filled ink reads against the page. Amber always comes with its reading in ink.
+      expect(contrastFor('foreground', 'background'), `${selector} filled tick`).toBeGreaterThanOrEqual(3);
+      // The switch track carries its state by position and marker as well as by colour.
+      expect(contrastFor('switch', 'card'), `${selector} switched-on track`).toBeGreaterThanOrEqual(3);
       expect(contrastFor('ai', 'card')).toBeGreaterThanOrEqual(4.5);
       for (const surfaceName of ['background', 'card']) {
         expect(contrastFor('success', surfaceName), `${selector} success status text`).toBeGreaterThanOrEqual(4.5);
@@ -206,7 +201,7 @@ describe('design-system source contracts', () => {
     }));
     for (const selector of [
       ".native-liquid-glass .quick-liquid-shell[data-material='native']",
-      '.native-liquid-glass.native-material-window .window-bar',
+      '.native-liquid-glass.native-material-window .liquid-sidebar',
     ]) {
       const matching = rules.filter(rule => rule.selectors.includes(selector));
       expect(matching[0]?.declarations).toContain('background-color: hsl(var(--glass-surface) / 0.18)');
@@ -214,7 +209,7 @@ describe('design-system source contracts', () => {
     }
     for (const selector of [
       ".native-liquid-glass.dark .quick-liquid-shell[data-material='native']",
-      '.native-liquid-glass.native-material-window.dark .window-bar',
+      '.native-liquid-glass.native-material-window.dark .liquid-sidebar',
     ]) {
       const matching = rules.filter(rule => rule.selectors.includes(selector));
       expect(matching[0]?.declarations).toContain('background-color: hsl(var(--glass-surface) / 0.55)');
@@ -260,7 +255,8 @@ describe('Button, focus and Card primitives (#430)', () => {
   const read = (path: string) => readFileSync(`${srcRoot}/${path}`, 'utf8');
   it('keeps Button sizes distinct and forwards native attributes', () => {
     const button = read('lib/components/Button.svelte');
-    expect(button).not.toMatch(/\blg:/);
+    // No breakpoint decides a control's size.
+    expect(button).not.toMatch(/\blg:[a-z[]/);
     expect(button).toContain('{...rest}');
     expect(button).toContain('cn(');
   });

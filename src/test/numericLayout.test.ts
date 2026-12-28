@@ -25,9 +25,9 @@ describe('numeric layout contract', () => {
       ],
     };
     const { body } = render(MemoryPanel);
-    expect(body.match(/w-\[10ch\]/g)).toHaveLength(2);
-    expect(body.match(/w-16 shrink-0/g)).toHaveLength(2);
+    // The action column keeps its width without an action, so the sizes line up.
+    expect(body.match(/row-tools w-\[60px\]/g)).toHaveLength(2);
+    expect(body.match(/aria-label="Quit /g)).toHaveLength(1);
     expect(body).toContain('한국어 개발 앱');
-    expect(body).toContain('min-h-16');
   });
 });

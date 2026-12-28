@@ -1,10 +1,20 @@
 <script lang="ts">
-  import { AlertCircle, AlertTriangle, CheckCircle2, Info, X } from "@lucide/svelte";
+  import { X } from '@lucide/svelte';
+  import { usePageHeaderSlot } from '../utils/pageHeaderSlot.svelte';
+  import Button from './Button.svelte';
+  import CrewMember from './CrewMember.svelte';
 
+  /**
+   * How neati says that something happened: in ink, with one small coloured
+   * mark. On a page, whoever works there brings a failure or a result; a
+   * caution or a note needs no face. `plain` drops the ground and the face for
+   * use inside a card, a dialog or a form.
+   */
   interface Props {
-    variant?: "info" | "warning" | "destructive" | "success";
+    variant?: 'info' | 'warning' | 'destructive' | 'success';
     title?: string;
     message: string;
+    plain?: boolean;
     onDismiss?: () => void;
     actionLabel?: string;
     onAction?: () => void;
@@ -12,65 +22,47 @@
   }
 
   let {
-    variant = "info",
+    variant = 'info',
     title,
     message,
+    plain = false,
     onDismiss,
     actionLabel,
     onAction,
-    class: className = "",
+    class: className = '',
   }: Props = $props();
 
-  const variantStyles = {
-    info: "bg-secondary border-border text-foreground",
-    warning: "status-chip-warning text-warning",
-    destructive: "status-chip-destructive text-destructive",
-    success: "status-chip-success text-success",
+  const marks = {
+    info: 'text-muted-foreground',
+    warning: 'text-[hsl(var(--warning-fill))]',
+    destructive: 'text-destructive',
+    success: 'text-success',
   };
 
-  const icons = {
-    info: Info,
-    warning: AlertTriangle,
-    destructive: AlertCircle,
-    success: CheckCircle2,
-  };
-  let Icon = $derived(icons[variant]);
+  const slot = usePageHeaderSlot();
+  let who = $derived(!plain && (variant === 'destructive' || variant === 'success') ? slot?.crew : undefined);
 </script>
 
 <div
-  role={variant === "destructive" ? "alert" : "status"}
-  class="enter-fade flex items-start justify-between gap-3 rounded-xl border p-3 text-meta leading-relaxed {variantStyles[variant]} {className}"
+  role={variant === 'destructive' ? 'alert' : 'status'}
+  class="flex items-center gap-3 text-body {plain ? 'enter-fade' : 'enter-menu rounded-xl bg-foreground/[0.045] py-2.5 pr-2.5 pl-3.5'} {className}"
 >
-  <div class="flex items-start gap-2.5 min-w-0">
-    <Icon size={16} class="shrink-0 mt-0.5" />
-    <div class="min-w-0 space-y-0.5">
-      {#if title}
-        <div class="font-semibold">{title}</div>
-      {/if}
-      <div class="text-meta leading-normal break-words">{message}</div>
-    </div>
+  {#if who}
+    <span class="relative -my-1 -ml-1 flex-none">
+      <CrewMember {who} size={36} />
+      <i class="status-mark absolute right-0 bottom-0.5 {marks[variant]}" aria-hidden="true"></i>
+    </span>
+  {:else}
+    <i class="status-mark {marks[variant]}" aria-hidden="true"></i>
+  {/if}
+  <div class="min-w-0 flex-1 break-words">
+    {#if title}<p class="text-foreground">{title}</p>{/if}
+    <p class={title ? 'text-meta text-muted-foreground' : 'text-foreground'}>{message}</p>
   </div>
-
-  <div class="flex items-center gap-2 shrink-0">
-    {#if actionLabel && onAction}
-      <button
-        type="button"
-        onclick={onAction}
-        class="rounded-sm text-meta font-semibold underline underline-offset-2 transition-ui hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        {actionLabel}
-      </button>
-    {/if}
-    {#if onDismiss}
-      <button
-        type="button"
-        onclick={onDismiss}
-        aria-label="Dismiss notice"
-        title="Dismiss notice"
-        class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-ui hover:bg-foreground/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        <X size={14} />
-      </button>
-    {/if}
-  </div>
+  {#if actionLabel && onAction}<Button variant="secondary" size="xs" onclick={onAction}>{actionLabel}</Button>{/if}
+  {#if onDismiss}
+    <Button variant="ghost" size="icon" class="h-7 w-7 text-muted-foreground" onclick={onDismiss} aria-label="Dismiss notice" title="Dismiss notice">
+      <X size={14} strokeWidth={1.6} aria-hidden="true" />
+    </Button>
+  {/if}
 </div>

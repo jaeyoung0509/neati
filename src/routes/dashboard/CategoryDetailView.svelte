@@ -21,15 +21,11 @@
   import LoadingActionContent from '../../lib/components/LoadingActionContent.svelte';
   import InlineNotice from '../../lib/components/InlineNotice.svelte';
   import ScanFreshnessNotice from '../../lib/components/ScanFreshnessNotice.svelte';
-  import {
-    ArrowLeft,
-    Search,
-    CheckSquare,
-    Square,
-    ListChecks,
-    Boxes,
-    Container,
-  } from '@lucide/svelte';
+  import { ArrowLeft } from '@lucide/svelte';
+  import EmptyState from '../../lib/components/EmptyState.svelte';
+  import FloatBar from '../../lib/components/FloatBar.svelte';
+  import PageHeader from '../../lib/components/PageHeader.svelte';
+  import SearchField from '../../lib/components/SearchField.svelte';
 
   interface Props {
     categoryResult: CategoryResult;
@@ -121,157 +117,82 @@
       if (result) showResultModal = true;
     });
   }
+
+  let amount = $derived(
+    summary.cleanable_bytes > 0
+      ? `${formatBytes(summary.cleanable_bytes)} ${estimateLabels.current ? 'can be cleaned' : estimateLabels.categoryLabel.toLowerCase()}`
+      : summary.cleanable_count > 0 ? 'Reclaim size not estimated' : emptyCategoryMessage(summary, categoryResult.quality, categoryResult.category),
+  );
 </script>
 
 <div class="space-y-5">
+  <PageHeader
+    title={categoryResult.display_name}
+    subtitle={`${presentedCount} ${presentedCount === 1 ? 'item' : 'items'} · ${amount}`}
+    working={scanStore.isCleaning}
+  >
+    {#snippet actions()}
+      <Button variant="ghost" size="sm" onclick={onBack} title="Back to Clean"><ArrowLeft size={14} strokeWidth={1.6} aria-hidden="true" />Back</Button>
+    {/snippet}
+  </PageHeader>
   <ScanFreshnessNotice />
-  <!-- Back Button & Category Header -->
-  <div class="flex items-center justify-between pb-2 border-b border-border/60">
-    <div class="flex items-center gap-3">
-      <Button variant="ghost" size="icon" onclick={onBack} class="h-8 w-8" aria-label="Back to Clean" title="Back to Clean">
-        <ArrowLeft size={16} aria-hidden="true" />
-      </Button>
-      <div>
-        <div class="flex items-center gap-2">
-          <h2 class="text-sm font-semibold text-foreground tracking-tight">
-            {categoryResult.display_name}
-          </h2>
-        </div>
-        <p class="text-meta text-muted-foreground">
-          {presentedCount} {presentedCount === 1 ? 'item' : 'items'} · {summary.cleanable_bytes > 0 ? `${formatBytes(summary.cleanable_bytes)} ${estimateLabels.current ? 'can be cleaned' : estimateLabels.categoryLabel.toLowerCase()}` : summary.cleanable_count > 0 ? 'Reclaim size not estimated' : emptyCategoryMessage(summary, categoryResult.quality, categoryResult.category)}
-        </p>
-      </div>
-    </div>
 
-    <div class="flex items-center gap-2">
-      <Button
-        variant="outline"
-        size="sm"
-        disabled={cleanableFilteredItems.length === 0 || !scanStore.canClean}
-        title={selectFilteredTitle}
-        onclick={toggleAllFiltered}
-        class="gap-1.5 text-meta"
-      >
-        {#if allFilteredSelected}
-          <Square size={13} />
-          <span>Deselect</span>
-        {:else}
-          <CheckSquare size={13} class="text-success" />
-          <span>Select all</span>
-        {/if}
-      </Button>
-
-      <Button
-        variant="primary"
-        size="sm"
-        class="gap-1.5 min-w-[90px]"
-        disabled={summary.selected_count === 0 || !scanStore.canClean || isPreparingReview}
-        onclick={cleanSelected}
-      >
-        <LoadingActionContent busy={scanStore.isCleaning || isPreparingReview} busyLabel={isPreparingReview ? 'Preparing…' : 'Cleaning…'} word={isPreparingReview ? 'working' : 'cleaning'}>
-          <ListChecks size={13} aria-hidden="true" />
-          <span>{categorySelectedBytes > 0 ? `Clean ${formatBytes(categorySelectedBytes)}` : 'Clean selected'}</span>
-        </LoadingActionContent>
-      </Button>
-    </div>
-  </div>
-
-  <!-- Adapter Quick Link Banners for Stateful Categories -->
-  {#if categoryResult.category === 'model'}
-    <div class="flex items-center justify-between p-3.5 rounded-xl border status-chip-warning text-warning text-meta">
-      <div class="flex items-center gap-2.5">
-        <Boxes size={16} class="text-warning shrink-0" />
-        <span>Local models are stateful assets. Manage, inspect, or delete them safely in the Local Models manager.</span>
-      </div>
-      {#if onNavigateTab}
-        <Button
-          variant="outline"
-          size="sm"
-          class="border-warning/40 text-warning hover:bg-warning/20 text-meta shrink-0"
-          onclick={() => onNavigateTab('models')}
-        >
-          <span>Open Local Models →</span>
-        </Button>
-      {/if}
-    </div>
-  {:else if categoryResult.category === 'container'}
-    <div class="flex items-center justify-between p-3.5 inset-surface text-foreground text-meta">
-      <div class="flex items-center gap-2.5">
-        <Container size={16} class="text-primary shrink-0" />
-        <span>Docker and OrbStack data are stateful resources. neati reports their storage without deleting it; use the owning container manager for changes.</span>
-      </div>
-      {#if onNavigateTab}
-        <Button
-          variant="outline"
-          size="sm"
-          class="text-meta shrink-0"
-          onclick={() => onNavigateTab('docker')}
-        >
-          <span>Open Containers →</span>
-        </Button>
-      {/if}
-    </div>
+  <!-- Stateful resources belong to their own pages. -->
+  {#if categoryResult.category === 'model' || categoryResult.category === 'container'}
+    {@const models = categoryResult.category === 'model'}
+    <InlineNotice
+      message={models
+        ? 'Local models are kept until you choose. Look at them, or delete them, under Models.'
+        : 'Docker and OrbStack data can hold your work, so neati only reports its size here. Clean it under Containers.'}
+      actionLabel={onNavigateTab ? (models ? 'Open Models' : 'Open Containers') : undefined}
+      onAction={() => onNavigateTab?.(models ? 'models' : 'docker')}
+    />
   {/if}
 
-  <!-- Cleaning In Progress Bar -->
   {#if scanStore.isCleaning}
     <CleanProgressCard progress={scanStore.cleanProgress} startedAt={scanStore.cleanStartedAt} compact />
   {/if}
 
-  <!-- Error Alert -->
-  {#if scanStore.error}
-    <InlineNotice variant="destructive" message={scanStore.error} />
-  {/if}
+  {#if scanStore.error}<InlineNotice variant="destructive" message={scanStore.error} />{/if}
 
-  <!-- Filter & Search Toolbar -->
-  <div class="flex flex-col sm:flex-row items-center justify-between gap-3">
-    <!-- Search Box -->
-    <div class="relative w-full sm:w-72">
-      <Search
-        size={14}
-        class="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none"
+  <div class="flex flex-wrap items-center gap-2">
+    <SearchField bind:value={searchQuery} label="Filter by name or path" class="w-full @md:w-72" />
+    <span class="ml-auto flex items-center gap-1.5">
+      <Button
+        variant="ghost"
+        size="sm"
+        disabled={cleanableFilteredItems.length === 0 || !scanStore.canClean}
+        title={selectFilteredTitle}
+        onclick={toggleAllFiltered}
+      >{allFilteredSelected ? 'Deselect' : 'Select all'}</Button>
+      <Select
+        bind:value={sortMode}
+        ariaLabel="Sort cleanup items"
+        options={[
+          { value: 'size', label: 'Largest first' },
+          { value: 'modified', label: 'Recently modified' },
+          { value: 'name', label: 'Name A–Z' },
+        ]}
       />
-      <input
-        type="text"
-        bind:value={searchQuery}
-        aria-label="Filter cleanup items by name or path"
-        placeholder="Filter by name or path..."
-        class="w-full h-8 pl-8 pr-3 text-meta field"
-      />
-    </div>
-
-    <div class="flex flex-col items-stretch gap-1 sm:items-end sm:self-auto">
-      <div class="flex items-center gap-2">
-        <Select
-          bind:value={sortMode}
-          ariaLabel="Sort cleanup items"
-          options={[
-            { value: 'size', label: 'Largest first' },
-            { value: 'modified', label: 'Recently modified' },
-            { value: 'name', label: 'Name A–Z' },
-          ]}
-        />
-
-      </div>
-
-      {#if noCleanableReason}
-        <p class="text-caption text-muted-foreground">{noCleanableReason}</p>
-      {/if}
-    </div>
+    </span>
   </div>
 
-
-  <!-- Items List -->
   {#if filteredItems.length > 0}
-    <div class="surface divide-y divide-border overflow-hidden">
-      {#each filteredItems as item (item.id)}
-        <ItemRow {item} />
-      {/each}
+    {#if noCleanableReason}<p class="text-meta text-muted-foreground">{noCleanableReason}</p>{/if}
+    <div class="rows border-y border-border">
+      {#each filteredItems as item (item.id)}<ItemRow {item} />{/each}
     </div>
   {:else}
-    <div class="surface py-16 text-center text-meta text-muted-foreground">
-      No items match your search.
-    </div>
+    <EmptyState title={searchQuery ? `Nothing matches “${searchQuery}”` : 'Nothing here'} />
+  {/if}
+
+  {#if summary.selected_count > 0 && !scanStore.isCleaning}
+    <FloatBar label="Selected caches">
+      <p class="min-w-0 flex-1 tabular-nums">{categorySelectedBytes > 0 ? `${formatBytes(categorySelectedBytes)} selected` : `${summary.selected_count} selected`}<span class="block text-meta text-muted-foreground">Deleted permanently. Your tools rebuild or download it when needed.</span></p>
+      <Button size="lg" disabled={!scanStore.canClean || isPreparingReview} onclick={cleanSelected}>
+        <LoadingActionContent busy={isPreparingReview} busyLabel="Preparing…" word="working">Clean</LoadingActionContent>
+      </Button>
+    </FloatBar>
   {/if}
 
   {#if review}

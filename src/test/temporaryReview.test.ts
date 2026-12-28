@@ -72,10 +72,10 @@ describe('dedicated temporary review', () => {
     expect(store.selectedIds).toEqual([]);
     store.choose('worktree', 'worktree-whole', true); store.choose('worktree', 'worktree-target', true);
     expect(store.selectedIds).toEqual(['worktree-target']);
-    const rendered = render(TemporaryStorageView, { props: { onBack: () => {}, initialResult: temporaryStorageFixture } }).body;
+    const rendered = render(TemporaryStorageView, { props: { initialResult: temporaryStorageFixture } }).body;
     expect(rendered).toContain('Unable to determine use'); expect(rendered).toContain('No use detected'); expect(rendered).toContain('In use');
     expect(rendered).toContain('Not estimated'); expect(rendered).toContain('Partial inventory');
-    expect(rendered).toContain('separate from ready-to-clean cache totals'); expect(rendered).toContain('does not prove');
-    expect(rendered).not.toContain('checked');
+    expect(rendered).toContain('Not part of what Clean removes'); expect(rendered).toContain('does not prove');
+    expect(rendered).not.toMatch(/<input[^>]*\schecked/);
   });
 });

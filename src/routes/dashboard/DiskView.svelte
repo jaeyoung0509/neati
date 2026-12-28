@@ -1,5 +1,5 @@
 <script lang="ts">
-  import LoadingIndicator from '../../lib/components/LoadingIndicator.svelte';
+  import InlineNotice from '../../lib/components/InlineNotice.svelte';
   import { describeError } from '../../lib/utils/errors';
   import { onMount } from 'svelte';
   import type { CategoryResult, DiskVolume } from '../../lib/models/types';
@@ -15,10 +15,10 @@
   import { observedByteRange } from '../../lib/utils/cleanup';
   import LoadingActionContent from '../../lib/components/LoadingActionContent.svelte';
   import Button from '../../lib/components/Button.svelte';
-  import Card from '../../lib/components/Card.svelte';
-  import ProgressBar from '../../lib/components/ProgressBar.svelte';
+  import LoadingState from '../../lib/components/LoadingState.svelte';
+  import TickGauge from '../../lib/components/TickGauge.svelte';
   import PageHeader from '../../lib/components/PageHeader.svelte';
-  import { ExternalLink, FolderOpen, RefreshCw } from '@lucide/svelte';
+  import { ChevronRight, FolderOpen, RotateCw } from '@lucide/svelte';
 
   interface Props {
     onReviewCategory: (category: CategoryResult) => void;
@@ -73,139 +73,93 @@
     void platformContextStore.load();
     void refresh();
   });
+
+  function categoryAmount(category: CategoryResult): string {
+    const overlap = category.ambiguous_overlap_bytes ?? 0;
+    return overlap > 0
+      ? `${formatBytes(observedByteRange(category.total_bytes, overlap).lower)} – ${formatBytes(category.total_bytes)}`
+      : formatBytes(category.total_bytes);
+  }
 </script>
 
 <div class="space-y-6">
   <PageHeader
-    title="Disks"
-    subtitle="Volumes, free space, and cleanup opportunities"
+    title={primary ? `${formatBytes(primary.available_bytes)} free` : 'Disks'}
+    subtitle={primary ? `Of ${formatBytes(primary.total_bytes)} on ${primary.name || 'this Mac'}.` : 'Every disk this Mac can write to.'}
+    working={isLoading}
   >
     {#snippet actions()}
-      <Button variant="outline" size="sm" class="gap-1.5" onclick={() => tauriOpenStorageSettings()}>
-        <ExternalLink size={13} />
-        Storage Settings
-      </Button>
-      <Button variant="outline" size="sm" class="gap-1.5" disabled={isLoading} onclick={refresh}>
-        <LoadingActionContent busy={isLoading} busyLabel="Refreshing…">
-          <RefreshCw size={13} aria-hidden="true" />Refresh
+      <Button variant="ghost" size="sm" onclick={() => tauriOpenStorageSettings()}>Storage settings</Button>
+      <Button variant="ghost" size="sm" disabled={isLoading} onclick={refresh}>
+        <LoadingActionContent busy={isLoading} busyLabel="Reading…">
+          <RotateCw size={14} strokeWidth={1.6} aria-hidden="true" />Refresh
         </LoadingActionContent>
       </Button>
     {/snippet}
   </PageHeader>
 
   {#if error}
-    <div class="rounded-xl border status-panel-destructive p-4 text-meta text-destructive">{error}</div>
-  {:else if primary}
-    <Card class="p-5">
-      <div class="flex items-start justify-between gap-6">
-        <div>
-          <p class="text-caption tracking-normal text-muted-foreground">Primary storage</p>
-          <p class="mt-1 text-title font-semibold">{primary.name || 'Primary Volume'}</p>
-          <p class="mt-0.5 text-caption font-mono text-muted-foreground">{primary.mount_point} · {primary.file_system} · {primary.disk_type}</p>
-        </div>
-        <div class="text-right">
-          <p class="tabular-nums text-metric font-semibold">{formatBytes(primary.available_bytes)}</p>
-          <p class="text-caption text-muted-foreground">available of {formatBytes(primary.total_bytes)}</p>
-        </div>
-      </div>
-      <div class="mt-5 space-y-2">
-        <ProgressBar value={primary.percent_used ?? 0} height="h-5" />
-        <div class="flex justify-between text-meta tabular-nums text-muted-foreground">
-          <span>{formatBytes(primary.used_bytes)} used</span>
-          <span>{primary.percent_used != null ? `${primary.percent_used.toFixed(1)}%` : '—'}</span>
-        </div>
-      </div>
-    </Card>
-  {:else if isLoading}
-    <div class="py-16 text-center text-meta text-muted-foreground">Reading mounted volumes…</div>
+    <InlineNotice variant="destructive" message={error} />
+  {:else if isLoading && volumes.length === 0}
+    <LoadingState message="Reading disks…" word="scanning" />
   {/if}
+  {#if revealError}<InlineNotice variant="destructive" title="Couldn’t show it" message={revealError} onDismiss={() => (revealError = null)} />{/if}
 
   {#if volumes.length > 0}
-    <section class="space-y-3">
-      <h3 class="text-sm font-semibold">Mounted Volumes</h3>
-      {#if revealError}
-        <p role="alert" class="text-caption text-destructive">{revealError}</p>
-      {/if}
-      <div class="grid grid-cols-2 gap-3">
-        {#each volumes as volume (volume.mount_point)}
-          <Card class="p-4">
-            <div class="flex items-start justify-between gap-3">
-              <div class="min-w-0">
-                <div class="flex items-center gap-2">
-                  <p class="truncate text-meta font-medium">{volume.name || volume.mount_point}</p>
-                  {#if volume.is_primary}<span class="rounded-full bg-foreground/[0.06] px-2 py-0.5 text-caption text-muted-foreground">Primary</span>{/if}
-                  {#if volume.is_removable}<span class="rounded-full bg-foreground/[0.06] px-2 py-0.5 text-caption text-muted-foreground">External</span>{/if}
-                </div>
-                <p class="mt-1 truncate text-caption font-mono text-muted-foreground">{volume.mount_point}</p>
-              </div>
-              <Button
-                variant="ghost"
-                size="icon"
-                class="h-7 w-7"
-                disabled={!canReveal()}
-                aria-label="Show volume in file manager"
-                title={canReveal() ? platformContextStore.revealLabel : revealUnavailableReason()}
-                onclick={() =>
-                  void runReveal(
-                    () => tauriShowInFileManager(volume.mount_point),
-                    (message) => (revealError = message)
-                  )}
-              >
-                <FolderOpen size={13} />
-              </Button>
+    <ul class="rows border-y border-border" aria-label="Disks">
+      {#each volumes as volume (volume.mount_point)}
+        <li class="row py-3.5">
+          <div class="min-w-0 flex-1">
+            <div class="flex items-baseline justify-between gap-4">
+              <p class="min-w-0 truncate" title={volume.mount_point}>{volume.name || volume.mount_point}<span class="text-meta text-muted-foreground">{' '}· {volume.is_removable ? 'External' : 'Internal'} {volume.disk_type} · {volume.file_system}</span></p>
+              <p class="shrink-0 tabular-nums">{formatBytes(volume.available_bytes)} free<span class="text-muted-foreground">{' '}of {formatBytes(volume.total_bytes)}</span></p>
             </div>
-            <div class="mt-4 space-y-1.5">
-              <div class="flex justify-between text-caption">
-                <span class="tabular-nums">{formatBytes(volume.used_bytes)} / {formatBytes(volume.total_bytes)}</span>
-                <span class="text-muted-foreground">{volume.percent_used != null ? `${volume.percent_used.toFixed(1)}%` : '—'}</span>
-              </div>
-              <ProgressBar value={volume.percent_used ?? 0} height="h-2.5" />
-            </div>
-          </Card>
-        {/each}
-      </div>
-    </section>
+            <TickGauge value={volume.percent_used ?? null} height={14} class="mt-2.5" />
+          </div>
+          <span class="row-tools">
+            <Button
+              variant="ghost"
+              size="icon"
+              disabled={!canReveal()}
+              aria-label={`Show ${volume.name || volume.mount_point} in file manager`}
+              title={canReveal() ? platformContextStore.revealLabel : revealUnavailableReason()}
+              onclick={() => void runReveal(() => tauriShowInFileManager(volume.mount_point), (message) => (revealError = message))}
+            >
+              <FolderOpen size={15} strokeWidth={1.6} aria-hidden="true" />
+            </Button>
+          </span>
+        </li>
+      {/each}
+    </ul>
   {/if}
 
-  <section class="space-y-3">
-    <div class="flex items-end justify-between">
-      <div>
-        <h3 class="text-sm font-semibold">Cleanup Opportunities</h3>
-        <p class="mt-0.5 text-caption text-muted-foreground">Largest detected categories first</p>
-      </div>
-      <span class="flex items-center gap-1.5 tabular-nums text-meta text-muted-foreground">
-        <span>{!scanStore.lastScan && scanStore.isScanning ? 'Scanning…' : scanObservedRange.isAmbiguous ? `${formatBytes(scanObservedRange.lower)} – ${formatBytes(scanObservedRange.upper)} observed` : `${formatBytes(scanObservedRange.upper)} detected`}</span>
-        {#if notCleanableBytes > 0}
-          <span
-            class="text-caption"
-            title="Discovered bytes neati will not remove with the current settings"
-          >· {scanObservedRange.isAmbiguous ? 'up to ' : ''}{formatBytes(notCleanableBytes)} not cleanable</span>
-        {/if}
-      </span>
+  <section>
+    <div class="flex items-baseline justify-between gap-4 pb-2">
+      <h2 class="text-body">What neati can see</h2>
+      <p class="text-meta tabular-nums text-muted-foreground">
+        {!scanStore.lastScan && scanStore.isScanning ? 'Scanning…' : scanObservedRange.isAmbiguous ? `${formatBytes(scanObservedRange.lower)} – ${formatBytes(scanObservedRange.upper)} observed` : `${formatBytes(scanObservedRange.upper)} detected`}
+        {#if notCleanableBytes > 0}<span title="Discovered bytes neati will not remove with the current settings"> · {scanObservedRange.isAmbiguous ? 'up to ' : ''}{formatBytes(notCleanableBytes)} not cleanable</span>{/if}
+      </p>
     </div>
-    <Card class="divide-y divide-border/60 overflow-hidden">
-      {#each opportunities as category (category.category)}
-        <button type="button" onclick={() => onReviewCategory(category)} class="w-full flex items-center justify-between px-4 py-3 text-left hover:bg-secondary/40 transition-colors">
-          <div>
-            <p class="text-meta font-medium">{category.display_name}</p>
-            <p class="mt-0.5 text-caption text-muted-foreground">{formatBytes(category.safe_bytes)} safe · {formatBytes(category.rebuild_bytes)} rebuild</p>
-          </div>
-          <span class="tabular-nums text-body font-semibold">
-            {(category.ambiguous_overlap_bytes ?? 0) > 0
-              ? `${formatBytes(observedByteRange(category.total_bytes, category.ambiguous_overlap_bytes ?? 0).lower)} – ${formatBytes(category.total_bytes)}`
-              : formatBytes(category.total_bytes)}
-          </span>
-        </button>
-      {:else}
-        {#if scanStore.isScanning}
-          <div class="flex items-center justify-center gap-2 px-4 py-8 text-meta text-muted-foreground" role="status">
-            <LoadingIndicator size="xs" word="scanning" class="text-primary" />
-            Scanning storage for cleanup opportunities…
-          </div>
-        {:else}
-          <div class="px-4 py-8 text-center text-meta text-muted-foreground">Run a storage scan to find cleanup opportunities.</div>
-        {/if}
-      {/each}
-    </Card>
+    {#if opportunities.length > 0}
+      <ul class="rows border-y border-border">
+        {#each opportunities as category (category.category)}
+          <li>
+            <button type="button" onclick={() => onReviewCategory(category)} class="row group w-full rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              <span class="min-w-0 flex-1">
+                <span class="block">{category.display_name}</span>
+                <span class="block text-meta text-muted-foreground">{formatBytes(category.safe_bytes)} safe · {formatBytes(category.rebuild_bytes)} rebuilt when needed</span>
+              </span>
+              <span class="shrink-0 tabular-nums">{categoryAmount(category)}</span>
+              <ChevronRight size={15} strokeWidth={1.6} aria-hidden="true" class="shrink-0 text-muted-foreground transition-transform duration-fast group-hover:translate-x-0.5" />
+            </button>
+          </li>
+        {/each}
+      </ul>
+    {:else if scanStore.isScanning}
+      <LoadingState message="Scanning storage…" word="scanning" />
+    {:else}
+      <p class="border-y border-border py-8 text-center text-meta text-muted-foreground">Scan caches to see what fills this disk.</p>
+    {/if}
   </section>
 </div>

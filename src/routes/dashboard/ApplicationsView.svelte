@@ -11,10 +11,13 @@
   } from '../../lib/models/types';
   import LoadingActionContent from '../../lib/components/LoadingActionContent.svelte';
   import Button from '../../lib/components/Button.svelte';
-  import Card from '../../lib/components/Card.svelte';
   import PageHeader from '../../lib/components/PageHeader.svelte';
   import RemovalOutcomeCard from '../../lib/components/RemovalOutcomeCard.svelte';
   import InlineNotice from '../../lib/components/InlineNotice.svelte';
+  import Badge from '../../lib/components/Badge.svelte';
+  import SearchField from '../../lib/components/SearchField.svelte';
+  import ToolLogo from '../../lib/components/ToolLogo.svelte';
+  import EmptyState from '../../lib/components/EmptyState.svelte';
   import AppLeftoverReview from '../../lib/components/AppLeftoverReview.svelte';
   import PlanScopeList from '../../lib/components/PlanScopeList.svelte';
   import RemovalPlanCard from '../../lib/components/RemovalPlanCard.svelte';
@@ -27,7 +30,7 @@
   import { platformCapabilitiesStore } from '../../lib/stores/platformCapabilities.svelte';
   import { platformContextStore } from '../../lib/stores/platformContext.svelte';
   import { canReveal, revealUnavailableReason, runReveal } from '../../lib/utils/reveal';
-  import { AppWindow, FolderOpen, RefreshCw, Search, ShieldAlert, ShieldCheck } from '@lucide/svelte';
+  import { FolderOpen, RotateCw } from '@lucide/svelte';
 
   interface Props {
     /** A seeded inventory counts as an answer; without one the first read is pending. */
@@ -101,7 +104,7 @@
     })
   );
 
-  const APP_ROW_HEIGHT = 64;
+  const APP_ROW_HEIGHT = 52;
   let appListScrollTop = $state(0);
   let appListViewportHeight = $state(360);
   let appWindow = $derived(
@@ -133,16 +136,7 @@
     }
   }
 
-  function confidenceClass(confidence: AppRelatedConfidence): string {
-    switch (confidence) {
-      case 'high':
-        return 'bg-success/10 text-success border-success/20';
-      case 'medium':
-        return 'bg-warning/10 text-warning border-warning/20';
-      case 'shared':
-        return 'bg-destructive/10 text-destructive border-destructive/20';
-    }
-  }
+  const confidenceTone = { high: 'success', medium: 'warning', shared: 'destructive' } as const;
 
   function relatedKindLabel(kind: string): string {
     return kind
@@ -150,6 +144,15 @@
       .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
       .join(' ');
   }
+
+  let totalBytes = $derived(review.apps.reduce((sum, app) => sum + app.allocated_size, 0));
+  let title = $derived(
+    review.apps.length > 0
+      ? `${review.apps.length} ${review.apps.length === 1 ? 'app' : 'apps'}, ${review.inventoryQuality === 'fresh' ? '' : '≥ '}${formatBytes(totalBytes)}`
+      : 'Apps',
+  );
+  /** Once an app is chosen, the list moves aside for what is known about it. */
+  let hasDetail = $derived(review.isInspecting || review.inspection !== null);
 
   function inspectApp(app: InstalledApp) {
     revealError = null;
@@ -168,16 +171,25 @@
 
 <div class="space-y-5">
   <PageHeader
-    title="Apps"
+    {title}
     subtitle={isUninstallAvailable
-      ? 'Installed apps and the data neati can link to them. Uninstalling deletes the app and the data you select, permanently.'
-      : 'Installed apps and the data neati can link to them.'}
-  />
+      ? 'Choose an app to see the data neati can link to it. Uninstalling deletes both, permanently.'
+      : 'Choose an app to see the data neati can link to it.'}
+    working={review.busy}
+  >
+    {#snippet actions()}
+      <Button variant="ghost" size="sm" onclick={() => review.load()} disabled={review.busy || !isInstalledAppsInspectable} aria-label="Refresh applications">
+        <LoadingActionContent busy={review.isLoading} busyLabel="Reading…" word="scanning">
+          <RotateCw size={14} strokeWidth={1.6} aria-hidden="true" /><span>Refresh</span>
+        </LoadingActionContent>
+      </Button>
+    {/snippet}
+  </PageHeader>
 
   {#if platformCapabilitiesStore.error && !platformCapabilitiesStore.capabilities}
     <InlineNotice
       variant="destructive"
-      title="Platform capabilities unavailable"
+      title="Couldn’t check what this Mac supports"
       message={platformCapabilitiesStore.error}
       actionLabel="Retry"
       onAction={() => void platformCapabilitiesStore.load(true)}
@@ -194,20 +206,16 @@
     </div>
   {/if}
 
-  {#if isInstalledAppsInspectable}
-    <AppLeftoverReview />
-  {/if}
-
   {#if review.inventoryQuality === 'unavailable'}
     <InlineNotice
       variant="destructive"
-      title="Application discovery unavailable"
+      title="Couldn’t look for apps"
       message={review.incompleteReasons[0] || 'Application directories could not be read.'}
     />
   {:else if review.inventoryQuality === 'partial'}
     <InlineNotice
       variant="warning"
-      title="Partial application discovery"
+      title="Some apps weren’t read"
       message={`Some application folders or metadata could not be fully read (${review.skippedEntryCount} skipped item${review.skippedEntryCount === 1 ? '' : 's'}). The application list and sizes below may be incomplete.`}
     />
   {/if}
@@ -220,102 +228,66 @@
     <RemovalOutcomeCard result={review.removal} singular="reviewed item" plural="reviewed items" />
   {/if}
 
-  <div class="grid grid-cols-1 md:grid-cols-[minmax(220px,1fr)_minmax(0,1.1fr)] gap-4 items-start">
-    <Card class="p-4 space-y-3 md:flex md:max-h-[calc(100vh-5rem)] md:min-h-0 md:flex-col md:overflow-hidden md:sticky md:top-0">
-      <div class="flex items-center justify-between gap-2">
-        <div>
-          <h2 class="text-sm font-semibold">Installed apps</h2>
-          <p class="text-caption text-muted-foreground mt-0.5">Configured application folders</p>
-        </div>
-        <Button variant="ghost" size="sm" class="w-24 shrink-0" onclick={() => review.load()} disabled={review.busy || !isInstalledAppsInspectable} aria-label="Refresh applications" title="Refresh applications">
-          <LoadingActionContent busy={review.isLoading} busyLabel="" word="scanning">
-            <RefreshCw size={14} aria-hidden="true" /><span>Refresh</span>
-          </LoadingActionContent>
-        </Button>
-      </div>
+  {#if review.apps.length > 8 || query}<SearchField bind:value={query} label="Search applications" class="max-w-72" />{/if}
 
-      <div class="relative">
-        <Search size={13} class="absolute left-2.5 top-2.5 text-muted-foreground" />
-        <input
-          type="search"
-          bind:value={query}
-          placeholder="Search applications"
-          aria-label="Search applications"
-          class="focus-visible:outline-none w-full h-8 field pl-8 pr-3 text-meta outline-none"
-        />
-      </div>
-
-      <!-- svelte-ignore a11y_no_noninteractive_tabindex (keyboard users must be able to scroll the virtualized region) -->
-      <div
-        class="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring max-h-[calc(100vh-245px)] overflow-y-auto scroll-stable md:min-h-0 md:max-h-none md:flex-1"
-        bind:clientHeight={appListViewportHeight}
-        onscroll={(event) => (appListScrollTop = event.currentTarget.scrollTop)}
-        role="region"
-        aria-label="Installed applications"
-        tabindex="0"
-      >
-        {#if waitingForApps}
-          <LoadingState message="Loading applications…" />
-        {:else if filteredApps.length === 0}
-          {#if review.phase === 'error'}
-            <div class="py-10 text-center text-meta text-destructive">The application inventory could not be read.</div>
-          {:else if review.phase === 'idle'}
-            <div class="py-10 text-center text-meta text-muted-foreground">
-              {platformCapabilitiesStore.capabilities === null ? 'Applications are read once platform capabilities load.' : installedAppsReason}
-            </div>
-          {:else if review.inventoryQuality === 'unavailable'}
-            <div class="py-10 text-center text-meta text-destructive">
-              Application discovery failed. Could not read application directories.
-            </div>
-          {:else if query}
-            <div class="py-10 text-center text-meta text-muted-foreground">No applications found matching "{query}".</div>
-          {:else if review.inventoryQuality === 'partial'}
-            <div class="py-10 text-center text-meta text-warning">
-              No applications discovered. Some application locations were inaccessible.
-            </div>
-          {:else}
-            <div class="py-10 text-center text-meta text-muted-foreground">No applications found.</div>
-          {/if}
+  <div class="grid items-start gap-7 {hasDetail ? '@xl:grid-cols-[minmax(200px,5fr)_7fr]' : ''}">
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex (keyboard users must be able to scroll the virtualized region) -->
+    <div
+      class="max-h-[calc(100vh-15rem)] min-h-24 overflow-y-auto border-y border-border scroll-stable focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      bind:clientHeight={appListViewportHeight}
+      onscroll={(event) => (appListScrollTop = event.currentTarget.scrollTop)}
+      role="region"
+      aria-label="Installed applications"
+      tabindex="0"
+    >
+      {#if waitingForApps}
+        <LoadingState message="Loading applications…" />
+      {:else if filteredApps.length === 0}
+        {#if review.phase === 'error'}
+          <EmptyState title="The application inventory could not be read." />
+        {:else if review.phase === 'idle'}
+          <EmptyState title={platformCapabilitiesStore.capabilities === null ? 'Applications are read once platform capabilities load.' : installedAppsReason} />
+        {:else if review.inventoryQuality === 'unavailable'}
+          <EmptyState title="Application discovery failed." description="Could not read application directories." />
+        {:else if query}
+          <EmptyState title={`No applications found matching “${query}”.`} actionLabel="Clear search" onAction={() => (query = '')} />
+        {:else if review.inventoryQuality === 'partial'}
+          <EmptyState title="No applications discovered." description="Some application locations were inaccessible." />
         {:else}
-          <div style={`height: ${appWindow.offsetTop}px`}></div>
-          <div class="space-y-1">
-            {#each visibleApps as app (app.id)}
+          <EmptyState title="No applications found." />
+        {/if}
+      {:else}
+        <div style={`height: ${appWindow.offsetTop}px`}></div>
+        <ul class="rows">
+          {#each visibleApps as app (app.id)}
+            {@const open = review.inspection?.app.id === app.id}
+            <li>
               <button
                 type="button"
                 onclick={() => inspectApp(app)}
                 disabled={review.busy || app.is_running || app.is_system_protected}
-                class="h-[60px] w-full p-2.5 rounded-lg border text-left transition-colors disabled:opacity-50 disabled:cursor-not-allowed {review.inspection?.app.id === app.id
-                  ? 'border-primary/40 bg-primary/5'
-                  : 'border-transparent hover:border-border hover:bg-secondary/40'}"
+                aria-current={open ? 'true' : undefined}
+                title={app.is_running ? `Quit ${app.name} to uninstall it` : undefined}
+                class="row h-[52px] w-full rounded-lg px-2 text-left transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:text-muted-foreground {open ? 'bg-foreground/[0.055]' : 'enabled:hover:bg-foreground/[0.035]'}"
               >
-                <div class="flex items-center gap-2.5">
-                  <div class="h-8 w-8 rounded-lg bg-secondary/70 border border-border/60 flex items-center justify-center shrink-0">
-                    <AppWindow size={15} class="text-muted-foreground" />
-                  </div>
-                  <div class="min-w-0 flex-1">
-                    <div class="flex items-center gap-2">
-                      <span class="text-meta font-medium truncate">{app.name}</span>
-                      {#if app.is_running}
-                        <span class="px-1.5 py-0.5 rounded text-micro bg-warning/10 text-warning border border-warning/20">Running</span>
-                      {/if}
-                    </div>
-                    <div class="text-caption text-muted-foreground tabular-nums truncate mt-0.5">
-                      {observedSize(app.allocated_size, app.size_quality)}
-                      {app.version ? ` · ${app.version}` : ''}
-                    </div>
-                  </div>
-                </div>
+                <ToolLogo names={[app.name]} size={22} />
+                <span class="min-w-0 flex-1">
+                  <span class="block truncate">{app.name}</span>
+                  <span class="block truncate text-meta text-muted-foreground">{app.is_running ? 'Running' : app.is_system_protected ? 'Protected by macOS' : app.version ? `Version ${app.version}` : 'Version unknown'}</span>
+                </span>
+                <span class="shrink-0 text-meta tabular-nums">{observedSize(app.allocated_size, app.size_quality)}</span>
               </button>
-            {/each}
-          </div>
-          <div style={`height: ${appWindow.offsetBottom}px`}></div>
-        {/if}
-      </div>
-    </Card>
+            </li>
+          {/each}
+        </ul>
+        <div style={`height: ${appWindow.offsetBottom}px`}></div>
+      {/if}
+    </div>
 
+    {#if hasDetail}
     <!-- svelte-ignore a11y_no_noninteractive_tabindex (application details have an independent scroller) -->
     <div
-      class="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring space-y-4 min-w-0 md:max-h-[calc(100vh-5rem)] md:overflow-y-auto md:scroll-stable"
+      class="enter-page min-w-0 @xl:max-h-[calc(100vh-15rem)] @xl:overflow-y-auto @xl:scroll-stable focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       role="region"
       aria-label="Application details"
       tabindex="0"
@@ -323,37 +295,22 @@
       {#if review.isInspecting}
         <LoadingState message={`Inspecting ${review.inspectingName}…`} detail="Finding the app's related data with exact bundle and name matches." />
       {:else if review.inspection}
-        <Card class="p-5 space-y-4">
-          <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-            <div class="min-w-0">
-              <div class="flex flex-wrap items-center gap-2">
-                <h2 class="text-sm font-semibold">{review.inspection.app.name}</h2>
-                {#if review.inspection.app.version}
-                  <span class="px-1.5 py-0.5 rounded text-micro border border-border bg-secondary/50 text-muted-foreground">v{review.inspection.app.version}</span>
-                {/if}
-              </div>
-              <p class="mt-1 text-caption text-muted-foreground font-mono break-all">
-                {review.inspection.app.bundle_id ?? `No ${platformContextStore.appIdentityLabel}`}
+        <div class="space-y-4">
+          <div class="flex items-start gap-3">
+            <ToolLogo names={[review.inspection.app.name]} size={36} />
+            <div class="min-w-0 flex-1">
+              <h2 class="text-title">{review.inspection.app.name}</h2>
+              <p class="text-meta text-muted-foreground">
+                {observedSize(review.inspection.app.allocated_size, review.inspection.app.size_quality)} app bundle{review.inspection.app.size_quality === 'partial' ? ' (partial)' : ''}{review.inspection.app.version ? ` · Version ${review.inspection.app.version}` : ''}{review.inspection.app.modified_at ? ` · ${formatTimeAgo(review.inspection.app.modified_at)}` : ''}
               </p>
-              <div class="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-caption text-muted-foreground">
-                <span>
-                  {#if review.inspection.app.size_quality === 'partial'}
-                    ≥ {formatBytes(review.inspection.app.allocated_size)} app bundle (partial)
-                  {:else if review.inspection.app.size_quality === 'unavailable'}
-                    App bundle size unavailable
-                  {:else}
-                    {formatBytes(review.inspection.app.allocated_size)} app bundle
-                  {/if}
-                </span>
-                {#if review.inspection.app.modified_at}
-                  <span>Modified {formatTimeAgo(review.inspection.app.modified_at)}</span>
-                {/if}
-              </div>
+              <p class="text-meta break-all text-muted-foreground">{review.inspection.app.bundle_id ?? `No ${platformContextStore.appIdentityLabel}`}</p>
             </div>
             <Button
               variant="ghost"
-              size="sm"
+              size="icon"
+              class="text-muted-foreground"
               disabled={!canReveal()}
+              aria-label={platformContextStore.revealLabel}
               title={canReveal() ? platformContextStore.revealLabel : revealUnavailableReason()}
               onclick={() => {
                 revealError = null;
@@ -362,30 +319,21 @@
                   (message) => (revealError = message)
                 );
               }}
-              class="gap-1.5"
             >
-              <FolderOpen size={13} />
-              {platformContextStore.revealLabel}
+              <FolderOpen size={15} strokeWidth={1.6} aria-hidden="true" />
             </Button>
           </div>
 
           {#if revealError}
-            <p role="alert" class="text-caption text-destructive">{revealError}</p>
+            <InlineNotice plain variant="destructive" message={revealError} />
           {/if}
 
           {#if review.inspection.warnings.length > 0 || review.inspection.incomplete}
-            <div class="rounded-lg border status-panel-warning p-3 space-y-1.5 text-meta text-warning">
-              <div class="flex items-center gap-1.5 font-medium">
-                <ShieldAlert size={14} />
-                Inspection warnings
-              </div>
-              {#each review.inspection.warnings as warning}
-                <p>{warning}</p>
-              {/each}
-              {#if review.inspection.incomplete && review.inspection.warnings.length === 0}
-                <p>Some protected or unreadable locations could not be inspected.</p>
-              {/if}
-            </div>
+            <InlineNotice
+              variant="warning"
+              title="Not everything could be checked"
+              message={review.inspection.warnings.join(' ') || 'Some protected or unreadable locations could not be inspected.'}
+            />
           {/if}
 
           {#if !isUninstallAvailable}
@@ -412,48 +360,29 @@
               <PlanScopeList rows={plannedRows} label="App and data this deletes" />
             </RemovalPlanCard>
           {:else}
-            <div class="rounded-xl border border-primary/30 bg-primary/5 p-3 space-y-3">
-              <div>
-                <div class="text-meta font-medium">Ready to review this uninstall?</div>
-                <p class="text-meta text-muted-foreground mt-1">
-                  {review.selectedIsLowerBound ? '≥ ' : ''}{formatBytes(review.selectedBytes)} selected for review. You can adjust related {platformContextStore.appDataLabel} below before creating the one-shot permanent-deletion plan.
-                </p>
-              </div>
-              <Button
-                variant="primary"
-                size="md"
-                onclick={() => review.prepare()}
-                disabled={review.busy}
-                class="gap-1.5 w-full"
-              >
-                <ShieldCheck size={14} />
-                {review.isPreparing ? 'Preparing…' : 'Review Uninstall'}
-              </Button>
+            <div class="flex items-center gap-3 border-y border-border py-3">
+              <p class="min-w-0 flex-1 tabular-nums">
+                {review.selectedIsLowerBound ? '≥ ' : ''}{formatBytes(review.selectedBytes)} selected
+                <span class="block text-meta text-muted-foreground">The app and the {platformContextStore.appDataLabel} chosen below</span>
+              </p>
+              <Button size="md" onclick={() => review.prepare()} disabled={review.busy}>{review.isPreparing ? 'Preparing…' : 'Review uninstall'}</Button>
             </div>
           {/if}
 
-          <div class="pt-3 border-t border-border/60 space-y-2">
-            <div class="flex items-center justify-between gap-3">
-              <div>
-                <h3 class="text-meta font-semibold">Related {platformContextStore.appDataLabel}</h3>
-                <p class="text-caption text-muted-foreground mt-0.5">
-                  Only high-confidence exact bundle matches are selected by default.
-                </p>
-              </div>
-              <span class="shrink-0 whitespace-nowrap text-caption text-muted-foreground tabular-nums">
-                {review.selectedRelatedIds.length} selected
-              </span>
+          <section>
+            <div class="flex items-baseline justify-between gap-3">
+              <h3 class="text-body">Related {platformContextStore.appDataLabel}</h3>
+              <span class="shrink-0 text-meta tabular-nums text-muted-foreground">{review.selectedRelatedIds.length} selected</span>
             </div>
+            <p class="text-meta text-muted-foreground">Only exact bundle matches are selected for you.</p>
 
             {#if review.inspection.related_items.length === 0}
-              <div class="py-6 text-center text-meta text-muted-foreground border border-dashed border-border rounded-lg">
-                No related data matched the constrained resolver.
-              </div>
+              <p class="py-6 text-meta text-muted-foreground">No related data was found.</p>
             {:else}
-              <div class="space-y-2">
+              <ul class="rows mt-1.5">
                 {#each review.inspection.related_items as item (item.id)}
-                  <label class="block p-3 inset-surface cursor-pointer hover:bg-secondary/30">
-                    <div class="flex items-start gap-3">
+                  <li>
+                    <label class="row cursor-pointer items-start" title={item.evidence}>
                       <input
                         type="checkbox"
                         checked={review.selectedRelatedIds.includes(item.id)}
@@ -461,38 +390,25 @@
                         disabled={review.busy}
                         class="mt-0.5 accent-control"
                       />
-                      <div class="min-w-0 flex-1">
-                        <div class="flex flex-wrap items-center gap-2">
-                          <span class="text-meta font-medium truncate">{item.name}</span>
-                          <span class={`px-1.5 py-0.5 rounded text-micro border ${confidenceClass(item.confidence)}`}>
-                            {confidenceLabel(item.confidence)}
-                          </span>
-                          <span class="px-1.5 py-0.5 rounded text-micro border border-border bg-secondary/50 text-muted-foreground">
-                            {relatedKindLabel(item.kind)}
-                          </span>
-                        </div>
-                        <p class="text-caption text-muted-foreground font-mono break-all mt-1">{item.display_path}</p>
-                        <p class="text-caption text-muted-foreground mt-1">{item.evidence}</p>
-                      </div>
-                      <span class="text-caption tabular-nums shrink-0">
-                        {observedSize(item.allocated_size, item.quality)}
+                      <span class="min-w-0 flex-1">
+                        <span class="flex flex-wrap items-center gap-x-3">
+                          <span class="truncate">{relatedKindLabel(item.kind)}</span>
+                          <Badge variant={confidenceTone[item.confidence]}>{confidenceLabel(item.confidence)}</Badge>
+                        </span>
+                        <span class="block text-meta break-all text-muted-foreground">{item.display_path}</span>
                       </span>
-                    </div>
-                  </label>
+                      <span class="shrink-0 text-meta tabular-nums">{observedSize(item.allocated_size, item.quality)}</span>
+                    </label>
+                  </li>
                 {/each}
-              </div>
+              </ul>
             {/if}
-          </div>
-        </Card>
-      {:else}
-        <Card class="py-20 text-center">
-          <AppWindow size={28} class="mx-auto text-muted-foreground/50" />
-          <p class="mt-3 text-sm font-medium">Choose an application</p>
-          <p class="mt-1 text-meta text-muted-foreground max-w-md mx-auto px-8">
-            Running apps are intentionally blocked. neati first builds a backend-owned inventory, then resolves related data with exact bundle or exact app-name matches only.
-          </p>
-        </Card>
+          </section>
+        </div>
       {/if}
     </div>
+    {/if}
   </div>
+
+  {#if isInstalledAppsInspectable}<AppLeftoverReview />{/if}
 </div>

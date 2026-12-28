@@ -4,8 +4,9 @@
   import { usageStore } from '../../stores/usage.svelte';
   import Card from '../Card.svelte';
   import Checkbox from '../Checkbox.svelte';
+  import ToolLogo from '../ToolLogo.svelte';
   import ReorderControls from '../ReorderControls.svelte';
-  import { GripVertical, Users } from '@lucide/svelte';
+  import { GripVertical } from '@lucide/svelte';
 
   const FALLBACK_ACCOUNT_PROVIDER_IDS: readonly ProviderId[] = [
     'codex',
@@ -51,17 +52,14 @@
 <!-- AI Accounts & Quota Customization -->
 <div class="space-y-3">
   <div>
-    <h3 class="text-meta font-semibold text-muted-foreground tracking-normal">
-      AI accounts and usage
-    </h3>
+    <h2 class="text-meta text-muted-foreground">
+      Tools
+    </h2>
     <p class="text-meta text-muted-foreground mt-1">
-      Choose which account providers neati checks and displays. Disabled providers are not queried.
+      neati asks only the tools that are on, in this order.
     </p>
   </div>
-  <Card class="p-4 bg-card space-y-3">
-    <div class="flex items-center gap-2 text-meta font-medium text-foreground pb-1">
-      <Users size={14} /> Provider order
-    </div>
+  <Card class="p-4 space-y-3">
     {#each orderedAccountProviders() as provider (provider.id)}
       {@const enabled = settings.ai_accounts_quota_providers.includes(provider.id)}
       {@const enabledIndex = settings.ai_accounts_quota_providers.indexOf(provider.id)}
@@ -92,7 +90,7 @@
           draggedAccountProvider = null;
           dragOverAccountProvider = null;
         }}
-        class="flex items-center gap-3 rounded-lg border px-3 py-2.5 transition-[background-color,border-color,opacity,transform] {enabled ? 'cursor-grab active:cursor-grabbing bg-card' : 'opacity-60 bg-muted/20'} {dragOverAccountProvider === provider.id ? 'border-primary bg-primary/5 scale-[1.01]' : 'border-border/60'} {draggedAccountProvider === provider.id ? 'opacity-40' : ''}"
+        class="flex items-center gap-3 rounded-lg px-2 py-2 transition-[background-color,opacity] {enabled ? 'cursor-grab active:cursor-grabbing' : 'opacity-60'} {dragOverAccountProvider === provider.id ? 'bg-foreground/[0.08]' : 'hover:bg-foreground/[0.03]'} {draggedAccountProvider === provider.id ? 'opacity-40' : ''}"
       >
         <GripVertical size={14} class="text-muted-foreground/60 shrink-0 select-none {enabled ? 'hover:text-foreground' : 'opacity-20'}" />
         <Checkbox
@@ -101,8 +99,9 @@
           onchange={() => settingsStore.toggleAccountsQuotaProvider(provider.id)}
           ariaLabel={`Collect and show ${provider.label} account usage`}
         />
+        <ToolLogo names={[provider.id, provider.label]} size={18} />
         <div class="min-w-0 flex-1 select-none">
-          <div class="text-meta font-medium text-foreground">{provider.label}</div>
+          <div class="text-body text-foreground">{provider.label}</div>
           <div class="text-caption text-muted-foreground">{provider.description}</div>
         </div>
         {#if enabled}

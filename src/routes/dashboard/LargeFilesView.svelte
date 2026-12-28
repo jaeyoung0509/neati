@@ -4,7 +4,8 @@
   import type { LargeFileFilter } from '../../lib/models/types';
   import LoadingActionContent from '../../lib/components/LoadingActionContent.svelte';
   import Button from '../../lib/components/Button.svelte';
-  import Card from '../../lib/components/Card.svelte';
+  import EmptyState from '../../lib/components/EmptyState.svelte';
+  import FloatBar from '../../lib/components/FloatBar.svelte';
   import PageHeader from '../../lib/components/PageHeader.svelte';
   import InlineNotice from '../../lib/components/InlineNotice.svelte';
   import RemovalOutcomeCard from '../../lib/components/RemovalOutcomeCard.svelte';
@@ -25,7 +26,7 @@
   import { tauriRevealLargeFile } from '../../lib/utils/tauri';
   import { platformContextStore } from '../../lib/stores/platformContext.svelte';
   import { canReveal, revealUnavailableReason, runReveal } from '../../lib/utils/reveal';
-  import { CheckSquare, FileSearch, FolderOpen, RefreshCw, Square, Trash2, X } from '@lucide/svelte';
+  import { FolderOpen, X } from '@lucide/svelte';
 
   onMount(() => {
     void platformContextStore.load();
@@ -41,7 +42,7 @@
   let revealError = $state<string | null>(null);
   let error = $derived(review.error ?? revealError);
 
-  const RESULT_ROW_HEIGHT = 72;
+  const RESULT_ROW_HEIGHT = 52;
   let resultsScrollTop = $state(0);
   let resultsViewportHeight = $state(480);
   let resultWindow = $derived(
@@ -53,6 +54,10 @@
     path: `${item.name} · ${item.display_parent}`,
     size: formatBytes(item.allocated_size),
   })));
+
+  let totalBytes = $derived(review.items.reduce((sum, item) => sum + item.allocated_size, 0));
+  let noun = $derived(scanFilter === 'installers' ? 'installers' : 'large files');
+  let title = $derived(review.items.length > 0 ? `${formatBytes(totalBytes)} in ${review.items.length.toLocaleString()} ${noun}` : 'Large files');
 
   function toggleRoot(root: string) {
     selectedRoots = selectedRoots.includes(root)
@@ -79,98 +84,52 @@
 
 <div class="space-y-5">
   <PageHeader
-    title="Large Files"
+    {title}
     subtitle={scanFilter === 'installers'
       ? 'Disk images and installers in your folders. Nothing is preselected, and deleting is permanent.'
       : 'Big files in your own folders. Nothing is preselected, and deleting is permanent.'}
+    working={review.isScanning}
   />
 
-  <Card class="p-5 space-y-4">
-    <div class="grid grid-cols-1 lg:grid-cols-[1fr_auto] gap-5 items-end">
-      <div class="space-y-3">
-        <div>
-          <div class="text-meta font-medium mb-2">Folders</div>
-          <div class="flex flex-wrap gap-2">
-            {#each LARGE_FILE_ROOTS as root}
-              <label class="inline-flex items-center gap-2 px-3 py-2 inset-surface text-meta cursor-pointer hover:bg-secondary/40">
-                <input
-                  type="checkbox"
-                  checked={selectedRoots.includes(root.id)}
-                  onchange={() => toggleRoot(root.id)}
-                  disabled={review.busy}
-                  class="accent-control"
-                />
-                <span>{root.label}</span>
-              </label>
-            {/each}
-          </div>
-        </div>
-
-        <div class="flex flex-wrap items-center gap-3">
-          <label for="large-file-filter" class="text-meta font-medium">File type</label>
-          <Select
-            id="large-file-filter"
-            value={scanFilter}
-            onchange={changeScanFilter}
-            disabled={review.busy}
-            options={[
-              { value: 'all', label: 'All large files' },
-              { value: 'installers', label: 'Installers & disk images' },
-            ] satisfies { value: LargeFileFilter; label: string }[]}
-          />
-          <label for="large-file-threshold" class="text-meta font-medium">Minimum size</label>
-          <Select
-            id="large-file-threshold"
-            bind:value={thresholdMb}
-            disabled={review.busy}
-            options={(scanFilter === 'installers' ? [10, 50, 100, 500, 1024, 2048, 5120] : [100, 500, 1024, 2048, 5120])
-              .map((mb) => ({ value: mb, label: mb < 1024 ? `${mb} MB` : `${mb / 1024} GB` }))}
-          />
-          <span class="text-meta text-muted-foreground">
-            Smallest size: {scanFilter === 'installers' ? '10 MB' : '100 MB'}
-          </span>
-        </div>
-      </div>
-
-      <div class="flex items-center gap-2">
-        {#if review.isScanning && review.activeScanId}
-          <Button variant="outline" size="md" onclick={() => review.cancel()} disabled={review.isStopping} class="gap-1.5">
-            <LoadingActionContent busy={review.isStopping} busyLabel="Stopping…" word="working">
-              <X size={14} />
-              Cancel
-            </LoadingActionContent>
-          </Button>
-        {/if}
-        <Button
-          variant="primary"
-          size="md"
-          onclick={scanFiles}
-          disabled={review.busy || selectedRoots.length === 0}
-          class="gap-1.5 min-w-[120px]"
-        >
-          <LoadingActionContent busy={review.isScanning} busyLabel="Scanning…" word="scanning">
-            <RefreshCw size={14} aria-hidden="true" />Scan Files
-          </LoadingActionContent>
-        </Button>
-      </div>
+  <div class="flex flex-wrap items-center gap-x-1.5 gap-y-2.5">
+    <div class="flex flex-wrap gap-1.5" role="group" aria-label="Folders to look in">
+      {#each LARGE_FILE_ROOTS as root}
+        {@const on = selectedRoots.includes(root.id)}
+        <Button variant={on ? 'secondary' : 'ghost'} size="sm" motion="paint" aria-pressed={on} class={on ? '' : 'text-muted-foreground'} disabled={review.busy} onclick={() => toggleRoot(root.id)}>{root.label}</Button>
+      {/each}
     </div>
+    <div class="ml-auto flex items-center gap-1.5">
+      <Select
+        id="large-file-filter"
+        ariaLabel="File type"
+        value={scanFilter}
+        onchange={changeScanFilter}
+        disabled={review.busy}
+        options={[
+          { value: 'all', label: 'All files' },
+          { value: 'installers', label: 'Installers & disk images' },
+        ] satisfies { value: LargeFileFilter; label: string }[]}
+      />
+      <Select
+        id="large-file-threshold"
+        ariaLabel="Minimum size"
+        bind:value={thresholdMb}
+        disabled={review.busy}
+        options={(scanFilter === 'installers' ? [10, 50, 100, 500, 1024, 2048, 5120] : [100, 500, 1024, 2048, 5120])
+          .map((mb) => ({ value: mb, label: `Over ${mb < 1024 ? `${mb} MB` : `${mb / 1024} GB`}` }))}
+      />
+      {#if review.isScanning && review.activeScanId}
+        <Button variant="secondary" size="sm" onclick={() => review.cancel()} disabled={review.isStopping} class="min-w-20">
+          <LoadingActionContent busy={review.isStopping} busyLabel="Stopping…" word="working"><X size={14} strokeWidth={1.6} aria-hidden="true" />Stop</LoadingActionContent>
+        </Button>
+      {:else}
+        <Button size="sm" onclick={scanFiles} disabled={review.busy || selectedRoots.length === 0} class="min-w-20">{review.result ? 'Scan again' : 'Scan'}</Button>
+      {/if}
+    </div>
+  </div>
 
-    {#if review.isScanning}
-      <div class="pt-3 border-t border-border/60 flex flex-wrap items-center justify-between gap-2 text-meta text-muted-foreground">
-        <span>Scanning {review.activeRoot || 'selected folders'}…</span>
-        <span class="tabular-nums">{review.entriesScanned.toLocaleString()} entries · {review.matchesFound} matches</span>
-      </div>
-    {/if}
-  </Card>
-
-  {#if error}
-    <InlineNotice variant="destructive" message={error} />
-  {/if}
-
-  {#if review.removal}
-    <RemovalOutcomeCard result={review.removal} singular="item" plural="items" />
-  {/if}
-
+  {#if error}<InlineNotice variant="destructive" message={error} />{/if}
+  {#if review.removal}<RemovalOutcomeCard result={review.removal} singular="item" plural="items" />{/if}
   {#if review.result?.truncated}
     <InlineNotice variant="warning" title="More than 10,000 files matched" message="Results show the 10,000 largest files." />
   {/if}
@@ -197,117 +156,81 @@
     </RemovalPlanCard>
   {/if}
 
-  <div class="flex flex-wrap items-center justify-between gap-3">
-    <div>
-      <h2 class="text-sm font-semibold">Results</h2>
-      <p class="text-meta text-muted-foreground mt-0.5">
-        {#if review.result}
-          {review.items.length} files · {review.entriesScanned.toLocaleString()} entries inspected
-          {review.result.cancelled ? ' · scan cancelled' : ''}
-        {:else if review.phase === 'loading'}
-          Scanning · {review.matchesFound} {review.matchesFound === 1 ? 'match' : 'matches'} so far
-        {:else}
-          Run a scan to inspect large files in approved personal folders.
-        {/if}
-      </p>
-    </div>
-
-    {#if review.items.length > 0}
-      <div class="flex items-center gap-1.5">
-        <Button variant="ghost" size="sm" onclick={() => review.selectAll()} disabled={review.busy}>
-          <CheckSquare size={13} />
-          Select all
-        </Button>
-        <Button variant="ghost" size="sm" onclick={() => review.deselectAll()} disabled={review.busy}>
-          <Square size={13} />
-          Clear
-        </Button>
-        <Button
-          variant="primary"
-          size="md"
-          onclick={() => review.prepare()}
-          disabled={review.busy || review.selectedIds.length === 0}
-          class="gap-1.5 ml-1"
-        >
-          <LoadingActionContent busy={review.isPreparing} busyLabel="Reviewing…" word="working">
-            <Trash2 size={14} aria-hidden="true" />Review {formatBytes(review.selectedBytes)}
-          </LoadingActionContent>
-        </Button>
-      </div>
-    {/if}
-  </div>
-
   {#if review.items.length > 0}
-    <!-- svelte-ignore a11y_no_noninteractive_tabindex (keyboard users must be able to scroll the virtualized region) -->
-    <div
-      class="max-h-[min(60vh,640px)] overflow-y-auto scroll-stable"
-      bind:clientHeight={resultsViewportHeight}
-      onscroll={(event) => (resultsScrollTop = event.currentTarget.scrollTop)}
-      role="region"
-      aria-label="Large file results"
-      tabindex="0"
-    >
-      <div style={`height: ${resultWindow.offsetTop}px`}></div>
-      <div class="space-y-2">
-        {#each visibleItems as item (item.id)}
-          <Card class="h-16 p-3.5">
-            <div class="flex items-center gap-3">
+    <section>
+      <div class="flex items-center justify-between gap-3 pb-1.5 text-meta text-muted-foreground">
+        <span class="tabular-nums">
+          {review.isScanning ? `Still looking · ${review.matchesFound.toLocaleString()} so far` : `${review.entriesScanned.toLocaleString()} files and folders looked at`}{review.result?.cancelled ? ' · scan stopped early' : ''}
+        </span>
+        <span class="-mr-2 flex">
+          <Button variant="ghost" size="xs" class="text-muted-foreground" onclick={() => review.selectAll()} disabled={review.busy}>Select all</Button>
+          <Button variant="ghost" size="xs" class="text-muted-foreground" onclick={() => review.deselectAll()} disabled={review.busy || review.selectedIds.length === 0}>Clear</Button>
+        </span>
+      </div>
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex (keyboard users must be able to scroll the virtualized region) -->
+      <div
+        class="max-h-[min(60vh,640px)] overflow-y-auto border-y border-border scroll-stable focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        bind:clientHeight={resultsViewportHeight}
+        onscroll={(event) => (resultsScrollTop = event.currentTarget.scrollTop)}
+        role="region"
+        aria-label="Large file results"
+        tabindex="0"
+      >
+        <div style={`height: ${resultWindow.offsetTop}px`}></div>
+        <ul class="rows">
+          {#each visibleItems as item (item.id)}
+            <li class="row h-[52px]">
               <input
                 type="checkbox"
                 checked={review.selectedIdSet.has(item.id)}
                 onchange={() => review.toggle(item.id)}
                 disabled={review.busy}
                 aria-label={`Select ${item.name}`}
-                class="accent-control shrink-0"
+                class="accent-control"
               />
-              <div class="h-8 w-8 rounded-lg bg-foreground/[0.05] flex items-center justify-center shrink-0">
-                <FileSearch size={16} class="text-muted-foreground" />
-              </div>
               <div class="min-w-0 flex-1">
-                <div class="flex flex-wrap items-center gap-2">
-                  <span class="text-meta font-medium truncate">{item.name}</span>
-                  <span class="px-1.5 py-0.5 rounded text-micro bg-secondary text-muted-foreground border border-border/60">
-                    {largeFileKindLabel(item.kind)}
-                  </span>
-                </div>
-                <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-muted-foreground font-mono">
-                  <span class="truncate max-w-[520px]">{item.display_parent}</span>
-                  {#if item.modified_at}
-                    <span>{formatTimeAgo(item.modified_at)}</span>
-                  {/if}
-                </div>
+                <p class="truncate">{item.name}</p>
+                <p class="truncate text-meta text-muted-foreground" title={item.display_parent}>{largeFileKindLabel(item.kind)} · {item.display_parent}{item.modified_at ? ` · ${formatTimeAgo(item.modified_at)}` : ''}</p>
               </div>
-              <div class="text-right shrink-0">
-                <div class="text-meta font-semibold tabular-nums">{formatBytes(item.allocated_size)}</div>
-                {#if item.logical_size !== item.allocated_size}
-                  <div class="text-micro text-muted-foreground tabular-nums">{formatBytes(item.logical_size)} logical</div>
-                {/if}
-              </div>
-              <Button
-                variant="ghost"
-                size="icon"
-                disabled={!canReveal()}
-                onclick={() => { revealError = null; void runReveal(() => tauriRevealLargeFile(item.id), (message) => (revealError = message)); }}
-                aria-label={`Show ${item.name} in file manager`}
-                title={canReveal() ? platformContextStore.revealLabel : revealUnavailableReason()}
-              >
-                <FolderOpen size={14} />
-              </Button>
-            </div>
-          </Card>
-        {/each}
+              <span class="shrink-0 text-right tabular-nums" title={item.logical_size !== item.allocated_size ? `${formatBytes(item.logical_size)} logical` : undefined}>{formatBytes(item.allocated_size)}</span>
+              <span class="row-tools mr-0">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  disabled={!canReveal()}
+                  onclick={() => { revealError = null; void runReveal(() => tauriRevealLargeFile(item.id), (message) => (revealError = message)); }}
+                  aria-label={`Show ${item.name} in file manager`}
+                  title={canReveal() ? platformContextStore.revealLabel : revealUnavailableReason()}
+                >
+                  <FolderOpen size={15} strokeWidth={1.6} aria-hidden="true" />
+                </Button>
+              </span>
+            </li>
+          {/each}
+        </ul>
+        <div style={`height: ${resultWindow.offsetBottom}px`}></div>
       </div>
-      <div style={`height: ${resultWindow.offsetBottom}px`}></div>
-    </div>
+    </section>
   {:else if review.phase === 'loading'}
     <!-- No match yet is not "no files matched" until the scan finishes (#491). -->
-    <LoadingState word="scanning" message={`Looking for large files in ${review.activeRoot || 'the selected folders'}…`} detail="Matches appear here as they are found." />
+    <LoadingState
+      word="scanning"
+      message={`Looking for ${noun} in ${review.activeRoot || 'the selected folders'}…`}
+      detail={`${review.entriesScanned.toLocaleString()} looked at. Matches appear here as they are found.`}
+    />
   {:else}
-    <Card class="py-14 text-center">
-      <FileSearch size={26} class="mx-auto text-muted-foreground/50" />
-      <p class="mt-3 text-meta text-muted-foreground">
-        {review.phase === 'error' ? 'The scan did not finish, so there are no results to show.' : review.result ? 'No files matched this size threshold.' : 'No large-file scan yet.'}
-      </p>
-    </Card>
+    <EmptyState
+      title={review.phase === 'error' ? 'The scan did not finish' : review.result ? `No ${noun} over ${formatBytes(thresholdBytes)}` : 'Nothing scanned yet'}
+      description={review.phase === 'error' ? 'There are no results to show.' : review.result ? 'Try a smaller size or another folder.' : 'neati looks only in the folders you pick, and only when you ask.'}
+    />
+  {/if}
+
+  {#if review.selectedIds.length > 0 && !review.plan}
+    <FloatBar label="Selected files">
+      <p class="min-w-0 flex-1 tabular-nums">{formatBytes(review.selectedBytes)} selected<span class="block text-meta text-muted-foreground">{countLabel(review.selectedIds.length, 'file')} · Deleted permanently</span></p>
+      <Button size="lg" onclick={() => review.prepare()} disabled={review.busy}>
+        <LoadingActionContent busy={review.isPreparing} busyLabel="Reviewing…" word="working">Review</LoadingActionContent>
+      </Button>
+    </FloatBar>
   {/if}
 </div>

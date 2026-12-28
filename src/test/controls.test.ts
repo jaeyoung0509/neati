@@ -21,9 +21,9 @@ describe('Switch component SSR / visual contracts', () => {
     });
 
     expect(rendered.body).toContain('aria-label="Enable AI Assistant Caches"');
-    expect(rendered.body).toContain('peer-checked:bg-control');
+    expect(rendered.body).toContain('peer-checked:bg-switch');
     expect(rendered.body).toContain('peer-focus-visible:ring-ring');
-    expect(rendered.body).toContain('translate-x-4');
+    expect(rendered.body).toContain('translate-x-3.5');
   });
 
   it('renders unchecked and disabled states accurately', () => {
@@ -37,7 +37,7 @@ describe('Switch component SSR / visual contracts', () => {
 
     expect(rendered.body).toContain('aria-label="Disabled Switch"');
     expect(rendered.body).toContain('disabled');
-    expect(rendered.body).toContain('translate-x-0');
+    expect(rendered.body).not.toContain('translate-x-');
     expect(rendered.body).toContain('opacity-50');
     expect(rendered.body).toContain('cursor-not-allowed');
   });

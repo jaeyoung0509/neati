@@ -242,7 +242,7 @@ describe('Performance memory panel process provenance', () => {
     memoryStore.memory = metricsFixture([processFixture()]);
     const { body } = render(MemoryPanel);
 
-    expect(body).toContain('neati observes these processes');
+    expect(body).toContain('Quit is offered only for processes neati has verified it may stop.');
     expect(body).not.toContain('Started by neati');
   });
 
@@ -252,7 +252,7 @@ describe('Performance memory panel process provenance', () => {
     ]);
     const { body } = render(MemoryPanel);
 
-    expect(body).toContain('parent: Warp');
+    expect(body).toContain('from Warp');
     expect(body).not.toContain('Started by neati');
   });
 
@@ -273,7 +273,7 @@ describe('Performance memory panel process provenance', () => {
     memoryStore.memory = metricsFixture([processFixture({ parent_process_names: [] })]);
     const { body } = render(MemoryPanel);
 
-    expect(body).not.toContain('parent:');
+    expect(body).not.toContain('· from ');
     expect(body.toLowerCase()).not.toContain('unknown');
     expect(body).not.toContain('Started by neati');
   });
@@ -284,6 +284,6 @@ describe('Performance memory panel process provenance', () => {
     ]);
     const { body } = render(MemoryPanel);
 
-    expect(body).toContain('parent: Warp, neati');
+    expect(body).toContain('from Warp, neati');
   });
 });

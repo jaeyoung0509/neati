@@ -1,10 +1,10 @@
 <script lang="ts">
-  import { Clock, Moon } from '@lucide/svelte';
   import type { AwakeBehavior } from '../models/types';
   import { awakeStore } from '../stores/awake.svelte';
   import { awaitingFirstAnswer } from '../utils/loadPhase';
   import Button from './Button.svelte';
   import LoadingActionContent from './LoadingActionContent.svelte';
+  import SegmentedChoice from './SegmentedChoice.svelte';
 
   /**
    * Manual Keep Awake durations. One request at a time: every duration is
@@ -12,10 +12,10 @@
    * been read, and the chosen one says it is starting (#491).
    */
   const DURATIONS: readonly { minutes: number | null; label: string }[] = [
-    { minutes: 30, label: '30 Minutes' },
-    { minutes: 60, label: '1 Hour' },
-    { minutes: 120, label: '2 Hours' },
-    { minutes: null, label: 'Indefinite' },
+    { minutes: 30, label: '30 min' },
+    { minutes: 60, label: '1 hour' },
+    { minutes: 120, label: '2 hours' },
+    { minutes: null, label: 'Until I stop it' },
   ];
 
   // Manual timer behavior is intentionally separate from automatic rules.
@@ -33,46 +33,23 @@
   }
 </script>
 
-<section class="space-y-3" aria-labelledby="manual-heading">
-  <div class="flex flex-col gap-3 @2xl:flex-row @2xl:items-end @2xl:justify-between">
-    <div>
-      <h2 id="manual-heading" class="text-sm font-semibold tracking-tight text-foreground">Keep awake for</h2>
-      <p class="text-meta text-muted-foreground mt-0.5">Temporarily keep the computer awake regardless of automatic rules.</p>
-    </div>
-    <div class="flex items-center gap-0.5 self-start rounded-full bg-foreground/[0.06] p-[3px] text-meta" role="group" aria-label="Manual sleep behavior">
-      <button
-        type="button"
-        aria-pressed={manualBehavior === 'prevent_system_sleep'}
-        onclick={() => (manualBehavior = 'prevent_system_sleep')}
-        class="h-7 px-3 rounded-full text-meta font-medium transition-colors {manualBehavior === 'prevent_system_sleep' ? 'bg-card text-foreground shadow-sm dark:bg-foreground/10' : 'text-muted-foreground hover:text-foreground'}"
-        title="Work continues while you are away; the display may turn off"
-      >
-        Computer awake
-      </button>
-      <button
-        type="button"
-        aria-pressed={manualBehavior === 'keep_display_awake'}
-        onclick={() => (manualBehavior = 'keep_display_awake')}
-        class="h-7 px-3 rounded-full text-meta font-medium transition-colors {manualBehavior === 'keep_display_awake' ? 'bg-card text-foreground shadow-sm dark:bg-foreground/10' : 'text-muted-foreground hover:text-foreground'}"
-        title="Keeps both the computer and display awake while idle"
-      >
-        Computer + display
-      </button>
-    </div>
+<section aria-labelledby="manual-heading">
+  <div class="flex flex-wrap items-center justify-between gap-3 pb-3">
+    <h2 id="manual-heading" class="text-body">Keep it awake for</h2>
+    <SegmentedChoice
+      label="What stays awake"
+      bind:value={manualBehavior}
+      options={[
+        { value: 'prevent_system_sleep', label: 'Mac only', title: 'Work continues while you are away; the display may turn off' },
+        { value: 'keep_display_awake', label: 'Mac and display', title: 'Keeps both the computer and display awake while idle' },
+      ]}
+    />
   </div>
-
-  <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+  <div class="grid grid-cols-2 gap-2 @md:grid-cols-4">
     {#each DURATIONS as duration (duration.label)}
       {@const starting = isStarting(duration.minutes)}
-      <Button variant="outline" size="md" onclick={() => start(duration.minutes)} disabled={locked} aria-busy={starting} class="h-10 gap-2 text-meta">
-        {#if duration.minutes === null}
-          <Moon size={14} class="text-warning" aria-hidden="true" />
-        {:else}
-          <Clock size={14} class="text-muted-foreground" aria-hidden="true" />
-        {/if}
-        <span class="font-medium text-foreground">
-          <LoadingActionContent busy={starting} busyLabel="Starting…">{duration.label}</LoadingActionContent>
-        </span>
+      <Button variant="secondary" size="lg" onclick={() => start(duration.minutes)} disabled={locked} aria-busy={starting} class="px-2">
+        <LoadingActionContent busy={starting} busyLabel="Starting…">{duration.label}</LoadingActionContent>
       </Button>
     {/each}
   </div>

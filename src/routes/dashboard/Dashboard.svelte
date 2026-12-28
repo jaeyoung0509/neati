@@ -5,14 +5,15 @@
   import type { CategoryResult, DashboardRoute, DashboardTab, PlatformCapabilities } from '../../lib/models/types';
   import { scanStore } from '../../lib/stores/scan.svelte';
   import { projectCleanupStore } from '../../lib/stores/projectCleanup.svelte';
+  import { worktreeStore } from '../../lib/stores/worktrees.svelte';
   import { awakeStore } from '../../lib/stores/awake.svelte';
   import { settingsStore } from '../../lib/stores/settings.svelte';
   import { updateStore } from '../../lib/stores/updates.svelte';
   import OnboardingDialog from '../../lib/components/OnboardingDialog.svelte';
   import { platformCapabilitiesStore } from '../../lib/stores/platformCapabilities.svelte';
   import { platformContextStore } from '../../lib/stores/platformContext.svelte';
-  import PreviewModeIndicator from '../../lib/components/PreviewModeIndicator.svelte';
-  // The first screens (Clean → Caches, Home → Overview) render from this
+  import Sidebar from './Sidebar.svelte';
+  // The first screens (Home and Caches) render from this
   // chunk; every other view loads on first use (#540).
   import StorageView from './StorageView.svelte';
   import OverviewView from './OverviewView.svelte';
@@ -20,37 +21,28 @@
   import { lazyCategoryDetailView, lazyDashboardViews } from './dashboardViews';
   import { APP_VERSION, formatVersion } from '../../lib/utils/version';
   import { formatBytes } from '../../lib/utils/format';
-  import { SECTIONS, sectionForRoute, sectionTabForRoute, sectionEntryRoute, dashboardNavigationOwner, dashboardStage, dashboardViewForRoute, BETA_NOTE, initialDashboardRoute, normalizeDashboardTab, visibleSectionRoutes, moreSectionRoutes, type SectionDef, type SectionId, type SectionRoute } from '../../lib/utils/dashboardNavigation';
+  import { sectionForRoute, sectionTabForRoute, sectionEntryRoute, dashboardStage, dashboardViewForRoute, BETA_NOTE, initialDashboardRoute, normalizeDashboardTab, type SectionDef, type SectionId } from '../../lib/utils/dashboardNavigation';
   import { providePageHeaderSlot } from '../../lib/utils/pageHeaderSlot.svelte';
-  import SectionMoreMenu from '../../lib/components/SectionMoreMenu.svelte';
   import SegmentedTabs from '../../lib/components/SegmentedTabs.svelte';
   import { isTauri, tauriStartWindowDrag, tauriTakePendingNavigation, observeDashboardNavigation } from '../../lib/utils/tauri';
   import LoadingActionContent from '../../lib/components/LoadingActionContent.svelte';
   import Button from '../../lib/components/Button.svelte';
-  import BrandIcon from '../../lib/components/BrandIcon.svelte';
-  import Card from '../../lib/components/Card.svelte';
-  import {
-    AlertCircle,
-    Brush,
-    House,
-    RotateCw,
-    Settings,
-    Sparkles,
-  } from '@lucide/svelte';
+  import { RotateCw } from '@lucide/svelte';
 
-  /** Routes the shell can show: persisted routes plus the storage sub-views and
-   * the Performance local tabs the Overview links into. */
+  /** Routes the shell can show: persisted routes plus the views only it opens. */
   type Tab =
     | DashboardRoute
     | 'large-files'
     | 'applications'
     | 'developer-artifacts'
     | 'disks'
+    | 'temporary'
+    | 'worktrees'
     | 'cpu'
     | 'battery'
     | 'sessions';
 
-  let currentTab = $state<Tab>('storage');
+  let currentTab = $state<Tab>('overview');
   let selectedCategory = $state<CategoryResult | null>(null);
   // SSR has no side effects, so render the existing dashboard shape for
   // snapshot tests. Browser mounts wait for the backend capability response
@@ -72,14 +64,6 @@
 
   type DashboardCapability = keyof Omit<PlatformCapabilities, 'platform'>;
 
-  const sectionIcons: Record<SectionId, typeof House> = {
-    home: House,
-    clean: Brush,
-    ai: Sparkles,
-    settings: Settings,
-  };
-  /** The window bar's sections; Settings keeps its own place at the end. */
-  const mainSections = SECTIONS.filter((section) => section.id !== 'settings');
   /** The route each section last showed, so returning to it resumes there. */
   let lastRouteBySection = $state<Partial<Record<SectionId, string>>>({});
   /** The scrolling content column; a new view always starts at its top. */
@@ -100,20 +84,31 @@
     currentSection.routes.length > 1 && !selectedCategory && currentTab !== 'memory'
   );
   const headerSlot = providePageHeaderSlot();
-  $effect.pre(() => { headerSlot.active = showSectionTabs; });
-  function sectionTabItem(entry: SectionRoute) {
+  $effect.pre(() => {
+    headerSlot.active = true;
+    headerSlot.crew = currentSection.crew?.who;
+  });
+  let sectionTabs = $derived(currentSection.routes.map((entry) => ({
+    id: entry.route,
+    label: entry.label,
+    disabled: !isRouteAvailable(entry.route),
+    title: routeUnavailableReason(entry.route) ?? (dashboardStage(entry.route) === 'beta' ? BETA_NOTE : undefined),
+  })));
+
+  /** What each crew member has found, beside its name. */
+  let notes = $derived.by((): Partial<Record<SectionId, string>> => {
+    const finished = worktreeStore.finished.length;
     return {
-      id: entry.route,
-      label: entry.label,
-      hint: entry.hint,
-      badge: dashboardStage(entry.route) === 'beta' ? 'Beta' : undefined,
-      disabled: !isRouteAvailable(entry.route),
-      title: routeUnavailableReason(entry.route) ?? (dashboardStage(entry.route) === 'beta' ? BETA_NOTE : undefined),
+      caches: scanStore.reclaimableBytes > 0 ? formatBytes(scanStore.reclaimableBytes) : undefined,
+      projects: projectCleanupStore.readyBytes > 0 ? formatBytes(projectCleanupStore.readyBytes) : undefined,
+      worktrees: finished > 0 ? String(finished) : undefined,
     };
-  }
-  // At most two primary tabs; the rest wait in one More menu (#519).
-  let sectionTabs = $derived(visibleSectionRoutes(currentSection, currentSectionTab).map(sectionTabItem));
-  let sectionMoreItems = $derived(moreSectionRoutes(currentSection).map(sectionTabItem));
+  });
+  let working = $derived.by((): SectionId | null => {
+    if (scanStore.isCleaning) return 'caches';
+    if (projectCleanupStore.phase === 'cleaning') return 'projects';
+    return worktreeStore.phase === 'removing' ? 'worktrees' : null;
+  });
 
   /**
    * One capability per destination. A route whose adapter is missing stays
@@ -128,6 +123,8 @@
     applications: 'cleanup',
     'developer-artifacts': 'developer_artifacts',
     disks: 'cleanup',
+    temporary: 'cleanup',
+    worktrees: 'developer_artifacts',
     performance: 'memory_metrics',
     memory: 'memory_metrics',
     cpu: 'cpu_metrics',
@@ -227,36 +224,19 @@
     };
   });
 
+  /** The page Settings was opened from; leaving Settings returns there. */
+  let beforeSettings: Tab = 'overview';
+
   function selectTab(tab: Tab | string) {
     if (!isRouteAvailable(tab)) return;
-
+    if (tab === 'settings' && currentTab !== 'settings') beforeSettings = currentTab;
     // The former `memory` route is the Memory detail of the Performance page,
     // so it keeps its own destination instead of collapsing into the default
     // CPU detail.
-    if (tab === 'memory') {
-      currentTab = 'memory';
-      selectedCategory = null;
-      return;
-    }
-
-    tab = normalizeDashboardTab(tab);
-    if (tab === 'developer_artifacts' || tab === 'developer-artifacts') {
-      currentTab = 'developer-artifacts';
-    } else if (tab === 'large_files' || tab === 'large-files') {
-      currentTab = 'large-files';
-    } else if (tab === 'applications') {
-      currentTab = 'applications';
-    } else if (tab === 'disks') {
-      currentTab = 'disks';
-    } else if (tab === 'cpu' || tab === 'battery') {
-      currentTab = tab;
-    } else if (tab === 'settings') {
-      currentTab = 'settings';
-    } else {
-      currentTab = tab as Tab;
-    }
+    if (tab !== 'memory') tab = normalizeDashboardTab(tab);
+    currentTab = tab as Tab;
     selectedCategory = null;
-    lastRouteBySection[sectionForRoute(currentTab).id] = currentTab;
+    lastRouteBySection[sectionForRoute(tab).id] = sectionTabForRoute(tab);
   }
 
   function handleWindowDrag(event: MouseEvent) {
@@ -267,74 +247,53 @@
   }
 </script>
 
-<div class="dashboard-shell flex h-screen w-full flex-col overflow-hidden bg-background font-sans text-foreground select-none">
-  <!-- The window bar (#579): sections in the middle, the window's own controls
-       at its ends. Its empty space drags the window. -->
+<div class="dashboard-shell relative flex h-screen w-full overflow-hidden bg-secondary font-sans text-foreground select-none">
+  <aside class="liquid-sidebar flex w-53 shrink-0 flex-col" aria-label="neati">
+    <!-- The window's own buttons sit here; the rest of the band drags it. -->
+    <div
+      role="presentation"
+      class="flex shrink-0 items-center px-5 {overlayTitleBar ? 'titlebar-drag-region h-13 justify-end' : 'h-13'}"
+      onmousedown={overlayTitleBar ? handleWindowDrag : undefined}
+    ><NeatiWordmark /></div>
+    <Sidebar
+      current={currentSection.id}
+      isAvailable={isSectionAvailable}
+      {notes}
+      {working}
+      onSelect={selectSection}
+      onBack={() => selectTab(beforeSettings)}
+    />
+  </aside>
+
+  <div class="page-sheet flex min-w-0 flex-1 flex-col overflow-hidden">
   <header
     role="presentation"
-    class="window-bar relative grid h-13 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-4 pr-3 {overlayTitleBar ? 'titlebar-drag-region pl-22' : 'pl-5'}"
+    class="flex h-12 shrink-0 items-center gap-4 pr-3 pl-4 {overlayTitleBar ? 'titlebar-drag-region' : ''}"
     onmousedown={overlayTitleBar ? handleWindowDrag : undefined}
   >
-    <span class="flex min-w-0 items-center"><NeatiWordmark /></span>
-
-    <nav class="no-drag flex items-center gap-0.5 rounded-full bg-foreground/[0.06] p-[3px]" aria-label="Main Navigation">
-      {#each mainSections as section (section.id)}
-        {@const Icon = sectionIcons[section.id]}
-        {@const available = isSectionAvailable(section)}
-        {@const active = currentSection.id === section.id}
-        {@const reclaimable = section.id === 'clean' ? scanStore.reclaimableBytes + projectCleanupStore.readyBytes : 0}
-        <button
-          type="button"
-          onclick={() => selectSection(section)}
-          disabled={!available}
-          aria-current={active ? 'page' : undefined}
-          aria-label={reclaimable > 0 ? `${section.label}, ${formatBytes(reclaimable)} reclaimable` : section.label}
-          title={available ? undefined : `${section.label} is unavailable on this platform`}
-          data-section={section.id}
-          class="flex h-7 items-center gap-1.5 rounded-full px-3.5 text-body font-medium whitespace-nowrap transition-ui focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring {active
-            ? 'text-foreground'
-            : available
-              ? 'text-muted-foreground hover:text-foreground'
-              : 'cursor-not-allowed text-muted-foreground/50'}"
-        >
-          <Icon size={14} strokeWidth={2} class="shrink-0" aria-hidden="true" />
-          {section.label}
-          {#if reclaimable > 0}
-            <span class="text-meta tabular-nums text-muted-foreground" title="Reclaimable storage available">{formatBytes(reclaimable)}</span>
-          {/if}
-        </button>
-      {/each}
-    </nav>
-
-    <div class="flex items-center justify-end gap-2">
-      <PreviewModeIndicator class="no-drag" />
-      <nav class="no-drag" aria-label="Preferences">
-        <button
-          type="button"
-          onclick={() => selectTab('settings')}
-          aria-current={currentTab === 'settings' ? 'page' : undefined}
-          aria-label="Settings"
-          title="Settings"
-          class="flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-ui hover:bg-foreground/[0.06] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <Settings size={16} strokeWidth={1.75} aria-hidden="true" />
-        </button>
-      </nav>
-    </div>
+    {#if capabilitiesReady && !capabilitiesFailed && showSectionTabs}
+      <SegmentedTabs
+        tabs={sectionTabs}
+        activeTab={currentSectionTab}
+        onSelect={(route) => selectTab(route)}
+        ariaLabel={`${currentSection.label} views`}
+        appearance="title"
+        class="no-drag min-w-0"
+      />
+    {/if}
+    {#if headerSlot.actions}
+      <div class="no-drag ml-auto flex shrink-0 items-center gap-1">{@render headerSlot.actions()}</div>
+    {/if}
   </header>
 
-  <!-- Main Content Area with fluid native transition -->
   <main bind:this={contentColumn} class="@container min-h-0 w-full flex-1 overflow-y-auto scroll-stable scroll-pb-24">
     {#if !capabilitiesReady}
       <div class="flex h-full items-center justify-center text-body text-muted-foreground p-4 @2xl:p-6">Loading platform capabilities…</div>
     {:else if capabilitiesFailed}
       <div class="flex h-full items-center justify-center p-4 @2xl:p-6">
-        <Card class="max-w-md p-6 space-y-3 text-center">
-          <div class="mx-auto h-9 w-9 rounded-lg bg-destructive/10 text-destructive flex items-center justify-center">
-            <AlertCircle size={18} />
-          </div>
+        <div class="max-w-md space-y-3 text-center">
           <div class="space-y-1">
-            <h2 class="text-sm font-semibold text-foreground">Platform capabilities unavailable</h2>
+            <h2 class="text-title text-foreground">Platform capabilities unavailable</h2>
             <p class="text-body text-muted-foreground break-words">
               {platformCapabilitiesStore.error ?? 'neati could not read this platform\'s capability matrix from the backend.'}
             </p>
@@ -353,37 +312,12 @@
               <RotateCw size={14} aria-hidden="true" /><span>Retry</span>
             </LoadingActionContent>
           </Button>
-        </Card>
+        </div>
       </div>
     {:else}
       <div class="page-inset">
-        {#if showSectionTabs}
-          <!-- The tabs are the page title, so no view repeats its name. -->
-          <div class="mb-5 flex min-h-9 flex-wrap items-center gap-x-5 gap-y-3">
-            <SegmentedTabs
-              tabs={sectionTabs}
-              activeTab={currentSectionTab}
-              onSelect={(route) => selectTab(route)}
-              ariaLabel={`${currentSection.label} views`}
-              appearance="title"
-              class="min-w-0"
-            />
-            {#if sectionMoreItems.length > 0}
-              <SectionMoreMenu
-                items={sectionMoreItems}
-                activeId={currentSectionTab}
-                sectionLabel={currentSection.label}
-                onSelect={(route) => selectTab(route)}
-              />
-            {/if}
-            {#if headerSlot.actions}
-              <div class="ml-auto flex flex-wrap items-center gap-2">{@render headerSlot.actions()}</div>
-            {/if}
-          </div>
-        {/if}
-        {#key selectedCategory ? selectedCategory.category : dashboardNavigationOwner(currentTab) === 'storage' ? 'storage' : currentTab}
-          <!-- Clean plays the same motion per tab, inside its own view. -->
-          <div class={currentView === 'storage' && !selectedCategory ? undefined : 'enter-page'}>
+        {#key selectedCategory ? selectedCategory.category : currentTab}
+          <div class="enter-page">
             {#if selectedCategory}
               <LazyView view={lazyCategoryDetailView} label={selectedCategory.display_name}>
                 {#snippet children(CategoryDetailView)}
@@ -397,12 +331,33 @@
             {:else if currentView === 'overview'}
               <OverviewView onNavigateTab={(tab) => selectTab(tab)} />
             {:else if currentView === 'storage'}
-              <StorageView
-                onNavigateTab={selectTab}
-                initialTab={currentTab === 'storage' ? 'cleanup' : currentTab as 'developer-artifacts' | 'large-files' | 'applications' | 'disks'}
-                onSelectWorkflow={(tab) => selectTab(tab === 'cleanup' ? 'storage' : tab)}
-                onSelectCategory={(cat) => (selectedCategory = cat)}
-              />
+              <StorageView onNavigateTab={selectTab} onSelectCategory={(category) => (selectedCategory = category)} />
+            {:else if currentView === 'temporary'}
+              <LazyView view={lazyDashboardViews.temporary}>
+                {#snippet children(TemporaryStorageView)}<TemporaryStorageView />{/snippet}
+              </LazyView>
+            {:else if currentView === 'developer-artifacts'}
+              <LazyView view={lazyDashboardViews['developer-artifacts']}>
+                {#snippet children(DeveloperArtifactsView)}<DeveloperArtifactsView />{/snippet}
+              </LazyView>
+            {:else if currentView === 'large-files'}
+              <LazyView view={lazyDashboardViews['large-files']}>
+                {#snippet children(LargeFilesView)}<LargeFilesView />{/snippet}
+              </LazyView>
+            {:else if currentView === 'applications'}
+              <LazyView view={lazyDashboardViews.applications}>
+                {#snippet children(ApplicationsView)}<ApplicationsView />{/snippet}
+              </LazyView>
+            {:else if currentView === 'worktrees'}
+              <LazyView view={lazyDashboardViews.worktrees}>
+                {#snippet children(WorktreesView)}<WorktreesView onNavigateTab={(tab) => selectTab(tab)} />{/snippet}
+              </LazyView>
+            {:else if currentView === 'disks'}
+              <LazyView view={lazyDashboardViews.disks}>
+                {#snippet children(DiskView)}
+                  <DiskView onReviewCategory={(category) => { selectTab('storage'); selectedCategory = category; }} />
+                {/snippet}
+              </LazyView>
             {:else if currentView === 'performance'}
               <LazyView view={lazyDashboardViews.performance} label={currentTab === 'memory' ? 'Memory' : undefined}>
                 {#snippet children(PerformanceView)}
@@ -453,6 +408,7 @@
       </div>
     {/if}
   </main>
+  </div>
 </div>
 
 <!-- First-run guide. The store defaults to completed until settings load, so

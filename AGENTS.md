@@ -66,7 +66,8 @@ safety conventions below when changing neati.
   transition (or documented no-bump reason), checks run and their results, visual
   evidence for UI/asset changes, and any unverified platform behavior. Report CI
   status separately from local checks; do not call a pending check successful.
-- Brand changes start at `src-tauri/icons/neati-mark.svg`. Run
+- Brand changes start at `src-tauri/icons/neati-mark.svg` (silhouette) and
+  `design/crew` (`node design/crew/bake.mjs logo` renders `neati-clay.png`). Run
   `pnpm icons:generate` and `pnpm icons:check`, inspect app/compact/template
   variants at real display sizes, and update the branding contract in
   `DESIGN.md`. Do not redesign protected native glass as part of a logo change.
@@ -146,6 +147,17 @@ safety conventions below when changing neati.
   files, and an unreadable answer is a typed failure, never a percentage.
   Only when `/usage` states no limit, `claude auth status` is asked whether the
   CLI is signed out (#577); neati reads `loggedIn` and nothing else from it.
+  Per account (#579, owner direction December 28, 2026): every extra Claude
+  and Codex profile folder the person confirmed (`ai_tool_profiles`) is asked
+  through the same official CLI and arguments with `CLAUDE_CONFIG_DIR` or
+  `CODEX_HOME` set to that folder and inherited sign-in variables removed.
+  The folder is validated again right before use and neati opens nothing in
+  it. At most three accounts run at once, in the same collection, cache and
+  single flight as the default account; there is no timer of their own. The
+  provider's own fields stay the default account and extra ones are
+  `AiProviderUsage.accounts`. One account's failure is its own typed status,
+  its label comes from the person or the folder name, never from the account,
+  and a profile change drops the cached usage. Other tools report none.
 - Usage alerts (#536, owner direction November 29, 2026) are opt-in
   notifications (`NeatiSettings.usage_alerts`, off by default) from the
   cached usage snapshot only: a window at or above 90% (once per provider,
@@ -156,6 +168,9 @@ safety conventions below when changing neati.
   collection or a provider CLI, and the CLI never schedules. The rule is the
   pure `usage_alerts::decide::due`; sent keys and last-seen windows live in a
   bounded `usage-alerts.json`, and a missing or corrupt file reads as empty.
+  Extra accounts (#579, owner direction December 28, 2026) follow the same
+  rule with the account id in the key and its label in the text; a key without
+  an account is the default account, and a removed account is not watched.
   Turning alerts on asks for notification permission; a refusal only
   silences them.
 - The Cargo default feature must include `custom-protocol`; otherwise a binary
@@ -358,7 +373,7 @@ safety conventions below when changing neati.
   preserve exact top-level key parity with the native API via contract tests.
   Fixtures load on first use (`lazyPreviewApi`); never import one statically
   from code the packaged app runs.
-- Main-window views other than Clean → Caches and Home → Overview load on
+- Main-window views other than Caches and Home load on
   first use (#540): list a new view in `src/routes/dashboard/dashboardViews.ts`,
   render it through `LazyView`, and never import it statically. `pnpm build`
   fails when a listed view has no chunk of its own or a chunk passes 500 KiB.
@@ -553,17 +568,25 @@ safety conventions below when changing neati.
   precisely whether data is live, local, or manual instead of implying a quota
   is available.
 - Keep unrelated user changes intact and avoid destructive Git commands.
-- Navigation is three sections plus Settings (owner direction #519, November
-  24, 2026, superseding #450): Home, Clean, Agents. The model lives in
-  `SECTIONS` (`src/lib/utils/dashboardNavigation.ts`); a feature is a route in
-  its section, not a sidebar entry. A section shows at most
-  `MAX_PRIMARY_TABS` (two) primary tabs; its other routes are `more` entries in
-  one More menu and appear as a tab while open. Home always opens on Overview.
-  Settings shows one of three groups (Cleanup, Agents, App) at a time; add a
-  new setting to the group it belongs to rather than as a new top-level block. Keep route ids stable so tray, Quick Panel and deep
-  links keep working, and do not reintroduce sidebar order or visibility
+- Navigation is Home, one section per crew member, and Settings (owner
+  direction #579, December 27, 2026, superseding #519): Dusty/Caches,
+  Bricks/Projects, Twig/Worktrees, Tally/Usage. The model lives in `SECTIONS`
+  (`src/lib/utils/dashboardNavigation.ts`); a feature is a route in the section
+  of the member whose job it is, shown as a tab, never in a More menu or as its
+  own sidebar entry. Settings is one subject per page from
+  `stores/settingsPage.svelte.ts`; add a setting to the page it belongs to and
+  its search words to that page. Keep route ids stable so tray, Quick Panel and
+  deep links keep working, and do not reintroduce sidebar order or visibility
   customization. Beta is presentation only (`dashboardStage`): it must not hide
   a view or gate a capability.
+- The clay crew are baked strips (`design/crew`), never rendered in 3D at
+  runtime, and move only for real work or under the pointer. Clay is for the
+  crew only: other icons are line icons. A state is ink with one small mark,
+  never a tinted box, and lists sit on the page without cards.
+- The Quick Panel shows one line per item (name, ticks, number). Details belong
+  in the hover card or the main window.
+- Tool marks come from the bundled `toolLogos.json` through `ToolLogo`; record a
+  new source and its licence in `docs/design/tool-logos.md`.
 
 ## Reviewed cleanup additions
 
@@ -619,7 +642,7 @@ safety conventions below when changing neati.
   `git worktree remove <path>` through the hardened `git_command`; `--force`,
   `rm -rf` and the generic deleter are never used for a checkout, and
   branches and commits are never touched. The worktree rule defaults **off**;
-  with it off, finished worktrees are removed only through the Projects view's
+  with it off, finished worktrees are removed only through the Worktrees view's
   explicit selection and confirmation. Worktrees whose folders are gone are
   `Missing`; only the person's explicit "Forget N gone" action runs
   fixed-argument `git worktree prune` for the repositories that have them

@@ -90,7 +90,7 @@ console, and Windows support is paused (#445).
 | `clean` | Preview of the one-button Clean set. Read-only |
 | `clean --yes [--only REF] [--skip REF]` | Permanently removes the previewed set |
 | `ports` | Development listeners. Read-only; stopping stays in the app |
-| `ai [--refresh]` | AI tool usage, derived data only |
+| `ai [--refresh]` | AI tool usage by account, derived data only |
 | `history` | Completed cleanups as counts |
 | `doctor` | `Neati --doctor` |
 | `skill print` / `skill install` | The agent skill |
@@ -112,6 +112,14 @@ When the worktree rule is on, `clean` also lists finished worktrees with
 `"source": "worktree"` and a `worktree:` reference; `--only`/`--skip` accept
 those references like any other. Removing one runs `git worktree remove`
 after every fact is checked again; the branch stays.
+
+`ai` lists each selected tool's default account, then the extra Claude Code
+and Codex accounts whose profile folders are saved in Settings (#579), as
+`Claude Code · Work`. In `ai --json` a provider's own fields stay the default
+account, and `accounts` holds the extra ones in settings order: `id`, `label`,
+`connected`, `collection_status`, `status_message`, `windows` and
+`subscription`. An account that could not be read has a status and no
+windows. The field is additive; the schema stays `neati.cli/1`.
 
 | Exit code | Meaning |
 | --- | --- |

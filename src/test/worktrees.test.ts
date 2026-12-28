@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
-import WorktreeReview from '../lib/components/WorktreeReview.svelte';
+import WorktreesView from '../routes/dashboard/WorktreesView.svelte';
 import { WorktreeStore } from '../lib/stores/worktrees.svelte';
 import { createWorktreesMock } from '../lib/api/mocks/worktrees';
 import { worktreeStateDetail, worktreeStateLabel } from '../lib/utils/worktrees';
@@ -79,11 +79,12 @@ describe('Finished Git worktrees (#505)', () => {
   it('renders states, agents and the rule hint', async () => {
     const worktrees = store();
     await worktrees.scan();
-    const body = render(WorktreeReview, { props: { store: worktrees } }).body;
-    expect(body).toContain('Git worktrees');
+    const body = render(WorktreesView, { props: { store: worktrees } }).body;
+    expect(body).toContain('Branches and commits stay.');
+    expect(body).toContain('Folders are deleted permanently');
     expect(body).toContain('Uncommitted changes');
     expect(body).toContain('Codex');
-    expect(body).toContain('turn on the worktree rule in Settings');
+    expect(body).toContain('The worktree rule is off');
     expect(body).toContain('aria-label="Select worktree clean1"');
   });
 
@@ -91,9 +92,9 @@ describe('Finished Git worktrees (#505)', () => {
     const worktrees = store();
     await worktrees.scan();
     expect(worktrees.missing).toHaveLength(1);
-    const body = render(WorktreeReview, { props: { store: worktrees } }).body;
+    const body = render(WorktreesView, { props: { store: worktrees } }).body;
     expect(body).toContain('Forget 1 gone');
-    expect(body).toContain('nothing on disk changes');
+    expect(body).toContain('Nothing on disk changes');
     await worktrees.forgetMissing();
     expect(worktrees.forgotten).toBe(1);
     expect(worktrees.error).toBeNull();

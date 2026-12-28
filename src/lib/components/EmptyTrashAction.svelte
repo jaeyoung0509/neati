@@ -1,4 +1,5 @@
 <script lang="ts">
+  import InlineNotice from './InlineNotice.svelte';
   import { describeError } from '../utils/errors';
   import { onDestroy } from 'svelte';
   import Button from './Button.svelte';
@@ -79,7 +80,7 @@
         <ul class="mt-2 space-y-1">{#each preview.items as item}<li class="break-all">{item}</li>{/each}</ul>
       </details>
     {/if}
-    {#if error}<p role="alert" class="mt-3 text-body text-destructive">{error}</p>{/if}
+    {#if error}<InlineNotice plain variant="destructive" message={error} class="mt-3" />{/if}
     {#if busy}<p role="status" class="mt-3 text-body">Emptying reviewed items… Stop preserves entries that have not been removed yet.</p>{/if}
     <div class="sticky bottom-0 mt-5 flex justify-end gap-2 bg-card py-2">
       <Button variant="outline" onclick={close}>{busy ? 'Stop' : result ? 'Done' : 'Cancel'}</Button>

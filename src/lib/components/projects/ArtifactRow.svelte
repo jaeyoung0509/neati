@@ -12,7 +12,9 @@
   import { formatBytes, formatTimeAgo } from '../../utils/format';
   import { canReveal, revealUnavailableReason, runReveal } from '../../utils/reveal';
   import { tauriShowInFileManager } from '../../utils/tauri';
+  import Badge from '../Badge.svelte';
   import Button from '../Button.svelte';
+  import ToolLogo from '../ToolLogo.svelte';
 
   interface Props {
     item: DeveloperArtifact;
@@ -24,71 +26,53 @@
 
   let { item, selected, busy, onToggle, onRevealError }: Props = $props();
   let kind = $derived(developerArtifactKindLabel(item.kind));
+  /** Partial and observation-only are facts about the reading, not failures. */
+  let quiet = $derived(item.status === 'measurement_incomplete' || item.status === 'observation_only');
 </script>
 
-<article
-  class="developer-artifact-row flex items-start gap-3 px-4 py-3 transition-colors hover:bg-foreground/[0.03]"
->
+<article class="developer-artifact-row row items-start py-3">
   <input
     type="checkbox"
     checked={selected}
     onchange={onToggle}
     disabled={!item.reviewable || busy}
     aria-label={`Select ${item.project_name} ${kind}${item.status === 'measurement_incomplete' ? ' with partial measurement warning' : ''}`}
-    class="mt-1 accent-control"
+    class="mt-0.5 accent-control"
   />
-  <div class="min-w-0 flex-1 space-y-1">
-    <div class="flex flex-wrap items-center gap-2">
-      <span class="text-body font-medium">{item.project_name}</span>
-      <span class="text-caption text-muted-foreground">{ecosystemLabel(item)} · {kind}</span>
-      {#if item.status !== 'complete'}
-        <span class={`rounded-full px-2 py-0.5 text-caption ${item.status === 'measurement_incomplete' || item.status === 'observation_only' ? 'bg-foreground/[0.06] text-muted-foreground' : 'status-chip-destructive border text-destructive'}`}>{artifactStatusLabel(item.status)}</span>
-      {/if}
+  <ToolLogo names={[ecosystemLabel(item)]} size={20} />
+  <div class="min-w-0 flex-1">
+    <p class="flex flex-wrap items-center gap-x-3">
+      <span>{item.project_name} <span class="text-muted-foreground">{kind}</span></span>
+      {#if item.status !== 'complete'}<Badge variant={quiet ? 'secondary' : 'destructive'}>{artifactStatusLabel(item.status)}</Badge>{/if}
       {#if item.clean_inclusion !== 'not_offered' && item.status === 'complete'}
-        <span
-          class={`rounded-full px-2 py-0.5 text-caption ${item.clean_inclusion === 'included' ? 'bg-primary/10 text-foreground' : 'bg-foreground/[0.06] text-muted-foreground'}`}
-          title={cleanInclusionDetail(item.clean_inclusion)}
-          data-clean-inclusion={item.clean_inclusion}
-        >{cleanInclusionLabel(item.clean_inclusion)}</span>
+        <span title={cleanInclusionDetail(item.clean_inclusion)} data-clean-inclusion={item.clean_inclusion}><Badge variant={item.clean_inclusion === 'included' ? 'success' : 'secondary'}>{cleanInclusionLabel(item.clean_inclusion)}</Badge></span>
       {/if}
-    </div>
-    <div class="truncate font-mono text-caption text-muted-foreground" title={item.path}>{item.path}</div>
-    <div class="flex flex-wrap gap-x-3 gap-y-1 text-meta text-muted-foreground">
-      <span>{item.file_count.toLocaleString()} files</span>
-      <span>Last changed {formatTimeAgo(item.newest_mtime ?? undefined)}</span>
-      {#if idleDays(item.project_last_activity) !== null}
-        <span>Project last worked on {formatTimeAgo(item.project_last_activity ?? undefined)}</span>
-      {/if}
-      <span>Observed unit: <span class="font-mono text-foreground">{artifactScopeLabel(item)}</span></span>
-    </div>
-    {#if item.incomplete_reason}
-      <p class={`text-caption ${item.status === 'measurement_incomplete' || item.status === 'observation_only' ? 'text-muted-foreground' : 'text-destructive'}`}>
-        {item.incomplete_reason}
-      </p>
-    {/if}
-    <details class="text-caption text-muted-foreground">
-      <summary class="w-fit cursor-pointer rounded-sm py-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-        Evidence and rebuild details
-      </summary>
-      <div class="mt-1 space-y-1 pl-2">
+    </p>
+    <p class="text-meta text-muted-foreground">
+      {idleDays(item.project_last_activity) !== null ? `Project last worked on ${formatTimeAgo(item.project_last_activity ?? undefined)}` : `Last changed ${formatTimeAgo(item.newest_mtime ?? undefined)}`} · {item.file_count.toLocaleString()} files
+    </p>
+    {#if item.incomplete_reason}<p class="text-meta {quiet ? 'text-muted-foreground' : 'text-foreground'}">{item.incomplete_reason}</p>{/if}
+    <details class="mt-0.5 text-meta text-muted-foreground">
+      <summary class="w-fit rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Evidence and rebuild details</summary>
+      <div class="mt-1 space-y-1">
+        <p class="break-all">{item.path}</p>
+        <p>Observed unit: {artifactScopeLabel(item)} · last changed {formatTimeAgo(item.newest_mtime ?? undefined)}</p>
         <p>Evidence: {item.evidence.join(' · ')}</p>
         {#if item.rebuild_hint}<p>Rebuild: <span class="font-mono text-foreground">{item.rebuild_hint}</span></p>{/if}
       </div>
     </details>
   </div>
-  <div class="min-w-16 shrink-0 pt-0.5 text-right">
-    <span class="block text-body font-semibold tabular-nums text-foreground">{formatBytes(item.allocated_bytes)}</span>
-    <span class="text-caption text-muted-foreground">allocated</span>
-  </div>
-  <Button
-    variant="ghost"
-    size="icon"
-    class="h-7 w-7 shrink-0"
-    disabled={!canReveal()}
-    onclick={() => void runReveal(() => tauriShowInFileManager(item.path), onRevealError)}
-    aria-label={`Show ${item.path} in file manager`}
-    title={canReveal() ? platformContextStore.revealLabel : revealUnavailableReason()}
-  >
-    <FolderOpen size={13} />
-  </Button>
+  <span class="shrink-0 text-right tabular-nums">{formatBytes(item.allocated_bytes)}</span>
+  <span class="row-tools -mt-1.5">
+    <Button
+      variant="ghost"
+      size="icon"
+      disabled={!canReveal()}
+      onclick={() => void runReveal(() => tauriShowInFileManager(item.path), onRevealError)}
+      aria-label={`Show ${item.path} in file manager`}
+      title={canReveal() ? platformContextStore.revealLabel : revealUnavailableReason()}
+    >
+      <FolderOpen size={15} strokeWidth={1.6} aria-hidden="true" />
+    </Button>
+  </span>
 </article>

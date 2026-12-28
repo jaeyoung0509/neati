@@ -61,16 +61,10 @@
 </script>
 
 <div class="space-y-3">
-  <div>
-    <h3 class="text-meta font-semibold text-muted-foreground tracking-normal">Automatic Clean</h3>
-    <p class="text-meta text-muted-foreground mt-1">
-      Runs one-button Clean for you, with your cleanup rules, while neati is in the menu bar.
-    </p>
-  </div>
-  <Card class="p-4 space-y-3 bg-card">
+  <Card class="p-4 space-y-3">
     <div class="flex items-start justify-between gap-5 text-meta">
       <div class="min-w-0">
-        <div class="font-medium text-foreground">Clean automatically</div>
+        <div class="text-body text-foreground">Clean automatically</div>
         <div class="text-meta text-muted-foreground mt-0.5">
           Only on AC power, after 10 minutes without keyboard or mouse use, and at most once per interval. Removal is
           permanent; anything in use is skipped.

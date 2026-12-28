@@ -7,8 +7,9 @@
   import { canReveal, revealUnavailableReason, runReveal } from '../utils/reveal';
   import { tauriShowInFileManager } from '../utils/tauri';
   import Button from './Button.svelte';
+  import ToolLogo from './ToolLogo.svelte';
   import Checkbox from './Checkbox.svelte';
-  import { FolderOpen, ArrowUpRight } from '@lucide/svelte';
+  import { FolderOpen } from '@lucide/svelte';
 
   interface Props {
     item: ScanItem;
@@ -61,82 +62,47 @@
   }
 </script>
 
-<div
-  class="group flex min-h-[56px] items-center justify-between gap-3 px-4 py-2.5 transition-ui hover:bg-foreground/[0.03]"
->
-  <div class="flex items-start space-x-3 flex-1 min-w-0 pr-3">
-    {#if isAdvisoryItem}
-      <button
-        type="button"
-        onclick={handleReveal}
-        disabled={!canReveal()}
-        title={canReveal() ? platformContextStore.revealLabel : revealUnavailableReason()}
-        class="mt-0.5 inline-flex h-7 items-center gap-1 shrink-0 rounded-full bg-foreground/[0.06] px-2.5 text-caption font-medium text-muted-foreground transition-ui hover:bg-accent hover:text-foreground cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
-      >
-        <span>Show location</span>
-        <ArrowUpRight size={10} />
-      </button>
-    {:else}
-      <Checkbox
-        checked={isSelected}
-        disabled={!scanStore.canClean || !cleanable}
-        onchange={handleToggle}
-        ariaLabel={!cleanable ? `${item.name}: ${blockedReason}` : `Select ${item.name}`}
-        title={!cleanable ? blockedReason : undefined}
-        class="mt-0.5 shrink-0"
-      />
+<div class="row">
+  {#if isAdvisoryItem}
+    <span class="w-4 shrink-0" aria-hidden="true"></span>
+  {:else}
+    <Checkbox
+      checked={isSelected}
+      disabled={!scanStore.canClean || !cleanable}
+      onchange={handleToggle}
+      ariaLabel={!cleanable ? `${item.name}: ${blockedReason}` : `Select ${item.name}`}
+      title={!cleanable ? blockedReason : undefined}
+      class="shrink-0"
+    />
+  {/if}
+  <ToolLogo names={[cacheMetadata.provider, item.name]} size={20} />
+
+  <div class="min-w-0 flex-1">
+    <p class="break-words">{item.name}</p>
+    {#if refusalReason ?? item.disposition?.reason ?? item.incomplete_reason}
+      {@const reason = refusalReason ?? item.disposition?.reason ?? item.incomplete_reason}
+      <p class="line-clamp-1 text-meta" title={reason}><i class="status-mark mr-1.5 mb-0.5 text-[hsl(var(--warning-fill))]" aria-hidden="true"></i>{reason}</p>
     {/if}
-
-    <div class="flex-1 min-w-0">
-      <div class="flex items-center gap-2">
-        <span class="text-body font-medium text-foreground break-words">
-          {item.name}
-        </span>
-      </div>
-
-      {#if refusalReason}
-        <p class="text-meta text-warning mt-0.5 line-clamp-1" title={refusalReason}>
-          {refusalReason}
-        </p>
-      {:else if item.disposition?.reason}
-        <p class="text-meta text-warning mt-0.5 line-clamp-1" title={item.disposition.reason}>
-          {item.disposition.reason}
-        </p>
-      {:else if item.incomplete_reason}
-        <p class="text-meta text-warning mt-0.5 line-clamp-1" title={item.incomplete_reason}>
-          {item.incomplete_reason}
-        </p>
-      {:else if item.risk === 'rebuild' && cleanable}
-        <p class="text-meta text-muted-foreground mt-0.5">May download or build again</p>
-      {/if}
-
-      <p class="mt-0.5 truncate text-meta text-muted-foreground">
-        {#if item.description}{item.description}{' · '}{/if}<span class="font-mono text-caption">{item.path}</span>{#if item.file_count > 0}{' · '}{item.file_count.toLocaleString()} files{/if}{#if item.last_modified}{' · '}modified {formatTimeAgo(item.last_modified)}{/if}
-      </p>
-      {#if unestimated}
-        <p class="mt-1 text-meta text-muted-foreground">{cacheMetadata.provider} decides what is unused. Reclaim size is not estimated; {formatBytes(item.size.allocated ?? item.size.logical)} is the observed store size.</p>
-      {/if}
-    </div>
+    <p class="truncate text-meta text-muted-foreground" title={item.path}>
+      {#if item.risk === 'rebuild' && cleanable && !refusalReason}May download or build again · {/if}{item.path}{#if item.file_count > 0}{' · '}{item.file_count.toLocaleString()} files{/if}{#if item.last_modified}{' · '}modified {formatTimeAgo(item.last_modified)}{/if}
+    </p>
+    {#if unestimated}
+      <p class="text-meta text-muted-foreground">{cacheMetadata.provider} decides what is unused. Reclaim size is not estimated; {formatBytes(item.size.allocated ?? item.size.logical)} is the observed store size.</p>
+    {/if}
+    {#if revealError}<p role="alert" class="text-meta text-destructive">{revealError}</p>{/if}
   </div>
 
-  <div class="flex shrink-0 items-center gap-2">
-    {#if revealError}
-      <span role="alert" class="text-meta text-destructive">{revealError}</span>
-    {/if}
-    <span class="w-[12ch] shrink-0 whitespace-nowrap text-right text-body tabular-nums font-semibold text-foreground">
-      {unestimated ? 'Not estimated' : sizeLabel}
-    </span>
-
+  <span class="shrink-0 text-right whitespace-nowrap tabular-nums {cleanable ? '' : 'text-muted-foreground'}">{unestimated ? 'Not estimated' : sizeLabel}</span>
+  <span class="row-tools">
     <Button
       variant="ghost"
       size="icon"
-      class="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
       disabled={!canReveal()}
       onclick={handleReveal}
       aria-label={`Show ${item.name} in file manager`}
       title={canReveal() ? platformContextStore.revealLabel : revealUnavailableReason()}
     >
-      <FolderOpen size={14} class="text-muted-foreground" />
+      <FolderOpen size={15} strokeWidth={1.6} aria-hidden="true" />
     </Button>
-  </div>
+  </span>
 </div>

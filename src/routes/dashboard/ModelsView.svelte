@@ -9,18 +9,14 @@
   import { tauriShowInFileManager } from '../../lib/utils/tauri';
   import Button from '../../lib/components/Button.svelte';
   import Dialog from '../../lib/components/Dialog.svelte';
-  import Badge from '../../lib/components/Badge.svelte';
-  import LoadingIndicator from '../../lib/components/LoadingIndicator.svelte';
+  import LoadingState from '../../lib/components/LoadingState.svelte';
+  import SearchField from '../../lib/components/SearchField.svelte';
+  import ToolLogo from '../../lib/components/ToolLogo.svelte';
   import LoadingActionContent from '../../lib/components/LoadingActionContent.svelte';
   import PageHeader from '../../lib/components/PageHeader.svelte';
   import InlineNotice from '../../lib/components/InlineNotice.svelte';
   import EmptyState from '../../lib/components/EmptyState.svelte';
-  import {
-    Boxes,
-    RotateCw,
-    FolderOpen,
-    Search,
-  } from '@lucide/svelte';
+  import { FolderOpen, RotateCw } from '@lucide/svelte';
 
   let models = $derived(localModelsStore.models);
   let totalBytes = $derived(localModelsStore.totalBytes);
@@ -47,7 +43,7 @@
 
   const sourceLabels: Record<string, string> = {
     ollama: 'Ollama',
-    huggingface: 'HuggingFace',
+    huggingface: 'Hugging Face',
     lmstudio: 'LM Studio',
     mlx: 'Apple MLX',
   };
@@ -62,6 +58,18 @@
     modelToDelete = null;
   }
 
+  /** A measured size, qualified when some of it could not be read. */
+  function measured(bytes: number, quality?: string): string {
+    if (quality === 'unavailable') return 'Unknown size';
+    return `${quality === 'partial' ? '≥ ' : ''}${formatBytes(bytes)}`;
+  }
+
+  let title = $derived.by(() => {
+    if (localModelsStore.isUnavailable) return 'Models';
+    if (models.length === 0) return localModelsStore.isLoading ? 'Looking for models' : 'No models here';
+    return `${measured(totalBytes, localModelsStore.isPartial ? 'partial' : 'fresh')} of models`;
+  });
+
   let isRefreshing = $state(false);
 
   async function handleRefresh() {
@@ -75,176 +83,79 @@
   }
 </script>
 
-<div class="space-y-6">
-  <!-- Page Header -->
+<div class="space-y-5">
   <PageHeader
-    title="Models"
-    subtitle="Ollama, HuggingFace Hub, LM Studio, and Apple MLX downloaded model weights."
+    {title}
+    subtitle="Weights that Ollama, Hugging Face, LM Studio and MLX downloaded."
+    working={localModelsStore.isLoading}
   >
-    {#snippet badge()}
-      <Badge variant="outline" class="tabular-nums">
-        {#if localModelsStore.isUnavailable}
-          Unavailable
-        {:else if localModelsStore.isPartial}
-          ≥ {formatBytes(totalBytes)}
-        {:else}
-          {formatBytes(totalBytes)}
-        {/if}
-      </Badge>
-    {/snippet}
-
     {#snippet actions()}
-      <Button
-        variant="outline"
-        size="sm"
-        disabled={isRefreshing || localModelsStore.isLoading}
-        onclick={handleRefresh}
-        class="gap-1.5 text-meta"
-      >
-        <LoadingActionContent busy={isRefreshing || localModelsStore.isLoading} busyLabel="Discovering…" word="scanning">
-          <RotateCw size={13} aria-hidden="true" /><span>Rescan Models</span>
+      <Button variant="ghost" size="sm" disabled={isRefreshing || localModelsStore.isLoading} onclick={handleRefresh}>
+        <LoadingActionContent busy={isRefreshing || localModelsStore.isLoading} busyLabel="Looking…" word="scanning">
+          <RotateCw size={14} strokeWidth={1.6} aria-hidden="true" /><span>Look again</span>
         </LoadingActionContent>
       </Button>
     {/snippet}
   </PageHeader>
 
   {#if localModelsStore.error}
-    <InlineNotice
-      variant="destructive"
-      title="Model Scanner Error"
-      message={localModelsStore.error}
-      onDismiss={() => (localModelsStore.error = null)}
-    />
+    <InlineNotice variant="destructive" message={localModelsStore.error} onDismiss={() => (localModelsStore.error = null)} />
   {/if}
-
   {#if localModelsStore.isUnavailable}
     <InlineNotice
       variant="destructive"
-      title="Model discovery unavailable"
+      title="Couldn’t look for models"
       message={localModelsStore.incompleteReasons[0] || 'Local model directories could not be read.'}
     />
   {:else if localModelsStore.isPartial}
     <InlineNotice
       variant="warning"
-      title="Partial model discovery"
-      message={`Some model directories or files could not be read (${localModelsStore.skippedEntryCount} skipped item${localModelsStore.skippedEntryCount === 1 ? '' : 's'}). Displayed model sizes are lower bounds.`}
+      title="Some models weren’t read"
+      message={`${localModelsStore.skippedEntryCount} ${localModelsStore.skippedEntryCount === 1 ? 'item was' : 'items were'} skipped, so sizes are at least what is shown.`}
     />
   {/if}
+  {#if revealError}
+    <InlineNotice variant="destructive" title="Couldn’t show it" message={revealError} onDismiss={() => (revealError = null)} />
+  {/if}
 
-  <!-- Search Toolbar -->
-  <div class="relative w-full sm:w-80">
-    <Search
-      size={14}
-      class="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none"
-    />
-    <input
-      type="text"
-      bind:value={searchQuery}
-      placeholder="Search local models..."
-      class="w-full h-8 pl-8 pr-3 text-meta field"
-    />
-  </div>
-
-  <!-- Models List -->
-  {#if localModelsStore.isLoading}
-    <div class="py-16 text-center text-meta text-muted-foreground space-y-2" role="status">
-      <LoadingIndicator size="md" word="scanning" class="text-primary" />
-      <p>Discovering installed local models...</p>
-    </div>
-  {:else if filteredModels.length > 0}
-    {#if revealError}
-      <InlineNotice
-        variant="destructive"
-        title="Reveal failed"
-        message={revealError}
-        onDismiss={() => (revealError = null)}
-      />
-    {/if}
-    <div class="surface divide-y divide-border overflow-hidden">
+  {#if localModelsStore.isLoading && models.length === 0}
+    <LoadingState message="Looking for models…" word="scanning" />
+  {:else if models.length > 0}
+    {#if models.length > 5 || searchQuery}<SearchField bind:value={searchQuery} label="Search models" class="max-w-72" />{/if}
+    <ul class="rows border-y border-border" aria-label="Local models">
       {#each filteredModels as model (model.id)}
-        <div
-          class="group flex flex-col gap-3 px-4 py-3 @2xl:flex-row @2xl:items-center @2xl:justify-between"
-        >
-          <div class="min-w-0 flex-1 space-y-1">
-            <div class="flex flex-wrap items-center gap-2">
-              <span class="min-w-0 break-words text-body font-medium text-foreground">{model.name}</span>
-              <Badge variant="outline">{sourceLabels[model.source] ?? model.source}</Badge>
-              {#if model.format}<span class="text-meta text-muted-foreground">{model.format}</span>{/if}
-            </div>
-
-            <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-meta text-muted-foreground">
-              <span class="block max-w-full truncate font-mono text-caption" title={model.path}>{model.path}</span>
-              {#if model.last_modified}
-                <span class="whitespace-nowrap">Modified {formatTimeAgo(model.last_modified)}</span>
-              {/if}
-            </div>
+        <li class="row group">
+          <ToolLogo names={[model.source, sourceLabels[model.source] ?? model.source]} size={20} />
+          <div class="min-w-0 flex-1">
+            <p class="truncate" title={model.name}>{model.name}</p>
+            <p class="truncate text-meta text-muted-foreground" title={model.path}>
+              {sourceLabels[model.source] ?? model.source}{model.format ? ` · ${model.format}` : ''}{model.last_modified ? ` · ${formatTimeAgo(model.last_modified)}` : ''}
+            </p>
           </div>
-
-          <div class="flex shrink-0 items-center justify-end gap-3">
-            <span class="text-body font-semibold tabular-nums text-foreground">
-              {#if model.quality === 'partial'}
-                ≥ {formatBytes(model.size_bytes)}
-              {:else if model.quality === 'unavailable'}
-                Unavailable
-              {:else}
-                {formatBytes(model.size_bytes)}
-              {/if}
-            </span>
-
+          <span class="shrink-0 tabular-nums">{measured(model.size_bytes, model.quality)}</span>
+          <span class="row-tools">
             <Button
               variant="ghost"
               size="icon"
-              class="h-7 w-7 text-muted-foreground"
               disabled={!canReveal()}
-              onclick={() =>
-                void runReveal(
-                  () => tauriShowInFileManager(model.path),
-                  (message) => (revealError = message)
-                )}
+              onclick={() => void runReveal(() => tauriShowInFileManager(model.path), (message) => (revealError = message))}
               aria-label={`Show ${model.name} in file manager`}
               title={canReveal() ? platformContextStore.revealLabel : revealUnavailableReason()}
             >
-              <FolderOpen size={13} />
+              <FolderOpen size={15} strokeWidth={1.6} aria-hidden="true" />
             </Button>
-
-            <Button
-              variant="outline"
-              size="sm"
-              class="h-7 px-2 text-meta text-destructive hover:text-destructive"
-              onclick={() => confirmDelete(model)}
-            >
-              Delete
-            </Button>
-          </div>
-        </div>
+            <Button variant="ghost" size="sm" class="danger" onclick={() => confirmDelete(model)} aria-label={`Delete ${model.name}`}>Delete</Button>
+          </span>
+        </li>
+      {:else}
+        <li class="py-10 text-center text-meta text-muted-foreground">Nothing matches “{searchQuery}”.</li>
       {/each}
-    </div>
-  {:else}
-    {#if localModelsStore.isUnavailable}
-      <EmptyState
-        icon={Boxes}
-        title="Local model discovery unavailable"
-        description="Could not access local model directories. Check file permissions and retry."
-      />
-    {:else if searchQuery.trim()}
-      <EmptyState
-        icon={Boxes}
-        title="No matching models"
-        description={`No local models found matching "${searchQuery}".`}
-      />
-    {:else if localModelsStore.isPartial}
-      <EmptyState
-        icon={Boxes}
-        title="No complete models discovered"
-        description="Some model directories were unreadable or skipped during discovery."
-      />
-    {:else}
-      <EmptyState
-        icon={Boxes}
-        title="No local models detected"
-        description="Ollama, HuggingFace Hub, or LM Studio model weights will appear here once downloaded."
-      />
-    {/if}
+    </ul>
+  {:else if !localModelsStore.isUnavailable}
+    <EmptyState
+      title={localModelsStore.isPartial ? 'No model could be read in full' : 'No local models'}
+      description={localModelsStore.isPartial ? 'Some model folders were unreadable or skipped.' : 'Weights from Ollama, Hugging Face, LM Studio and MLX appear here once you download them.'}
+    />
   {/if}
 
   {#if modelToDelete}

@@ -11,6 +11,8 @@ use super::{CollectionContext, ProviderAdapter, ProviderDescriptor, ProviderErro
 use crate::models::{AiProviderUsage, ProviderId, UsageSupport, UsageWindow};
 use crate::tooling;
 use serde_json::Value;
+use std::path::Path;
+use std::process::Command;
 use std::time::Duration;
 
 pub const CLAUDE_USAGE_TIMEOUT: Duration = Duration::from_secs(20);
@@ -53,58 +55,94 @@ impl ProviderAdapter for ClaudeAdapter {
     }
 
     fn collect(&self, _ctx: &CollectionContext<'_>) -> Result<AiProviderUsage, ProviderError> {
-        if !command_exists("claude") {
-            return Err(ProviderError::CliNotInstalled(
-                "Claude Code was not detected in PATH or known tool locations.".into(),
-            ));
-        }
-        let mut provider = base_provider(ProviderId::Claude, "Claude Code", "Claude.ai sign-in");
-        provider.installed = true;
-        provider.action_url = Some("https://claude.ai/settings/usage".into());
-
-        let mut command = tooling::command("claude");
-        command.args(CLAUDE_USAGE_ARGS);
-        // A fixed folder, so the probe never runs inside whatever folder neati
-        // happened to start in and never reads a project's configuration.
-        command.current_dir("/");
-        let output = neati_platform::subprocess::run_with_timeout(command, CLAUDE_USAGE_TIMEOUT)
-            .map_err(|error| match error {
-                neati_platform::subprocess::SubprocessError::Timeout(..) => ProviderError::Timeout,
-                other => ProviderError::CliFailed(other.to_string()),
-            })?;
-        let answer = serde_json::from_slice::<Value>(&output.stdout).ok();
-        let text = answer
-            .as_ref()
-            .and_then(|value| value.get("result"))
-            .and_then(Value::as_str)
-            .unwrap_or_default();
-        let reported_error = answer
-            .as_ref()
-            .and_then(|value| value.get("is_error"))
-            .and_then(Value::as_bool)
-            .unwrap_or(false);
-        if !output.status.success() || reported_error || answer.is_none() {
-            return Err(classify_failure(
-                text,
-                &String::from_utf8_lossy(&output.stderr),
-                output.status.code(),
-            ));
-        }
-
-        let windows = parse_claude_usage(text, jiff::Timestamp::now());
-        if windows.is_empty() {
-            return Err(if signed_out() {
-                sign_in_needed()
-            } else {
-                classify_failure(text, "", output.status.code())
-            });
-        }
-        provider.connected = true;
-        provider.support = UsageSupport::Live;
-        provider.status_message = "Live limits from Claude Code (/usage).".into();
-        provider.windows = windows;
-        Ok(provider)
+        collect_usage(None)
     }
+
+    fn collect_account(
+        &self,
+        _ctx: &CollectionContext<'_>,
+        profile: &Path,
+    ) -> Result<AiProviderUsage, ProviderError> {
+        collect_usage(Some(profile))
+    }
+}
+
+/// The folder Claude Code keeps one account in.
+const CLAUDE_CONFIG_DIR: &str = "CLAUDE_CONFIG_DIR";
+
+/// Variables that sign Claude Code in ahead of the profile's own sign-in. One
+/// inherited by neati would make every extra account report the same usage.
+const CLAUDE_SIGN_IN_OVERRIDES: &[&str] = &[
+    "CLAUDE_CODE_OAUTH_TOKEN",
+    "ANTHROPIC_API_KEY",
+    "ANTHROPIC_AUTH_TOKEN",
+];
+
+/// Claude Code with fixed arguments, for the default account or for the
+/// account in `profile`.
+fn claude_command(args: &[&str], profile: Option<&Path>) -> Command {
+    let mut command = tooling::command("claude");
+    command.args(args);
+    // A fixed folder, so the probe never runs inside whatever folder neati
+    // happened to start in and never reads a project's configuration.
+    command.current_dir("/");
+    if let Some(profile) = profile {
+        command.env(CLAUDE_CONFIG_DIR, profile);
+        for name in CLAUDE_SIGN_IN_OVERRIDES {
+            command.env_remove(name);
+        }
+    }
+    command
+}
+
+fn collect_usage(profile: Option<&Path>) -> Result<AiProviderUsage, ProviderError> {
+    if !command_exists("claude") {
+        return Err(ProviderError::CliNotInstalled(
+            "Claude Code was not detected in PATH or known tool locations.".into(),
+        ));
+    }
+    let mut provider = base_provider(ProviderId::Claude, "Claude Code", "Claude.ai sign-in");
+    provider.installed = true;
+    provider.action_url = Some("https://claude.ai/settings/usage".into());
+
+    let command = claude_command(CLAUDE_USAGE_ARGS, profile);
+    let output = neati_platform::subprocess::run_with_timeout(command, CLAUDE_USAGE_TIMEOUT)
+        .map_err(|error| match error {
+            neati_platform::subprocess::SubprocessError::Timeout(..) => ProviderError::Timeout,
+            other => ProviderError::CliFailed(other.to_string()),
+        })?;
+    let answer = serde_json::from_slice::<Value>(&output.stdout).ok();
+    let text = answer
+        .as_ref()
+        .and_then(|value| value.get("result"))
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let reported_error = answer
+        .as_ref()
+        .and_then(|value| value.get("is_error"))
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    if !output.status.success() || reported_error || answer.is_none() {
+        return Err(classify_failure(
+            text,
+            &String::from_utf8_lossy(&output.stderr),
+            output.status.code(),
+        ));
+    }
+
+    let windows = parse_claude_usage(text, jiff::Timestamp::now());
+    if windows.is_empty() {
+        return Err(if signed_out(profile) {
+            sign_in_needed()
+        } else {
+            classify_failure(text, "", output.status.code())
+        });
+    }
+    provider.connected = true;
+    provider.support = UsageSupport::Live;
+    provider.status_message = "Live limits from Claude Code (/usage).".into();
+    provider.windows = windows;
+    Ok(provider)
 }
 
 fn sign_in_needed() -> ProviderError {
@@ -115,10 +153,8 @@ fn sign_in_needed() -> ProviderError {
 
 /// Whether Claude Code itself says it is signed out. Every other outcome,
 /// including no answer, leaves the usage failure as it was.
-fn signed_out() -> bool {
-    let mut command = tooling::command("claude");
-    command.args(CLAUDE_AUTH_ARGS);
-    command.current_dir("/");
+fn signed_out(profile: Option<&Path>) -> bool {
+    let command = claude_command(CLAUDE_AUTH_ARGS, profile);
     neati_platform::subprocess::run_with_timeout(command, CLAUDE_AUTH_TIMEOUT)
         .is_ok_and(|output| says_signed_out(&output.stdout))
 }
@@ -318,6 +354,7 @@ fn month_number(name: &str) -> Option<i8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::ffi::OsStr;
 
     const ANSWER: &str =
         "You are currently using your subscription to power your Claude Code usage\n\n\
@@ -446,6 +483,34 @@ Last 24h · 196 requests · 3 sessions\n  48%  Start fresh when you switch tasks
             b"",
         ] {
             assert!(!says_signed_out(answer));
+        }
+    }
+
+    /// Both questions go to the same account, and only an extra account
+    /// changes the environment (#579).
+    #[test]
+    fn an_extra_account_is_selected_by_its_config_folder() {
+        let folder = Path::new("/Users/person/.claude-work");
+        for args in [CLAUDE_USAGE_ARGS, CLAUDE_AUTH_ARGS] {
+            let command = claude_command(args, Some(folder));
+            assert_eq!(command.get_args().collect::<Vec<_>>(), args);
+            assert_eq!(command.get_current_dir(), Some(Path::new("/")));
+            let env: std::collections::HashMap<_, _> = command.get_envs().collect();
+            assert_eq!(
+                env.get(OsStr::new("CLAUDE_CONFIG_DIR")),
+                Some(&Some(folder.as_os_str()))
+            );
+            for name in CLAUDE_SIGN_IN_OVERRIDES {
+                assert_eq!(env.get(OsStr::new(name)), Some(&None), "{name}");
+            }
+
+            let default = claude_command(args, None);
+            assert_eq!(default.get_args().collect::<Vec<_>>(), args);
+            assert_eq!(default.get_current_dir(), Some(Path::new("/")));
+            assert!(default
+                .get_envs()
+                .all(|(name, _)| name != "CLAUDE_CONFIG_DIR"
+                    && !CLAUDE_SIGN_IN_OVERRIDES.iter().any(|item| name == *item)));
         }
     }
 

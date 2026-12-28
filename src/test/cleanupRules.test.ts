@@ -64,9 +64,9 @@ describe('Project cleanup rules (#504)', () => {
   it('shows the dependency rule off by default and states the consequence', () => {
     settingsStore.settings.cleanup_rules = {};
     const body = render(SettingsCleanupRules).body;
-    expect(body).toContain('Project cleanup rules');
-    expect(body).toContain('permanently removes');
-    expect(body).toContain('aria-label="Dependency folders of inactive projects"');
+    expect(body).toContain('In your project folders');
+    expect(body).toContain('deletes these permanently');
+    expect(body).toContain('aria-label="Dependencies of quiet projects"');
     expect(body).toContain('lockfile');
     // The period picker appears only once the rule is on.
     expect(body).not.toContain('cleanup-dependency-days');

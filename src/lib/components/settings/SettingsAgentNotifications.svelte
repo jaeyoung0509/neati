@@ -44,22 +44,22 @@
 <!-- Agent Activity Notifications -->
 <div class="space-y-3">
   <div class="flex items-center justify-between">
-    <h3 class="text-meta font-semibold text-muted-foreground tracking-normal">
+    <h2 class="text-meta text-muted-foreground">
       Agent notifications
-    </h3>
-    <Badge variant="outline">Privacy Safe</Badge>
+    </h2>
+    
   </div>
-  <Card class="px-4 py-0 bg-card divide-y divide-border/60">
+  <Card class="px-4 py-0 divide-y divide-border">
     <!-- Master toggle -->
     <div class="flex items-center justify-between text-meta py-3.5">
       <div>
-        <div class="font-medium text-foreground">Enable Desktop Notifications</div>
-        <div class="text-meta text-muted-foreground">Opt-in notifications for agent lifecycle and user attention events.</div>
+        <div class="text-body text-foreground">Notify about agents</div>
+        <div class="text-meta text-muted-foreground">Only on this Mac. Your prompts never appear.</div>
       </div>
       <Switch
         checked={settings.agent_notifications?.enabled ?? false}
         onchange={() => handleNotificationToggle('enabled')}
-        ariaLabel="Enable Desktop Notifications"
+        ariaLabel="Notify about agents"
       />
     </div>
 
@@ -67,60 +67,60 @@
       <!-- Turn completed -->
       <div class="flex items-center justify-between text-meta py-3.5">
         <div>
-          <div class="font-medium text-foreground">Turn Completed</div>
-          <div class="text-meta text-muted-foreground">Notify when an agent finishes its active response turn.</div>
+          <div class="text-body text-foreground">Finished a turn</div>
+          <div class="text-meta text-muted-foreground">The agent has answered.</div>
         </div>
         <Switch
           checked={settings.agent_notifications?.notify_on_turn_completed ?? true}
           onchange={() => handleNotificationToggle('notify_on_turn_completed')}
-          ariaLabel="Notify on Turn Completed"
+          ariaLabel="Notify when an agent finished a turn"
         />
       </div>
 
       <!-- Approval or input needed -->
       <div class="flex items-center justify-between text-meta py-3.5">
         <div>
-          <div class="font-medium text-foreground">Needs Approval or Input</div>
-          <div class="text-meta text-muted-foreground">Notify when an agent is waiting for confirmation, tool permission, or user input.</div>
+          <div class="text-body text-foreground">Waiting for you</div>
+          <div class="text-meta text-muted-foreground">It asked a question or needs permission.</div>
         </div>
         <Switch
           checked={settings.agent_notifications?.notify_on_approval_or_input ?? true}
           onchange={() => handleNotificationToggle('notify_on_approval_or_input')}
-          ariaLabel="Notify on Approval or Input"
+          ariaLabel="Notify when an agent waits for you"
         />
       </div>
 
       <!-- Possibly inactive -->
       <div class="flex items-center justify-between text-meta py-3.5">
         <div>
-          <div class="font-medium text-foreground">Possibly Inactive</div>
-          <div class="text-meta text-muted-foreground">Notify if an agent has been running with no observable activity past the threshold.</div>
+          <div class="text-body text-foreground">Gone quiet</div>
+          <div class="text-meta text-muted-foreground">It is running, but nothing has happened for a while.</div>
         </div>
         <Switch
           checked={settings.agent_notifications?.notify_on_possibly_inactive ?? true}
           onchange={() => handleNotificationToggle('notify_on_possibly_inactive')}
-          ariaLabel="Notify on Possibly Inactive"
+          ariaLabel="Notify when an agent went quiet"
         />
       </div>
 
       <!-- Hide project basename -->
       <div class="flex items-center justify-between text-meta py-3.5">
         <div>
-          <div class="font-medium text-foreground">Hide Project Name in Notifications</div>
-          <div class="text-meta text-muted-foreground">Replaces the project folder name with "an active project" in notification body text.</div>
+          <div class="text-body text-foreground">Hide project names</div>
+          <div class="text-meta text-muted-foreground">Says “an active project” instead of the folder name.</div>
         </div>
         <Switch
           checked={settings.agent_notifications?.hide_project_basename ?? false}
           onchange={() => handleNotificationToggle('hide_project_basename')}
-          ariaLabel="Hide Project Name in Notifications"
+          ariaLabel="Hide project names"
         />
       </div>
 
       <!-- Inactivity threshold slider -->
       <div class="text-meta pt-3 space-y-2">
         <div class="flex items-center justify-between">
-          <span class="font-medium text-foreground">Inactivity Alert Threshold</span>
-          <span class="font-mono text-muted-foreground">{settings.agent_notifications?.inactivity_threshold_minutes ?? 15} minutes</span>
+          <span class="text-body text-foreground">Quiet for</span>
+          <span class="tabular-nums text-muted-foreground">{settings.agent_notifications?.inactivity_threshold_minutes ?? 15} minutes</span>
         </div>
         <input
           type="range"

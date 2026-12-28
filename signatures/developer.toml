@@ -17,7 +17,10 @@ artifact_kind = "download_cache"
 intensive_only = false
 discovery = "always"
 consequence = "The selected cached artifact is permanently removed. DotSlash may download and unpack it again on next use."
-description = "Completed DotSlash artifacts are available for direct cleanup, including recently downloaded objects. Owner locks, active executables, links, and incomplete artifacts remain protected."
+# Contract: Completed DotSlash artifacts are available for direct cleanup, including recently
+# downloaded objects. Owner locks, active executables, links, and incomplete artifacts remain
+# protected.
+description = "Tools DotSlash downloads again when you run them."
 
 [[signatures]]
 id = "dev.homebrew.downloads"
@@ -33,7 +36,10 @@ fail_if_running = ["brew", "ruby"]
 provider = "Homebrew"
 artifact_kind = "download_cache"
 consequence = "Homebrew may download these archives again during a later install or upgrade."
-description = "Direct downloaded files in Homebrew's cache, selected when idle and verified, then removed by its dedicated provider through ordinary cleanup. This deep download purge is separate from `brew cleanup`, which can also remove old installed formula versions."
+# Contract: Direct downloaded files in Homebrew's cache, selected when idle and verified, then
+# removed by its dedicated provider through ordinary cleanup. This deep download purge is separate
+# from `brew cleanup`, which can also remove old installed formula versions.
+description = "Installers Homebrew already used. It downloads them again if needed."
 
 [[signatures]]
 id = "dev.homebrew.cleanup"
@@ -49,7 +55,10 @@ fail_if_running = ["brew", "ruby"]
 provider = "Homebrew"
 artifact_kind = "package_store"
 consequence = "Homebrew removes exactly the old formula versions, stale lock files, and outdated downloads shown by its 30-day dry-run. Needed downloads may be fetched again; current installed versions remain."
-description = "A separate reviewed action backed by `brew cleanup --dry-run --prune=30`. neati binds the review to the exact candidate list, repeats the preview immediately before the fixed-argument command, and refuses changed candidates."
+# Contract: A separate reviewed action backed by `brew cleanup --dry-run --prune=30`. neati binds
+# the review to the exact candidate list, repeats the preview immediately before the fixed-
+# argument command, and refuses changed candidates.
+description = "Old versions of what you installed with Homebrew. The current versions stay."
 
 [[signatures]]
 id = "dev.homebrew.metadata"
@@ -62,7 +71,7 @@ platforms = ["macos"]
 paths = ["~/Library/Caches/Homebrew/api", "~/Library/Caches/Homebrew/bootsnap"]
 provider = "Homebrew"
 artifact_kind = "download_cache"
-description = "Homebrew API and runtime metadata stay visible but are not part of download-file cleanup."
+description = "Homebrew's own index of packages."
 
 [[signatures]]
 id = "dev.go.build"
@@ -73,7 +82,7 @@ risk = "rebuild"
 strategy = "external_command"
 paths = []
 fail_if_running = ["go", "go.exe"]
-description = "Compiled packages inspected with `go env GOCACHE` and removed with `go clean -cache`."
+description = "Compiled packages. The next Go build compiles them again."
 provider = "Go"
 artifact_kind = "build_artifact"
 consequence = "Go packages compile again on demand."
@@ -87,7 +96,7 @@ risk = "rebuild"
 strategy = "external_command"
 paths = []
 fail_if_running = ["go", "go.exe"]
-description = "The shared module store inspected with `go env GOMODCACHE` and removed with `go clean -modcache`."
+description = "Modules your projects use. Go downloads them again."
 provider = "Go"
 artifact_kind = "download_cache"
 consequence = "Modules may need to be downloaded again."
@@ -106,7 +115,7 @@ provider_id = "cargo.registry.archive"
 paths = []
 platforms = ["macos", "windows", "linux"]
 fail_if_running = ["cargo", "cargo.exe", "rustc", "rustc.exe"]
-description = "Downloaded .crate archive files Cargo keeps per registry index."
+description = "Crate downloads. Cargo fetches them again when a build needs them."
 provider = "Cargo"
 artifact_kind = "download_cache"
 consequence = "Crates may need to be downloaded again."
@@ -128,7 +137,9 @@ provider_id = "cargo.registry.source"
 paths = []
 platforms = ["macos", "windows", "linux"]
 fail_if_running = ["cargo", "cargo.exe", "rustc", "rustc.exe"]
-description = "Extracted source trees Cargo owns for downloaded crates. Cargo's own cache garbage collection decides whether they are stale."
+# Contract: Extracted source trees Cargo owns for downloaded crates. Cargo's own cache garbage
+# collection decides whether they are stale.
+description = "Unpacked crates. Cargo clears the ones it no longer needs."
 provider = "Cargo"
 artifact_kind = "package_store"
 consequence = "Cargo re-extracts a crate from its archive when a build needs it again."
@@ -147,7 +158,9 @@ provider_id = "cargo.git"
 paths = []
 platforms = ["macos", "windows", "linux"]
 fail_if_running = ["cargo", "cargo.exe", "rustc", "rustc.exe"]
-description = "Git checkouts and bare databases Cargo owns for git dependencies. Cargo decides when they are unreferenced."
+# Contract: Git checkouts and bare databases Cargo owns for git dependencies. Cargo decides when
+# they are unreferenced.
+description = "Git dependencies. Cargo clears the ones it no longer needs."
 provider = "Cargo"
 artifact_kind = "package_store"
 consequence = "Cargo clones a git dependency again when a build needs it."
@@ -164,7 +177,7 @@ paths = [
     "~/.rustup/tmp"
 ]
 fail_if_running = ["rustup", "rustup.exe"]
-description = "Rustup installer state reported for review; rustup exposes no equivalent owner cleanup command."
+description = "Files rustup keeps while it installs toolchains."
 provider = "rustup"
 artifact_kind = "download_cache"
 consequence = "A future toolchain installation may download archives again."
@@ -177,7 +190,7 @@ family = "package_managers"
 risk = "rebuild"
 strategy = "external_command"
 paths = []
-description = "Content-addressable package cache inspected and pruned by npm."
+description = "Package downloads. npm fetches them again when a project needs them."
 provider = "npm"
 artifact_kind = "package_store"
 consequence = "A full cleanup can force package downloads on later installs."
@@ -190,7 +203,7 @@ family = "package_managers"
 risk = "rebuild"
 strategy = "external_command"
 paths = []
-description = "Global hard-link package repository inspected and pruned by pnpm."
+description = "Packages no project links to any more. pnpm fetches them again."
 provider = "pnpm"
 artifact_kind = "package_store"
 consequence = "Unreferenced packages are removed and may be downloaded on a future install."
@@ -210,7 +223,7 @@ paths = [
     "~/.yarn/berry/cache",
     "${LOCAL_APP_DATA}/Yarn/Cache"
 ]
-description = "Package archives owned by Yarn. Cleanup remains advisory until a version-aware adapter is available."
+description = "Package downloads Yarn keeps. Clear them with Yarn itself."
 provider = "Yarn"
 artifact_kind = "package_store"
 consequence = "Packages may need to be downloaded again."
@@ -225,7 +238,10 @@ strategy = "manual"
 paths = [
     "~/.bun/install/cache"
 ]
-description = "Bun's global package cache reported for review. Current Bun releases require project context even to query `bun pm cache`, so neati does not guess a project or recursively delete the store."
+# Contract: Bun's global package cache reported for review. Current Bun releases require project
+# context even to query `bun pm cache`, so neati does not guess a project or recursively delete
+# the store.
+description = "Package downloads Bun keeps. Clear them with Bun itself."
 provider = "Bun"
 artifact_kind = "package_store"
 consequence = "Packages may be shared with projects and may need to be downloaded again."
@@ -239,7 +255,9 @@ risk = "rebuild"
 strategy = "external_command"
 paths = []
 fail_if_running = ["pip", "pip3"]
-description = "Python wheels and distributions discovered with `pip3 cache dir` and removed with `pip3 cache purge`."
+# Contract: Python wheels and distributions discovered with `pip3 cache dir` and removed with
+# `pip3 cache purge`.
+description = "Package downloads. pip fetches them again when a project needs them."
 provider = "pip"
 artifact_kind = "download_cache"
 consequence = "Python packages may need to be downloaded and rebuilt."
@@ -252,7 +270,7 @@ family = "package_managers"
 risk = "rebuild"
 strategy = "external_command"
 paths = []
-description = "Composer package archives and repository metadata inspected and cleared by Composer."
+description = "Package downloads. Composer fetches them again when a project needs them."
 provider = "Composer"
 artifact_kind = "package_store"
 consequence = "PHP packages and repository metadata may need to be downloaded again."
@@ -265,7 +283,7 @@ family = "package_managers"
 risk = "rebuild"
 strategy = "external_command"
 paths = []
-description = "High-speed package cache inspected and pruned by uv's supported cache command."
+description = "Packages no environment needs. uv fetches them again."
 provider = "uv"
 artifact_kind = "package_store"
 consequence = "Unused packages are pruned and may be downloaded again."
@@ -279,7 +297,9 @@ risk = "rebuild"
 strategy = "external_command"
 paths = []
 fail_if_running = ["dotnet", "dotnet.exe", "msbuild", "msbuild.exe", "devenv.exe", "nuget.exe"]
-description = "NuGet's HTTP resource cache, discovered and cleared as its own typed local resource through `dotnet nuget locals`."
+# Contract: NuGet's HTTP resource cache, discovered and cleared as its own typed local resource
+# through `dotnet nuget locals`.
+description = "Answers from package servers. NuGet asks again."
 provider = "NuGet"
 artifact_kind = "download_cache"
 consequence = "Package metadata and archives may be downloaded again during restore."
@@ -293,7 +313,9 @@ risk = "rebuild"
 strategy = "external_command"
 paths = []
 fail_if_running = ["dotnet", "dotnet.exe", "msbuild", "msbuild.exe", "devenv.exe", "nuget.exe"]
-description = "NuGet's temporary resource directory, discovered and cleared separately through `dotnet nuget locals`."
+# Contract: NuGet's temporary resource directory, discovered and cleared separately through
+# `dotnet nuget locals`.
+description = "Leftovers from NuGet installing packages."
 provider = "NuGet"
 artifact_kind = "temporary"
 consequence = "Interrupted package operations may need to recreate temporary files."
@@ -307,7 +329,7 @@ risk = "rebuild"
 strategy = "external_command"
 paths = []
 fail_if_running = ["dotnet", "dotnet.exe", "msbuild", "msbuild.exe", "devenv.exe", "nuget.exe"]
-description = "NuGet's plugins resource cache, discovered and cleared separately through `dotnet nuget locals`."
+description = "NuGet's record of its plugins. It is made again."
 provider = "NuGet"
 artifact_kind = "download_cache"
 consequence = "NuGet credential and transport plugins may need to initialize again."
@@ -321,7 +343,9 @@ risk = "rebuild"
 strategy = "external_command"
 paths = []
 fail_if_running = ["dotnet", "dotnet.exe", "msbuild", "msbuild.exe", "devenv.exe", "nuget.exe"]
-description = "NuGet's expanded global package store, discovered and cleared as an explicit Rebuild action through `dotnet nuget locals`."
+# Contract: NuGet's expanded global package store, discovered and cleared as an explicit Rebuild
+# action through `dotnet nuget locals`.
+description = "Packages your .NET projects use. The next restore downloads them again."
 provider = "NuGet"
 artifact_kind = "package_store"
 consequence = "Projects must restore all referenced packages before they can build again."
@@ -337,7 +361,10 @@ paths = [
     "~/Library/Caches/ms-playwright",
     "${LOCAL_APP_DATA}/ms-playwright"
 ]
-description = "Browser binaries tracked by Playwright installations. Playwright garbage-collects unused revisions and exposes lifecycle commands, so neati reports this store without recursively deleting it."
+# Contract: Browser binaries tracked by Playwright installations. Playwright garbage-collects
+# unused revisions and exposes lifecycle commands, so neati reports this store without recursively
+# deleting it.
+description = "Browsers Playwright runs your tests in. Remove old ones with Playwright itself."
 provider = "Playwright"
 artifact_kind = "package_store"
 consequence = "Removing a required revision breaks that Playwright installation until its browsers are installed again."
@@ -358,7 +385,10 @@ fail_if_running = ["Xcode", "xcodebuild", "xctest", "XCTRunner", "XCBBuildServic
 provider = "Clang"
 artifact_kind = "build_artifact"
 consequence = "Clang and Swift rebuild compiled module caches during the next build."
-description = "Regenerable compiler cache in the OS-resolved per-user Clang cache root. No age cutoff is required when compiler, indexing, and Xcode processes are idle; active or unknown owners and structured state remain protected."
+# Contract: Regenerable compiler cache in the OS-resolved per-user Clang cache root. No age cutoff
+# is required when compiler, indexing, and Xcode processes are idle; active or unknown owners and
+# structured state remain protected.
+description = "Compiled headers. The next build makes them again."
 
 [[signatures]]
 id = "dev.xcode.derived_data"
@@ -372,7 +402,7 @@ paths = [
     "~/Library/Developer/Xcode/DerivedData"
 ]
 fail_if_running = ["Xcode", "xcodebuild", "Simulator", "XCBBuildService", "swift-frontend", "SourceKitService"]
-description = "Intermediate build products, indexes, and module caches generated by Xcode and Swift."
+description = "Build output and indexes. Xcode makes them again for each project."
 provider = "Xcode"
 artifact_kind = "build_artifact"
 consequence = "Projects rebuild and Xcode re-indexes on next use."
@@ -389,7 +419,7 @@ paths = [
     "~/Library/Developer/Xcode/Archives"
 ]
 fail_if_running = ["Xcode", "xcodebuild", "Simulator", "XCBBuildService", "swift-frontend", "SourceKitService"]
-description = "Archived application builds and dSYMs exported for distribution."
+description = "App builds you archived for release. They may be the only copy."
 provider = "Xcode"
 artifact_kind = "build_artifact"
 consequence = "Archives may be required for symbolication or distribution."
@@ -407,7 +437,7 @@ paths = [
     "~/Library/Developer/CoreSimulator/Caches"
 ]
 fail_if_running = ["Xcode", "xcodebuild", "Simulator", "XCBBuildService", "swift-frontend", "SourceKitService"]
-description = "Diagnostic caches, documentation indexes, and Simulator temporary assets."
+description = "Documentation indexes and Simulator leftovers. Xcode makes them again."
 provider = "Xcode"
 artifact_kind = "temporary"
 consequence = "Xcode may rebuild indexes or simulator caches."
@@ -425,7 +455,9 @@ paths = [
 unit = "child_namespace"
 min_age_days = 0
 exclude_prefixes = ["build-cache-"]
-description = "Gradle dependency and version stores remain advisory. Disposable local build caches have a separate cleanup entry."
+# Contract: Gradle dependency and version stores remain advisory. Disposable local build caches
+# have a separate cleanup entry.
+description = "Dependencies your Gradle projects use, including offline."
 provider = "Gradle"
 artifact_kind = "package_store"
 consequence = "Deleting entries can force dependency downloads and expensive task rebuilds."
@@ -440,7 +472,7 @@ strategy = "manual"
 paths = [
     "~/.m2/repository"
 ]
-description = "Maven's mixed local repository requires project-aware purge semantics; neati reports it only."
+description = "Dependencies your Maven projects use, and anything you installed locally."
 provider = "Maven"
 artifact_kind = "package_store"
 consequence = "Dependencies and plugins may need to be downloaded again."
@@ -458,7 +490,9 @@ platforms = ["macos"]
 paths = ["~/Library/Caches/pypoetry/artifacts", "~/Library/Caches/pypoetry/cache", "~/.cache/pypoetry/artifacts", "~/.cache/pypoetry/cache"]
 provider = "Poetry"
 artifact_kind = "download_cache"
-description = "Download stores only; virtualenvs and installed environments are outside these roots. No reviewed owner cleanup adapter is available."
+# Contract: Download stores only; virtualenvs and installed environments are outside these roots.
+# No reviewed owner cleanup adapter is available.
+description = "Package downloads Poetry keeps."
 consequence = "Inspection only. Poetry must manage downloads and cache locks."
 
 [[signatures]]
@@ -472,7 +506,9 @@ platforms = ["macos"]
 paths = ["~/.rbenv/cache", "~/.gem/specs", "~/.gem/ruby/*/cache", "~/.bundle/cache"]
 provider = "Ruby tooling"
 artifact_kind = "download_cache"
-description = "Named archive and metadata stores, not installed gems or Ruby versions. Offline installation requirements and owner locking need a dedicated adapter."
+# Contract: Named archive and metadata stores, not installed gems or Ruby versions. Offline
+# installation requirements and owner locking need a dedicated adapter.
+description = "Gem downloads. Installed gems and Ruby versions are elsewhere."
 consequence = "Inspection only. Downloaded packages may be needed for offline installs."
 
 [[signatures]]
@@ -486,7 +522,7 @@ platforms = ["macos"]
 paths = ["~/.hex/cache"]
 provider = "Hex"
 artifact_kind = "package_store"
-description = "Observed Hex cache. Installed Mix archives and project dependencies are not included."
+description = "Package downloads Hex keeps."
 consequence = "Inspection only until owner-managed cleanup is supported."
 
 [[signatures]]
@@ -500,7 +536,9 @@ platforms = ["macos"]
 paths = ["~/.opam/download-cache"]
 provider = "Opam"
 artifact_kind = "download_cache"
-description = "Default-root downloads only. Switches, installed packages and custom OPAMROOT locations are not scanned by this signature."
+# Contract: Default-root downloads only. Switches, installed packages and custom OPAMROOT
+# locations are not scanned by this signature.
+description = "Package downloads opam keeps."
 consequence = "Inspection only until owner-managed cleanup is supported."
 
 [[signatures]]
@@ -514,7 +552,9 @@ platforms = ["macos"]
 paths = ["~/.cache/zig"]
 provider = "Zig"
 artifact_kind = "build_artifact"
-description = "Default global cache may mix compiler output and downloaded dependencies. Custom ZIG_GLOBAL_CACHE_DIR locations are not inferred."
+# Contract: Default global cache may mix compiler output and downloaded dependencies. Custom
+# ZIG_GLOBAL_CACHE_DIR locations are not inferred.
+description = "Compiler output mixed with downloaded packages."
 consequence = "Inspection only. Shared dependency and compiler stores require owner-aware cleanup."
 
 [[signatures]]
@@ -528,7 +568,9 @@ platforms = ["macos"]
 paths = ["~/.cache/ruff"]
 provider = "Ruff"
 artifact_kind = "build_artifact"
-description = "Optional user cache location only. Ruff normally uses a project-local cache; this is not a whole-home project search."
+# Contract: Optional user cache location only. Ruff normally uses a project-local cache; this is
+# not a whole-home project search.
+description = "Results Ruff keeps to check faster next time."
 consequence = "Inspection only. Project caches belong to the workspace workflow."
 
 [[signatures]]
@@ -542,7 +584,9 @@ platforms = ["macos"]
 paths = ["~/.cache/mypy"]
 provider = "MyPy"
 artifact_kind = "build_artifact"
-description = "Optional user cache location only. MyPy can use SQLite caches and custom or project-local locations; no database deletion is authorized."
+# Contract: Optional user cache location only. MyPy can use SQLite caches and custom or project-
+# local locations; no database deletion is authorized.
+description = "Results mypy keeps to check faster next time."
 consequence = "Inspection only. Database-backed caches need an owner-aware cleanup contract."
 
 [[signatures]]
@@ -558,7 +602,10 @@ min_age_days = 0
 fail_if_running = ["node", "bun", "typescript"]
 owner = "Typescript"
 artifact_kind = "build_artifact"
-description = "Disposable payloads in the literal ${XDG_CACHE_HOME}/typescript directory. XDG_CACHE_HOME is honored; project cache locations are not inferred; settings, databases and executable files remain protected."
+# Contract: Disposable payloads in the literal ${XDG_CACHE_HOME}/typescript directory.
+# XDG_CACHE_HOME is honored; project cache locations are not inferred; settings, databases and
+# executable files remain protected.
+description = "Type definitions your editor downloads again."
 consequence = "Typescript regenerates its cache on the next run."
 
 [[signatures]]
@@ -574,7 +621,10 @@ min_age_days = 0
 fail_if_running = ["node", "bun", "vite"]
 owner = "Vite"
 artifact_kind = "build_artifact"
-description = "Disposable payloads in the literal ${XDG_CACHE_HOME}/vite directory. XDG_CACHE_HOME is honored; project cache locations are not inferred; settings, databases and executable files remain protected."
+# Contract: Disposable payloads in the literal ${XDG_CACHE_HOME}/vite directory. XDG_CACHE_HOME is
+# honored; project cache locations are not inferred; settings, databases and executable files
+# remain protected.
+description = "Prepared modules. Vite makes them again when it starts."
 consequence = "Vite regenerates its cache on the next run."
 
 [[signatures]]
@@ -590,7 +640,10 @@ min_age_days = 0
 fail_if_running = ["node", "bun", "webpack"]
 owner = "Webpack"
 artifact_kind = "build_artifact"
-description = "Disposable payloads in the literal ${XDG_CACHE_HOME}/webpack directory. XDG_CACHE_HOME is honored; project cache locations are not inferred; settings, databases and executable files remain protected."
+# Contract: Disposable payloads in the literal ${XDG_CACHE_HOME}/webpack directory. XDG_CACHE_HOME
+# is honored; project cache locations are not inferred; settings, databases and executable files
+# remain protected.
+description = "Build results. The next webpack build is slower."
 consequence = "Webpack regenerates its cache on the next run."
 
 [[signatures]]
@@ -606,7 +659,10 @@ min_age_days = 0
 fail_if_running = ["node", "bun", "eslint"]
 owner = "Eslint"
 artifact_kind = "build_artifact"
-description = "Disposable payloads in the literal ${XDG_CACHE_HOME}/eslint directory. XDG_CACHE_HOME is honored; project cache locations are not inferred; settings, databases and executable files remain protected."
+# Contract: Disposable payloads in the literal ${XDG_CACHE_HOME}/eslint directory. XDG_CACHE_HOME
+# is honored; project cache locations are not inferred; settings, databases and executable files
+# remain protected.
+description = "Lint results. The next run checks every file again."
 consequence = "Eslint regenerates its cache on the next run."
 
 [[signatures]]
@@ -622,7 +678,10 @@ min_age_days = 0
 fail_if_running = ["node", "bun", "prettier"]
 owner = "Prettier"
 artifact_kind = "build_artifact"
-description = "Disposable payloads in the literal ${XDG_CACHE_HOME}/prettier directory. XDG_CACHE_HOME is honored; project cache locations are not inferred; settings, databases and executable files remain protected."
+# Contract: Disposable payloads in the literal ${XDG_CACHE_HOME}/prettier directory.
+# XDG_CACHE_HOME is honored; project cache locations are not inferred; settings, databases and
+# executable files remain protected.
+description = "Formatting results. The next run checks every file again."
 consequence = "Prettier regenerates its cache on the next run."
 
 [[signatures]]
@@ -636,7 +695,10 @@ platforms = ["macos", "linux"]
 paths = ["~/.cache/codex-runtimes"]
 provider = "Codex"
 artifact_kind = "package_store"
-description = "Installed runtimes and dependencies are observation-only. Recognized abandoned installation staging has a separate reviewed owner operation; this aggregate does not authorize deletion. Custom XDG locations are not inferred."
+# Contract: Installed runtimes and dependencies are observation-only. Recognized abandoned
+# installation staging has a separate reviewed owner operation; this aggregate does not authorize
+# deletion. Custom XDG locations are not inferred.
+description = "The Node and Python that Codex installed for itself. It uses them."
 consequence = "Manage these installations through Codex. Observed size is not a cleanup estimate."
 
 [[signatures]]
@@ -652,7 +714,9 @@ min_age_days = 0
 fail_if_running = ["Zed", "zed", "node"]
 owner = "Zed"
 artifact_kind = "download_cache"
-description = "Only download-cache payloads inside Zed's Node directory. Installed runtimes, extensions, agents and language servers remain outside the cleanup scope."
+# Contract: Only download-cache payloads inside Zed's Node directory. Installed runtimes,
+# extensions, agents and language servers remain outside the cleanup scope.
+description = "Downloads Zed fetches again. Its extensions and settings stay."
 consequence = "Zed may download cached Node resources again."
 
 [[signatures]]
@@ -670,7 +734,9 @@ owner = "Gradle"
 fail_if_running = ["gradle", "gradle.exe"]
 artifact_kind = "build_artifact"
 consequence = "Gradle rebuilds cached task outputs. Dependencies, wrapper distributions and cache locks stay intact."
-description = "Disposable task output payloads, guarded by Gradle's Java launcher and worker arguments instead of every Java application."
+# Contract: Disposable task output payloads, guarded by Gradle's Java launcher and worker
+# arguments instead of every Java application.
+description = "Build results. The next Gradle build is slower."
 
 [[signatures]]
 id = "dev.gradle.daemon_logs"
@@ -687,7 +753,7 @@ owner = "Gradle"
 fail_if_running = ["gradle", "gradle.exe"]
 artifact_kind = "temporary"
 consequence = "Old daemon diagnostics are removed; daemon registries and locks remain."
-description = "Inactive daemon logs older than seven days, only while Gradle launchers and workers are stopped."
+description = "Gradle logs older than seven days."
 
 [[signatures]]
 id = "dev.jetbrains.index_payloads"
@@ -705,7 +771,9 @@ fail_if_running = ["idea", "idea64", "pycharm", "webstorm", "clion", "rider", "g
 artifact_kind = "build_artifact"
 consequence = "The IDE rebuilds disposable cache payloads. Local history, settings, plugins, databases and locks remain protected."
 exclusions = ["LocalHistory", "localHistory", "index", "caches", "vcs-log"]
-description = "Ordinary cache and index payloads beneath versioned JetBrains system directories. Installed plugins and IDE configuration are outside this scope."
+# Contract: Ordinary cache and index payloads beneath versioned JetBrains system directories.
+# Installed plugins and IDE configuration are outside this scope.
+description = "Indexes your JetBrains IDE builds again when it opens. Settings and plugins stay."
 
 [[signatures]]
 id = "dev.conda.disposable_cache"
@@ -722,7 +790,9 @@ owner = "Conda"
 fail_if_running = ["conda", "mamba", "micromamba"]
 artifact_kind = "download_cache"
 consequence = "Conda removes downloaded archives, index caches and logs. Installed environments and extracted packages remain intact."
-description = "A reviewed, fixed-argument conda clean action whose JSON dry-run and candidate identities are checked again before execution."
+# Contract: A reviewed, fixed-argument conda clean action whose JSON dry-run and candidate
+# identities are checked again before execution.
+description = "Package downloads and indexes. conda fetches them again."
 
 [[signatures]]
 id = "dev.mise.cache_clear"
@@ -739,7 +809,9 @@ owner = "mise"
 fail_if_running = ["mise"]
 artifact_kind = "download_cache"
 consequence = "mise clears metadata, task outputs and cached environments. Installed tools and configuration remain intact."
-description = "A reviewed fixed cache clear command. The complete cache and state scope must be available from mise's JSON diagnostics and unchanged before execution."
+# Contract: A reviewed fixed cache clear command. The complete cache and state scope must be
+# available from mise's JSON diagnostics and unchanged before execution.
+description = "Version lists and task results. mise makes them again."
 
 [[signatures]]
 id = "dev.gradle.workers"
@@ -754,7 +826,9 @@ provider = "Gradle"
 owner = "Gradle"
 fail_if_running = ["gradle", "gradle.exe"]
 artifact_kind = "temporary"
-description = "Old worker scratch payloads while Gradle launchers and workers are stopped. Executables, locks and structured state remain protected."
+# Contract: Old worker scratch payloads while Gradle launchers and workers are stopped.
+# Executables, locks and structured state remain protected.
+description = "Leftovers from Gradle builds that have ended."
 
 [[signatures]]
 id = "dev.android_studio.cache_payloads"
@@ -773,7 +847,7 @@ fail_if_running = ["studio", "studio64", "studio64.exe"]
 artifact_kind = "build_artifact"
 exclusions = ["LocalHistory", "localHistory", "index", "caches", "vcs-log"]
 consequence = "Android Studio rebuilds disposable caches. Local history, databases, settings and plugins remain protected."
-description = "Versioned Android Studio system caches, separate from Chrome's profile directories."
+description = "Indexes Android Studio builds again when it opens. Settings stay."
 
 [[signatures]]
 id = "dev.editor.offline_cache_storage"
@@ -789,7 +863,9 @@ paths = []
 owner = "VS Code / Cursor"
 provider = "VS Code / Cursor"
 consequence = "Offline webview assets may need a network connection to rebuild. Settings and profile databases remain intact."
-description = "Offline webview assets may need a network connection to rebuild. Settings and profile databases remain intact."
+# Contract: Offline webview assets may need a network connection to rebuild. Settings and profile
+# databases remain intact.
+description = "Pages your editor saved for offline use. It downloads them again."
 
 [[signatures]]
 id = "dev.ide.disposable_indexes"
@@ -805,7 +881,9 @@ paths = []
 owner = "JetBrains / Android Studio"
 provider = "JetBrains / Android Studio"
 consequence = "Selected indexes are permanently removed. Indexing runs again; Local History, settings and plugins remain intact."
-description = "Selected indexes are permanently removed. Indexing runs again; Local History, settings and plugins remain intact."
+# Contract: Selected indexes are permanently removed. Indexing runs again; Local History, settings
+# and plugins remain intact.
+description = "Indexes your IDE builds again when it opens. Local History, settings and plugins stay."
 
 
 [[signatures]]
@@ -822,7 +900,9 @@ provider = "Gradle"
 owner = "Gradle"
 fail_if_running = ["gradle", "gradlew"]
 consequence = "Gradle may display its release highlights again. Build caches, dependencies and wrapper distributions stay intact."
-description = "Disposable release notification markers in Gradle User Home. Typed Gradle Java ownership guards scan, planning and execution; structured state remains protected."
+# Contract: Disposable release notification markers in Gradle User Home. Typed Gradle Java
+# ownership guards scan, planning and execution; structured state remains protected.
+description = "Markers for release notes Gradle already showed."
 
 [[signatures]]
 id = "dev.node_gyp.headers"
@@ -838,7 +918,9 @@ paths = []
 owner = "node-gyp"
 provider = "node-gyp"
 consequence = "Complete versioned downloaded SDKs are permanently removed while builds are idle; installed Node runtimes remain outside the scope."
-description = "Complete versioned downloaded SDKs are permanently removed while builds are idle; installed Node runtimes remain outside the scope."
+# Contract: Complete versioned downloaded SDKs are permanently removed while builds are idle;
+# installed Node runtimes remain outside the scope.
+description = "Files for building native Node modules. They are downloaded again."
 
 [[signatures]]
 id = "dev.electron.download_archives"
@@ -854,7 +936,9 @@ paths = []
 owner = "Electron"
 provider = "Electron"
 consequence = "Only named macOS Electron release ZIPs in default download caches; installed apps, executables and browser bundles stay intact."
-description = "Only named macOS Electron release ZIPs in default download caches; installed apps, executables and browser bundles stay intact."
+# Contract: Only named macOS Electron release ZIPs in default download caches; installed apps,
+# executables and browser bundles stay intact.
+description = "Electron downloads. Installed apps stay."
 
 [[signatures]]
 id = "dev.swiftpm.global_cache"
@@ -871,7 +955,10 @@ owner = "Swift Package Manager"
 provider = "Swift Package Manager"
 artifact_kind = "package_store"
 consequence = "SwiftPM purges global repository downloads, registry downloads and manifest cache. Packages may need downloading again; project builds, installed toolchains and configuration remain intact."
-description = "Fixed owner purge with an exact three-scope preview, toolchain version and executable identity checks, isolated command workspace and final owner/open-handle checks. Unsupported versions and manifest journal companions block cleanup."
+# Contract: Fixed owner purge with an exact three-scope preview, toolchain version and executable
+# identity checks, isolated command workspace and final owner/open-handle checks. Unsupported
+# versions and manifest journal companions block cleanup.
+description = "Swift package downloads. The next build fetches them again."
 
 [[signatures]]
 id = "dev.codex.abandoned_staging"
@@ -883,11 +970,14 @@ strategy = "owner_provider"
 provider_id = "codex.abandoned_staging"
 platforms = ["macos"]
 paths = []
-fail_if_running = ["ChatGPT", "Codex", "Codex (Renderer)", "Codex (Service)", "codex", "node", "python", "python3", "tar", "unzip"]
+fail_if_running = ["ChatGPT", "Codex", "Codex (Renderer)", "Codex (Service)", "Codex (Aperitif)", "Codex (Aperitif Renderer)", "codex", "node", "python", "python3", "tar", "unzip"]
 owner = "Codex runtime installer"
 provider = "Codex runtime installer"
 consequence = "Reviewed abandoned installation staging is permanently removed; an interrupted download may restart. The independently activated runtime stays intact."
-description = "Exact six-character installer staging directories only, with recognized layout, independently activated format-2 macOS runtime, seven-day whole-tree inactivity, stopped owners and idle handles. Installed runtimes remain observation-only."
+# Contract: Exact six-character installer staging directories only, with recognized layout,
+# independently activated format-2 macOS runtime, seven-day whole-tree inactivity, stopped owners
+# and idle handles. Installed runtimes remain observation-only.
+description = "A Codex install that never finished. The version you use stays."
 
 [[signatures]]
 id = "dev.cocoapods.download_store"
@@ -904,7 +994,10 @@ owner = "CocoaPods"
 provider = "CocoaPods"
 artifact_kind = "package_store"
 consequence = "Permanently clears the entire default CocoaPods download cache. Pods may need downloading again; repositories, project Pods, configuration and installed tools remain intact."
-description = "Reviewed CocoaPods 1.16.2/system Ruby 2.6.10 and 1.17.0/portable Ruby 4.0.7 owner tuples, with isolated configuration, disabled plugins, complete cache and runtime identities, and final idle-handle checks. Custom roots, unknown layouts and versions remain blocked."
+# Contract: Reviewed CocoaPods 1.16.2/system Ruby 2.6.10 and 1.17.0/portable Ruby 4.0.7 owner
+# tuples, with isolated configuration, disabled plugins, complete cache and runtime identities,
+# and final idle-handle checks. Custom roots, unknown layouts and versions remain blocked.
+description = "Pod downloads. CocoaPods fetches them again."
 
 [[signatures]]
 id = "dev.android.sdk_installation"
@@ -918,7 +1011,10 @@ paths = ["~/Library/Android/sdk"]
 owner = "Android SDK Manager"
 provider = "Android SDK Manager"
 artifact_kind = "package_store"
-description = "Observation only. SDK packages and system images require explicit package selection through SDK Manager or sdkmanager --uninstall. Downloads and incomplete installation records cannot authorize removal of installed packages."
+# Contract: Observation only. SDK packages and system images require explicit package selection
+# through SDK Manager or sdkmanager --uninstall. Downloads and incomplete installation records
+# cannot authorize removal of installed packages.
+description = "Android SDK parts you installed. Remove them in SDK Manager."
 
 [[signatures]]
 id = "dev.orbstack.data"
@@ -932,7 +1028,11 @@ paths = ["~/Library/Group Containers/HUAQ24HBR6.dev.orbstack/data"]
 owner = "OrbStack"
 provider = "OrbStack"
 artifact_kind = "package_store"
-description = "Observation only for the known group-container data root. OrbStack 2.2.3's machine delete/reset commands stop machines and permanently remove machine or Docker data, not a disposable download cache. Use Containers for supported Docker resources; this VM store needs a separate reviewed lifecycle adapter."
+# Contract: Observation only for the known group-container data root. OrbStack 2.2.3's machine
+# delete/reset commands stop machines and permanently remove machine or Docker data, not a
+# disposable download cache. Use Containers for supported Docker resources; this VM store needs a
+# separate reviewed lifecycle adapter.
+description = "Your OrbStack machines and containers. Clear them under Containers or in OrbStack."
 
 [[signatures]]
 id = "dev.corepack.distributions"
@@ -946,7 +1046,11 @@ paths = ["~/.cache/node/corepack/v1"]
 owner = "Corepack"
 provider = "Corepack"
 artifact_kind = "package_store"
-description = "Observed v1 executable package-manager distributions. A separately reviewed Corepack 0.36.0 owner action with Node 26.7.0 covers only this complete verified default store; unknown distributions and custom roots remain unavailable. Project/offline dependencies require explicit review. lastKnownGood.json and installed shims remain outside the command scope."
+# Contract: Observed v1 executable package-manager distributions. A separately reviewed Corepack
+# 0.36.0 owner action with Node 26.7.0 covers only this complete verified default store; unknown
+# distributions and custom roots remain unavailable. Project/offline dependencies require explicit
+# review. lastKnownGood.json and installed shims remain outside the command scope.
+description = "The package manager versions Corepack runs for your projects."
 
 [[signatures]]
 id = "dev.corepack.distribution_cache_clear"
@@ -963,7 +1067,10 @@ provider = "Corepack"
 artifact_kind = "package_store"
 fail_if_running = ["corepack", "node", "nodejs", "npm", "npx", "pnpm", "yarn"]
 consequence = "Verified v1 manager distributions are permanently removed. Offline projects pinned to these versions can fail until the managers are downloaded again. Projects, shims and lastKnownGood.json remain."
-description = "Fixed Corepack 0.36.0 cache clean, with pinned distribution contents and Node 26.7.0, complete v1 preview, current-user ownership, runtime/tree identity and fresh owner/handle/final launch checks. No generic executable deletion or filesystem fallback."
+# Contract: Fixed Corepack 0.36.0 cache clean, with pinned distribution contents and Node 26.7.0,
+# complete v1 preview, current-user ownership, runtime/tree identity and fresh owner/handle/final
+# launch checks. No generic executable deletion or filesystem fallback.
+description = "Package manager versions Corepack downloads again when a project asks."
 
 [[signatures]]
 id = "dev.browser.downloaded_bundles"
@@ -977,7 +1084,10 @@ paths = ["~/Library/Caches/ms-playwright", "~/.cache/ms-playwright", "~/.cache/p
 owner = "Playwright / Puppeteer"
 provider = "Playwright / Puppeteer"
 artifact_kind = "package_store"
-description = "Observation only. These are executable browser installations used by projects and automation. Download age does not prove they are unused; an owner uninstall operation is required."
+# Contract: Observation only. These are executable browser installations used by projects and
+# automation. Download age does not prove they are unused; an owner uninstall operation is
+# required.
+description = "Whole browsers your tests and tools installed. A project may still use them."
 
 [[signatures]]
 id = "dev.oh_my_zsh.cache"
@@ -991,7 +1101,12 @@ paths = ["~/.oh-my-zsh/cache", "${XDG_CACHE_HOME}/oh-my-zsh", "${ZSH}/cache", "$
 owner = "Oh My Zsh"
 provider = "Oh My Zsh"
 artifact_kind = "package_store"
-description = "Observation only for the standard installation cache and XDG fallback namespace. Generated and downloaded completion scripts, update state and unknown files remain untouched. Bounded absolute current-user ZSH/ZSH_CACHE_DIR overrides present in the macOS composition snapshot are also observed. Shell-local overrides remain unknown; no shell configuration is executed. Completion dumps outside these namespaces are not discovered."
+# Contract: Observation only for the standard installation cache and XDG fallback namespace.
+# Generated and downloaded completion scripts, update state and unknown files remain untouched.
+# Bounded absolute current-user ZSH/ZSH_CACHE_DIR overrides present in the macOS composition
+# snapshot are also observed. Shell-local overrides remain unknown; no shell configuration is
+# executed. Completion dumps outside these namespaces are not discovered.
+description = "Completion scripts and update notes Oh My Zsh keeps."
 
 [[signatures]]
 id = "dev.github_cli.http_cache"
@@ -1005,7 +1120,11 @@ paths = ["${XDG_CACHE_HOME}/gh"]
 owner = "GitHub CLI"
 provider = "GitHub CLI"
 artifact_kind = "download_cache"
-description = "Metadata-only observation of the named local HTTP-cache namespace. No credential, configuration, extension or remote cache search is performed. The separate macOS gh 2.83.1 owner adapter covers only the verified default-root HTTP layout; custom roots, unknown layouts and other distributions remain advisory."
+# Contract: Metadata-only observation of the named local HTTP-cache namespace. No credential,
+# configuration, extension or remote cache search is performed. The separate macOS gh 2.83.1 owner
+# adapter covers only the verified default-root HTTP layout; custom roots, unknown layouts and
+# other distributions remain advisory.
+description = "Answers from GitHub that the gh command keeps."
 
 [[signatures]]
 id = "dev.github_cli.local_cache_clear"
@@ -1021,7 +1140,10 @@ fail_if_running = ["gh"]
 owner = "GitHub CLI"
 provider = "GitHub CLI"
 artifact_kind = "download_cache"
-description = "Reviewed gh 2.83.1 owner command for the complete default local HTTP cache. Hash layout, ownership, permissions, inventory identities and idle handles are rechecked. Unknown distributions and custom roots stay observation-only."
+# Contract: Reviewed gh 2.83.1 owner command for the complete default local HTTP cache. Hash
+# layout, ownership, permissions, inventory identities and idle handles are rechecked. Unknown
+# distributions and custom roots stay observation-only.
+description = "Answers from GitHub. The gh command asks again."
 consequence = "Permanently clears the complete default local HTTP cache; requests may need the network again. Credentials, configuration, extensions and remote Actions caches remain."
 
 [[signatures]]
@@ -1036,7 +1158,10 @@ paths = ["~/.kube/cache"]
 owner = "kubectl"
 provider = "kubectl"
 artifact_kind = "download_cache"
-description = "Observation only for the default local metadata/cache child. kubeconfig, credentials and cluster state are not inspected or removed. Custom cache roots and owner cleanup semantics remain unverified."
+# Contract: Observation only for the default local metadata/cache child. kubeconfig, credentials
+# and cluster state are not inspected or removed. Custom cache roots and owner cleanup semantics
+# remain unverified.
+description = "What kubectl remembers about your clusters. Your configuration is elsewhere."
 
 [[signatures]]
 id = "dev.pyenv.download_observation"
@@ -1050,7 +1175,10 @@ paths = ["~/.pyenv/cache"]
 owner = "pyenv / python-build"
 provider = "pyenv / python-build"
 artifact_kind = "download_cache"
-description = "Observation only for the standard retained-download namespace. Installed Python versions, shims, environments and custom python-build download roots remain outside scope; no owner operation is validated."
+# Contract: Observation only for the standard retained-download namespace. Installed Python
+# versions, shims, environments and custom python-build download roots remain outside scope; no
+# owner operation is validated.
+description = "Python downloads pyenv kept. Installed versions are elsewhere."
 
 [[signatures]]
 id = "dev.precommit.environment_observation"
@@ -1064,7 +1192,10 @@ paths = ["${XDG_CACHE_HOME}/pre-commit"]
 owner = "pre-commit"
 provider = "pre-commit"
 artifact_kind = "package_store"
-description = "Observation only. pre-commit owns installed hook environments and its database; gc and clean have different effects. No generic cache deletion or executable/database exception is allowed. PRE_COMMIT_HOME and custom layouts are not inferred."
+# Contract: Observation only. pre-commit owns installed hook environments and its database; gc and
+# clean have different effects. No generic cache deletion or executable/database exception is
+# allowed. PRE_COMMIT_HOME and custom layouts are not inferred.
+description = "Environments pre-commit runs your hooks in. Clear them with pre-commit itself."
 
 [[signatures]]
 id = "dev.pyinstaller.binary_observation"
@@ -1078,7 +1209,10 @@ paths = ["~/Library/Application Support/pyinstaller"]
 owner = "PyInstaller"
 provider = "PyInstaller"
 artifact_kind = "build_artifact"
-description = "Observation only for named default namespaces. Cached binaries and executable dependencies remain protected; no installed-version lifecycle or complete owner mutation contract is validated. Custom PYINSTALLER_CONFIG_DIR is not inferred."
+# Contract: Observation only for named default namespaces. Cached binaries and executable
+# dependencies remain protected; no installed-version lifecycle or complete owner mutation
+# contract is validated. Custom PYINSTALLER_CONFIG_DIR is not inferred.
+description = "Libraries PyInstaller prepared for your builds."
 
 [[signatures]]
 id = "dev.expo.user_caches"
@@ -1093,7 +1227,9 @@ min_age_days = 0
 fail_if_running = ["node", "bun", "expo"]
 owner = "Expo"
 artifact_kind = "download_cache"
-description = "Downloaded SDK version indexes, config schemas and project templates in Expo CLI's literal cache folders. Expo accounts, state and native build outputs stay outside this scope."
+# Contract: Downloaded SDK version indexes, config schemas and project templates in Expo CLI's
+# literal cache folders. Expo accounts, state and native build outputs stay outside this scope.
+description = "Version lists and templates Expo downloads again. Your account stays."
 consequence = "Expo CLI downloads version data, schemas and templates again when it needs them."
 
 [[signatures]]
@@ -1108,7 +1244,10 @@ paths = ["~/Library/Developer/Xcode/DocumentationCache"]
 fail_if_running = ["Xcode"]
 provider = "Xcode"
 artifact_kind = "build_artifact"
-description = "Downloaded documentation indexes, one folder per Xcode version. neati reports the size only; folders for Xcode versions that are no longer installed are usually the ones worth removing."
+# Contract: Downloaded documentation indexes, one folder per Xcode version. neati reports the size
+# only; folders for Xcode versions that are no longer installed are usually the ones worth
+# removing.
+description = "Documentation for each Xcode version, including ones you removed."
 consequence = "Xcode downloads documentation again for a version whose cache is removed."
 
 [[signatures]]
@@ -1123,5 +1262,7 @@ paths = ["~/Library/Developer/Xcode/iOS Device Logs"]
 fail_if_running = ["Xcode"]
 provider = "Xcode"
 artifact_kind = "build_artifact"
-description = "Device log and crash databases copied from connected devices. neati reports the size only; Xcode copies newer logs again from a connected device."
+# Contract: Device log and crash databases copied from connected devices. neati reports the size
+# only; Xcode copies newer logs again from a connected device.
+description = "Logs copied from iPhones and iPads you connected."
 consequence = "Removed device logs and crash reports are gone unless the device still holds them."

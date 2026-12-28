@@ -18,6 +18,7 @@
 mod cleanup_quit;
 pub use cleanup_quit::*;
 pub mod agent_activity;
+pub mod agent_leftovers;
 pub mod agent_sessions;
 pub mod ai_control_center;
 pub mod ai_profiles;
@@ -29,6 +30,7 @@ pub mod command_line;
 pub mod dev_ports;
 pub mod developer_artifacts;
 pub mod diagnostics;
+pub mod disk_growth;
 pub mod docker;
 pub mod history;
 pub mod local_model;
@@ -37,10 +39,12 @@ pub mod metrics;
 pub mod one_button;
 pub mod settings;
 pub mod signature;
+pub mod task_finish;
 pub mod update;
 pub mod worktrees;
 
 pub use agent_activity::*;
+pub use agent_leftovers::*;
 pub use agent_sessions::*;
 pub use ai_control_center::*;
 pub use ai_profiles::*;
@@ -52,6 +56,7 @@ pub use command_line::*;
 pub use dev_ports::*;
 pub use developer_artifacts::*;
 pub use diagnostics::*;
+pub use disk_growth::*;
 pub use docker::*;
 pub use history::*;
 pub use local_model::*;
@@ -61,6 +66,7 @@ pub use neati_platform::PlatformCapabilitiesProvider;
 pub use one_button::*;
 pub use settings::*;
 pub use signature::*;
+pub use task_finish::*;
 pub use update::*;
 pub use worktrees::*;
 
@@ -71,6 +77,10 @@ pub use worktrees::*;
 pub use neati_core::application::dto::cleanup::{
     CleanEvent, CleanFailureReason, CleanItemResult, CleanResult, CleanStatus, CleanupFailure,
     CleanupFailureScope, CleanupProgressSink, PlanPreview, PlanRefusalPreview, PlanTargetPreview,
+};
+pub use neati_core::application::dto::file_share::{
+    ActiveShare, FileShareStatus, ShareConfirmation, ShareFile, ShareFileWarning, ShareRefusedFile,
+    ShareSelection, SharedFileProgress,
 };
 pub use neati_core::application::dto::scan::{
     CancellationProbe, NeverCancelled, PublishedScan, ResumeScanRequest, ScanDiscovery, ScanEvent,
@@ -117,6 +127,7 @@ pub use neati_core::domain::scan::{
     ProviderRestriction, RetentionReason, ScanGap, ScanGapKind, ScanItem, ScanResult,
     StaleEntryObservation, UnitRelationship,
 };
+pub use neati_core::domain::share::{ShareEnd, ShareReach, ShareTerms};
 pub use neati_core::domain::storage::{
     AppInstallSource, AppLeftoverClassification, AppRelatedConfidence, AppRelatedKind,
     ArtifactOwnershipEvidence, ArtifactOwnershipUncertainty, LargeFileFilter, LargeFileKind,

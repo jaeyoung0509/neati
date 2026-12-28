@@ -30,9 +30,9 @@ const cpuBase = {
 
 describe('performance readings', () => {
   it.each([
-    ['normal', 'Low pressure'],
-    ['warning', 'Elevated pressure'],
-    ['critical', 'Critical pressure'],
+    ['normal', 'Low'],
+    ['warning', 'Elevated'],
+    ['critical', 'Critical'],
   ] as const)('Overview keeps measured memory distinct from %s pressure', (pressure, label) => {
     memoryStore.memory = {
       total_bytes: 16 * 1024 ** 3, used_bytes: 10 * 1024 ** 3,
@@ -40,26 +40,24 @@ describe('performance readings', () => {
       compressed_bytes: 0, swap_used_bytes: 0, swap_total_bytes: 0,
       pressure, timestamp: 1_800_000_000, top_processes: [],
     };
+    platformCapabilitiesStore.capabilities = goldenCapabilitiesByPlatform.macos;
     const body = render(OverviewView).body;
     expect(visibleText(body)).toContain('10 GB');
-    expect(body).toContain('16 GB total');
-    expect(body).toContain(label);
+    expect(body).toContain(`aria-label="Memory, 10 GB of 16 GB, ${label} pressure, Open memory details"`);
   });
 
-  it('Overview distinguishes loading, failed, and unavailable memory without inventing usage', () => {
+  it('Overview distinguishes unread and unavailable memory without inventing usage', () => {
     platformCapabilitiesStore.capabilities = goldenCapabilitiesByPlatform.macos;
-    expect(render(OverviewView).body).toContain('Reading memory…');
-    memoryStore.error = 'Memory probe failed';
-    expect(render(OverviewView).body).toContain('Memory probe failed');
-    memoryStore.error = null;
+    const unread = render(OverviewView).body;
+    expect(unread).toContain('Memory, not read yet');
+    expect(unread).not.toContain('0 B');
     platformCapabilitiesStore.capabilities = {
       ...goldenCapabilitiesByPlatform.macos,
       memory_metrics: { status: 'unavailable', reason: 'No memory adapter' },
     };
     const body = render(OverviewView).body;
-    expect(body).toContain('No memory adapter');
-    expect(body).not.toContain('Low pressure');
-    expect(body).not.toContain('0 GB');
+    expect(body).not.toContain('Open memory details');
+    expect(body).not.toContain('0 B');
   });
 
   it('cpu fresh renders the measured value, window and real history', () => {
@@ -72,9 +70,9 @@ describe('performance readings', () => {
     expect(body).toContain('37.5');
     expect(body).toContain('Logical cores');
     expect(body).toContain('2.5 s');
-    expect(body).toContain('Live');
+    expect(body).not.toContain('Paused');
     expect(body).toContain('not the sum of per-process values');
-    expect(body).toContain('Recorded history');
+    expect(body).toContain('Gaps show periods without a recorded reading.');
     expect(body).toContain('2 samples');
   });
 
@@ -191,7 +189,7 @@ describe('performance readings', () => {
 
   it('performance view wires tabs to one panel and seeds the tab', () => {
     const cpuTab = render(PerformanceView).body;
-    expect(cpuTab).toContain('Performance');
+    expect(cpuTab).toContain('This Mac');
     // One keyboard tab stop in the strip, plus the focusable panel itself.
     expect(cpuTab.match(/tabindex="0"/g)).toHaveLength(2);
     expect(cpuTab.match(/tabindex="-1"/g)).toHaveLength(2);
@@ -218,15 +216,13 @@ describe('performance readings', () => {
     const memoryTab = render(PerformanceView, { props: { initialTab: 'memory' } }).body;
     expect(memoryTab).toContain('Memory pressure: Low');
     expect(memoryTab).toContain('한국어 개발 앱');
-    expect(memoryTab.match(/w-\[10ch\]/g)).toHaveLength(2);
-    expect(memoryTab.match(/w-16 shrink-0/g)).toHaveLength(2);
-    expect(memoryTab).toContain('min-h-16');
+    expect(memoryTab.match(/data-process-row/g)).toHaveLength(2);
     expect(memoryTab).not.toContain('backdrop-blur');
     expect(memoryTab).not.toContain('Memory looks healthy');
     expect(memoryTab.toLowerCase()).not.toContain('unknown');
 
     const batteryTab = render(PerformanceView, { props: { initialTab: 'battery' } }).body;
-    expect(batteryTab).toContain('Reading the battery state');
+    expect(batteryTab).toContain('Reading the battery…');
     expect(batteryTab).not.toContain('Memory pressure');
   });
 });

@@ -2,22 +2,20 @@
   import type { AiProviderId, ProviderId, QuickPanelSection } from '../../models/types';
   import { settingsStore } from '../../stores/settings.svelte';
   import { usageStore } from '../../stores/usage.svelte';
-  import { platformContextStore } from '../../stores/platformContext.svelte';
-  import { titleCaseLabel } from '../../utils/platformCopy';
   import Card from '../Card.svelte';
   import Checkbox from '../Checkbox.svelte';
   import ReorderControls from '../ReorderControls.svelte';
-  import { GripVertical, PanelTop, Sparkles } from '@lucide/svelte';
+  import { GripVertical } from '@lucide/svelte';
 
   const sectionOptions: { id: QuickPanelSection; label: string; description: string }[] = [
-    { id: 'cleanup', label: 'Quick Clean', description: 'Safe reclaimable storage and clean action.' },
-    { id: 'cpu', label: 'CPU', description: 'Current measured system-wide usage.' },
-    { id: 'battery', label: 'Battery', description: 'Charge level and actual charging state.' },
-    { id: 'storage', label: 'Storage', description: 'Primary disk capacity and usage.' },
-    { id: 'memory', label: 'Memory', description: 'Memory pressure and current usage.' },
-    { id: 'categories', label: 'Storage Categories', description: 'AI, developer, container, model, and system totals.' },
-    { id: 'agent_activity', label: 'AI & Agents', description: 'Active AI agent sessions and account token limits.' },
-    { id: 'awake', label: 'Keep Awake', description: 'Current session and a one-hour control.' },
+    { id: 'cleanup', label: 'Clean', description: 'What can go, and the button that removes it.' },
+    { id: 'cpu', label: 'CPU', description: 'How busy your Mac is.' },
+    { id: 'battery', label: 'Battery', description: 'Charge, and whether it is charging.' },
+    { id: 'storage', label: 'Storage', description: 'How full your disk is.' },
+    { id: 'memory', label: 'Memory', description: 'How much memory is in use.' },
+    { id: 'categories', label: 'Caches by kind', description: 'What can go, by kind.' },
+    { id: 'agent_activity', label: 'AI & Agents', description: 'Limits of every account, and running sessions.' },
+    { id: 'awake', label: 'Keep Awake', description: 'Keep your Mac awake for an hour.' },
   ];
   const FALLBACK_QUICK_PANEL_OPTIONS: { id: ProviderId; label: string }[] = [
     { id: 'codex', label: 'Codex' },
@@ -57,20 +55,10 @@
 
 <!-- Quick Panel Customization -->
 <div class="space-y-3">
-  <div>
-    <h3 class="text-meta font-semibold text-muted-foreground tracking-normal">
-      {platformContextStore.quickPanelSurfaceLabel
-        ? `${titleCaseLabel(platformContextStore.quickPanelSurfaceLabel)} Quick Panel`
-        : 'Quick Panel'}
-    </h3>
-    <p class="text-meta text-muted-foreground mt-1">
-      Choose what appears below the {platformContextStore.quickPanelSurfaceLabel ?? 'quick panel'} icon. Drag or use the arrow buttons to set priority.
-    </p>
-  </div>
-  <Card class="p-4 bg-card space-y-5">
+  <Card class="p-4 space-y-5">
     <div class="space-y-2">
-      <div class="flex items-center gap-2 text-meta font-medium text-foreground">
-        <PanelTop size={14} /> Sections
+      <div class="flex items-center gap-2 text-body text-foreground">
+        Sections <span class="text-caption text-muted-foreground">Drag, or use the arrows, to set the order.</span>
       </div>
       {#each orderedSections() as option (option.id)}
         {@const enabled = settings.quick_panel_sections.includes(option.id)}
@@ -102,7 +90,7 @@
             draggedSection = null;
             dragOverSection = null;
           }}
-          class="flex items-center gap-3 rounded-lg border px-3 py-2.5 transition-[background-color,border-color,opacity,transform] {enabled ? 'cursor-grab active:cursor-grabbing bg-card' : 'opacity-60 bg-muted/20'} {dragOverSection === option.id ? 'border-primary bg-primary/5 scale-[1.01]' : 'border-border/60'} {draggedSection === option.id ? 'opacity-40' : ''}"
+          class="flex items-center gap-3 rounded-lg px-2 py-2 transition-[background-color,opacity] {enabled ? 'cursor-grab active:cursor-grabbing' : 'opacity-60'} {dragOverSection === option.id ? 'bg-foreground/[0.08]' : 'hover:bg-foreground/[0.03]'} {draggedSection === option.id ? 'opacity-40' : ''}"
         >
           <GripVertical size={14} class="text-muted-foreground/60 shrink-0 select-none {enabled ? 'hover:text-foreground' : 'opacity-20'}" />
           <Checkbox
@@ -112,7 +100,7 @@
             ariaLabel={`Show ${option.label} in quick panel`}
           />
           <div class="min-w-0 flex-1 select-none">
-            <div class="text-meta font-medium text-foreground">{option.label}</div>
+            <div class="text-body text-foreground">{option.label}</div>
             <div class="text-caption text-muted-foreground">{option.description}</div>
           </div>
           {#if enabled}
@@ -128,10 +116,10 @@
     </div>
 
     <div class="space-y-2 pt-4 border-t border-border/60">
-      <div class="flex items-center gap-2 text-meta font-medium text-foreground">
-        <Sparkles size={14} /> AI Provider Priority
+      <div class="flex items-center gap-2 text-body text-foreground">
+        AI accounts
       </div>
-      <p class="text-caption text-muted-foreground">Show usage for accounts enabled under AI accounts and usage, in this order. Turning usage off hides its quota row; observed local sessions remain separate.</p>
+      <p class="text-caption text-muted-foreground">Accounts you turned on under Accounts, in this order.</p>
       {#each orderedQuickPanelProviders() as provider (provider.id)}
         {@const enabled = settings.quick_panel_ai_providers.includes(provider.id)}
         {@const enabledIndex = settings.quick_panel_ai_providers.indexOf(provider.id)}
@@ -162,7 +150,7 @@
             draggedProvider = null;
             dragOverProvider = null;
           }}
-          class="flex items-center gap-3 rounded-lg border px-3 py-2 transition-[background-color,border-color,opacity,transform] {enabled ? 'cursor-grab active:cursor-grabbing bg-card' : 'opacity-60 bg-muted/20'} {dragOverProvider === provider.id ? 'border-primary bg-primary/5 scale-[1.01]' : 'border-border/60'} {draggedProvider === provider.id ? 'opacity-40' : ''}"
+          class="flex items-center gap-3 rounded-lg px-2 py-2 transition-[background-color,opacity] {enabled ? 'cursor-grab active:cursor-grabbing' : 'opacity-60'} {dragOverProvider === provider.id ? 'bg-foreground/[0.08]' : 'hover:bg-foreground/[0.03]'} {draggedProvider === provider.id ? 'opacity-40' : ''}"
         >
           <GripVertical size={14} class="text-muted-foreground/60 shrink-0 select-none {enabled ? 'hover:text-foreground' : 'opacity-20'}" />
           <Checkbox
@@ -171,7 +159,7 @@
             onchange={() => settingsStore.toggleQuickPanelProvider(provider.id)}
             ariaLabel={`Show ${provider.label} usage`}
           />
-          <span class="flex-1 text-meta font-medium text-foreground select-none">{provider.label}</span>
+          <span class="flex-1 text-body text-foreground select-none">{provider.label}</span>
           {#if enabled}
             <ReorderControls
               label={provider.label}

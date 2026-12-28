@@ -138,6 +138,67 @@ impl WorktreeService {
             .map(|scan| scan.inventory.clone())
     }
 
+    /// One worktree of the published scan `scan_id`, whatever its state.
+    pub fn record(&self, scan_id: &str, id: &str) -> Result<WorktreeRecord, String> {
+        self.current
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .as_ref()
+            .filter(|scan| scan.inventory.scan_id == scan_id)
+            .and_then(|scan| scan.records.get(id).cloned())
+            .ok_or_else(|| "These worktrees were found by an older scan. Scan again.".to_string())
+    }
+
+    /// Why `record` could not be removed even with nothing running inside it.
+    pub async fn blocked_without_processes(
+        &self,
+        record: WorktreeRecord,
+    ) -> Result<Option<String>, String> {
+        let rules = self.settings.snapshot()?.cleanup_rules;
+        let environment = self.environment.clone();
+        crate::blocking::run_blocking(
+            move || {
+                Ok(with_native_observation(
+                    &environment,
+                    rules,
+                    |observation| {
+                        crate::worktrees::removal::blocked_without_processes(
+                            &environment,
+                            &record,
+                            observation,
+                        )
+                    },
+                ))
+            },
+            "Worktree check panicked",
+        )
+        .await
+    }
+
+    /// Removes one worktree the person confirmed as part of finishing its
+    /// task (#591), with the same checks as any other removal.
+    pub async fn remove_confirmed(&self, record: WorktreeRecord) -> Result<u64, String> {
+        let rules = self.settings.snapshot()?.cleanup_rules;
+        let environment = self.environment.clone();
+        let gate = self.operation_gate.clone();
+        let current = self.current.clone();
+        crate::blocking::run_blocking(
+            move || {
+                gate.run_write(|| {
+                    let removed = with_native_observation(&environment, rules, |observation| {
+                        crate::worktrees::removal::remove(&environment, &record, observation)
+                    });
+                    *current
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+                    removed
+                })
+            },
+            "Worktree removal panicked",
+        )
+        .await
+    }
+
     /// Holds the selected finished worktrees of scan `scan_id` as a one-shot
     /// plan. Only `Finished` items may be selected.
     pub fn prepare_removal(

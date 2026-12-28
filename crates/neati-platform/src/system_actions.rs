@@ -37,6 +37,28 @@ impl NativeSystemActions {
     }
 }
 
+/// Opens a script file in Terminal, which runs it in a new window.
+pub fn open_in_terminal(script: &Path) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        let status = Command::new("/usr/bin/open")
+            .args(["-a", "Terminal"])
+            .arg(script)
+            .status()
+            .map_err(|error| format!("Could not open Terminal: {error}"))?;
+        if status.success() {
+            Ok(())
+        } else {
+            Err("Terminal could not be opened.".to_string())
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = script;
+        Err("Opening an account in a terminal is unavailable on this platform.".to_string())
+    }
+}
+
 /// Assembles the Windows Explorer `/select` command-line argument.
 ///
 /// # The invariant this helper owns

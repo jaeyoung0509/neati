@@ -554,6 +554,8 @@ fn test_windows_platform_capabilities_batch2() {
         caps.battery_metrics.status,
         PlatformFeatureStatus::Available
     );
+    // No adapter there is exercised on Windows yet (#580).
+    assert_eq!(caps.file_share.status, PlatformFeatureStatus::Unavailable);
 }
 
 #[test]

@@ -8,7 +8,7 @@ export function evidenceBadge(evidence: AgentEvidence) {
   if (evidence === 'heuristic') {
     return { label: 'Heuristic', variant: 'warning' as const };
   }
-  return { label: 'Process observed', variant: 'secondary' as const };
+  return { label: 'Running', variant: 'secondary' as const };
 }
 
 export function statusBadge(status: AgentActivityStatus) {

@@ -335,6 +335,34 @@ fn repositories_are_main_checkouts_in_saved_folders_only() {
 }
 
 #[test]
+fn only_a_certainly_absent_registry_skips_the_worktree_listing() {
+    let fixture = fixture();
+    let repository = &fixture.repository;
+    // The shortcut agrees with Git before, during and after a linked worktree.
+    let linked = || {
+        list_worktrees(&fixture.environment, repository)
+            .unwrap()
+            .len()
+            - 1
+    };
+    assert!(has_no_linked_worktrees(repository));
+    assert_eq!(linked(), 0);
+    let path = fixture.worktree("app-feature", "feature");
+    assert!(!has_no_linked_worktrees(repository));
+    assert_eq!(linked(), 1);
+    git(
+        repository,
+        &["worktree", "remove", "--force", path.to_str().unwrap()],
+    );
+    assert_eq!(linked(), 0);
+    // A pointer to another common directory leaves the answer to Git.
+    let _ = fs::remove_dir(repository.join(".git/worktrees"));
+    assert!(has_no_linked_worktrees(repository));
+    fs::write(repository.join(".git/commondir"), "../elsewhere\n").unwrap();
+    assert!(!has_no_linked_worktrees(repository));
+}
+
+#[test]
 fn agent_folders_are_named() {
     let fixture = fixture();
     let codex = fixture.home.join(".codex/worktrees/abc/app");

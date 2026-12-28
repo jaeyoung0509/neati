@@ -1,4 +1,5 @@
 <script lang="ts">
+  import InlineNotice from './InlineNotice.svelte';
   import { describeError } from '../utils/errors';
   import { untrack } from 'svelte';
   import { awakeStore } from '../stores/awake.svelte';
@@ -6,7 +7,6 @@
   import { tauriPickKeepAwakeApplication } from '../utils/tauri';
   import {
     AWAKE_AGENT_OPTIONS,
-    awakeAgentLabel,
     awakeRuleSummary,
     selectedAwakeAgents,
     toggleAwakeAgent,
@@ -21,7 +21,9 @@
   import Button from './Button.svelte';
   import LoadingActionContent from './LoadingActionContent.svelte';
   import Dialog from './Dialog.svelte';
-  import { AppWindow, Check, FolderOpen, X } from '@lucide/svelte';
+  import { Check, X } from '@lucide/svelte';
+  import SegmentedChoice from './SegmentedChoice.svelte';
+  import ToolLogo from './ToolLogo.svelte';
 
   /**
    * Builds or edits one Keep Awake rule. `basic` rules bind a picked
@@ -83,9 +85,6 @@
     }
   }
 
-  function removeAgent(agentId: AwakeAgentId) {
-    selectedAgents = selectedAgents.filter((candidate) => candidate !== agentId);
-  }
 
   function isEditorValid(): boolean {
     if (editorMode === 'basic') return newApplication !== null;
@@ -146,10 +145,10 @@
   aria-labelledby="rule-editor-title"
   size="xl"
   >
-    <div class="flex items-start justify-between gap-3 border-b border-border/60 pb-3">
+    <div class="flex items-start justify-between gap-3">
       <div>
-        <h2 id="rule-editor-title" tabindex="-1" class="text-sm font-semibold">{editorMode === 'basic' ? 'Build an app rule' : 'Edit legacy process rule'}</h2>
-        <p class="mt-1 text-meta text-muted-foreground">{editorMode === 'basic' ? 'Choose what must be present before neati holds a power assertion.' : 'Use raw process fragments only for custom or older rules.'}</p>
+        <h2 id="rule-editor-title" tabindex="-1" class="text-title outline-none">{editorMode === 'basic' ? 'Keep awake while an app runs' : 'Rule by process name'}</h2>
+        <p class="mt-1 text-meta text-muted-foreground">{editorMode === 'basic' ? 'neati holds this Mac awake only while everything you choose here is true.' : 'Use raw process fragments only for custom or older rules.'}</p>
       </div>
       <button type="button" onclick={closeRuleEditor} disabled={isSavingRule} class="h-8 w-8 rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" title="Close rule editor" aria-label="Close rule editor">
         <X size={16} class="mx-auto" aria-hidden="true" />
@@ -159,107 +158,68 @@
     {#if editorMode === 'basic'}
       <div class="space-y-5 pt-5">
         <fieldset class="space-y-2">
-          <legend class="text-meta font-semibold text-foreground">When this application is open</legend>
-          <p class="text-meta text-muted-foreground">Choose a native application. The saved identity includes its exact bundle or executable path.</p>
-          <button type="button" onclick={() => void pickApplication()} disabled={isPickingApp} class="flex w-full items-center gap-3 rounded-xl border status-panel-ai p-3 text-left transition-colors hover:bg-ai/10 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-            <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-ai/10 text-ai"><AppWindow size={18} aria-hidden="true" /></div>
+          <legend class="text-body">While this app is open</legend>
+          <div class="inset-surface flex items-center gap-3 p-3">
+            {#if newApplication}<ToolLogo names={[newApplication.display_name]} size={28} />{/if}
             <div class="min-w-0 flex-1">
-              <p class="text-meta font-medium text-foreground">{isPickingApp ? 'Opening Applications…' : newApplication ? 'Change selected application' : 'Choose from installed applications'}</p>
-              <p class="mt-0.5 truncate text-caption text-muted-foreground">{newApplication ? `${newApplication.display_name} · ${newApplication.executable_name}` : 'Cancellation leaves the rule unchanged.'}</p>
+              <p class="truncate">{newApplication ? newApplication.display_name : 'No app chosen yet'}</p>
+              <p class="truncate text-meta text-muted-foreground" title={newApplication?.path}>{newApplication ? newApplication.path : 'Cancelling leaves the rule unchanged.'}</p>
             </div>
-            <FolderOpen size={15} class="shrink-0 text-muted-foreground" aria-hidden="true" />
-          </button>
-          {#if newApplication}
-            <div class="rounded-lg border border-border/70 bg-secondary/30 px-3 py-2 text-caption text-muted-foreground">
-              <div class="flex items-center justify-between gap-3"><span class="font-medium text-foreground">{newApplication.display_name}</span><span class="text-success">Verified picker identity</span></div>
-              <p class="mt-1 truncate" title={newApplication.path}>{newApplication.path}</p>
-            </div>
-          {/if}
+            <Button variant="secondary" size="sm" onclick={() => void pickApplication()} disabled={isPickingApp}>{isPickingApp ? 'Opening Applications…' : newApplication ? 'Change…' : 'Choose app…'}</Button>
+          </div>
         </fieldset>
 
         <fieldset class="space-y-2">
-          <legend class="text-meta font-semibold text-foreground">And any of these agents is active <span class="font-normal text-muted-foreground">(optional)</span></legend>
-          <p class="text-meta text-muted-foreground">Select one or more. The app must be open and at least one selected agent must be active. Leave empty for an app-only rule.</p>
+          <legend class="text-body">And one of these agents is working <span class="text-muted-foreground">(optional)</span></legend>
+          <p class="text-meta text-muted-foreground">Leave empty to go by the app alone.</p>
           <div class="grid grid-cols-1 gap-2 sm:grid-cols-2" role="group" aria-label="Known Keep Awake agents">
             {#each AWAKE_AGENT_OPTIONS as agent}
               {@const selected = selectedAgents.includes(agent.id)}
-              <button type="button" aria-pressed={selected} onclick={() => (selectedAgents = toggleAwakeAgent(selectedAgents, agent.id))} class="flex items-center gap-2 rounded-lg border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring {selected ? 'status-chip-ai text-foreground' : 'border-border/70 text-muted-foreground hover:bg-secondary/50'}">
-                <span class="flex h-4 w-4 items-center justify-center rounded border {selected ? 'border-ai bg-ai text-white' : 'border-border'}" aria-hidden="true">{#if selected}<Check size={11} />{/if}</span>
-                <span class="min-w-0"><span class="block text-meta font-medium">{agent.label}</span><span class="block text-caption text-muted-foreground">{agent.hint}</span></span>
+              <button type="button" aria-pressed={selected} title={agent.hint} onclick={() => (selectedAgents = toggleAwakeAgent(selectedAgents, agent.id))} class="flex h-10 items-center gap-2.5 rounded-lg px-3 text-left transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring {selected ? 'bg-foreground/[0.08]' : 'text-muted-foreground hover:bg-foreground/[0.04] hover:text-foreground'}">
+                <ToolLogo names={[agent.label]} size={18} />
+                <span class="min-w-0 flex-1 truncate">{agent.label}</span>
+                {#if selected}<Check size={14} strokeWidth={1.8} aria-hidden="true" />{/if}
               </button>
             {/each}
           </div>
-          {#if selectedAgents.length > 0}
-            <div class="flex flex-wrap items-center gap-1.5 pt-1" aria-label="Selected agents">
-              <span class="text-caption text-muted-foreground">Any of:</span>
-              {#each selectedAgents as agentId}
-                <span class="inline-flex items-center gap-1 rounded-full border status-chip-ai pl-2 pr-1 py-0.5 text-caption text-ai">
-                  {awakeAgentLabel(agentId)}
-                  <button type="button" onclick={() => removeAgent(agentId)} class="rounded-full p-0.5 hover:bg-ai/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" title={`Remove ${awakeAgentLabel(agentId)}`} aria-label={`Remove ${awakeAgentLabel(agentId)}`}><X size={11} aria-hidden="true" /></button>
-                </span>
-              {/each}
-            </div>
-          {/if}
         </fieldset>
 
         <fieldset class="space-y-2">
-          <legend class="text-meta font-semibold text-foreground">Power</legend>
-          <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            <label class="flex cursor-pointer gap-2 rounded-lg border p-3 transition-colors {newPowerCondition === 'ac_power_only' ? 'status-panel-success' : 'border-border/70 hover:bg-secondary/40'}">
-              <input type="radio" name="rule-power" value="ac_power_only" bind:group={newPowerCondition} class="mt-0.5 accent-control" />
-              <span><span class="block text-meta font-medium">Plugged in only</span><span class="mt-0.5 block text-caption text-muted-foreground">Recommended to avoid battery drain. Unknown power is ineligible.</span></span>
-            </label>
-            <label class="flex cursor-pointer gap-2 rounded-lg border p-3 transition-colors {newPowerCondition === 'always' ? 'status-panel-warning' : 'border-border/70 hover:bg-secondary/40'}">
-              <input type="radio" name="rule-power" value="always" bind:group={newPowerCondition} class="mt-0.5 accent-warning" />
-              <span><span class="block text-meta font-medium">AC or battery</span><span class="mt-0.5 block text-caption text-muted-foreground">Use only when keeping work alive on battery is intentional.</span></span>
-            </label>
-          </div>
+          <legend class="text-body">Power</legend>
+          <SegmentedChoice label="Power" bind:value={newPowerCondition} options={[{ value: 'ac_power_only', label: 'Only when plugged in' }, { value: 'always', label: 'On battery too' }]} />
+          <p class="text-meta text-muted-foreground">{newPowerCondition === 'ac_power_only' ? 'If the power source is unknown, the rule waits.' : 'This can drain the battery while you are away.'}</p>
         </fieldset>
 
         <fieldset class="space-y-2">
-          <legend class="text-meta font-semibold text-foreground">Sleep behavior</legend>
-          <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            <label class="flex cursor-pointer gap-2 rounded-lg border p-3 transition-colors {newBehavior === 'prevent_system_sleep' ? 'border-primary/40 bg-primary/5' : 'border-border/70 hover:bg-secondary/40'}">
-              <input type="radio" name="rule-behavior" value="prevent_system_sleep" bind:group={newBehavior} class="mt-0.5 accent-control" />
-              <span><span class="block text-meta font-medium">Computer awake</span><span class="mt-0.5 block text-caption text-muted-foreground">Work continues; the display may sleep.</span></span>
-            </label>
-            <label class="flex cursor-pointer gap-2 rounded-lg border p-3 transition-colors {newBehavior === 'keep_display_awake' ? 'border-primary/40 bg-primary/5' : 'border-border/70 hover:bg-secondary/40'}">
-              <input type="radio" name="rule-behavior" value="keep_display_awake" bind:group={newBehavior} class="mt-0.5 accent-control" />
-              <span><span class="block text-meta font-medium">Computer + display awake</span><span class="mt-0.5 block text-caption text-muted-foreground">Use when the visible display must remain on.</span></span>
-            </label>
-          </div>
+          <legend class="text-body">What stays awake</legend>
+          <SegmentedChoice label="What stays awake" bind:value={newBehavior} options={[{ value: 'prevent_system_sleep', label: 'Mac only' }, { value: 'keep_display_awake', label: 'Mac and display' }]} />
         </fieldset>
 
         {#if newApplication}
-          <div class="rounded-lg border border-border/70 bg-secondary/25 p-3" aria-live="polite">
-            <p class="text-caption font-semibold tracking-normal text-muted-foreground">Before saving</p>
-            <p class="mt-1 text-meta leading-relaxed text-foreground">{awakeRuleSummary({ id: 'preview', app_name: newApplication.display_name, executable_pattern: newApplication.executable_name, requires_process_pattern: null, application: newApplication, agent_ids: selectedAgents, behavior: newBehavior, power_condition: newPowerCondition, enabled: false })}</p>
-            <p class="mt-1 text-caption text-warning">New rules are saved off. Turn the rule on after reviewing it.</p>
+          <div aria-live="polite">
+            <p>{awakeRuleSummary({ id: 'preview', app_name: newApplication.display_name, executable_pattern: newApplication.executable_name, requires_process_pattern: null, application: newApplication, agent_ids: selectedAgents, behavior: newBehavior, power_condition: newPowerCondition, enabled: false })}</p>
+            <p class="mt-0.5 text-meta text-muted-foreground">New rules are saved off. Turn it on when you are happy with it.</p>
           </div>
         {/if}
       </div>
     {:else}
       <div class="space-y-4 pt-5">
-        <div class="rounded-lg border status-panel-warning p-3 text-meta text-muted-foreground">Legacy matching may inspect process name, executable path, and command line. Keep this path for older/custom workflows; typed app rules are safer for known agents.</div>
-        <div class="space-y-1.5"><label for="legacy-app-name" class="text-meta font-medium text-muted-foreground">Rule name</label><input id="legacy-app-name" type="text" bind:value={newAppName} placeholder="e.g. Blender render" class="h-9 w-full rounded-lg border border-border bg-background px-3 text-meta text-foreground focus:outline-none focus:ring-1 focus:ring-ring" /></div>
-        <div class="space-y-1.5"><label for="legacy-primary" class="text-meta font-medium text-muted-foreground">Executable fragments</label><input id="legacy-primary" type="text" bind:value={newExecutable} placeholder="custom process fragment" class="h-9 w-full rounded-lg border border-border bg-background px-3 font-mono text-meta text-foreground focus:outline-none focus:ring-1 focus:ring-ring" /></div>
-        <div class="space-y-1.5"><label for="legacy-required" class="text-meta font-medium text-muted-foreground">Also require process (optional)</label><input id="legacy-required" type="text" bind:value={newRequiresPattern} placeholder="secondary fragment or pipe-separated OR values" class="h-9 w-full rounded-lg border border-border bg-background px-3 font-mono text-meta text-foreground focus:outline-none focus:ring-1 focus:ring-ring" /></div>
-        <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          <label class="flex cursor-pointer gap-2 rounded-lg border border-border/70 p-3"><input type="radio" name="legacy-power" value="ac_power_only" bind:group={newPowerCondition} class="mt-0.5 accent-control" /><span class="text-meta">Plugged in only</span></label>
-          <label class="flex cursor-pointer gap-2 rounded-lg border border-border/70 p-3"><input type="radio" name="legacy-power" value="always" bind:group={newPowerCondition} class="mt-0.5 accent-warning" /><span class="text-meta">AC or battery</span></label>
-        </div>
-        <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          <label class="flex cursor-pointer gap-2 rounded-lg border border-border/70 p-3"><input type="radio" name="legacy-behavior" value="prevent_system_sleep" bind:group={newBehavior} class="mt-0.5 accent-control" /><span class="text-meta">Computer awake; display may sleep</span></label>
-          <label class="flex cursor-pointer gap-2 rounded-lg border border-border/70 p-3"><input type="radio" name="legacy-behavior" value="keep_display_awake" bind:group={newBehavior} class="mt-0.5 accent-control" /><span class="text-meta">Computer + display awake</span></label>
+        <p class="text-meta text-muted-foreground">This looks at process names, executable paths and command lines. A rule for an app is safer when the app is one neati knows.</p>
+        <div class="space-y-1.5"><label for="legacy-app-name" class="text-meta text-muted-foreground">Rule name</label><input id="legacy-app-name" type="text" bind:value={newAppName} placeholder="e.g. Blender render" class="h-9 w-full field px-3 text-meta" /></div>
+        <div class="space-y-1.5"><label for="legacy-primary" class="text-meta text-muted-foreground">Executable fragments</label><input id="legacy-primary" type="text" bind:value={newExecutable} placeholder="custom process fragment" class="h-9 w-full field px-3 font-mono text-meta" /></div>
+        <div class="space-y-1.5"><label for="legacy-required" class="text-meta text-muted-foreground">Also require process (optional)</label><input id="legacy-required" type="text" bind:value={newRequiresPattern} placeholder="secondary fragment or pipe-separated OR values" class="h-9 w-full field px-3 font-mono text-meta" /></div>
+        <div class="flex flex-wrap gap-2">
+          <SegmentedChoice label="Power" bind:value={newPowerCondition} options={[{ value: 'ac_power_only', label: 'Only when plugged in' }, { value: 'always', label: 'On battery too' }]} />
+          <SegmentedChoice label="What stays awake" bind:value={newBehavior} options={[{ value: 'prevent_system_sleep', label: 'Mac only' }, { value: 'keep_display_awake', label: 'Mac and display' }]} />
         </div>
       </div>
     {/if}
 
     {#if pickerError}
-      <p class="mt-4 rounded-lg border status-panel-destructive px-3 py-2 text-meta text-destructive" role="alert">{pickerError}</p>
+      <InlineNotice plain variant="destructive" message={pickerError} class="mt-4" />
     {/if}
 
-    <div class="flex justify-end gap-2 border-t border-border/60 pt-4 mt-5">
+    <div class="flex justify-end gap-2 mt-6">
       <Button variant="ghost" size="sm" onclick={closeRuleEditor} disabled={isSavingRule}>Cancel</Button>
       <!-- Another Keep Awake change must finish before this one is saved (#491). -->
       <Button variant="primary" size="sm" onclick={() => void saveRule()} disabled={!isEditorValid() || isSavingRule || awakeStore.isLoading} aria-busy={isSavingRule}>

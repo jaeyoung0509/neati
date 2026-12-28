@@ -6,9 +6,12 @@
 import type {
   AgentSessionIssue,
   AgentSessionTool,
+  AgentSessionToolTotal,
   ProjectFolderState,
   SecretFinding,
   SecretKind,
+  SessionDeletePreview,
+  SessionKeepOutcome,
 } from '../models/types';
 import { formatBytes } from './format';
 
@@ -67,4 +70,36 @@ export function findingLines(findings: SecretFinding[]): string[] {
 /** A session's label when it has no title. */
 export function sessionLabel(title: string | null, sessionId: string): string {
   return title ?? `Session ${sessionId.slice(0, 8)}`;
+}
+
+/** When the tools delete their own sessions, for the line under the headline. */
+export function retentionLine(tools: Pick<AgentSessionToolTotal, 'tool' | 'retention'>[]): string {
+  const claude = tools.find((tool) => tool.tool === 'claude')?.retention;
+  if (!claude) return 'What your agents recorded on this Mac.';
+  if (claude.days === null) return 'Claude Code deletes old sessions; its setting could not be read.';
+  const days = `${claude.days} ${claude.days === 1 ? 'day' : 'days'}`;
+  return claude.source === 'managed'
+    ? `Your organization has Claude Code delete sessions after ${days}.`
+    : `Claude Code deletes a session about ${days} after its last use.`;
+}
+
+/** `Goes in 3 days`; the tool decides the exact moment. */
+export function leavesLine(deletedAfter: number | null, now: number): string {
+  const days = Math.ceil(((deletedAfter ?? now) - now) / 86_400);
+  if (days <= 0) return 'May go any time';
+  return days === 1 ? 'Goes in a day' : `Goes in ${days} days`;
+}
+
+export function keepSummary(outcome: SessionKeepOutcome): string {
+  const kept = outcome.kept > 0 ? `${plural(outcome.kept, 'copy', 'copies')} kept in neati, ${formatBytes(outcome.bytes)}.` : '';
+  const already = outcome.already_kept > 0 ? `${plural(outcome.already_kept, 'session')} already had one.` : '';
+  const failed = outcome.failed.length > 0 ? `${plural(outcome.failed.length, 'session')} could not be copied: ${outcome.failed[0].message}` : '';
+  return [kept, already, failed].filter(Boolean).join(' ');
+}
+
+/** What deleting costs, depending on whether neati holds a copy. */
+export function deleteConsequence(asked: Pick<SessionDeletePreview, 'kept'>): string {
+  if (asked.kept === 'current') return 'neati keeps its copy, so you can restore it later.';
+  if (asked.kept === 'older') return 'neati has only an older copy. Everything after it is lost.';
+  return 'There is no copy. It cannot be brought back.';
 }

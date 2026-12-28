@@ -7,7 +7,8 @@ use std::sync::Arc;
 
 use serde::Serialize;
 
-use crate::models::{AiUsageSnapshot, UsageSupport};
+use crate::models::{AiUsageSnapshot, ProviderId, UsageSupport, UsageWindow};
+use crate::services::account_launch::OpenAccounts;
 use crate::services::insights::InsightQueries;
 use crate::services::ports::{Activity, ActivityPort};
 
@@ -35,37 +36,162 @@ pub fn ai(
         print_json("ai", AiReport { snapshot })?;
         return Ok(0);
     }
-    let shown: Vec<_> = snapshot
-        .providers
-        .iter()
-        .filter(|provider| provider.installed || provider.connected)
-        .collect();
-    if shown.is_empty() {
-        println!("No supported AI tool was found. Configure providers in neati (AI → Accounts).");
-        return Ok(0);
-    }
-    for provider in shown {
-        println!("{} · {}", provider.name, support_label(&provider.support));
-        if provider.windows.is_empty() && !provider.status_message.is_empty() {
-            println!("  {}", provider.status_message);
-        }
-        for window in &provider.windows {
-            println!("  {:<18} {:>5.1}% used", window.label, window.used_percent);
-        }
-        if let Some(tokens) = provider.summary.last_7d_tokens {
-            println!("  {:<18} {tokens} tokens", "last 7 days");
-        }
-        if let Some(cost) = provider.summary.local_cost_usd {
-            println!("  {:<18} ${cost:.2} (local estimate)", "spend");
-        }
+    for line in lines(&snapshot) {
+        println!("{line}");
     }
     Ok(0)
 }
 
-fn support_label(support: &UsageSupport) -> &'static str {
+/// Starts the tool in this terminal as one account. On success this process
+/// becomes the tool and never returns.
+pub fn open(
+    accounts: &dyn OpenAccounts,
+    tool: ProviderId,
+    account: Option<&str>,
+    arguments: &[String],
+) -> Result<i32, String> {
+    let account = accounts.command(tool, account)?;
+    let mut command = std::process::Command::new(account.program);
+    command.args(arguments);
+    if let Some(folder) = &account.folder {
+        command.env(account.variable, folder);
+    }
+    #[cfg(unix)]
+    let error = std::os::unix::process::CommandExt::exec(&mut command);
+    #[cfg(not(unix))]
+    let error = match command.status() {
+        Ok(status) => return Ok(status.code().unwrap_or(1)),
+        Err(error) => error,
+    };
+    Err(format!("{} could not be started: {error}", account.program))
+}
+
+/// The text answer: each tool's default account, then its extra accounts
+/// (#579) under the names the app shows.
+fn lines(snapshot: &AiUsageSnapshot) -> Vec<String> {
+    let shown: Vec<_> = snapshot
+        .providers
+        .iter()
+        .filter(|provider| {
+            provider.installed || provider.connected || !provider.accounts.is_empty()
+        })
+        .collect();
+    if shown.is_empty() {
+        return vec![
+            "No supported AI tool was found. Configure providers in neati (AI → Accounts).".into(),
+        ];
+    }
+    let mut lines = Vec::new();
+    for provider in shown {
+        lines.push(format!(
+            "{} · {}",
+            provider.name,
+            support_label(&provider.support)
+        ));
+        push_windows(&mut lines, &provider.windows, &provider.status_message);
+        if let Some(tokens) = provider.summary.last_7d_tokens {
+            lines.push(format!("  {:<18} {tokens} tokens", "last 7 days"));
+        }
+        if let Some(cost) = provider.summary.local_cost_usd {
+            lines.push(format!("  {:<18} ${cost:.2} (local estimate)", "spend"));
+        }
+        for account in &provider.accounts {
+            lines.push(format!("{} · {}", provider.name, account.label));
+            push_windows(&mut lines, &account.windows, &account.status_message);
+        }
+    }
+    lines
+}
+
+/// The measured windows, or why there are none.
+fn push_windows(lines: &mut Vec<String>, windows: &[UsageWindow], status_message: &str) {
+    if windows.is_empty() && !status_message.is_empty() {
+        lines.push(format!("  {status_message}"));
+    }
+    for window in windows {
+        lines.push(format!(
+            "  {:<18} {:>5.1}% used",
+            window.label, window.used_percent
+        ));
+    }
+}
+
+pub(super) fn support_label(support: &UsageSupport) -> &'static str {
     match support {
         UsageSupport::Live => "live",
         UsageSupport::Local => "local logs",
         UsageSupport::Manual => "manual",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ai_providers::support::base_provider;
+    use crate::models::{AiAccountUsage, ProviderId, UsageCollectionStatus};
+
+    fn snapshot() -> AiUsageSnapshot {
+        let window = |used_percent| UsageWindow {
+            label: "5h".into(),
+            used_percent,
+            resets_at: None,
+        };
+        let mut claude = base_provider(ProviderId::Claude, "Claude Code", "CLI");
+        claude.installed = true;
+        claude.connected = true;
+        claude.windows = vec![window(36.0)];
+        claude.accounts = vec![
+            AiAccountUsage {
+                id: "aaaa".into(),
+                label: "Work".into(),
+                connected: true,
+                collection_status: None,
+                status_message: "Live".into(),
+                windows: vec![window(81.0)],
+                subscription: None,
+            },
+            AiAccountUsage {
+                id: "bbbb".into(),
+                label: "Client".into(),
+                connected: false,
+                collection_status: Some(UsageCollectionStatus::SignedOut),
+                status_message: "Signed out.".into(),
+                windows: Vec::new(),
+                subscription: None,
+            },
+        ];
+        AiUsageSnapshot {
+            providers: vec![claude],
+            fetched_at: 1,
+        }
+    }
+
+    #[test]
+    fn the_text_lists_every_account_under_its_label() {
+        assert_eq!(
+            lines(&snapshot()),
+            [
+                "Claude Code · live",
+                "  5h                  36.0% used",
+                "Claude Code · Work",
+                "  5h                  81.0% used",
+                "Claude Code · Client",
+                "  Signed out.",
+            ]
+        );
+    }
+
+    #[test]
+    fn json_keeps_the_provider_fields_and_adds_accounts() {
+        let report = serde_json::to_value(AiReport {
+            snapshot: snapshot(),
+        })
+        .unwrap();
+        let claude = &report["providers"][0];
+        assert_eq!(claude["id"], "claude");
+        assert_eq!(claude["windows"][0]["used_percent"], 36.0);
+        assert_eq!(claude["accounts"][0]["label"], "Work");
+        assert_eq!(claude["accounts"][1]["collection_status"], "signed_out");
+        assert_eq!(claude["accounts"][1]["windows"], serde_json::json!([]));
     }
 }

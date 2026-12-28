@@ -41,19 +41,12 @@ function reset() {
 afterEach(reset);
 
 describe('Sessions navigation (#508)', () => {
-  it('is a Beta tab in the Agents section, not a sidebar entry', () => {
-    const ai = SECTIONS.find((section) => section.id === 'ai')!;
-    expect(ai.label).toBe('Agents');
-    expect(ai.routes.filter((entry) => !entry.more).map((entry) => entry.label)).toEqual(['Activity', 'Sessions']);
-    expect(SECTIONS.map((section) => section.id)).toEqual(['home', 'clean', 'ai', 'settings']);
-    expect(sectionForRoute('sessions').id).toBe('ai');
+  it('is a Beta tab beside Worktrees, not a sidebar entry', () => {
+    const section = sectionForRoute('sessions');
+    expect(section.id).toBe('worktrees');
+    expect(section.routes.map((entry) => entry.label)).toEqual(['Worktrees', 'Sessions', 'Ports']);
     expect(sectionTabForRoute('sessions')).toBe('sessions');
     expect(dashboardStage('sessions')).toBe('beta');
-  });
-
-  it('keeps the view title equal to its tab label', () => {
-    const source = readFileSync(new URL('../routes/dashboard/AgentSessionsView.svelte', import.meta.url), 'utf8');
-    expect(source).toMatch(/title="Sessions"/);
   });
 });
 
@@ -84,7 +77,7 @@ describe('Sessions preview API (#508, #509)', () => {
     expect(outcome?.sessions).toBe(1);
     await expect(mockApi.exportSessionBundle(preview.id, true)).rejects.toThrow('expired');
     await expect(mockApi.prepareSessionExport([])).rejects.toThrow('at least one');
-    await expect(mockApi.prepareSessionExport(['nope'])).rejects.toThrow('Nothing was exported');
+    await expect(mockApi.prepareSessionExport(['nope'])).rejects.toThrow('Nothing was changed');
 
     const bundle = await mockApi.openSessionBundle();
     expect(bundle?.projects.some((project) => project.folder === 'missing')).toBe(true);
@@ -144,7 +137,10 @@ describe('Sessions view', () => {
     agentSessionsStore.inventory = inventory;
     agentSessionsStore.phase = 'ready';
     const body = render(AgentSessionsView).body;
-    expect(body).toMatch(/<h1[^>]*>Sessions<\/h1>/);
+    expect(body).toMatch(/<h1[^>]*>(?:<!--.*?-->)*1 session goes this week(?:<!--.*?-->)*<\/h1>/);
+    expect(body).toContain('Goes in 3 days');
+    expect(body).toContain('Only in neati');
+    expect(body).toContain('aria-label="Delete Add a Sessions tab to the AI section"');
     expect(body).toContain('Folder gone');
     expect(body).toContain('old-prototype');
     expect(body).toContain('aria-label="Select every session in neati"');
@@ -154,14 +150,33 @@ describe('Sessions view', () => {
     expect(body).toContain('Archived');
   });
 
+  it('shows the newest sessions of a long project and every one that goes soon', async () => {
+    const inventory = structuredClone(await mockApi.getAgentSessions());
+    const project = inventory.projects[0];
+    const base = project.sessions[0];
+    project.sessions = Array.from({ length: 12 }, (_, row) => ({
+      ...base, key: `long-${row}`, title: `Session number ${row}.`, kept: null,
+      deleted_after: row === 11 ? inventory.observed_at + 86_400 : null,
+    }));
+    inventory.projects = [project];
+    agentSessionsStore.inventory = inventory;
+    agentSessionsStore.phase = 'ready';
+    const body = render(AgentSessionsView).body;
+    expect(body).toContain('Session number 7.');
+    expect(body).not.toContain('Session number 8.');
+    expect(body).toContain('Session number 11.');
+    expect(body.replace(/<!--.*?-->/g, '')).toContain('Show 3 older');
+  });
+
   it('names a home without session folders', () => {
     agentSessionsStore.inventory = {
       observed_at: 1,
       projects: [],
       tools: [
-        { tool: 'claude', present: false, sessions: 0, files: 0, bytes: 0 },
-        { tool: 'codex', present: false, sessions: 0, files: 0, bytes: 0 },
+        { tool: 'claude', present: false, sessions: 0, files: 0, bytes: 0, retention: { days: 30, source: 'default' } },
+        { tool: 'codex', present: false, sessions: 0, files: 0, bytes: 0, retention: { days: null, source: 'not_documented' } },
       ],
+      kept_copies: [],
       truncated: false,
       cancelled: false,
       incomplete_reasons: [],

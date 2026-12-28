@@ -42,17 +42,14 @@ describe('ApplicationsView responsive layout contract', () => {
     expect(body).not.toContain('Applications unavailable');
     expect(body).toContain('Uninstallation unavailable');
   });
-  it('bounds the inventory and reserves a desktop detail pane at the 960px baseline', () => {
+  it('bounds the inventory and gives the details room only once an app is open', () => {
     const rendered = render(ApplicationsView, {
       props: {
       },
     });
 
-    expect(rendered.body).toContain(
-      'md:grid-cols-[minmax(220px,1fr)_minmax(0,1.1fr)]'
-    );
-    expect(rendered.body).toContain('max-h-[calc(100vh-245px)]');
-    expect(rendered.body).toContain('md:max-h-[calc(100vh-5rem)]');
-    expect(rendered.body).toContain('Choose an application');
+    expect(rendered.body).toContain('max-h-[calc(100vh-15rem)]');
+    expect(rendered.body).not.toContain('aria-label="Application details"');
+    expect(rendered.body).toContain('Choose an app to see the data neati can link to it.');
   });
 });

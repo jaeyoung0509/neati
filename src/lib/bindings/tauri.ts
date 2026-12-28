@@ -44,6 +44,16 @@ export const commands = {
 	result: ScanResult_Serialize,
 	discovery: ScanDiscovery,
 } | null>("get_last_scan"),
+	/**  What grew since about a week ago, from the record complete scans leave. */
+	getDiskGrowth: () => typedError<{
+	since: number,
+	until: number,
+	days: number,
+	free_before: number,
+	free_after: number,
+	/**  The locations that grew by a notable amount, largest first. */
+	grown: LocationGrowth_Serialize[],
+} | null, string>(__TAURI_INVOKE("get_disk_growth")),
 	createDeletePlan: (scanId: string, selectedItemIds: string[]) => typedError<PlanPreview_Serialize, CleanupFailure>(__TAURI_INVOKE("create_delete_plan", { scanId, selectedItemIds })),
 	previewCleanupQuit: (scanId: string, itemIds: string[]) => typedError<CleanupQuitPreview, string>(__TAURI_INVOKE("preview_cleanup_quit", { scanId, itemIds })),
 	previewEmptyTrash: () => typedError<EmptyTrashPreview_Serialize, CleanupFailure>(__TAURI_INVOKE("preview_empty_trash")),
@@ -72,6 +82,32 @@ export const commands = {
 	installAgentSkill: (target: AgentSkillTarget) => typedError<AgentSkillInstall, string>(__TAURI_INVOKE("install_agent_skill", { target })),
 	/**  The read-only session inventory, grouped by project. */
 	getAgentSessions: () => typedError<AgentSessionInventory_Serialize, string>(__TAURI_INVOKE("get_agent_sessions")),
+	/**
+	 *  Copies the chosen sessions into neati's own folder. The tools' files stay
+	 *  as they are (#588).
+	 */
+	keepAgentSessions: (keys: string[]) => typedError<SessionKeepOutcome_Serialize, string>(__TAURI_INVOKE("keep_agent_sessions", { keys })),
+	/**  Verifies a kept copy and holds it for the ordinary import. */
+	openKeptSession: (id: string) => typedError<SessionBundlePreview_Serialize, string>(__TAURI_INVOKE("open_kept_session", { id })),
+	/**  Checks one named conversation and holds it for one confirmed deletion. */
+	prepareAgentSessionDelete: (key: string) => typedError<SessionDeletePreview_Serialize, string>(__TAURI_INVOKE("prepare_agent_session_delete", { key })),
+	/**  Permanently deletes exactly the held conversation, once. */
+	deleteAgentSession: (previewId: string) => typedError<SessionDeleteOutcome_Serialize, string>(__TAURI_INVOKE("delete_agent_session", { previewId })),
+	/**  Processes that ended agent sessions left running (#593). */
+	listAgentLeftovers: () => typedError<AgentLeftover_Serialize[], string>(__TAURI_INVOKE("list_agent_leftovers")),
+	/**  Asks exactly the confirmed leftovers to exit. Takes ids, never a PID. */
+	stopAgentLeftovers: (ids: string[]) => typedError<AgentLeftoverStop[], string>(__TAURI_INVOKE("stop_agent_leftovers", { ids })),
+	/**  Everything around one worktree, held for one confirmed finish (#591). */
+	reviewTaskFinish: (scanId: string, worktreeId: string) => typedError<TaskFinishPreview_Serialize, string>(__TAURI_INVOKE("review_task_finish", { scanId, worktreeId })),
+	/**  Does what the person left checked, for exactly the reviewed units, once. */
+	finishTask: (previewId: string, choice: TaskFinishChoice) => typedError<TaskFinishOutcome_Serialize, string>(__TAURI_INVOKE("finish_task", { previewId, choice })),
+	/**
+	 *  Opens Claude Code or Codex in Terminal as one of the person's accounts
+	 *  (#590). The window names an account by its id, never by a path.
+	 */
+	openAiAccount: (provider: ProviderId_Deserialize, accountId: string | null) => typedError<null, string>(__TAURI_INVOKE("open_ai_account", { provider, accountId })),
+	/**  The command that starts the same account in a shell the person has open. */
+	aiAccountCommand: (provider: ProviderId_Deserialize, accountId: string | null) => typedError<string, string>(__TAURI_INVOKE("ai_account_command", { provider, accountId })),
 	/**  Resolves the chosen sessions and counts likely secrets. Writes nothing. */
 	prepareSessionExport: (keys: string[]) => typedError<SessionExportPreview_Serialize, string>(__TAURI_INVOKE("prepare_session_export", { keys })),
 	/**
@@ -103,6 +139,20 @@ export const commands = {
 	importSessionBundle: (previewId: string, remaps: SessionRemap[]) => typedError<SessionImportOutcome, string>(__TAURI_INVOKE("import_session_bundle", { previewId, remaps })),
 	/**  Stops the running session inventory, export or import. */
 	cancelSessionOperation: () => __TAURI_INVOKE<void>("cancel_session_operation"),
+	/**  What can be shared from here, and what is shared now. */
+	getFileShareStatus: () => typedError<FileShareStatus_Serialize, string>(__TAURI_INVOKE("get_file_share_status")),
+	/**  Asks for files and looks at them. `null` when the dialog was closed. */
+	chooseShareFiles: () => typedError<{
+	id: string,
+	files: ShareFile_Serialize[],
+	refused: ShareRefusedFile[],
+} | null, string>(__TAURI_INVOKE("choose_share_files")),
+	/**  Freezes the chosen files and terms for one confirmation. Starts nothing. */
+	prepareFileShare: (selectionId: string, terms: ShareTerms) => typedError<ShareConfirmation_Serialize, string>(__TAURI_INVOKE("prepare_file_share", { selectionId, terms })),
+	/**  Starts exactly the confirmed share. */
+	startFileShare: (confirmationId: string, includeLikelySecrets: boolean) => typedError<ActiveShare_Serialize, string>(__TAURI_INVOKE("start_file_share", { confirmationId, includeLikelySecrets })),
+	/**  Ends the running share, or the start of one. */
+	stopFileShare: () => typedError<null, string>(__TAURI_INVOKE("stop_file_share")),
 	getMemoryMetrics: () => typedError<MemoryMetrics_Serialize, string>(__TAURI_INVOKE("get_memory_metrics")),
 	/**  The system-wide CPU share, with the state that says how current it is. */
 	getCpuMetrics: () => typedError<CpuMetrics_Serialize, string>(__TAURI_INVOKE("get_cpu_metrics")),
@@ -258,6 +308,26 @@ export const commands = {
 };
 
 /* Types */
+export type ActiveShare = ActiveShare_Serialize | ActiveShare_Deserialize;
+
+export type ActiveShare_Deserialize = {
+	terms: ShareTerms,
+	url: string,
+	seconds_left: number,
+	files: SharedFileProgress_Deserialize[],
+	/**  Transfers running right now. */
+	transfers: number,
+};
+
+export type ActiveShare_Serialize = {
+	terms: ShareTerms,
+	url: string,
+	seconds_left: number,
+	files: SharedFileProgress_Serialize[],
+	/**  Transfers running right now. */
+	transfers: number,
+};
+
 /**
  *  What the age policy observed about a unit, and whether it is satisfied.
  *
@@ -369,6 +439,44 @@ export type AgentIntegrationResult = {
 	message: string,
 };
 
+export type AgentLeftover = AgentLeftover_Serialize | AgentLeftover_Deserialize;
+
+export type AgentLeftoverStop = {
+	pid: number,
+	state: LeftoverStopState,
+	message: string | null,
+};
+
+export type AgentLeftover_Deserialize = {
+	/**  Stops exactly this leftover, once. `null` when it is held. */
+	id: string | null,
+	/**  For display only; nothing accepts it back. */
+	pid: number,
+	kind: LeftoverKind,
+	name: string,
+	runs: string | null,
+	folder: string | null,
+	started_at: number,
+	memory_bytes: number,
+	process_count: number,
+	hold: LeftoverHold | null,
+};
+
+export type AgentLeftover_Serialize = {
+	/**  Stops exactly this leftover, once. `null` when it is held. */
+	id: string | null,
+	/**  For display only; nothing accepts it back. */
+	pid: number,
+	kind: LeftoverKind,
+	name: string,
+	runs: string | null,
+	folder: string | null,
+	started_at: number,
+	memory_bytes: number,
+	process_count: number,
+	hold: LeftoverHold | null,
+};
+
 export type AgentLifecycleEvent = "session_start" | "working" | "waiting_for_user" | "idle" | "turn_complete" | "session_end";
 
 export type AgentNotificationPreferences = {
@@ -424,6 +532,8 @@ export type AgentSessionInventory_Deserialize = {
 	observed_at: number,
 	projects: AgentSessionProject_Deserialize[],
 	tools: AgentSessionToolTotal_Deserialize[],
+	/**  Copies in neati's own folder, newest first (#588). */
+	kept_copies: KeptSession_Deserialize[],
 	/**  A file cap or the read budget was reached. */
 	truncated: boolean,
 	cancelled: boolean,
@@ -435,6 +545,8 @@ export type AgentSessionInventory_Serialize = {
 	observed_at: number,
 	projects: AgentSessionProject_Serialize[],
 	tools: AgentSessionToolTotal_Serialize[],
+	/**  Copies in neati's own folder, newest first (#588). */
+	kept_copies: KeptSession_Serialize[],
 	/**  A file cap or the read budget was reached. */
 	truncated: boolean,
 	cancelled: boolean,
@@ -496,6 +608,13 @@ export type AgentSessionSummary_Deserialize = {
 	/**  Codex keeps archived sessions apart. */
 	archived: boolean,
 	issue: AgentSessionIssue | null,
+	/**
+	 *  Unix seconds after which the tool may delete the session by itself,
+	 *  when its retention is known.
+	 */
+	deleted_after: number | null,
+	/**  Whether neati holds a copy the person asked it to keep. */
+	kept: KeptCopyState | null,
 };
 
 export type AgentSessionSummary_Serialize = {
@@ -518,6 +637,13 @@ export type AgentSessionSummary_Serialize = {
 	/**  Codex keeps archived sessions apart. */
 	archived: boolean,
 	issue: AgentSessionIssue | null,
+	/**
+	 *  Unix seconds after which the tool may delete the session by itself,
+	 *  when its retention is known.
+	 */
+	deleted_after: number | null,
+	/**  Whether neati holds a copy the person asked it to keep. */
+	kept: KeptCopyState | null,
 };
 
 /**  The tools whose session files neati reads. */
@@ -539,6 +665,7 @@ export type AgentSessionToolTotal_Deserialize = {
 	sessions: number,
 	files: number,
 	bytes: number,
+	retention: SessionRetention,
 };
 
 export type AgentSessionToolTotal_Serialize = {
@@ -548,6 +675,7 @@ export type AgentSessionToolTotal_Serialize = {
 	sessions: number,
 	files: number,
 	bytes: number,
+	retention: SessionRetention,
 };
 
 export type AgentSession_Deserialize = {
@@ -619,6 +747,52 @@ export type AgentSkillTarget =
 "claude" |
 /**  `~/.codex/skills` */
 "codex";
+
+/**
+ *  Usage of one extra account: a profile folder the person confirmed for a
+ *  tool that reports usage per account.
+ */
+export type AiAccountUsage = AiAccountUsage_Serialize | AiAccountUsage_Deserialize;
+
+/**
+ *  Usage of one extra account: a profile folder the person confirmed for a
+ *  tool that reports usage per account.
+ */
+export type AiAccountUsage_Deserialize = {
+	/**  Stable for the profile folder, and not the folder itself. */
+	id: string,
+	/**
+	 *  The person's name for the account, or one derived from the folder
+	 *  name. Never read from the account.
+	 */
+	label: string,
+	connected: boolean,
+	collection_status: UsageCollectionStatus | null,
+	status_message: string,
+	/**  Empty unless the account answered. */
+	windows: UsageWindow_Deserialize[],
+	subscription: SubscriptionStatus_Deserialize | null,
+};
+
+/**
+ *  Usage of one extra account: a profile folder the person confirmed for a
+ *  tool that reports usage per account.
+ */
+export type AiAccountUsage_Serialize = {
+	/**  Stable for the profile folder, and not the folder itself. */
+	id: string,
+	/**
+	 *  The person's name for the account, or one derived from the folder
+	 *  name. Never read from the account.
+	 */
+	label: string,
+	connected: boolean,
+	collection_status: UsageCollectionStatus | null,
+	status_message: string,
+	/**  Empty unless the account answered. */
+	windows: UsageWindow_Serialize[],
+	subscription: SubscriptionStatus_Serialize | null,
+};
 
 export type AiControlCenterSnapshot = AiControlCenterSnapshot_Serialize | AiControlCenterSnapshot_Deserialize;
 
@@ -707,6 +881,11 @@ export type AiProviderUsage_Deserialize = {
 	 *  credits after a window is spent, and the free limit resets on hand.
 	 */
 	subscription?: SubscriptionStatus_Deserialize | null,
+	/**
+	 *  The extra accounts of this tool the person added in Settings (#579),
+	 *  in settings order. Every field above is the default account.
+	 */
+	accounts?: AiAccountUsage_Deserialize[],
 };
 
 export type AiProviderUsage_Serialize = {
@@ -728,6 +907,11 @@ export type AiProviderUsage_Serialize = {
 	 *  credits after a window is spent, and the free limit resets on hand.
 	 */
 	subscription?: SubscriptionStatus_Serialize | null,
+	/**
+	 *  The extra accounts of this tool the person added in Settings (#579),
+	 *  in settings order. Every field above is the default account.
+	 */
+	accounts: AiAccountUsage_Serialize[],
 };
 
 /**
@@ -740,6 +924,11 @@ export type AiToolProfile = {
 	tool: AiProfileTool,
 	/**  Absolute path of the profile directory. */
 	path: string,
+	/**
+	 *  The name the person chose for this account; without one, a name is
+	 *  derived from the folder.
+	 */
+	label?: string | null,
 };
 
 /**
@@ -2315,6 +2504,28 @@ export type DiagnosticsSnapshot = {
 	settings_corrupt_recovered: boolean,
 };
 
+export type DiskGrowth = DiskGrowth_Serialize | DiskGrowth_Deserialize;
+
+export type DiskGrowth_Deserialize = {
+	since: number,
+	until: number,
+	days: number,
+	free_before: number,
+	free_after: number,
+	/**  The locations that grew by a notable amount, largest first. */
+	grown: LocationGrowth_Deserialize[],
+};
+
+export type DiskGrowth_Serialize = {
+	since: number,
+	until: number,
+	days: number,
+	free_before: number,
+	free_after: number,
+	/**  The locations that grew by a notable amount, largest first. */
+	grown: LocationGrowth_Serialize[],
+};
+
 export type DiskVolume = DiskVolume_Serialize | DiskVolume_Deserialize;
 
 export type DiskVolume_Deserialize = {
@@ -2574,6 +2785,39 @@ export type EnvironmentReport = {
 	failures: number,
 };
 
+/**  What can be shared from here, and what is shared now. */
+export type FileShareStatus = FileShareStatus_Serialize | FileShareStatus_Deserialize;
+
+/**  What can be shared from here, and what is shared now. */
+export type FileShareStatus_Deserialize = {
+	/**  `cloudflared` was found, so a public share can be offered. */
+	tunnel_available: boolean,
+	/**  The command that installs it, for the person to run. */
+	tunnel_install_command: string,
+	/**  This Mac's address on its private network, when it has one. */
+	local_address: string | null,
+	/**  A share is being started. */
+	starting: boolean,
+	active: ActiveShare_Deserialize | null,
+	/**  Why the last share ended, until another one starts. */
+	last_end: ShareEnd | null,
+};
+
+/**  What can be shared from here, and what is shared now. */
+export type FileShareStatus_Serialize = {
+	/**  `cloudflared` was found, so a public share can be offered. */
+	tunnel_available: boolean,
+	/**  The command that installs it, for the person to run. */
+	tunnel_install_command: string,
+	/**  This Mac's address on its private network, when it has one. */
+	local_address: string | null,
+	/**  A share is being started. */
+	starting: boolean,
+	active: ActiveShare_Serialize | null,
+	/**  Why the last share ended, until another one starts. */
+	last_end: ShareEnd | null,
+};
+
 export type FileSize = FileSize_Serialize | FileSize_Deserialize;
 
 export type FileSize_Deserialize = {
@@ -2728,6 +2972,44 @@ export type IpcOptionalU64_Deserialize = number | null;
  */
 export type IpcOptionalU64_Serialize = number | null;
 
+/**  How a kept copy compares with the session's file now (#588). */
+export type KeptCopyState =
+/**  The file has not changed since it was copied. */
+"current" |
+/**  The session went on after the newest copy. */
+"older";
+
+/**  A copy of one session in neati's own folder (#588). */
+export type KeptSession = KeptSession_Serialize | KeptSession_Deserialize;
+
+/**  A copy of one session in neati's own folder (#588). */
+export type KeptSession_Deserialize = {
+	/**  Opaque reference for restoring it. */
+	id: string,
+	tool: AgentSessionTool,
+	title: string | null,
+	cwd: string | null,
+	last_activity_at: number,
+	kept_at: number,
+	bytes: number,
+	/**  The tool still has the session itself. */
+	original_present: boolean,
+};
+
+/**  A copy of one session in neati's own folder (#588). */
+export type KeptSession_Serialize = {
+	/**  Opaque reference for restoring it. */
+	id: string,
+	tool: AgentSessionTool,
+	title: string | null,
+	cwd: string | null,
+	last_activity_at: number,
+	kept_at: number,
+	bytes: number,
+	/**  The tool still has the session itself. */
+	original_present: boolean,
+};
+
 export type LargeFileFilter = "all" | "installers";
 
 export type LargeFileItem = LargeFileItem_Serialize | LargeFileItem_Deserialize;
@@ -2806,6 +3088,15 @@ export type LaunchAtLogin = { status: "enabled" } | { status: "disabled" } |
 /**  No adapter on this platform, or this copy cannot be registered. */
 { status: "unavailable"; reason: string };
 
+/**  Why a leftover is shown but cannot be stopped here. */
+export type LeftoverHold = "agent_session" | "session_may_be_running" | "terminal" | "application" | "protected";
+
+export type LeftoverKind = "command" | "probable_mcp_server";
+
+export type LeftoverStopState = "stopped" | "already_gone" |
+/**  It is no longer what was shown, so nothing was signalled. */
+"changed" | "still_running" | "failed";
+
 export type ListenerExposure = "loopback" | "network" | "all_interfaces";
 
 export type ListenerProtocol = "tcp";
@@ -2865,6 +3156,24 @@ export type LocalModelItem_Serialize = {
 	quality: ObservationQuality,
 	incomplete_reason: string | null,
 	skipped_entries: number,
+};
+
+export type LocationGrowth = LocationGrowth_Serialize | LocationGrowth_Deserialize;
+
+export type LocationGrowth_Deserialize = {
+	signature_id: string,
+	name: string,
+	description: string,
+	bytes: number,
+	grown_by: number,
+};
+
+export type LocationGrowth_Serialize = {
+	signature_id: string,
+	name: string,
+	description: string,
+	bytes: number,
+	grown_by: number,
 };
 
 export type ManualProviderUsage = ManualProviderUsage_Serialize | ManualProviderUsage_Deserialize;
@@ -3327,6 +3636,7 @@ export type PlatformCapabilities_Deserialize = {
 	ai_integrations: PlatformFeatureCapability_Deserialize,
 	cpu_metrics: PlatformFeatureCapability_Deserialize,
 	battery_metrics: PlatformFeatureCapability_Deserialize,
+	file_share: PlatformFeatureCapability_Deserialize,
 };
 
 export type PlatformCapabilities_Serialize = {
@@ -3347,6 +3657,7 @@ export type PlatformCapabilities_Serialize = {
 	ai_integrations: PlatformFeatureCapability_Serialize,
 	cpu_metrics: PlatformFeatureCapability_Serialize,
 	battery_metrics: PlatformFeatureCapability_Serialize,
+	file_share: PlatformFeatureCapability_Serialize,
 };
 
 /**
@@ -4486,6 +4797,49 @@ export type SessionBundleProject = {
 	sessions: number,
 };
 
+export type SessionDeleteOutcome = SessionDeleteOutcome_Serialize | SessionDeleteOutcome_Deserialize;
+
+export type SessionDeleteOutcome_Deserialize = {
+	files: number,
+	bytes: number,
+};
+
+export type SessionDeleteOutcome_Serialize = {
+	files: number,
+	bytes: number,
+};
+
+/**  One conversation held for one confirmed deletion (#588). */
+export type SessionDeletePreview = SessionDeletePreview_Serialize | SessionDeletePreview_Deserialize;
+
+/**  One conversation held for one confirmed deletion (#588). */
+export type SessionDeletePreview_Deserialize = {
+	id: string,
+	key: string,
+	tool: AgentSessionTool,
+	session_id: string,
+	title: string | null,
+	cwd: string | null,
+	last_activity_at: number | null,
+	files: number,
+	bytes: number,
+	kept: KeptCopyState | null,
+};
+
+/**  One conversation held for one confirmed deletion (#588). */
+export type SessionDeletePreview_Serialize = {
+	id: string,
+	key: string,
+	tool: AgentSessionTool,
+	session_id: string,
+	title: string | null,
+	cwd: string | null,
+	last_activity_at: number | null,
+	files: number,
+	bytes: number,
+	kept: KeptCopyState | null,
+};
+
 export type SessionExportOutcome = SessionExportOutcome_Serialize | SessionExportOutcome_Deserialize;
 
 export type SessionExportOutcome_Deserialize = {
@@ -4544,10 +4898,186 @@ export type SessionImportOutcome = {
 	rewritten_files: number,
 };
 
+export type SessionKeepFailure = {
+	key: string,
+	message: string,
+};
+
+/**  What keeping copies did. The tool's own files are never changed. */
+export type SessionKeepOutcome = SessionKeepOutcome_Serialize | SessionKeepOutcome_Deserialize;
+
+/**  What keeping copies did. The tool's own files are never changed. */
+export type SessionKeepOutcome_Deserialize = {
+	kept: number,
+	/**  A copy of these as they are now already existed. */
+	already_kept: number,
+	bytes: number,
+	failed: SessionKeepFailure[],
+};
+
+/**  What keeping copies did. The tool's own files are never changed. */
+export type SessionKeepOutcome_Serialize = {
+	kept: number,
+	/**  A copy of these as they are now already existed. */
+	already_kept: number,
+	bytes: number,
+	failed: SessionKeepFailure[],
+};
+
 /**  Rewrite `from` to `to` in the imported sessions' `cwd` fields. */
 export type SessionRemap = {
 	from: string,
 	to: string,
+};
+
+/**  How long a tool keeps sessions before it deletes them itself. */
+export type SessionRetention = {
+	days: number | null,
+	source: SessionRetentionSource,
+};
+
+/**  Where a tool's session retention comes from (#588). */
+export type SessionRetentionSource =
+/**  Nothing is set, so the tool's documented default applies. */
+"default" |
+/**  The person's own settings file. */
+"settings" |
+/**  Settings an organization manages. */
+"managed" |
+/**  A setting exists but could not be read. No date is stated. */
+"unreadable" |
+/**  The tool documents no deletion of its session files. */
+"not_documented";
+
+/**  Exactly what starting would do. The id starts it once. */
+export type ShareConfirmation = ShareConfirmation_Serialize | ShareConfirmation_Deserialize;
+
+/**  Exactly what starting would do. The id starts it once. */
+export type ShareConfirmation_Deserialize = {
+	id: string,
+	terms: ShareTerms,
+	files: ShareFile_Deserialize[],
+	total_bytes: number,
+	/**  Starting needs the person to accept the warnings. */
+	needs_secret_consent: boolean,
+};
+
+/**  Exactly what starting would do. The id starts it once. */
+export type ShareConfirmation_Serialize = {
+	id: string,
+	terms: ShareTerms,
+	files: ShareFile_Serialize[],
+	total_bytes: number,
+	/**  Starting needs the person to accept the warnings. */
+	needs_secret_consent: boolean,
+};
+
+/**  Why a share is over. */
+export type ShareEnd =
+/**  The person stopped it, or quit neati. */
+"stopped" |
+/**  Its time ran out. */
+"expired" |
+/**  The tunnel program ended, so the public address is gone. */
+"tunnel_ended";
+
+export type ShareFile = ShareFile_Serialize | ShareFile_Deserialize;
+
+/**  Why a file deserves a second look before it is shared. */
+export type ShareFileWarning = {
+	/**  The name is one that usually holds a key, a token or a password. */
+	credential_name: boolean,
+	/**  Likely secrets found in the content; never their values. */
+	likely_secrets: number,
+};
+
+export type ShareFile_Deserialize = {
+	name: string,
+	size_bytes: number,
+	/**  `None` when nothing was noticed. */
+	warning: ShareFileWarning | null,
+	/**  The file is longer than the part that was checked for secrets. */
+	partly_checked: boolean,
+};
+
+export type ShareFile_Serialize = {
+	name: string,
+	size_bytes: number,
+	/**  `None` when nothing was noticed. */
+	warning: ShareFileWarning | null,
+	/**  The file is longer than the part that was checked for secrets. */
+	partly_checked: boolean,
+};
+
+/**  Who can reach a share. */
+export type ShareReach =
+/**  Devices on the network this Mac is connected to. */
+"local_network" |
+/**  Anyone on the internet who has the link, through a tunnel. */
+"public";
+
+/**  A picked entry that cannot be shared. */
+export type ShareRefusedFile = {
+	name: string,
+	reason: string,
+};
+
+/**  Files the person picked, held open by the backend behind an id. */
+export type ShareSelection = ShareSelection_Serialize | ShareSelection_Deserialize;
+
+/**  Files the person picked, held open by the backend behind an id. */
+export type ShareSelection_Deserialize = {
+	id: string,
+	files: ShareFile_Deserialize[],
+	refused: ShareRefusedFile[],
+};
+
+/**  Files the person picked, held open by the backend behind an id. */
+export type ShareSelection_Serialize = {
+	id: string,
+	files: ShareFile_Serialize[],
+	refused: ShareRefusedFile[],
+};
+
+/**  What a person chose for one share. */
+export type ShareTerms = {
+	reach: ShareReach,
+	lifetime_minutes: number,
+	/**  Downloads allowed per file. */
+	max_downloads: number,
+};
+
+/**  One file of the running share. */
+export type SharedFileProgress = SharedFileProgress_Serialize | SharedFileProgress_Deserialize;
+
+/**  One file of the running share. */
+export type SharedFileProgress_Deserialize = {
+	name: string,
+	size_bytes: number,
+	/**  Downloads begun, out of the terms' limit. */
+	started: number,
+	/**
+	 *  Requests that sent the file through to its end. The recipient may
+	 *  still have lost the last part on the way.
+	 */
+	completed: number,
+	/**  The file on disk changed, so it is no longer handed out. */
+	changed: boolean,
+};
+
+/**  One file of the running share. */
+export type SharedFileProgress_Serialize = {
+	name: string,
+	size_bytes: number,
+	/**  Downloads begun, out of the terms' limit. */
+	started: number,
+	/**
+	 *  Requests that sent the file through to its end. The recipient may
+	 *  still have lost the last part on the way.
+	 */
+	completed: number,
+	/**  The file on disk changed, so it is no longer handed out. */
+	changed: boolean,
 };
 
 export type SnapshotQuality = "fresh" | "stale" | "partial" | "unavailable";
@@ -4660,6 +5190,69 @@ export type SubscriptionStatus_Serialize = {
 	continues_on_credits: boolean,
 	/**  Free limit resets the person can redeem in the provider's own client. */
 	reset_credits: ResetCredit_Serialize[],
+};
+
+/**  What the person left checked. */
+export type TaskFinishChoice = {
+	stop_leftovers: boolean,
+	keep_sessions: boolean,
+	remove_folder: boolean,
+};
+
+/**  What each step did. A step that fails ends the finish before the next one. */
+export type TaskFinishOutcome = TaskFinishOutcome_Serialize | TaskFinishOutcome_Deserialize;
+
+/**  What each step did. A step that fails ends the finish before the next one. */
+export type TaskFinishOutcome_Deserialize = {
+	stopped: AgentLeftoverStop[],
+	kept: SessionKeepOutcome_Deserialize | null,
+	folder_removed: boolean,
+	/**  The measured size of the removed folder, not a free-space delta. */
+	removed_bytes: number,
+	/**  Why the finish ended early, or why the folder stayed. */
+	problem: string | null,
+};
+
+/**  What each step did. A step that fails ends the finish before the next one. */
+export type TaskFinishOutcome_Serialize = {
+	stopped: AgentLeftoverStop[],
+	kept: SessionKeepOutcome_Serialize | null,
+	folder_removed: boolean,
+	/**  The measured size of the removed folder, not a free-space delta. */
+	removed_bytes: number,
+	/**  Why the finish ended early, or why the folder stayed. */
+	problem: string | null,
+};
+
+/**  Everything around one worktree, held for one confirmed finish. */
+export type TaskFinishPreview = TaskFinishPreview_Serialize | TaskFinishPreview_Deserialize;
+
+/**  Everything around one worktree, held for one confirmed finish. */
+export type TaskFinishPreview_Deserialize = {
+	id: string,
+	worktree: WorktreeItem_Deserialize,
+	/**  Processes its sessions left running, which a finish stops. */
+	leftovers: AgentLeftover_Deserialize[],
+	/**  Conversations held in it that have no current copy. */
+	sessions: AgentSessionSummary_Deserialize[],
+	/**  Conversations held in it that neati already keeps a current copy of. */
+	already_kept: number,
+	/**  Why the folder stays, when it cannot be removed. */
+	folder_stays: string | null,
+};
+
+/**  Everything around one worktree, held for one confirmed finish. */
+export type TaskFinishPreview_Serialize = {
+	id: string,
+	worktree: WorktreeItem_Serialize,
+	/**  Processes its sessions left running, which a finish stops. */
+	leftovers: AgentLeftover_Serialize[],
+	/**  Conversations held in it that have no current copy. */
+	sessions: AgentSessionSummary_Serialize[],
+	/**  Conversations held in it that neati already keeps a current copy of. */
+	already_kept: number,
+	/**  Why the folder stays, when it cannot be removed. */
+	folder_stays: string | null,
 };
 
 export type TemporaryContentKind = "build_output" | "source_checkout" | "git_metadata" | "browser_or_session_data" | "unknown";

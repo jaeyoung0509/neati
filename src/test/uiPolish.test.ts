@@ -81,8 +81,7 @@ describe('accessible action contracts', () => {
   });
 
   it('offers keyboard-operable ordering controls in Settings', () => {
-    // The Quick Panel order lives in the App group (#519).
-    const rendered = render(SettingsView, { props: { group: 'app' } });
+    const rendered = render(SettingsView, { props: { page: 'quick-panel' } });
 
     // The sidebar is fixed since #450; only Quick Panel and provider order remain.
     expect(rendered.body).not.toContain('Sidebar order');
@@ -158,7 +157,7 @@ describe('cleanup result feedback', () => {
     const success = render(CleanResultModal, {
       props: { result: result('success', true), onClose: () => undefined },
     });
-    expect(success.body).toContain('Cleanup complete');
+    expect(success.body).toContain('All tidy');
     expect(success.body).toContain('Everything you selected was permanently removed');
 
     const partial = render(CleanResultModal, {
@@ -172,9 +171,9 @@ describe('cleanup result feedback', () => {
     const failed = render(CleanResultModal, {
       props: { result: failedResult, onClose: () => undefined },
     });
-    expect(failed.body).toContain('Cleanup failed');
+    expect(failed.body).toContain('Nothing was cleaned');
     expect(failed.body).toContain('Review the errors below before trying again');
-    expect(failed.body).not.toContain('Cleanup complete');
+    expect(failed.body).not.toContain('All tidy');
     expect(failed.body).toContain('Disk free space change');
     expect(failed.body).toContain('Other activity can affect this reading.');
 
@@ -257,7 +256,7 @@ describe('cleanup result feedback', () => {
         },
       };
 
-      const unavailable = render(SettingsView);
+      const unavailable = render(SettingsView, { props: { page: 'access' } });
       expect(unavailable.body).toContain('Unavailable');
       expect(unavailable.body).toContain('Intensive cleanup is unavailable on Windows because no Windows-specific intensive signatures are defined.');
 
@@ -267,10 +266,10 @@ describe('cleanup result feedback', () => {
         intensive_cleanup: { status: 'available' },
       };
 
-      const available = render(SettingsView);
+      const available = render(SettingsView, { props: { page: 'access' } });
       expect(available.body).toContain('Always included');
       expect(available.body).not.toContain('aria-label="Intensive cleanup"');
-      expect(available.body).toContain('Scanning never deletes anything automatically.');
+      expect(available.body).toContain('looking deletes nothing.');
     } finally {
       platformCapabilitiesStore.reset();
     }

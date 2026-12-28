@@ -89,6 +89,112 @@ pub struct AgentSessionSummary {
     /// Codex keeps archived sessions apart.
     pub archived: bool,
     pub issue: Option<AgentSessionIssue>,
+    /// Unix seconds after which the tool may delete the session by itself,
+    /// when its retention is known.
+    #[serde(with = "crate::ipc_numeric::option_u64")]
+    #[specta(type = Option<u64>)]
+    pub deleted_after: Option<u64>,
+    /// Whether neati holds a copy the person asked it to keep.
+    pub kept: Option<KeptCopyState>,
+}
+
+/// How a kept copy compares with the session's file now (#588).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub enum KeptCopyState {
+    /// The file has not changed since it was copied.
+    Current,
+    /// The session went on after the newest copy.
+    Older,
+}
+
+/// Where a tool's session retention comes from (#588).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub enum SessionRetentionSource {
+    /// Nothing is set, so the tool's documented default applies.
+    Default,
+    /// The person's own settings file.
+    Settings,
+    /// Settings an organization manages.
+    Managed,
+    /// A setting exists but could not be read. No date is stated.
+    Unreadable,
+    /// The tool documents no deletion of its session files.
+    NotDocumented,
+}
+
+/// How long a tool keeps sessions before it deletes them itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+pub struct SessionRetention {
+    pub days: Option<u32>,
+    pub source: SessionRetentionSource,
+}
+
+/// A copy of one session in neati's own folder (#588).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+pub struct KeptSession {
+    /// Opaque reference for restoring it.
+    pub id: String,
+    pub tool: AgentSessionTool,
+    pub title: Option<String>,
+    pub cwd: Option<String>,
+    #[serde(with = "crate::ipc_numeric::u64")]
+    #[specta(type = u64)]
+    pub last_activity_at: u64,
+    #[serde(with = "crate::ipc_numeric::u64")]
+    #[specta(type = u64)]
+    pub kept_at: u64,
+    #[serde(with = "crate::ipc_numeric::u64")]
+    #[specta(type = u64)]
+    pub bytes: u64,
+    /// The tool still has the session itself.
+    pub original_present: bool,
+}
+
+/// What keeping copies did. The tool's own files are never changed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+pub struct SessionKeepOutcome {
+    pub kept: u32,
+    /// A copy of these as they are now already existed.
+    pub already_kept: u32,
+    #[serde(with = "crate::ipc_numeric::u64")]
+    #[specta(type = u64)]
+    pub bytes: u64,
+    pub failed: Vec<SessionKeepFailure>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+pub struct SessionKeepFailure {
+    pub key: String,
+    pub message: String,
+}
+
+/// One conversation held for one confirmed deletion (#588).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+pub struct SessionDeletePreview {
+    pub id: uuid::Uuid,
+    pub key: String,
+    pub tool: AgentSessionTool,
+    pub session_id: String,
+    pub title: Option<String>,
+    pub cwd: Option<String>,
+    #[serde(with = "crate::ipc_numeric::option_u64")]
+    #[specta(type = Option<u64>)]
+    pub last_activity_at: Option<u64>,
+    pub files: u32,
+    #[serde(with = "crate::ipc_numeric::u64")]
+    #[specta(type = u64)]
+    pub bytes: u64,
+    pub kept: Option<KeptCopyState>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+pub struct SessionDeleteOutcome {
+    pub files: u32,
+    #[serde(with = "crate::ipc_numeric::u64")]
+    #[specta(type = u64)]
+    pub bytes: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -117,6 +223,7 @@ pub struct AgentSessionToolTotal {
     #[serde(with = "crate::ipc_numeric::u64")]
     #[specta(type = u64)]
     pub bytes: u64,
+    pub retention: SessionRetention,
 }
 
 /// The read-only inventory (#508).
@@ -127,6 +234,8 @@ pub struct AgentSessionInventory {
     pub observed_at: u64,
     pub projects: Vec<AgentSessionProject>,
     pub tools: Vec<AgentSessionToolTotal>,
+    /// Copies in neati's own folder, newest first (#588).
+    pub kept_copies: Vec<KeptSession>,
     /// A file cap or the read budget was reached.
     pub truncated: bool,
     pub cancelled: bool,
@@ -284,6 +393,8 @@ mod tests {
             file_count: 1,
             archived: false,
             issue: None,
+            deleted_after: None,
+            kept: None,
         }
     }
 
@@ -302,12 +413,49 @@ mod tests {
     #[test]
     fn every_byte_total_is_guarded() {
         let too_big = crate::ipc_numeric::MAX_SAFE_INTEGER + 1;
+        let mut soon = summary(1);
+        soon.deleted_after = Some(too_big);
+        assert!(serde_json::to_string(&soon).is_err());
+        let copy = |last_activity_at, kept_at, bytes| KeptSession {
+            id: "c".into(),
+            tool: AgentSessionTool::Claude,
+            title: None,
+            cwd: None,
+            last_activity_at,
+            kept_at,
+            bytes,
+            original_present: false,
+        };
+        assert!(serde_json::to_string(&copy(1, 1, 1)).is_ok());
+        for refused in [
+            copy(too_big, 1, 1),
+            copy(1, too_big, 1),
+            copy(1, 1, too_big),
+        ] {
+            assert!(serde_json::to_string(&refused).is_err());
+        }
+        let deleted = SessionDeleteOutcome {
+            files: 1,
+            bytes: too_big,
+        };
+        assert!(serde_json::to_string(&deleted).is_err());
+        let kept = SessionKeepOutcome {
+            kept: 1,
+            already_kept: 0,
+            bytes: too_big,
+            failed: vec![],
+        };
+        assert!(serde_json::to_string(&kept).is_err());
         let tool = AgentSessionToolTotal {
             tool: AgentSessionTool::Claude,
             present: true,
             sessions: 1,
             files: 1,
             bytes: too_big,
+            retention: SessionRetention {
+                days: None,
+                source: SessionRetentionSource::NotDocumented,
+            },
         };
         assert!(serde_json::to_string(&tool).is_err());
         let project = AgentSessionProject {
@@ -324,6 +472,7 @@ mod tests {
             observed_at: too_big,
             projects: vec![],
             tools: vec![],
+            kept_copies: vec![],
             truncated: false,
             cancelled: false,
             incomplete_reasons: vec![],

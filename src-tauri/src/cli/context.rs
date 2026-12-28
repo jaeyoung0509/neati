@@ -13,9 +13,7 @@ use neati_platform::PlatformEnvironment;
 
 use crate::composition::ApplicationPorts;
 use crate::models::NeatiSettings;
-
-/// The bundle identifier Tauri names the configuration directory after.
-const APP_IDENTIFIER: &str = "com.neati.desktop";
+pub use crate::settings_store::config_dir;
 
 /// What a command handler is given: the ports and the home folder for display.
 pub struct CliContext {
@@ -58,24 +56,6 @@ impl CliContext {
             ports: crate::composition::application_ports(&state),
             home,
         })
-    }
-}
-
-/// Where Tauri's `app_config_dir` puts neati's settings on this platform.
-pub fn config_dir(environment: &PlatformEnvironment) -> Option<PathBuf> {
-    if environment.flavor().is_windows() {
-        return environment
-            .roaming_app_data()
-            .map(|root| root.join(APP_IDENTIFIER));
-    }
-    let home = environment.user_home()?;
-    if cfg!(target_os = "macos") {
-        Some(
-            home.join("Library/Application Support")
-                .join(APP_IDENTIFIER),
-        )
-    } else {
-        Some(home.join(".config").join(APP_IDENTIFIER))
     }
 }
 

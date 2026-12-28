@@ -23,11 +23,25 @@ import type {
   CommandLineStatus,
   AutomaticCleanStatus,
   AgentSessionInventory,
+  AgentLeftover,
+  AgentLeftoverStop,
+  SessionDeleteOutcome,
+  SessionDeletePreview,
+  SessionKeepOutcome,
+  TaskFinishChoice,
+  TaskFinishOutcome,
+  TaskFinishPreview,
+  ProviderId,
   SessionBundlePreview,
   SessionExportOutcome,
   SessionExportPreview,
   SessionImportOutcome,
   SessionRemap,
+  ActiveShare,
+  FileShareStatus,
+  ShareConfirmation,
+  ShareSelection,
+  ShareTerms,
   OneButtonOutcome,
   OneButtonPreview,
   CleanupFailure,
@@ -36,6 +50,7 @@ import type {
   DashboardRoute,
   DiagnosticsSnapshot,
   EnvironmentReport,
+  DiskGrowth,
   DiskVolume,
   DockerStatus,
   LocalModelInventory,
@@ -317,6 +332,10 @@ export const nativeApi = {
     return await unwrap(commands.getBatteryMetrics());
   },
 
+  async getDiskGrowth(): Promise<DiskGrowth | null> {
+    return await unwrap(commands.getDiskGrowth());
+  },
+
   async getDiskVolumes(): Promise<DiskVolume[]> {
     return await unwrap(commands.getDiskVolumes());
   },
@@ -428,6 +447,46 @@ export const nativeApi = {
     return await unwrap(commands.getAgentSessions());
   },
 
+  async keepAgentSessions(keys: string[]): Promise<SessionKeepOutcome> {
+    return await unwrap(commands.keepAgentSessions(keys));
+  },
+
+  async openKeptSession(id: string): Promise<SessionBundlePreview> {
+    return await unwrap(commands.openKeptSession(id));
+  },
+
+  async prepareAgentSessionDelete(key: string): Promise<SessionDeletePreview> {
+    return await unwrap(commands.prepareAgentSessionDelete(key));
+  },
+
+  async deleteAgentSession(previewId: string): Promise<SessionDeleteOutcome> {
+    return await unwrap(commands.deleteAgentSession(previewId));
+  },
+
+  async listAgentLeftovers(): Promise<AgentLeftover[]> {
+    return await unwrap(commands.listAgentLeftovers());
+  },
+
+  async stopAgentLeftovers(ids: string[]): Promise<AgentLeftoverStop[]> {
+    return await unwrap(commands.stopAgentLeftovers(ids));
+  },
+
+  async reviewTaskFinish(scanId: string, worktreeId: string): Promise<TaskFinishPreview> {
+    return await unwrap(commands.reviewTaskFinish(scanId, worktreeId));
+  },
+
+  async finishTask(previewId: string, choice: TaskFinishChoice): Promise<TaskFinishOutcome> {
+    return await unwrap(commands.finishTask(previewId, choice));
+  },
+
+  async openAiAccount(provider: ProviderId, accountId: string | null): Promise<void> {
+    await unwrap(commands.openAiAccount(provider, accountId));
+  },
+
+  async aiAccountCommand(provider: ProviderId, accountId: string | null): Promise<string> {
+    return await unwrap(commands.aiAccountCommand(provider, accountId));
+  },
+
   async prepareSessionExport(keys: string[]): Promise<SessionExportPreview> {
     return await unwrap(commands.prepareSessionExport(keys));
   },
@@ -450,6 +509,26 @@ export const nativeApi = {
 
   async cancelSessionOperation(): Promise<void> {
     await commands.cancelSessionOperation();
+  },
+
+  async getFileShareStatus(): Promise<FileShareStatus> {
+    return await unwrap(commands.getFileShareStatus());
+  },
+
+  async chooseShareFiles(): Promise<ShareSelection | null> {
+    return await unwrap(commands.chooseShareFiles());
+  },
+
+  async prepareFileShare(selectionId: string, terms: ShareTerms): Promise<ShareConfirmation> {
+    return await unwrap(commands.prepareFileShare(selectionId, terms));
+  },
+
+  async startFileShare(confirmationId: string, includeLikelySecrets: boolean): Promise<ActiveShare> {
+    return await unwrap(commands.startFileShare(confirmationId, includeLikelySecrets));
+  },
+
+  async stopFileShare(): Promise<void> {
+    await unwrap(commands.stopFileShare());
   },
 
   async setLaunchAtLogin(enabled: boolean): Promise<LaunchAtLogin> {

@@ -7,7 +7,6 @@
   import CpuPanel from '../../lib/components/performance/CpuPanel.svelte';
   import MemoryPanel from '../../lib/components/performance/MemoryPanel.svelte';
   import BatteryPanel from '../../lib/components/performance/BatteryPanel.svelte';
-  import { Battery, Cpu, MemoryStick } from '@lucide/svelte';
 
   type PerformanceTab = 'cpu' | 'memory' | 'battery';
 
@@ -26,9 +25,9 @@
   const panelId = $props.id();
 
   const tabs = [
-    { id: 'cpu', label: 'CPU', icon: Cpu },
-    { id: 'memory', label: 'Memory', icon: MemoryStick },
-    { id: 'battery', label: 'Battery', icon: Battery },
+    { id: 'cpu', label: 'CPU' },
+    { id: 'memory', label: 'Memory' },
+    { id: 'battery', label: 'Battery' },
   ] as const;
 
   const panelLabels: Record<PerformanceTab, string> = {
@@ -95,8 +94,8 @@
 
 <div class="space-y-5">
   <PageHeader
-    title={standaloneMemory ? 'Memory' : 'Performance'}
-    subtitle={standaloneMemory ? undefined : 'CPU, memory, and battery readings measured on this machine.'}
+    title={standaloneMemory ? 'Memory' : 'This Mac'}
+    subtitle={standaloneMemory ? undefined : 'Processor, memory and battery, read while you look.'}
   />
 
   {#if !standaloneMemory}

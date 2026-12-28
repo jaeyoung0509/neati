@@ -22,11 +22,24 @@ import type {
   CommandLineStatus,
   AutomaticCleanStatus,
   AgentSessionInventory,
+  AgentLeftover,
+  AgentLeftoverStop,
+  SessionDeleteOutcome,
+  SessionDeletePreview,
+  SessionKeepOutcome,
+  TaskFinishChoice,
+  TaskFinishOutcome,
+  TaskFinishPreview,
   SessionBundlePreview,
   SessionExportOutcome,
   SessionExportPreview,
   SessionImportOutcome,
   SessionRemap,
+  ActiveShare,
+  FileShareStatus,
+  ShareConfirmation,
+  ShareSelection,
+  ShareTerms,
   OneButtonOutcome,
   OneButtonPreview,
   DevelopmentListener,
@@ -40,6 +53,7 @@ import type {
   BatteryMetrics,
   CpuMetrics,
   DashboardRoute,
+  DiskGrowth,
   DiskVolume,
   DockerStatus,
   AppLeftoverInventory,
@@ -287,6 +301,10 @@ export function tauriPickKeepAwakeApplication(): Promise<SelectedApplication | n
   return api.pickKeepAwakeApplication();
 }
 
+export function tauriGetDiskGrowth(): Promise<DiskGrowth | null> {
+  return api.getDiskGrowth();
+}
+
 export function tauriGetDiskVolumes(): Promise<DiskVolume[]> {
   return api.getDiskVolumes();
 }
@@ -409,6 +427,56 @@ export function tauriGetAgentSessions(): Promise<AgentSessionInventory> {
   return api.getAgentSessions();
 }
 
+/** Copies sessions into neati's own folder; the tools' files stay as they are (#588). */
+export function tauriKeepAgentSessions(keys: string[]): Promise<SessionKeepOutcome> {
+  return api.keepAgentSessions(keys);
+}
+
+/** Verifies a kept copy and holds it for the ordinary import. */
+export function tauriOpenKeptSession(id: string): Promise<SessionBundlePreview> {
+  return api.openKeptSession(id);
+}
+
+/** Checks one named conversation and holds it for one confirmed deletion. */
+export function tauriPrepareAgentSessionDelete(key: string): Promise<SessionDeletePreview> {
+  return api.prepareAgentSessionDelete(key);
+}
+
+/** Permanently deletes exactly the held conversation, once. */
+export function tauriDeleteAgentSession(previewId: string): Promise<SessionDeleteOutcome> {
+  return api.deleteAgentSession(previewId);
+}
+
+/** Processes ended agent sessions left running; read-only (#593). */
+export function tauriListAgentLeftovers(): Promise<AgentLeftover[]> {
+  return api.listAgentLeftovers();
+}
+
+/** Asks exactly the confirmed leftovers to exit. Takes one-shot ids, never a PID. */
+export function tauriStopAgentLeftovers(ids: string[]): Promise<AgentLeftoverStop[]> {
+  return api.stopAgentLeftovers(ids);
+}
+
+/** Everything around one worktree, held for one confirmed finish (#591). */
+export function tauriReviewTaskFinish(scanId: string, worktreeId: string): Promise<TaskFinishPreview> {
+  return api.reviewTaskFinish(scanId, worktreeId);
+}
+
+/** Does what the person left checked, for exactly the reviewed units, once. */
+export function tauriFinishTask(previewId: string, choice: TaskFinishChoice): Promise<TaskFinishOutcome> {
+  return api.finishTask(previewId, choice);
+}
+
+/** Opens Claude Code or Codex in Terminal as one of the person's accounts (#590). */
+export function tauriOpenAiAccount(provider: ProviderId, accountId: string | null): Promise<void> {
+  return api.openAiAccount(provider, accountId);
+}
+
+/** The command that starts the same account in any shell. */
+export function tauriAiAccountCommand(provider: ProviderId, accountId: string | null): Promise<string> {
+  return api.aiAccountCommand(provider, accountId);
+}
+
 /** Counts likely secrets in the chosen sessions and holds the export (#509). */
 export function tauriPrepareSessionExport(keys: string[]): Promise<SessionExportPreview> {
   return api.prepareSessionExport(keys);
@@ -437,6 +505,31 @@ export function tauriImportSessionBundle(previewId: string, remaps: SessionRemap
 /** Stops the running session read, export or import. */
 export function tauriCancelSessionOperation(): Promise<void> {
   return api.cancelSessionOperation();
+}
+
+/** What can be shared from this Mac, and what is shared now (#580). */
+export function tauriGetFileShareStatus(): Promise<FileShareStatus> {
+  return api.getFileShareStatus();
+}
+
+/** Asks for files in the system dialog; `null` when it was closed. */
+export function tauriChooseShareFiles(): Promise<ShareSelection | null> {
+  return api.chooseShareFiles();
+}
+
+/** Freezes picked files and terms for one confirmation; starts nothing. */
+export function tauriPrepareFileShare(selectionId: string, terms: ShareTerms): Promise<ShareConfirmation> {
+  return api.prepareFileShare(selectionId, terms);
+}
+
+/** Starts exactly the confirmed share. */
+export function tauriStartFileShare(confirmationId: string, includeLikelySecrets: boolean): Promise<ActiveShare> {
+  return api.startFileShare(confirmationId, includeLikelySecrets);
+}
+
+/** Ends the running share, or the start of one. */
+export function tauriStopFileShare(): Promise<void> {
+  return api.stopFileShare();
 }
 
 export function tauriGetLaunchAtLogin(): Promise<LaunchAtLogin> {

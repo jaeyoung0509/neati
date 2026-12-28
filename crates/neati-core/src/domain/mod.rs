@@ -12,6 +12,7 @@
 //! - [`scan`] — what was measured, and whether it may be cleaned
 //! - [`cleanup`] — what may be deleted, and the authorization that says so
 //! - [`storage`] — the vocabulary and thresholds of the storage workflows
+//! - [`share`] — what a link to files on this Mac may hand out, and how long
 //! - [`platform`] — what this platform can do, and what it calls things
 //! - [`risk`] — how much consequence a cleanup carries
 //! - [`identity`] — whether a path still names the file that was measured
@@ -29,6 +30,7 @@ pub mod paths;
 pub mod platform;
 pub mod risk;
 pub mod scan;
+pub mod share;
 pub mod storage;
 
 pub use category::Category;

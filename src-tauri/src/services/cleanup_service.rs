@@ -8,19 +8,28 @@ use super::plan_store::{PlanStore, PlanStoreError};
 use super::scan_service::ScanService;
 use super::scan_store::{ScanCheckpoint, ScanLease, ScanStore};
 use crate::cleaner::{CleanExecutor, LifecycleProviderRegistry, OwnerProviderRegistry};
+use crate::disk_growth::GrowthLog;
 use crate::execution_budget::ExecutionBudgets;
 use crate::models::{
-    CleanEvent, CleanFailureReason, CleanResult, CleanStrategy, CleanupEligibility, CleanupFailure,
-    CleanupFailureScope, CleanupProgressSink, DeletePlan, NeatiError, NeatiSettings,
-    ObservationQuality, PlanPreview, PlanRefusalPreview, PlatformCapabilitiesProvider,
-    PlatformFeature, PublishedScan, ResumeScanRequest, ScanEvent, ScanProgressSink, ScanRequest,
-    ScanResult,
+    Category, CleanEvent, CleanFailureReason, CleanResult, CleanStrategy, CleanupEligibility,
+    CleanupFailure, CleanupFailureScope, CleanupProgressSink, DeletePlan, NeatiError,
+    NeatiSettings, ObservationQuality, PlanPreview, PlanRefusalPreview,
+    PlatformCapabilitiesProvider, PlatformFeature, PublishedScan, ResumeScanRequest, ScanDiscovery,
+    ScanEvent, ScanProgressSink, ScanRequest, ScanResult,
 };
 use crate::operation_gate::StorageOperationGate;
 use crate::safety::SafetyPlanner;
 use crate::services::system_service::DockerStatusCache;
 use crate::signatures::SignatureRegistry;
 use neati_platform::{unix_timestamp, PlatformEnvironment};
+
+/// The categories a scan covers when it names none.
+const ALL_CATEGORIES: [Category; 4] = [
+    Category::Ai,
+    Category::Developer,
+    Category::Container,
+    Category::System,
+];
 
 /// Derives backend-owned candidates for direct cache cleanup.
 ///
@@ -216,6 +225,8 @@ pub struct CleanupService {
     pub(super) platform_capabilities: Arc<dyn PlatformCapabilitiesProvider>,
     pub(super) empty_trash: Arc<super::empty_trash::EmptyTrashState>,
     pub(super) quit_dependencies: Option<super::cleanup_quit::CleanupQuitDependencies>,
+    /// What each complete scan measured, one entry a day (#589).
+    growth: Arc<GrowthLog>,
 }
 
 impl CleanupService {
@@ -256,6 +267,41 @@ impl CleanupService {
             scan_lifecycle: Arc::new(AsyncMutex::new(())),
             scan_admissions: Arc::new(Semaphore::new(Self::MAX_ADMITTED_SCAN_SESSIONS)),
             platform_capabilities,
+            growth: Arc::new(GrowthLog::default()),
+        }
+    }
+
+    /// Keeps the growth record in `file`. Only the desktop app calls this.
+    pub fn keep_growth_in(&self, file: std::path::PathBuf) {
+        self.growth.keep_in(file);
+    }
+
+    pub async fn disk_growth(&self) -> Result<Option<crate::models::DiskGrowth>, String> {
+        let growth = self.growth.clone();
+        let registry = self.registry.clone();
+        crate::blocking::run_blocking(
+            move || Ok(growth.growth(&registry)),
+            "Disk growth worker panicked",
+        )
+        .await
+    }
+
+    /// Records a scan that measured every category; anything less is not a
+    /// basis for a claim about growth.
+    fn growth_recorder(
+        &self,
+    ) -> impl Fn(&Result<PublishedScan, String>, Option<&[Category]>) + Send + 'static {
+        let growth = self.growth.clone();
+        let registry = self.registry.clone();
+        let environment = self.environment.clone();
+        move |published, categories| {
+            let everything = categories
+                .is_none_or(|chosen| ALL_CATEGORIES.iter().all(|one| chosen.contains(one)));
+            if let (Ok(published), true) = (published, everything) {
+                if published.discovery == ScanDiscovery::Exhausted {
+                    growth.record(&published.result, &registry, &environment);
+                }
+            }
         }
     }
 
@@ -307,18 +353,13 @@ impl CleanupService {
         let scan_service = self.scan_service.clone();
         let scan_store = self.scan_store.clone();
         let cancellations = self.scan_cancellations.clone();
+        let record_growth = self.growth_recorder();
         self.run_scan_session(move || {
             cancellations.request_all();
             let lease = scan_store.begin();
             let active = ActiveScanLease::new(scan_store.clone(), lease);
-            let mut categories = request.categories.clone().unwrap_or_else(|| {
-                vec![
-                    crate::models::Category::Ai,
-                    crate::models::Category::Developer,
-                    crate::models::Category::Container,
-                    crate::models::Category::System,
-                ]
-            });
+            let requested = request.categories.clone();
+            let mut categories = requested.clone().unwrap_or_else(|| ALL_CATEGORIES.to_vec());
             let remaining = if categories.len() > slice_limit {
                 categories.split_off(slice_limit)
             } else {
@@ -338,11 +379,13 @@ impl CleanupService {
                 slices: vec![result.clone()],
                 freshness_anchor: result.finished_at,
             });
-            active.finish(if result.cancelled {
+            let published = active.finish(if result.cancelled {
                 scan_store.publish_stopped(lease, result, "Scan was cancelled before completion.")
             } else {
                 scan_store.publish(lease, result, checkpoint)
-            })
+            });
+            record_growth(&published, requested.as_deref());
+            published
         })
         .await
     }
@@ -363,6 +406,7 @@ impl CleanupService {
         let scan_service = self.scan_service.clone();
         let scan_store = self.scan_store.clone();
         let cancellations = self.scan_cancellations.clone();
+        let record_growth = self.growth_recorder();
         self.run_scan_session(move || {
             let claimed = scan_store.claim(&request, unix_timestamp())?;
             let active = ActiveScanLease::new(scan_store.clone(), claimed.lease);
@@ -373,6 +417,7 @@ impl CleanupService {
             } else {
                 Vec::new()
             };
+            let requested = checkpoint.request.categories.clone();
             let mut pass_request = checkpoint.request.clone();
             pass_request.categories = Some(categories);
             let result = Self::run_scan_pass(
@@ -391,7 +436,7 @@ impl CleanupService {
             checkpoint.remaining_categories = remaining;
             let next = (!result.cancelled && !checkpoint.remaining_categories.is_empty())
                 .then_some(checkpoint);
-            active.finish(if result.cancelled {
+            let published = active.finish(if result.cancelled {
                 scan_store.publish_stopped(
                     claimed.lease,
                     merged,
@@ -399,7 +444,9 @@ impl CleanupService {
                 )
             } else {
                 scan_store.publish(claimed.lease, merged, next)
-            })
+            });
+            record_growth(&published, requested.as_deref());
+            published
         })
         .await
     }

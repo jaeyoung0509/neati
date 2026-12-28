@@ -308,6 +308,131 @@ pub async fn import_session_bundle(
     ports.session_desk.import(preview_id, remaps).await
 }
 
+/// Copies the chosen sessions into neati's own folder. The tools' files stay
+/// as they are (#588).
+#[tauri::command]
+#[specta::specta]
+pub async fn keep_agent_sessions(
+    keys: Vec<String>,
+    ports: State<'_, crate::composition::ApplicationPorts>,
+) -> Result<crate::models::SessionKeepOutcome, String> {
+    ports.session_desk.keep(keys).await
+}
+
+/// Verifies a kept copy and holds it for the ordinary import.
+#[tauri::command]
+#[specta::specta]
+pub async fn open_kept_session(
+    id: String,
+    ports: State<'_, crate::composition::ApplicationPorts>,
+) -> Result<crate::models::SessionBundlePreview, String> {
+    ports.session_desk.open_kept(&id).await
+}
+
+/// Checks one named conversation and holds it for one confirmed deletion.
+#[tauri::command]
+#[specta::specta]
+pub async fn prepare_agent_session_delete(
+    key: String,
+    ports: State<'_, crate::composition::ApplicationPorts>,
+) -> Result<crate::models::SessionDeletePreview, String> {
+    ports.session_desk.prepare_delete(key).await
+}
+
+/// Permanently deletes exactly the held conversation, once.
+#[tauri::command]
+#[specta::specta]
+pub async fn delete_agent_session(
+    preview_id: uuid::Uuid,
+    ports: State<'_, crate::composition::ApplicationPorts>,
+) -> Result<crate::models::SessionDeleteOutcome, String> {
+    ports.session_desk.delete(preview_id).await
+}
+
+/// Processes that ended agent sessions left running (#593).
+#[tauri::command]
+#[specta::specta]
+pub async fn list_agent_leftovers(
+    ports: State<'_, crate::composition::ApplicationPorts>,
+) -> Result<Vec<crate::models::AgentLeftover>, String> {
+    Ok(ports
+        .leftovers
+        .list()
+        .await?
+        .into_iter()
+        .map(Into::into)
+        .collect())
+}
+
+/// Asks exactly the confirmed leftovers to exit. Takes ids, never a PID.
+#[tauri::command]
+#[specta::specta]
+pub async fn stop_agent_leftovers(
+    ids: Vec<String>,
+    ports: State<'_, crate::composition::ApplicationPorts>,
+) -> Result<Vec<crate::models::AgentLeftoverStop>, String> {
+    Ok(ports
+        .leftovers
+        .stop(ids)
+        .await?
+        .into_iter()
+        .map(Into::into)
+        .collect())
+}
+
+/// Everything around one worktree, held for one confirmed finish (#591).
+#[tauri::command]
+#[specta::specta]
+pub async fn review_task_finish(
+    scan_id: String,
+    worktree_id: String,
+    ports: State<'_, crate::composition::ApplicationPorts>,
+) -> Result<crate::models::TaskFinishPreview, String> {
+    ports.finish.review(&scan_id, &worktree_id).await
+}
+
+/// Does what the person left checked, for exactly the reviewed units, once.
+#[tauri::command]
+#[specta::specta]
+pub async fn finish_task(
+    preview_id: uuid::Uuid,
+    choice: crate::models::TaskFinishChoice,
+    ports: State<'_, crate::composition::ApplicationPorts>,
+) -> Result<crate::models::TaskFinishOutcome, String> {
+    ports.finish.finish(preview_id, choice).await
+}
+
+/// Opens Claude Code or Codex in Terminal as one of the person's accounts
+/// (#590). The window names an account by its id, never by a path.
+#[tauri::command]
+#[specta::specta]
+pub async fn open_ai_account(
+    provider: crate::models::ProviderId,
+    account_id: Option<String>,
+    ports: State<'_, crate::composition::ApplicationPorts>,
+) -> Result<(), String> {
+    let accounts = ports.accounts.clone();
+    crate::blocking::run_blocking(
+        move || accounts.open(provider, account_id.as_deref()),
+        "Account launch worker panicked",
+    )
+    .await
+}
+
+/// The command that starts the same account in a shell the person has open.
+#[tauri::command]
+#[specta::specta]
+pub async fn ai_account_command(
+    provider: crate::models::ProviderId,
+    account_id: Option<String>,
+    ports: State<'_, crate::composition::ApplicationPorts>,
+) -> Result<String, String> {
+    Ok(ports
+        .accounts
+        .command(provider, account_id.as_deref())?
+        .shell_text())
+}
+
 /// Stops the running session inventory, export or import.
 #[tauri::command]
 #[specta::specta]

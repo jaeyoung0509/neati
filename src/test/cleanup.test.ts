@@ -667,7 +667,7 @@ describe('cleanup disposition authority & byte semantics', () => {
       disposition: {
         eligibility: 'reviewable',
         cleanable_bytes: null,
-        reason: 'Observed store size; the package manager decides which unused entries it can prune',
+        reason: 'The package manager decides how much of this it can clear',
       },
     });
 
@@ -892,10 +892,10 @@ it('partitions retained bytes once without interpreting localized reasons', () =
   ];
   const groups = retainedByteGroups(rows);
   expect(groups).toEqual([
-    { kind: 'managed', label: 'Managed by the owner', bytes: 50 },
-    { kind: 'recent', label: 'Kept by age policy', bytes: 30 },
-    { kind: 'unavailable', label: 'Could not verify', bytes: 20 },
-    { kind: 'protected', label: 'Protected or recent entries', bytes: 40 },
+    { kind: 'managed', label: 'Another tool looks after it', bytes: 50 },
+    { kind: 'recent', label: 'Used recently', bytes: 30 },
+    { kind: 'unavailable', label: 'Could not be checked', bytes: 20 },
+    { kind: 'protected', label: 'Protected, or used recently', bytes: 40 },
   ]);
   expect(groups.reduce((sum, group) => sum + group.bytes, 0) + rows.reduce((sum, row) => sum + cleanableBytes(row), 0)).toBe(200);
 });
@@ -919,7 +919,7 @@ it('routes retained owners from backend facts without treating app presence as p
 
 it('keeps the 1.5 MB ready / 1.3 GB busy / 5.9 MB review regression consistent through outcomes', () => {
   const ready = item({ id: 'ready', size: { logical: 1_500_000, allocated: 1_500_000 } });
-  const busy = item({ id: 'busy', owner_running: true, size: { logical: 1_300_000_000, allocated: 1_300_000_000 }, disposition: { eligibility: 'reviewable', cleanable_bytes: 1_300_000_000, reason: 'Requires idle owner' } });
+  const busy = item({ id: 'busy', owner_running: true, size: { logical: 1_300_000_000, allocated: 1_300_000_000 }, disposition: { eligibility: 'reviewable', cleanable_bytes: 1_300_000_000, reason: 'Its app is open' } });
   const review = item({ id: 'review', size: { logical: 5_900_000, allocated: 5_900_000 }, disposition: { eligibility: 'reviewable', cleanable_bytes: 5_900_000, reason: 'Review' } });
   const rows = [ready, busy, review];
   expect(cleanupAvailability(rows)).toEqual({ ready: 1_500_000, running: 1_300_000_000, review: 5_900_000 });

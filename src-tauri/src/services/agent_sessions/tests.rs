@@ -25,7 +25,8 @@ fn environment(home: &Path) -> Arc<PlatformEnvironment> {
 }
 
 fn home_with_session(secret: bool) -> tempfile::TempDir {
-    let home = tempfile::tempdir().unwrap();
+    // macOS states its temporary folder through a link, which removal refuses.
+    let home = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
     let folder = home.path().join(".claude/projects/-work-app");
     std::fs::create_dir_all(&folder).unwrap();
     let extra = if secret {
@@ -69,7 +70,11 @@ fn desk(home: &Path) -> (SessionDesk, Arc<FakePicker>) {
         bundle: Mutex::new(None),
     });
     let library: Arc<dyn SessionLibrary> = Arc::new(AgentSessionLibrary::new(environment(home)));
-    (SessionDesk::new(library, picker.clone()), picker)
+    let care = Arc::new(care(home, Vec::new()));
+    (
+        SessionDesk::new(library, care.clone(), care, picker.clone()),
+        picker,
+    )
 }
 
 fn session(key: &str, id: &str) -> DiscoveredSession {
@@ -87,6 +92,7 @@ fn session(key: &str, id: &str) -> DiscoveredSession {
         started_at: None,
         last_activity_at: None,
         dates_from_records: false,
+        modified: None,
         archived: false,
         issue: None,
         claude_folder: None,
@@ -118,7 +124,7 @@ fn references_resolve_by_key_or_unique_id_and_refuse_otherwise() {
         .contains("more than one"));
     assert!(resolve_selection(&sessions, &only(&["k1", "nope"]))
         .unwrap_err()
-        .contains("Nothing was exported"));
+        .contains("Nothing was changed"));
     assert!(resolve_selection(&sessions, &only(&[])).is_err());
     assert_eq!(
         resolve_selection(&sessions, &SessionSelection::All)
@@ -221,4 +227,385 @@ fn the_window_export_needs_confirmation_for_findings_and_survives_a_closed_dialo
         Some("/work/new".to_string())
     );
     assert!(tauri::async_runtime::block_on(importer.prepare_export(vec![])).is_err());
+}
+
+// ---------------------------------------------------------------------------
+// Keeping and deleting a conversation (#588).
+
+use super::care::{RemovalAdapters, SessionCareService};
+use super::ports::{DeleteSession, KeepSessions};
+use crate::agent_leftovers::rule::SessionMarks;
+use crate::agent_leftovers::{ObservedProcess, ProcessTable};
+use crate::agent_sessions::retention::{retention, RetentionSources};
+use crate::models::{KeptCopyState, SessionRetentionSource};
+use neati_platform::open_files::OpenFileState;
+
+struct StatedProcesses(Vec<ObservedProcess>);
+
+impl ProcessTable for StatedProcesses {
+    fn observe(&self) -> Result<Vec<ObservedProcess>, String> {
+        Ok(self.0.clone())
+    }
+    fn request_stop(&self, _: u32) -> Result<(), String> {
+        panic!("deleting a conversation never stops a process")
+    }
+    fn pause(&self, _: std::time::Duration) {}
+    fn own_pid(&self) -> u32 {
+        1
+    }
+}
+
+fn an_hour_later() -> u64 {
+    neati_platform::unix_timestamp() + 3_600
+}
+
+fn care_with(
+    home: &Path,
+    processes: Vec<ObservedProcess>,
+    use_state: OpenFileState,
+) -> SessionCareService {
+    SessionCareService::new(
+        environment(home),
+        RemovalAdapters {
+            processes: Arc::new(StatedProcesses(processes)),
+            use_probe: Arc::new(move |paths| vec![use_state; paths.len()]),
+            backend: Arc::new(neati_platform::NativeRemovalBackend),
+        },
+    )
+    .with_clock(an_hour_later)
+}
+
+fn care(home: &Path, processes: Vec<ObservedProcess>) -> SessionCareService {
+    care_with(home, processes, OpenFileState::Idle)
+}
+
+fn agent(working_directory: Option<&str>) -> ObservedProcess {
+    ObservedProcess {
+        pid: 40,
+        parent: Some(1),
+        own_user: true,
+        started_at: 1,
+        name: "claude".into(),
+        executable: Some("/opt/claude".into()),
+        working_directory: working_directory.map(PathBuf::from),
+        has_terminal: Some(true),
+        memory_bytes: 1,
+        is_agent: true,
+        is_claude: true,
+        marks: SessionMarks::default(),
+        runs: None,
+    }
+}
+
+fn project_folder(home: &Path) -> PathBuf {
+    home.join(".claude/projects/-work-app")
+}
+
+fn main_file(home: &Path) -> PathBuf {
+    project_folder(home).join(format!("{ID}.jsonl"))
+}
+
+fn only_key(desk: &SessionDesk) -> String {
+    tauri::async_runtime::block_on(desk.inventory())
+        .unwrap()
+        .projects[0]
+        .sessions[0]
+        .key
+        .clone()
+}
+
+#[test]
+fn a_kept_copy_outlives_the_session_and_brings_it_back() {
+    let home = home_with_session(true);
+    let (desk, _) = desk(home.path());
+    let key = only_key(&desk);
+    let original = std::fs::read(main_file(home.path())).unwrap();
+
+    let first = tauri::async_runtime::block_on(desk.keep(vec![key.clone()])).unwrap();
+    assert_eq!((first.kept, first.already_kept), (1, 0));
+    assert!(first.failed.is_empty());
+    let again = tauri::async_runtime::block_on(desk.keep(vec![key])).unwrap();
+    assert_eq!((again.kept, again.already_kept), (0, 1));
+    assert_eq!(std::fs::read(main_file(home.path())).unwrap(), original);
+
+    let inventory = tauri::async_runtime::block_on(desk.inventory()).unwrap();
+    assert_eq!(
+        inventory.projects[0].sessions[0].kept,
+        Some(KeptCopyState::Current)
+    );
+    assert_eq!(inventory.kept_copies.len(), 1);
+    assert!(inventory.kept_copies[0].original_present);
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let copy = care(home.path(), vec![])
+            .copy_path(&inventory.kept_copies[0].id)
+            .unwrap();
+        let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(&copy), 0o600);
+        assert_eq!(mode(copy.parent().unwrap()), 0o700);
+    }
+
+    // The tool deletes its own file; the copy still lists and restores it.
+    std::fs::remove_file(main_file(home.path())).unwrap();
+    let gone = tauri::async_runtime::block_on(desk.inventory()).unwrap();
+    assert!(gone.projects.is_empty());
+    let copy = &gone.kept_copies[0];
+    assert!(!copy.original_present);
+    let review = tauri::async_runtime::block_on(desk.open_kept(&copy.id)).unwrap();
+    tauri::async_runtime::block_on(desk.import(review.id, vec![])).unwrap();
+    assert_eq!(std::fs::read(main_file(home.path())).unwrap(), original);
+}
+
+#[test]
+fn a_copy_that_was_never_read_back_is_written_again() {
+    let home = home_with_session(true);
+    let (desk, _) = desk(home.path());
+    let key = only_key(&desk);
+    tauri::async_runtime::block_on(desk.keep(vec![key.clone()])).unwrap();
+    let id = tauri::async_runtime::block_on(desk.inventory())
+        .unwrap()
+        .kept_copies[0]
+        .id
+        .clone();
+    let copy = care(home.path(), vec![]).copy_path(&id).unwrap();
+    let whole = std::fs::read(&copy).unwrap();
+    let index = copy.with_file_name("index.json");
+
+    // Cut off before it was listed: the broken file must not pass as a copy.
+    std::fs::write(&copy, &whole[..whole.len() / 2]).unwrap();
+    std::fs::remove_file(&index).unwrap();
+    let again = tauri::async_runtime::block_on(desk.keep(vec![key.clone()])).unwrap();
+    assert_eq!((again.kept, again.already_kept), (1, 0));
+    tauri::async_runtime::block_on(desk.open_kept(&id)).unwrap();
+    let mut left: Vec<_> = std::fs::read_dir(copy.parent().unwrap())
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
+    left.sort();
+    assert_eq!(left, [id.clone(), "index.json".to_string()]);
+
+    // Whole but unlisted: it is listed, not written twice.
+    std::fs::remove_file(&index).unwrap();
+    let listed = tauri::async_runtime::block_on(desk.keep(vec![key])).unwrap();
+    assert_eq!((listed.kept, listed.already_kept), (0, 1));
+}
+
+#[test]
+fn a_session_that_went_on_has_an_older_copy_and_keeps_both() {
+    let home = home_with_session(false);
+    let (desk, _) = desk(home.path());
+    let key = only_key(&desk);
+    tauri::async_runtime::block_on(desk.keep(vec![key.clone()])).unwrap();
+    let file = std::fs::File::options()
+        .append(true)
+        .open(main_file(home.path()))
+        .unwrap();
+    file.set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(120))
+        .unwrap();
+    let state = || {
+        tauri::async_runtime::block_on(desk.inventory())
+            .unwrap()
+            .projects[0]
+            .sessions[0]
+            .kept
+    };
+    assert_eq!(state(), Some(KeptCopyState::Older));
+    tauri::async_runtime::block_on(desk.keep(vec![key])).unwrap();
+    assert_eq!(state(), Some(KeptCopyState::Current));
+    let copies = tauri::async_runtime::block_on(desk.inventory())
+        .unwrap()
+        .kept_copies;
+    assert_eq!(copies.len(), 2);
+}
+
+#[test]
+fn a_copy_is_reached_by_its_name_in_neatis_folder_only() {
+    let home = home_with_session(false);
+    let service = care(home.path(), vec![]);
+    for id in [
+        "",
+        "../settings.json",
+        "/etc/passwd.neati-sessions",
+        ".hidden.neati-sessions",
+        "claude-0-0.neati-sessions",
+    ] {
+        assert!(service.copy_path(id).is_err(), "{id}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_linked_folder_receives_no_copy() {
+    let home = home_with_session(false);
+    let elsewhere = tempfile::tempdir().unwrap();
+    let own = crate::settings_store::config_dir(&environment(home.path())).unwrap();
+    std::fs::create_dir_all(&own).unwrap();
+    std::os::unix::fs::symlink(elsewhere.path(), own.join("kept-sessions")).unwrap();
+    let (desk, _) = desk(home.path());
+    let key = only_key(&desk);
+    let outcome = tauri::async_runtime::block_on(desk.keep(vec![key])).unwrap();
+    assert_eq!((outcome.kept, outcome.failed.len()), (0, 1));
+    assert_eq!(std::fs::read_dir(elsewhere.path()).unwrap().count(), 0);
+}
+
+#[cfg(unix)]
+#[test]
+fn deleting_removes_exactly_the_named_conversation_once() {
+    let home = home_with_session(false);
+    let side = project_folder(home.path()).join(ID).join("subagents");
+    std::fs::create_dir_all(&side).unwrap();
+    std::fs::write(side.join("agent-1.jsonl"), "{}\n").unwrap();
+    let neighbour = project_folder(home.path()).join("neighbour.jsonl");
+    std::fs::write(&neighbour, "{}\n").unwrap();
+    // An agent in another project does not hold this conversation.
+    let service = Arc::new(care(home.path(), vec![agent(Some("/work/other"))]));
+    let picker = Arc::new(FakePicker {
+        destination: Mutex::new(None),
+        bundle: Mutex::new(None),
+    });
+    let desk = SessionDesk::new(
+        Arc::new(AgentSessionLibrary::new(environment(home.path()))),
+        service.clone(),
+        service,
+        picker,
+    );
+    let preview = tauri::async_runtime::block_on(desk.prepare_delete(ID.to_string())).unwrap();
+    assert_eq!(preview.files, 2);
+    assert_eq!(preview.title.as_deref(), Some("hello"));
+    assert_eq!(preview.kept, None);
+    let outcome = tauri::async_runtime::block_on(desk.delete(preview.id)).unwrap();
+    assert_eq!(outcome.files, 2);
+    assert!(!main_file(home.path()).exists());
+    assert!(!project_folder(home.path()).join(ID).exists());
+    assert!(neighbour.exists());
+    assert!(tauri::async_runtime::block_on(desk.delete(preview.id)).is_err());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_conversation_that_may_be_in_use_is_not_deleted() {
+    let home = home_with_session(false);
+    let refused = |service: SessionCareService| {
+        let message = tauri::async_runtime::block_on(service.approve(ID.to_string())).unwrap_err();
+        assert!(main_file(home.path()).exists());
+        message
+    };
+    for folder in [
+        Some("/work/app"),
+        Some("/work/app/src"),
+        Some("/work"),
+        None,
+    ] {
+        assert!(refused(care(home.path(), vec![agent(folder)])).contains("may be working"));
+    }
+    for state in [OpenFileState::InUse, OpenFileState::Unknown] {
+        assert!(refused(care_with(home.path(), vec![], state)).contains("open"));
+    }
+    let just_written = care(home.path(), vec![]).with_clock(neati_platform::unix_timestamp);
+    assert!(refused(just_written).contains("last few minutes"));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_conversation_that_changed_after_the_question_is_not_deleted() {
+    let change_main = |home: &Path| {
+        let text = std::fs::read_to_string(main_file(home)).unwrap();
+        std::fs::write(main_file(home), format!("{text}{{}}\n")).unwrap();
+    };
+    let replace_main = |home: &Path| {
+        let text = std::fs::read(main_file(home)).unwrap();
+        std::fs::remove_file(main_file(home)).unwrap();
+        std::fs::write(home.join("other"), &text).unwrap();
+        std::os::unix::fs::symlink(home.join("other"), main_file(home)).unwrap();
+    };
+    let add_side_file = |home: &Path| {
+        let side = project_folder(home).join(ID);
+        std::fs::create_dir_all(&side).unwrap();
+        std::fs::write(side.join("new.txt"), "x").unwrap();
+    };
+    let changes: [&dyn Fn(&Path); 3] = [&change_main, &replace_main, &add_side_file];
+    for change in changes {
+        let home = home_with_session(false);
+        let service = care(home.path(), vec![]);
+        let (approved, _) =
+            tauri::async_runtime::block_on(service.approve(ID.to_string())).unwrap();
+        change(home.path());
+        assert!(tauri::async_runtime::block_on(service.delete(approved)).is_err());
+        assert!(std::fs::symlink_metadata(main_file(home.path())).is_ok());
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_in_the_side_folder_refuses_the_deletion() {
+    let home = home_with_session(false);
+    let side = project_folder(home.path()).join(ID);
+    std::fs::create_dir_all(&side).unwrap();
+    let outside = home.path().join("outside.txt");
+    std::fs::write(&outside, "keep").unwrap();
+    std::os::unix::fs::symlink(&outside, side.join("link.txt")).unwrap();
+    let service = care(home.path(), vec![]);
+    let message = tauri::async_runtime::block_on(service.approve(ID.to_string())).unwrap_err();
+    assert!(message.contains("left alone"));
+    assert_eq!(std::fs::read(&outside).unwrap(), b"keep");
+}
+
+#[test]
+fn retention_comes_from_the_setting_that_decides_and_never_from_a_guess() {
+    let folder = tempfile::tempdir().unwrap();
+    let settings = folder.path().join("settings.json");
+    let managed = folder.path().join("managed");
+    std::fs::create_dir_all(managed.join("managed-settings.d")).unwrap();
+    let sources = RetentionSources {
+        claude_settings: Some(settings.clone()),
+        managed_folder: Some(managed.clone()),
+    };
+    let claude = || {
+        let policy = retention(AgentSessionTool::Claude, &sources);
+        (policy.days, policy.source)
+    };
+    assert_eq!(claude(), (Some(30), SessionRetentionSource::Default));
+    std::fs::write(&settings, r#"{"env":{"A":"b"},"cleanupPeriodDays":90}"#).unwrap();
+    assert_eq!(claude(), (Some(90), SessionRetentionSource::Settings));
+    for unreadable in [
+        r#"{"cleanupPeriodDays":0}"#,
+        r#"{"cleanupPeriodDays":"7"}"#,
+        "{",
+    ] {
+        std::fs::write(&settings, unreadable).unwrap();
+        assert_eq!(claude(), (None, SessionRetentionSource::Unreadable));
+    }
+    std::fs::write(
+        managed.join("managed-settings.json"),
+        r#"{"cleanupPeriodDays":14}"#,
+    )
+    .unwrap();
+    assert_eq!(claude(), (Some(14), SessionRetentionSource::Managed));
+    std::fs::write(
+        managed.join("managed-settings.d/10.json"),
+        r#"{"cleanupPeriodDays":5}"#,
+    )
+    .unwrap();
+    assert_eq!(claude(), (Some(5), SessionRetentionSource::Managed));
+    assert_eq!(
+        retention(AgentSessionTool::Codex, &sources).source,
+        SessionRetentionSource::NotDocumented
+    );
+
+    let home = home_with_session(false);
+    let library =
+        AgentSessionLibrary::new(environment(home.path())).with_retention_sources(sources);
+    let inventory =
+        tauri::async_runtime::block_on(library.inventory(SessionCancel::new())).unwrap();
+    let session = &inventory.projects[0].sessions[0];
+    let written = std::fs::metadata(main_file(home.path()))
+        .unwrap()
+        .modified()
+        .unwrap()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    assert_eq!(session.deleted_after, Some(written + 5 * 86_400));
 }

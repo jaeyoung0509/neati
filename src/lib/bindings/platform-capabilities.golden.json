@@ -32,6 +32,10 @@
       "reason": "This platform is not supported by the desktop application.",
       "status": "unavailable"
     },
+    "file_share": {
+      "reason": "This platform is not supported by the desktop application.",
+      "status": "unavailable"
+    },
     "installed_apps": {
       "reason": "This platform is not supported by the desktop application.",
       "status": "unavailable"
@@ -91,6 +95,9 @@
     "docker": {
       "status": "available"
     },
+    "file_share": {
+      "status": "available"
+    },
     "installed_apps": {
       "status": "available"
     },
@@ -147,6 +154,10 @@
       "status": "unavailable"
     },
     "docker": {
+      "reason": "This platform is not supported by the desktop application.",
+      "status": "unavailable"
+    },
+    "file_share": {
       "reason": "This platform is not supported by the desktop application.",
       "status": "unavailable"
     },
@@ -209,6 +220,10 @@
     },
     "docker": {
       "status": "available"
+    },
+    "file_share": {
+      "reason": "neati can share files only from macOS so far.",
+      "status": "unavailable"
     },
     "installed_apps": {
       "reason": "neati does not implement Windows application inventory yet; registry uninstall keys exist but are not read.",

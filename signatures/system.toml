@@ -22,7 +22,10 @@ owner = "Chromium browsers"
 provider = "Chromium component updater"
 artifact_kind = "download_cache"
 consequence = "Downloaded component update archives are permanently removed; a browser may download them again when an update needs them."
-description = "The complete metadata-coupled component_crx_cache store for each supported browser. Installed components, extensions, browser models, credentials, and profile databases stay outside the unit; active or unknown browser process state blocks it."
+# Contract: The complete metadata-coupled component_crx_cache store for each supported browser.
+# Installed components, extensions, browser models, credentials, and profile databases stay
+# outside the unit; active or unknown browser process state blocks it.
+description = "Browser parts that are already installed. The browser downloads new ones itself."
 
 [[signatures]]
 id = "system.chromium.offline_cache_storage"
@@ -45,7 +48,10 @@ fail_if_running = [
 owner = "Chromium browsers"
 provider = "Chromium CacheStorage"
 consequence = "Offline website assets are permanently removed and may need a network connection to download again. Cookies, passwords, history, local storage, IndexedDB, sessions, and Service Worker registrations stay intact."
-description = "Each depth-two CacheStorage directory is a separate reviewed removal unit. Origin indexes, neighboring profile databases and Service Worker registrations remain intact; macOS checks whether each selected unit is in use, while Windows requires the browser to be stopped."
+# Contract: Each depth-two CacheStorage directory is a separate reviewed removal unit. Origin
+# indexes, neighboring profile databases and Service Worker registrations remain intact; macOS
+# checks whether each selected unit is in use, while Windows requires the browser to be stopped.
+description = "Pages websites saved for offline use. They load from the internet again."
 
 [[signatures]]
 id = "system.chromium.additional_renderer_caches"
@@ -66,7 +72,13 @@ owner = "Chromium browsers"
 provider = "Chromium renderer cache"
 artifact_kind = "renderer_cache"
 consequence = "Exact HTTP, code and GPU cache units are permanently removed and are downloaded or rebuilt again. Profile data, offline websites, settings, credentials, extensions and models stay."
-description = "Bounded direct profiles for verified Arc 1.166.0 / ArcCore154, Chrome Beta/Dev/Canary and the source-verified Chrome DevTools MCP1.10.1 default/CLI channel roots. Arc needs its exact bundle metadata in platform-stated application roots. Every unit retains fresh exact handles and full entry/runtime identity at plan, execution and final mutation; unknown/custom roots, databases, credentials, configuration, models and executables are refused. Persistent or temporary whole automation profiles are never targets."
+# Contract: Bounded direct profiles for verified Arc 1.166.0 / ArcCore154, Chrome Beta/Dev/Canary
+# and the source-verified Chrome DevTools MCP1.10.1 default/CLI channel roots. Arc needs its exact
+# bundle metadata in platform-stated application roots. Every unit retains fresh exact handles and
+# full entry/runtime identity at plan, execution and final mutation; unknown/custom roots,
+# databases, credentials, configuration, models and executables are refused. Persistent or
+# temporary whole automation profiles are never targets.
+description = "Pages and compiled code from Arc and test browsers. They are made again."
 
 [[signatures]]
 id = "system.developer_temp"
@@ -109,7 +121,10 @@ include_prefixes = [
     "vite-"
 ]
 min_age_days = 3
-description = "Developer-tool temporary artifacts observed by prefix and age. These hints do not prove ownership or recoverability, so they remain advisory until a dedicated cleaner owns the exact unit."
+# Contract: Developer-tool temporary artifacts observed by prefix and age. These hints do not
+# prove ownership or recoverability, so they remain advisory until a dedicated cleaner owns the
+# exact unit.
+description = "Files developer tools left in the temporary folder. Look at them under Temporary."
 
 [[signatures]]
 id = "system.intensive.user_app_caches"
@@ -155,7 +170,10 @@ exclusions = [
 ]
 intensive_only = false
 discovery = "always"
-description = "Regenerable Apple and third-party cache payloads, including recently created files. Running owners, credentials, settings, databases and compiled model stores remain protected. Dedicated browser, Help, Xcode and package-manager entries retain their own scope."
+# Contract: Regenerable Apple and third-party cache payloads, including recently created files.
+# Running owners, credentials, settings, databases and compiled model stores remain protected.
+# Dedicated browser, Help, Xcode and package-manager entries retain their own scope.
+description = "Files the app makes or downloads again."
 consequence = "Applications may download resources or rebuild caches on next use."
 
 [[signatures]]
@@ -173,7 +191,9 @@ fail_if_running = ["Google Chrome", "Google Chrome Helper", "Google Chrome Helpe
 owner = "Google Chrome"
 artifact_kind = "renderer_cache"
 consequence = "Chrome downloads cached pages and resources again when needed."
-description = "A named Chrome profile HTTP cache. Profile settings, cookies, Service Worker data, and the neighboring Storage directory stay intact."
+# Contract: A named Chrome profile HTTP cache. Profile settings, cookies, Service Worker data, and
+# the neighboring Storage directory stay intact.
+description = "Pages and images Chrome downloads again. History, passwords and sign-ins stay."
 
 [[signatures]]
 id = "system.chrome.code_cache"
@@ -191,7 +211,9 @@ fail_if_running = ["Google Chrome", "Google Chrome Helper", "Google Chrome Helpe
 owner = "Google Chrome"
 artifact_kind = "renderer_cache"
 consequence = "Chrome recompiles cached code after the next launch."
-description = "A named Chrome profile code cache. Profile settings, cookies, Service Worker data, and the neighboring Storage directory stay intact."
+# Contract: A named Chrome profile code cache. Profile settings, cookies, Service Worker data, and
+# the neighboring Storage directory stay intact.
+description = "Compiled page code Chrome makes again. History, passwords and sign-ins stay."
 
 [[signatures]]
 id = "system.chrome.gpu_cache"
@@ -211,7 +233,9 @@ owner = "Google Chrome"
 artifact_kind = "compiled_kernel"
 fail_if_running = ["Google Chrome", "Google Chrome Helper", "Google Chrome Helper (GPU)", "Google Chrome Helper (Renderer)", "Google Chrome Helper (Plugin)", "Google Chrome Helper (Utility)"]
 consequence = "Selected caches are permanently removed. Chrome recompiles GPU shaders on next launch; initial rendering may be slower."
-description = "Named GPU cache subtrees only, while Chrome is closed. Cookies, passwords, history, extensions, models and offline Service Worker data remain outside this scope."
+# Contract: Named GPU cache subtrees only, while Chrome is closed. Cookies, passwords, history,
+# extensions, models and offline Service Worker data remain outside this scope.
+description = "Compiled graphics Chrome makes again. History, passwords and sign-ins stay."
 
 [[signatures]]
 id = "system.brave.gpu_cache"
@@ -231,7 +255,9 @@ owner = "Brave Browser"
 artifact_kind = "compiled_kernel"
 fail_if_running = ["Brave Browser", "Brave Browser Helper", "Brave Browser Helper (GPU)", "Brave Browser Helper (Renderer)", "Brave Browser Helper (Plugin)", "Brave Browser Helper (Utility)"]
 consequence = "Selected caches are permanently removed. Brave recompiles GPU shaders on next launch; initial rendering may be slower."
-description = "Named GPU cache subtrees only, while Brave is closed. Cookies, passwords, history, extensions, models and offline Service Worker data remain outside this scope."
+# Contract: Named GPU cache subtrees only, while Brave is closed. Cookies, passwords, history,
+# extensions, models and offline Service Worker data remain outside this scope.
+description = "Compiled graphics Brave makes again. History, passwords and sign-ins stay."
 
 [[signatures]]
 id = "system.cloudkit.cache"
@@ -245,7 +271,9 @@ paths = ["~/Library/Caches/CloudKit"]
 owner = "Apple CloudKit"
 provider = "Apple CloudKit"
 artifact_kind = "temporary"
-description = "Apple CloudKit service state is inventoried for reference; neati does not remove this service-owned store."
+# Contract: Apple CloudKit service state is inventoried for reference; neati does not remove this
+# service-owned store.
+description = "What macOS keeps to sync iCloud. It looks after this itself."
 
 [[signatures]]
 id = "system.helpd.generated_cache"
@@ -261,7 +289,9 @@ fail_if_running = ["helpd"]
 owner = "Apple Help Viewer"
 artifact_kind = "renderer_cache"
 consequence = "macOS Help may regenerate its search and rendered-page cache when next opened."
-description = "Only the generated Help Viewer cache is reviewed. Help preferences, HSTS state, and cache indexes outside this subtree stay intact."
+# Contract: Only the generated Help Viewer cache is reviewed. Help preferences, HSTS state, and
+# cache indexes outside this subtree stay intact.
+description = "Help pages macOS makes again."
 
 [[signatures]]
 id = "system.helpd.page_cache"
@@ -277,7 +307,9 @@ fail_if_running = ["helpd"]
 owner = "Apple Help Viewer"
 artifact_kind = "renderer_cache"
 consequence = "macOS Help may regenerate cached pages when next opened."
-description = "Only Help Viewer's cached page data is reviewed. Help preferences, HSTS state, and neighboring indexes stay intact."
+# Contract: Only Help Viewer's cached page data is reviewed. Help preferences, HSTS state, and
+# neighboring indexes stay intact.
+description = "Help pages macOS downloads again."
 
 [[signatures]]
 id = "system.brave.code_cache"
@@ -301,7 +333,9 @@ fail_if_running = [
 ]
 artifact_kind = "renderer_cache"
 consequence = "Brave recompiles cached code after the next launch; first pages may load more slowly."
-description = "Only a verified profile Code Cache is removable. Cookies, history, offline content, and neighboring profile state stay outside this unit."
+# Contract: Only a verified profile Code Cache is removable. Cookies, history, offline content,
+# and neighboring profile state stay outside this unit.
+description = "Compiled page code Brave makes again. History, passwords and sign-ins stay."
 
 [[signatures]]
 id = "system.brave.http_cache"
@@ -324,7 +358,9 @@ fail_if_running = [
 ]
 artifact_kind = "renderer_cache"
 consequence = "Brave downloads cached pages and resources again when needed."
-description = "Only a verified profile HTTP cache is reviewed. Cookies, history, Service Worker data, and neighboring profile state stay outside this unit."
+# Contract: Only a verified profile HTTP cache is reviewed. Cookies, history, Service Worker data,
+# and neighboring profile state stay outside this unit.
+description = "Pages and images Brave downloads again. History, passwords and sign-ins stay."
 
 [[signatures]]
 id = "system.intensive.application_logs"
@@ -342,7 +378,9 @@ exclude_prefixes = [
 ]
 intensive_only = true
 discovery = "always"
-description = "Idle application log payloads, verified against owner processes and open files. Diagnostic and crash reports have their own retention policy."
+# Contract: Idle application log payloads, verified against owner processes and open files.
+# Diagnostic and crash reports have their own retention policy.
+description = "Logs no app is writing to."
 
 # ---------------------------------------------------------------------------
 # macOS: roots that belong to the system rather than to the profile, plus the
@@ -374,7 +412,11 @@ include_prefixes = [
     "com.apple.helpd",
     "com.apple.parsecd",
 ]
-description = "Entries of the per-user caches the system keeps outside the profile (`/var/folders/<xx>/<yyyy>/C`), which is the sibling of the temporary directory and not reachable through `~/Library/Caches`. Only cache namespaces whose owner is the system itself are eligible: the rest of the tree is inventoried by the broader entry below and stays unselected."
+# Contract: Entries of the per-user caches the system keeps outside the profile
+# (`/var/folders/<xx>/<yyyy>/C`), which is the sibling of the temporary directory and not
+# reachable through `~/Library/Caches`. Only cache namespaces whose owner is the system itself are
+# eligible: the rest of the tree is inventoried by the broader entry below and stays unselected.
+description = "Files macOS makes again for your account."
 
 [[signatures]]
 id = "system.intensive.darwin_user_cache_other"
@@ -398,7 +440,11 @@ exclude_prefixes = [
 ]
 intensive_only = true
 discovery = "always"
-description = "Entries of third-party cache namespaces under the system per-user cache directory that have been inactive for at least 7 days. Reported in a standard scan as discovered-but-out-of-scope, so a large cache tree is never silently absent from the totals. Opt-in because this root is also where short-lived system caches live."
+# Contract: Entries of third-party cache namespaces under the system per-user cache directory that
+# have been inactive for at least 7 days. Reported in a standard scan as discovered-but-out-of-
+# scope, so a large cache tree is never silently absent from the totals. Opt-in because this root
+# is also where short-lived system caches live.
+description = "Files other apps left here and have not used for seven days."
 
 [[signatures]]
 id = "system.app_support_cache_segments"
@@ -420,7 +466,10 @@ exclusions = [
     "~/Library/Application Support/Cursor/GPUCache",
     "~/Library/Application Support/Cursor/ShaderCache",
 ]
-description = "A narrowly named renderer, GPU, or shader cache subtree inside an application's data directory, including recently generated caches. Service Worker CacheStorage is excluded because it can hold offline application state. Cursor has a separate owner-verified cache contract."
+# Contract: A narrowly named renderer, GPU, or shader cache subtree inside an application's data
+# directory, including recently generated caches. Service Worker CacheStorage is excluded because
+# it can hold offline application state. Cursor has a separate owner-verified cache contract.
+description = "Compiled code and graphics the app makes again."
 
 [[signatures]]
 id = "system.app_support_partition_cache_segments"
@@ -435,7 +484,12 @@ paths = [
 ]
 unit = "named_subtree"
 min_age_days = 0
-description = "A narrowly named HTTP, code or GPU cache subtree inside a persistent session partition of an Electron application: the same caches its default session keeps one level up. The partition's cookies, Local Storage, IndexedDB and Service Worker storage stay outside this scope. Owner-specific entries such as Cursor's cover only default-session caches, so no partition is counted twice."
+# Contract: A narrowly named HTTP, code or GPU cache subtree inside a persistent session partition
+# of an Electron application: the same caches its default session keeps one level up. The
+# partition's cookies, Local Storage, IndexedDB and Service Worker storage stay outside this
+# scope. Owner-specific entries such as Cursor's cover only default-session caches, so no
+# partition is counted twice.
+description = "Pages and compiled code the app makes again. Sign-ins stay."
 
 [[signatures]]
 id = "system.saved_application_state"
@@ -446,7 +500,9 @@ risk = "manual"
 strategy = "manual"
 platforms = ["macos"]
 paths = ["~/Library/Saved Application State"]
-description = "Window and session restoration state reported for review. It is user-visible state rather than a reconstructible cache, so generic cleanup never removes it."
+# Contract: Window and session restoration state reported for review. It is user-visible state
+# rather than a reconstructible cache, so generic cleanup never removes it.
+description = "The windows your apps open again after a restart."
 
 [[signatures]]
 id = "system.xcode_device_support"
@@ -463,7 +519,10 @@ provider = "Xcode"
 artifact_kind = "build_artifact"
 consequence = "Xcode re-downloads the symbol set the next time the device is connected."
 fail_if_running = ["Xcode", "xcodebuild", "Simulator", "XCBBuildService"]
-description = "Per-OS-version iOS symbol dumps inactive for at least 30 days, while Xcode and Simulator are closed. The newest symbol set in the folder is kept for the device in hand; recent support sets stay intact."
+# Contract: Per-OS-version iOS symbol dumps inactive for at least 30 days, while Xcode and
+# Simulator are closed. The newest symbol set in the folder is kept for the device in hand; recent
+# support sets stay intact.
+description = "Debug files for old iOS versions. Xcode copies them again; the newest stays."
 
 [[signatures]]
 id = "system.xcode_watchos_device_support"
@@ -480,7 +539,10 @@ provider = "Xcode"
 artifact_kind = "build_artifact"
 consequence = "Xcode re-downloads the symbol set the next time the device is connected."
 fail_if_running = ["Xcode", "xcodebuild", "Simulator", "XCBBuildService"]
-description = "Per-OS-version watchOS symbol dumps inactive for at least 30 days, while Xcode and Simulator are closed. The newest symbol set in the folder is kept for the device in hand; recent support sets stay intact."
+# Contract: Per-OS-version watchOS symbol dumps inactive for at least 30 days, while Xcode and
+# Simulator are closed. The newest symbol set in the folder is kept for the device in hand; recent
+# support sets stay intact.
+description = "Debug files for old watchOS versions. Xcode copies them again; the newest stays."
 
 [[signatures]]
 id = "system.xcode_tvos_device_support"
@@ -497,7 +559,10 @@ provider = "Xcode"
 artifact_kind = "build_artifact"
 consequence = "Xcode re-downloads the symbol set the next time the device is connected."
 fail_if_running = ["Xcode", "xcodebuild", "Simulator", "XCBBuildService"]
-description = "Per-OS-version tvOS symbol dumps inactive for at least 30 days, while Xcode and Simulator are closed. The newest symbol set in the folder is kept for the device in hand; recent support sets stay intact."
+# Contract: Per-OS-version tvOS symbol dumps inactive for at least 30 days, while Xcode and
+# Simulator are closed. The newest symbol set in the folder is kept for the device in hand; recent
+# support sets stay intact.
+description = "Debug files for old tvOS versions. Xcode copies them again; the newest stays."
 
 [[signatures]]
 id = "system.xcode_visionos_device_support"
@@ -514,7 +579,10 @@ provider = "Xcode"
 artifact_kind = "build_artifact"
 consequence = "Xcode re-downloads the symbol set the next time the device is connected."
 fail_if_running = ["Xcode", "xcodebuild", "Simulator", "XCBBuildService"]
-description = "Per-OS-version visionOS symbol dumps inactive for at least 30 days, while Xcode and Simulator are closed. The newest symbol set in the folder is kept for the device in hand; recent support sets stay intact."
+# Contract: Per-OS-version visionOS symbol dumps inactive for at least 30 days, while Xcode and
+# Simulator are closed. The newest symbol set in the folder is kept for the device in hand; recent
+# support sets stay intact.
+description = "Debug files for old visionOS versions. Xcode copies them again; the newest stays."
 
 [[signatures]]
 id = "system.xcode_macos_device_support"
@@ -531,7 +599,10 @@ provider = "Xcode"
 artifact_kind = "build_artifact"
 consequence = "Xcode re-downloads the symbol set the next time the device is connected."
 fail_if_running = ["Xcode", "xcodebuild", "Simulator", "XCBBuildService"]
-description = "Per-OS-version macOS symbol dumps inactive for at least 30 days, while Xcode and Simulator are closed. The newest symbol set in the folder is kept for the device in hand; recent support sets stay intact."
+# Contract: Per-OS-version macOS symbol dumps inactive for at least 30 days, while Xcode and
+# Simulator are closed. The newest symbol set in the folder is kept for the device in hand; recent
+# support sets stay intact.
+description = "Debug files for old macOS versions. Xcode copies them again; the newest stays."
 
 [[signatures]]
 id = "system.intensive.containers_caches"
@@ -546,7 +617,10 @@ exclude_prefixes = ["CloudKit", "com.apple.CloudKit", "com.apple.Safari"]
 exclusions = ["CloudKit", "com.apple.CloudKit", "com.apple.Safari"]
 min_age_days = 0
 intensive_only = false
-description = "Regenerable container cache payloads are eligible immediately when their owner is idle. CloudKit sync state, Safari website data, structured state, locks and compiled models remain protected. Inaccessible locations are reported explicitly."
+# Contract: Regenerable container cache payloads are eligible immediately when their owner is
+# idle. CloudKit sync state, Safari website data, structured state, locks and compiled models
+# remain protected. Inaccessible locations are reported explicitly.
+description = "Files the app makes or downloads again."
 
 [[signatures]]
 id = "system.intensive.group_containers_caches"
@@ -561,7 +635,10 @@ exclude_prefixes = ["CloudKit", "com.apple.CloudKit", "com.apple.Safari"]
 exclusions = ["CloudKit", "com.apple.CloudKit", "com.apple.Safari"]
 min_age_days = 0
 intensive_only = false
-description = "Regenerable container cache payloads are eligible immediately when their owner is idle. CloudKit sync state, Safari website data, structured state, locks and compiled models remain protected. Inaccessible locations are reported explicitly."
+# Contract: Regenerable container cache payloads are eligible immediately when their owner is
+# idle. CloudKit sync state, Safari website data, structured state, locks and compiled models
+# remain protected. Inaccessible locations are reported explicitly.
+description = "Files a family of apps shares and makes again."
 
 [[signatures]]
 id = "system.advisory.macos_system_caches"
@@ -576,7 +653,10 @@ paths = [
     "/private/var/log/asl",
     "/private/var/log/DiagnosticMessages",
 ]
-description = "Locations that hold reclaimable bytes the generic cleaner does not remove: they are owned by the system, may need administrator rights, and some are maintained by their own tools. Reported so a scan can explain why its total differs from another cleaner's."
+# Contract: Locations that hold reclaimable bytes the generic cleaner does not remove: they are
+# owned by the system, may need administrator rights, and some are maintained by their own tools.
+# Reported so a scan can explain why its total differs from another cleaner's.
+description = "Files macOS keeps for itself. Some need an administrator to remove."
 
 [[signatures]]
 id = "system.advisory.device_backups"
@@ -587,7 +667,9 @@ risk = "manual"
 strategy = "manual"
 platforms = ["macos"]
 paths = ["~/Library/Application Support/MobileSync/Backup"]
-description = "Local backups of iOS and iPadOS devices. Restoring a device is the only way back from deleting one, so neati reports the space and never offers it for cleanup."
+# Contract: Local backups of iOS and iPadOS devices. Restoring a device is the only way back from
+# deleting one, so neati reports the space and never offers it for cleanup.
+description = "Backups of your iPhone and iPad. Delete one in Finder if you are sure."
 
 [[signatures]]
 id = "system.advisory.simulator_devices"
@@ -598,7 +680,10 @@ risk = "manual"
 strategy = "manual"
 platforms = ["macos"]
 paths = ["~/Library/Developer/CoreSimulator/Devices"]
-description = "Simulator device data. Simulators are created and removed through `xcrun simctl`, which also updates the runtime's own registry, so neati reports the space instead of deleting a device out from under it."
+# Contract: Simulator device data. Simulators are created and removed through `xcrun simctl`,
+# which also updates the runtime's own registry, so neati reports the space instead of deleting a
+# device out from under it.
+description = "Simulators and what is installed on them. Remove them in Xcode."
 
 # ---------------------------------------------------------------------------
 # Windows: the same rules, applied to the roots a Windows profile actually
@@ -620,7 +705,9 @@ paths = [
 ]
 unit = "named_subtree"
 min_age_days = 7
-description = "A narrowly named renderer, GPU, or shader cache subtree under the roaming profile. Service Worker CacheStorage is excluded because it can hold offline application state."
+# Contract: A narrowly named renderer, GPU, or shader cache subtree under the roaming profile.
+# Service Worker CacheStorage is excluded because it can hold offline application state.
+description = "Compiled code and graphics the app makes again."
 
 [[signatures]]
 id = "system.windows.temp_known"
@@ -662,7 +749,9 @@ include_prefixes = [
     "v8-compile-cache-",
     "vite-",
 ]
-description = "Developer-tool temporary artifacts observed by prefix and age. Prefixes do not prove ownership or recoverability, so these units remain advisory until a dedicated cleaner owns them."
+# Contract: Developer-tool temporary artifacts observed by prefix and age. Prefixes do not prove
+# ownership or recoverability, so these units remain advisory until a dedicated cleaner owns them.
+description = "Files developer tools left in the temporary folder."
 
 [[signatures]]
 id = "system.windows.temp_other"
@@ -675,7 +764,11 @@ platforms = ["windows"]
 paths = ["${TEMP}"]
 min_age_days = 14
 priority = 0
-description = "Any other entry in the per-user temporary directory whose contents have not changed for at least 14 days. Reported and never auto-selected: an installer extraction or an application's scratch directory is reclaimable, but only the user can say whether the application that owns it still needs it."
+# Contract: Any other entry in the per-user temporary directory whose contents have not changed
+# for at least 14 days. Reported and never auto-selected: an installer extraction or an
+# application's scratch directory is reclaimable, but only the user can say whether the
+# application that owns it still needs it.
+description = "A temporary file nothing has changed for 14 days."
 
 [[signatures]]
 id = "system.intensive.windows_user_caches"
@@ -690,7 +783,11 @@ unit = "named_subtree"
 min_age_days = 7
 intensive_only = true
 discovery = "always"
-description = "The disposable cache subtree an application keeps under its own LocalAppData directory. Discovered in either scope so the bytes are never invisible; eligible only after the user opts into the broader scan, and only when everything inside the subtree has been inactive for at least 7 days."
+# Contract: The disposable cache subtree an application keeps under its own LocalAppData
+# directory. Discovered in either scope so the bytes are never invisible; eligible only after the
+# user opts into the broader scan, and only when everything inside the subtree has been inactive
+# for at least 7 days.
+description = "Files the app makes again. Unused for seven days."
 
 [[signatures]]
 id = "system.intensive.windows_browser_caches"
@@ -711,7 +808,11 @@ unit = "named_subtree"
 min_age_days = 7
 intensive_only = true
 discovery = "always"
-description = "Chromium and Firefox transport/code caches, enumerated per profile while cookies, history, bookmarks, passwords, extensions, local storage, sessions, downloads, and Service Worker CacheStorage remain outside the cleanup scope. This Rebuild action is opt-in and only eligible when the exact cache subtree has been inactive for at least 7 days."
+# Contract: Chromium and Firefox transport/code caches, enumerated per profile while cookies,
+# history, bookmarks, passwords, extensions, local storage, sessions, downloads, and Service
+# Worker CacheStorage remain outside the cleanup scope. This Rebuild action is opt-in and only
+# eligible when the exact cache subtree has been inactive for at least 7 days.
+description = "Pages the browser downloads again. History, passwords and sign-ins stay."
 
 [[signatures]]
 id = "system.intensive.windows_packages"
@@ -725,7 +826,10 @@ paths = ["${LOCAL_APP_DATA}/Packages/*/{TempState,Temp}"]
 unit = "named_subtree"
 min_age_days = 7
 intensive_only = true
-description = "Temporary state written by packaged (MSIX/UWP) applications. Only `TempState` and `Temp` are in scope: `LocalState` and the rest of the package directory hold the application's own data and stay outside the cleanup boundary."
+# Contract: Temporary state written by packaged (MSIX/UWP) applications. Only `TempState` and
+# `Temp` are in scope: `LocalState` and the rest of the package directory hold the application's
+# own data and stay outside the cleanup boundary.
+description = "Temporary files of a Store app. Its own data stays."
 
 [[signatures]]
 id = "system.windows.user_caches"
@@ -740,7 +844,12 @@ paths = [
     "${LOCAL_APP_DATA}/Microsoft/Windows/INetCache",
 ]
 min_age_days = 7
-description = "Crash dumps and the per-user internet cache, entry by entry. These locations exist on every profile, are regenerated by the system, and are not part of any application's working state. The neighbouring WebCache store is deliberately not here: it holds a proprietary database of browsing artifacts rather than a regenerable file cache, and it is reported as an observation instead."
+# Contract: Crash dumps and the per-user internet cache, entry by entry. These locations exist on
+# every profile, are regenerated by the system, and are not part of any application's working
+# state. The neighbouring WebCache store is deliberately not here: it holds a proprietary database
+# of browsing artifacts rather than a regenerable file cache, and it is reported as an observation
+# instead.
+description = "Crash dumps and saved pages. Windows makes them again."
 
 [[signatures]]
 id = "system.windows.explorer_thumbnails"
@@ -754,7 +863,9 @@ paths = ["${LOCAL_APP_DATA}/Microsoft/Windows/Explorer"]
 unit = "child_namespace"
 min_age_days = 7
 include_prefixes = ["thumbcache_", "iconcache_"]
-description = "Explorer's thumbnail and icon caches, which Windows rebuilds on demand. Only the cache files are in scope: the Explorer directory also holds the shell's own state."
+# Contract: Explorer's thumbnail and icon caches, which Windows rebuilds on demand. Only the cache
+# files are in scope: the Explorer directory also holds the shell's own state.
+description = "Thumbnails and icons Explorer draws again."
 
 [[signatures]]
 id = "system.windows.recycle_bin"
@@ -767,7 +878,12 @@ provider_id = "windows.recycle_bin"
 provider = "Windows Shell"
 owner = "Windows Shell"
 platforms = ["windows"]
-description = "What has been moved to the Recycle Bin and still occupies disk space until it is permanently deleted. neati reads the size and empties the bin through the shell's own interface only: `$Recycle.Bin` is the shell's own bookkeeping, so it is never walked or deleted directly. Emptying cannot be undone, so the action is never pre-selected, and the consequence is stated before it runs."
+# Contract: What has been moved to the Recycle Bin and still occupies disk space until it is
+# permanently deleted. neati reads the size and empties the bin through the shell's own interface
+# only: `$Recycle.Bin` is the shell's own bookkeeping, so it is never walked or deleted directly.
+# Emptying cannot be undone, so the action is never pre-selected, and the consequence is stated
+# before it runs.
+description = "Files you put in the Recycle Bin. Emptying it cannot be undone."
 
 [[signatures]]
 id = "system.advisory.windows_store_state"
@@ -778,7 +894,9 @@ risk = "manual"
 strategy = "manual"
 platforms = ["windows"]
 paths = ["${LOCAL_APP_DATA}/Packages/*/LocalState"]
-description = "Application-owned state of packaged applications. It shares a directory tree with the disposable temp state, so neati reports it and never offers it for cleanup."
+# Contract: Application-owned state of packaged applications. It shares a directory tree with the
+# disposable temp state, so neati reports it and never offers it for cleanup.
+description = "Data that Store apps keep for you."
 
 [[signatures]]
 id = "system.advisory.windows_web_cache"
@@ -789,7 +907,11 @@ risk = "manual"
 strategy = "manual"
 platforms = ["windows"]
 paths = ["${LOCAL_APP_DATA}/Microsoft/Windows/WebCache"]
-description = "The WebCache store holds a proprietary database of local file-access and browsing artifacts rather than a regenerable file cache, so generic cleanup does not touch it: it is reported so its bytes are not invisible, and clearing it belongs to a Windows-aware workflow that knows what that store is for."
+# Contract: The WebCache store holds a proprietary database of local file-access and browsing
+# artifacts rather than a regenerable file cache, so generic cleanup does not touch it: it is
+# reported so its bytes are not invisible, and clearing it belongs to a Windows-aware workflow
+# that knows what that store is for.
+description = "Windows' own record of files and pages you opened."
 
 [[signatures]]
 id = "system.advisory.windows_maintenance"
@@ -805,7 +927,12 @@ paths = [
     "${SYSTEM_ROOT}/Minidump",
     "${LOCAL_APP_DATA}/Docker/wsl",
 ]
-description = "Stores that hold significant space and are owned by Windows or by a tool that maintains its own lifecycle: update payloads, the system temporary directory, kernel dumps, and WSL virtual disks. Reclaiming these needs the owning tool's own operation (Windows Update servicing, `cleanmgr`, `Optimize-VHD`), so neati reports the bytes and leaves the operation to it."
+# Contract: Stores that hold significant space and are owned by Windows or by a tool that
+# maintains its own lifecycle: update payloads, the system temporary directory, kernel dumps, and
+# WSL virtual disks. Reclaiming these needs the owning tool's own operation (Windows Update
+# servicing, `cleanmgr`, `Optimize-VHD`), so neati reports the bytes and leaves the operation to
+# it.
+description = "Updates, memory dumps and WSL disks. Windows' own tools clear them."
 
 [[signatures]]
 id = "system.advisory.trash"
@@ -819,7 +946,11 @@ paths = [
     "~/.Trash",
     "/Volumes/*/.Trashes/*",
 ]
-description = "Items that have been moved to the Trash and their per-volume counterparts, which occupy space until the Trash is emptied. Review Trash offers a separate, explicit permanent-removal action for the home Trash. Other volumes remain observation-only; these bytes are never cache cleanup candidates."
+# Contract: Items that have been moved to the Trash and their per-volume counterparts, which
+# occupy space until the Trash is emptied. Review Trash offers a separate, explicit permanent-
+# removal action for the home Trash. Other volumes remain observation-only; these bytes are never
+# cache cleanup candidates.
+description = "What you put in the Trash. Review Trash empties it."
 
 # Exact exclusions keep known owners under the corresponding ai.toml rules;
 # unknown owners remain observation-only even when cache names are recognized.
@@ -831,7 +962,7 @@ family = "applications"
 risk = "manual"
 strategy = "manual"
 platforms = ["macos"]
-paths = ["~/Library/Application Support/*/{DawnGraphiteCache,DawnWebGPUCache,GrShaderCache}"]
+paths = ["~/Library/Application Support/*/{DawnGraphiteCache,DawnWebGPUCache,GrShaderCache,GraphiteDawnCache}"]
 exclusions = [
     "~/Library/Application Support/Codex/DawnGraphiteCache",
     "~/Library/Application Support/Codex/DawnWebGPUCache",
@@ -842,9 +973,14 @@ exclusions = [
     "~/Library/Application Support/Cursor/DawnGraphiteCache",
     "~/Library/Application Support/Cursor/DawnWebGPUCache",
     "~/Library/Application Support/Cursor/GrShaderCache",
+    "~/Library/Application Support/Codex/GraphiteDawnCache",
+    "~/Library/Application Support/Antigravity/GraphiteDawnCache",
+    "~/Library/Application Support/Cursor/GraphiteDawnCache",
 ]
 artifact_kind = "compiled_kernel"
-description = "GPU cache-shaped subtrees reported for visibility. Without an owner-scoped cleanup signature, neati does not remove them."
+# Contract: GPU cache-shaped subtrees reported for visibility. Without an owner-scoped cleanup
+# signature, neati does not remove them.
+description = "Compiled graphics from an app neati does not know."
 
 [[signatures]]
 id = "system.advisory.application_gpu_caches.windows"
@@ -867,7 +1003,9 @@ exclusions = [
     "${ROAMING_APP_DATA}/Cursor/GrShaderCache",
 ]
 artifact_kind = "compiled_kernel"
-description = "GPU cache-shaped subtrees reported for visibility. Without an owner-scoped cleanup signature, neati does not remove them."
+# Contract: GPU cache-shaped subtrees reported for visibility. Without an owner-scoped cleanup
+# signature, neati does not remove them.
+description = "Compiled graphics from an app neati does not know."
 
 [[signatures]]
 id = "system.advisory.protected_apple_caches"
@@ -884,7 +1022,9 @@ paths = [
     "~/Library/Caches/com.apple.VisualIntelligence",
     "~/Library/Caches/com.apple.e5rt.e5bundlecache",
 ]
-description = "Safari state, wallpaper downloads and inference model stores remain managed by macOS. These observed bytes are not included in the cleanup estimate."
+# Contract: Safari state, wallpaper downloads and inference model stores remain managed by macOS.
+# These observed bytes are not included in the cleanup estimate.
+description = "Safari, wallpaper and Apple Intelligence files. macOS looks after them itself."
 consequence = "Manage Safari website data in Safari settings; macOS manages wallpaper and inference stores."
 
 [[signatures]]
@@ -898,7 +1038,9 @@ platforms = ["macos"]
 paths = ["~/Library/Containers/com.apple.geod/Data/tmp", "~/Library/Containers/com.apple.mediaanalysisd/Data/tmp"]
 min_age_days = 3
 consequence = "Idle, old temporary payloads are regenerated when needed. Active workers and structured state stay protected."
-description = "Named worker temporary locations observed in the Mole comparison. No other container or system temporary directory is authorized."
+# Contract: Named worker temporary locations observed in the Mole comparison. No other container
+# or system temporary directory is authorized.
+description = "Leftovers from macOS background work."
 
 [[signatures]]
 id = "system.crash_reports"
@@ -911,7 +1053,9 @@ platforms = ["macos"]
 paths = ["~/Library/Logs/DiagnosticReports", "~/Library/Logs/CrashReporter"]
 min_age_days = 14
 fail_if_running = ["ReportCrash", "diagnosticd"]
-description = "Old diagnostic reports outside the ordinary log entry. Reports from the last fourteen days remain available for troubleshooting."
+# Contract: Old diagnostic reports outside the ordinary log entry. Reports from the last fourteen
+# days remain available for troubleshooting.
+description = "Crash reports older than fourteen days."
 
 [[signatures]]
 id = "system.brave.completed_crash_reports"
@@ -924,7 +1068,10 @@ platforms = ["macos"]
 paths = ["~/Library/Application Support/BraveSoftware/Brave-Browser/Crashpad/completed"]
 min_age_days = 7
 fail_if_running = ["Brave Browser", "Brave Browser Helper"]
-description = "Completed crash uploads older than seven days. Pending reports and browser profile state stay outside this scope. The shared crash handler is not a guard: every Chromium and Electron app runs one, and completed reports are no longer written."
+# Contract: Completed crash uploads older than seven days. Pending reports and browser profile
+# state stay outside this scope. The shared crash handler is not a guard: every Chromium and
+# Electron app runs one, and completed reports are no longer written.
+description = "Crash reports Brave already sent, older than seven days."
 
 [[signatures]]
 id = "system.suggestions.observation"
@@ -936,7 +1083,9 @@ strategy = "manual"
 platforms = ["macos"]
 paths = ["~/Library/Suggestions"]
 provider = "macOS Suggestions"
-description = "Observed to explain reference-cleaner coverage. Learned suggestions and indexes are owned by macOS and remain outside generic cache deletion."
+# Contract: Observed to explain reference-cleaner coverage. Learned suggestions and indexes are
+# owned by macOS and remain outside generic cache deletion.
+description = "What macOS learned to suggest apps and searches."
 
 [[signatures]]
 id = "system.help.metadata"
@@ -948,7 +1097,9 @@ strategy = "manual"
 platforms = ["macos"]
 paths = ["~/Library/Caches/com.apple.helpd/HSTS.plist", "~/Library/Caches/com.apple.helpd/HelpCache.plist", "~/Library/Caches/com.apple.helpd/CSHelpIndex.plist"]
 provider = "Help Viewer"
-description = "Help indexes and transport metadata remain browser-owned state. Disposable Help payloads have their own cleanup units."
+# Contract: Help indexes and transport metadata remain browser-owned state. Disposable Help
+# payloads have their own cleanup units.
+description = "Indexes macOS uses to search Help."
 
 [[signatures]]
 id = "system.mail.download_copies"
@@ -964,7 +1115,9 @@ paths = []
 owner = "Mail"
 provider = "Mail"
 consequence = "Reviewed attachment copies inactive for thirty days are permanently removed. Save edits first; messages and attachment stores remain intact."
-description = "Reviewed attachment copies inactive for thirty days are permanently removed. Save edits first; messages and attachment stores remain intact."
+# Contract: Reviewed attachment copies inactive for thirty days are permanently removed. Save
+# edits first; messages and attachment stores remain intact.
+description = "Copies of attachments you opened over 30 days ago. The originals stay in Mail."
 
 [[signatures]]
 id = "system.downloads.abandoned"
@@ -980,7 +1133,9 @@ paths = []
 owner = "Download applications"
 provider = "Download applications"
 consequence = "Reviewed incomplete downloads inactive for seven days are permanently removed. They cannot resume from the original location; completed downloads remain intact."
-description = "Reviewed incomplete downloads inactive for seven days are permanently removed. They cannot resume from the original location; completed downloads remain intact."
+# Contract: Reviewed incomplete downloads inactive for seven days are permanently removed. They
+# cannot resume from the original location; completed downloads remain intact.
+description = "Downloads that stopped over seven days ago. They start again from the beginning."
 
 [[signatures]]
 id = "system.updater.unreferenced_staging"
@@ -996,7 +1151,10 @@ paths = []
 owner = "Cursor / Notion updater"
 provider = "electron-updater"
 consequence = "Unreferenced update archives are permanently removed and may need downloading again. The currently referenced installer remains intact."
-description = "Only direct ZIP/DMG children of known pending directories, inactive for seven days, with stopped owners and verified idle handles. Malformed or unknown manifest formats block cleanup."
+# Contract: Only direct ZIP/DMG children of known pending directories, inactive for seven days,
+# with stopped owners and verified idle handles. Malformed or unknown manifest formats block
+# cleanup.
+description = "App updates that were downloaded and never used."
 
 
 [[signatures]]
@@ -1013,7 +1171,9 @@ fail_if_running = ["Podcasts", "Podcasts Up Next"]
 owner = "Podcasts"
 provider = "Podcasts"
 consequence = "Inactive streamed media scratch may need downloading again. Downloaded episodes in the application library remain outside this scope."
-description = "Only the named StreamedMedia temporary subtree. Per-entry inactivity, owner and open-file checks apply; no container-wide temporary cleanup."
+# Contract: Only the named StreamedMedia temporary subtree. Per-entry inactivity, owner and open-
+# file checks apply; no container-wide temporary cleanup.
+description = "Episodes you streamed. Your downloads stay."
 
 [[signatures]]
 id = "system.shell.completion_cache"
@@ -1028,8 +1188,10 @@ platforms = ["macos"]
 paths = []
 owner = "Zsh"
 provider = "Zsh"
-consequence = "Only direct home completion-dump files with verified idle handles. Shell configuration and history stay intact."
-description = "Only direct home completion-dump files with verified idle handles. Shell configuration and history stay intact."
+consequence = "The next terminal builds its completions again. Shell configuration and history stay intact."
+# Contract: Only direct home completion-dump files with verified idle handles. Shell configuration
+# and history stay intact.
+description = "Zsh's list of completions. The next terminal makes it again."
 
 [[signatures]]
 id = "system.google_updater.logs"
@@ -1045,7 +1207,9 @@ paths = []
 owner = "Google Updater"
 provider = "Google Updater"
 consequence = "Previous updater diagnostics are permanently removed; updater preferences, installed versions and update metadata remain intact."
-description = "Only updater.log and updater.log.old in the user-level updater directory, with idle owner and exact open-handle checks. System installations remain outside scope."
+# Contract: Only updater.log and updater.log.old in the user-level updater directory, with idle
+# owner and exact open-handle checks. System installations remain outside scope.
+description = "Logs of Google's updater."
 
 [[signatures]]
 id = "system.google_updater.downloads"
@@ -1061,7 +1225,10 @@ fail_if_running = ["GoogleUpdater", "GoogleUpdater Helper"]
 owner = "Google Updater"
 provider = "Google Updater"
 consequence = "Update archives and their download-cache index are permanently removed together and may be downloaded again. Installed applications, updater versions and preferences remain."
-description = "Only the exact current-user GoogleUpdater/crx_cache unit. Bounded flat CRX3 payloads must match their indexed SHA-256 names and known metadata schema, current-user ownership and fresh owner/handle checks. Unknown layouts remain visible and unavailable."
+# Contract: Only the exact current-user GoogleUpdater/crx_cache unit. Bounded flat CRX3 payloads
+# must match their indexed SHA-256 names and known metadata schema, current-user ownership and
+# fresh owner/handle checks. Unknown layouts remain visible and unavailable.
+description = "Updates Google's updater already installed."
 
 [[signatures]]
 id = "system.code_sign_clones.observation"
@@ -1077,7 +1244,11 @@ paths = [
 ]
 owner = "Application"
 consequence = "Executable application snapshots remain intact. Live update and signature dependencies require an owner-specific operation; shared APFS blocks can make observed bytes an upper bound on potential recovery."
-description = "Observation only of the two exact code-signature clone namespaces found in the Mole comparison, below the current user's OS-resolved X directory. Live update/signature dependencies, executable bundles and APFS sharing prevent generic cleanup. Other users, applications and the rest of X are outside this scope."
+# Contract: Observation only of the two exact code-signature clone namespaces found in the Mole
+# comparison, below the current user's OS-resolved X directory. Live update/signature
+# dependencies, executable bundles and APFS sharing prevent generic cleanup. Other users,
+# applications and the rest of X are outside this scope.
+description = "Copies macOS made to check running apps. They share space with the originals."
 
 [[signatures]]
 id = "system.messages.preview_images"
@@ -1093,7 +1264,10 @@ fail_if_running = ["Messages", "imagent"]
 owner = "Messages"
 provider = "Messages preview cache"
 consequence = "Selected preview and sticker images are permanently removed and may be generated again. Original message attachments and conversations remain intact."
-description = "Reviewed image files inside three named preview/sticker cache scopes only. Databases and unsupported entries are never authorized; app ownership and exact handles are checked again before moving each file."
+# Contract: Reviewed image files inside three named preview/sticker cache scopes only. Databases
+# and unsupported entries are never authorized; app ownership and exact handles are checked again
+# before moving each file.
+description = "Previews of links and stickers. Messages makes them again; your messages stay."
 
 [[signatures]]
 id = "system.node_compile_temp"
@@ -1108,7 +1282,11 @@ owner = "Node"
 platforms = ["macos"]
 paths = []
 fail_if_running = ["node", "nodejs", "npm", "npx", "pnpm", "yarn", "corepack"]
-description = "Exact default node-compile-cache namespaces under the stated user and shared temporary roots. The owner adapter requires three-day inactivity. Only verified Node 26.7.0 arm64 cache groups with the validated V8 tag and current-user identity are actionable; other versions and layouts remain advisory. Source projects, runtimes and arbitrary temporary folders stay intact."
+# Contract: Exact default node-compile-cache namespaces under the stated user and shared temporary
+# roots. The owner adapter requires three-day inactivity. Only verified Node 26.7.0 arm64 cache
+# groups with the validated V8 tag and current-user identity are actionable; other versions and
+# layouts remain advisory. Source projects, runtimes and arbitrary temporary folders stay intact.
+description = "Compiled JavaScript. Node compiles it again."
 
 [[signatures]]
 id = "system.arc.profile_cache_observations"
@@ -1128,7 +1306,12 @@ paths = [
 owner = "Arc"
 provider = "Arc"
 # Observation does not inherit a verified renderer-cache removal policy.
-description = "Read-only legacy/custom cache-named observations. The reviewed official Arc1.166.0 contract uses Arc/User Data, with ordinary HTTP/code caches under the corresponding Library/Caches profile and GPU caches under User Data. Arc direct profiles, the bundle-ID spelling and HTTP/code leaves unexpectedly inside User Data do not inherit that contract. Root presence never identifies the installed version; all unknown layouts remain unavailable."
+# Contract: Read-only legacy/custom cache-named observations. The reviewed official Arc1.166.0
+# contract uses Arc/User Data, with ordinary HTTP/code caches under the corresponding
+# Library/Caches profile and GPU caches under User Data. Arc direct profiles, the bundle-ID
+# spelling and HTTP/code leaves unexpectedly inside User Data do not inherit that contract. Root
+# presence never identifies the installed version; all unknown layouts remain unavailable.
+description = "Files in Arc profiles that neati does not recognize well enough to remove."
 
 [[signatures]]
 id = "system.chrome_devtools.profile_cache_observations"
@@ -1142,7 +1325,11 @@ paths = ["~/.cache/chrome-devtools-mcp/{chrome-profile,chrome-profile-canary,chr
 owner = "Chrome DevTools MCP"
 provider = "Chrome DevTools MCP"
 # Observation does not inherit a verified renderer-cache removal policy.
-description = "Whole persistent profiles remain advisory because sign-ins and website state survive runs. The separate renderer provider owns only verified disposable HTTP/code/GPU leaves, with fresh exact handles and protected-state refusal. Custom and isolated profiles are unknown; no whole profile deletion, implicit quit or generic process termination is offered."
+# Contract: Whole persistent profiles remain advisory because sign-ins and website state survive
+# runs. The separate renderer provider owns only verified disposable HTTP/code/GPU leaves, with
+# fresh exact handles and protected-state refusal. Custom and isolated profiles are unknown; no
+# whole profile deletion, implicit quit or generic process termination is offered.
+description = "Browser profiles your agents use. They can hold sign-ins."
 
 [[signatures]]
 id = "system.arc.completed_crash_reports"
@@ -1158,7 +1345,10 @@ paths = [
 ]
 min_age_days = 7
 fail_if_running = ["Arc", "Arc Helper"]
-description = "Completed crash uploads older than seven days. Pending reports and browser profile state stay outside this scope. The shared crash handler is not a guard: every Chromium and Electron app runs one, and completed reports are no longer written."
+# Contract: Completed crash uploads older than seven days. Pending reports and browser profile
+# state stay outside this scope. The shared crash handler is not a guard: every Chromium and
+# Electron app runs one, and completed reports are no longer written.
+description = "Crash reports Arc already sent, older than seven days."
 
 [[signatures]]
 id = "system.vivaldi.completed_crash_reports"
@@ -1171,7 +1361,10 @@ platforms = ["macos"]
 paths = ["~/Library/Application Support/Vivaldi/Crashpad/completed"]
 min_age_days = 7
 fail_if_running = ["Vivaldi", "Vivaldi Helper"]
-description = "Completed crash uploads older than seven days. Pending reports and browser profile state stay outside this scope. The shared crash handler is not a guard: every Chromium and Electron app runs one, and completed reports are no longer written."
+# Contract: Completed crash uploads older than seven days. Pending reports and browser profile
+# state stay outside this scope. The shared crash handler is not a guard: every Chromium and
+# Electron app runs one, and completed reports are no longer written.
+description = "Crash reports Vivaldi already sent, older than seven days."
 
 [[signatures]]
 id = "system.vscode.session_logs"
@@ -1183,7 +1376,9 @@ strategy = "delete_stale_contents"
 platforms = ["macos"]
 paths = ["~/Library/Application Support/Code/logs"]
 min_age_days = 7
-description = "Per-session log folders from VS Code sessions that ended more than seven days ago. The current session's logs, settings, extensions and workspace state stay outside this scope."
+# Contract: Per-session log folders from VS Code sessions that ended more than seven days ago. The
+# current session's logs, settings, extensions and workspace state stay outside this scope.
+description = "Logs of VS Code windows closed over seven days ago."
 consequence = "Old VS Code session logs are permanently removed; new sessions write their own."
 
 [[signatures]]
@@ -1194,12 +1389,18 @@ family = "applications"
 risk = "rebuild"
 strategy = "delete_directory"
 platforms = ["macos"]
-paths = ["~/Library/Application Support/Steam/config/htmlcache/Default/{Cache,Code Cache,GPUCache}"]
+paths = [
+    "~/Library/Application Support/Steam/config/htmlcache/Default/{Cache,Code Cache,GPUCache,DawnCache,DawnGraphiteCache,DawnWebGPUCache,GraphiteDawnCache,GrShaderCache,ShaderCache}",
+    "~/Library/Application Support/Steam/config/htmlcache/{GraphiteDawnCache,GrShaderCache,ShaderCache}",
+]
 unit = "named_subtree"
 min_age_days = 0
 fail_if_running = ["steam_osx", "Steam Helper"]
 owner = "Steam"
-description = "HTTP, code and GPU caches of the default profile of Steam's embedded browser. Its cookies, saved sign-ins, local storage, the Steam client sign-in and installed games stay outside this scope."
+# Contract: HTTP, code and GPU caches of Steam's embedded browser: those of its default profile and
+# the shader caches the browser keeps beside it. Its cookies, saved sign-ins, local storage, the Steam client sign-in and installed games stay
+# outside this scope.
+description = "Store and community pages Steam downloads again. You stay signed in."
 consequence = "Steam downloads store and community pages again when they are opened."
 
 [[signatures]]
@@ -1212,7 +1413,10 @@ strategy = "manual"
 platforms = ["macos"]
 paths = ["~/Library/Application Support/Adobe/Common/Media Cache Files"]
 owner = "Adobe"
-description = "Conformed audio and peak files from Premiere Pro, After Effects and Media Encoder. neati reports the size only: clear it from the application's Media Cache settings, which also updates the Media Cache database that indexes these files."
+# Contract: Conformed audio and peak files from Premiere Pro, After Effects and Media Encoder.
+# neati reports the size only: clear it from the application's Media Cache settings, which also
+# updates the Media Cache database that indexes these files.
+description = "Audio and preview files Adobe apps prepared. Clear them in the app's Media Cache settings."
 
 [[signatures]]
 id = "system.steam.shader_cache"
@@ -1226,5 +1430,5 @@ paths = ["~/Library/Application Support/Steam/steamapps/shadercache"]
 min_age_days = 0
 fail_if_running = ["steam_osx", "Steam Helper"]
 owner = "Steam"
-description = "Per-game compiled shader caches. Installed games, saves and downloads stay outside this scope."
+description = "Compiled graphics for your games. The first start is slower; games and saves stay."
 consequence = "Games compile their shaders again; the first launch afterwards may stutter."

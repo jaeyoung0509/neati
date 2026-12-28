@@ -8,109 +8,61 @@
 //! the window. A finished export or import consumes its id; ids expire, and
 //! the store is capped.
 
-use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use uuid::Uuid;
 
 use crate::agent_sessions::picker::BundlePicker;
+use crate::agent_sessions::removal::ApprovedSession;
 use crate::agent_sessions::SessionCancel;
 use crate::models::{
-    AgentSessionInventory, SessionBundlePreview, SessionExportOutcome, SessionExportPreview,
-    SessionImportOutcome, SessionRemap,
+    AgentSessionInventory, SessionBundlePreview, SessionDeleteOutcome, SessionDeletePreview,
+    SessionExportOutcome, SessionExportPreview, SessionImportOutcome, SessionKeepOutcome,
+    SessionRemap,
 };
+use crate::services::held::{expired, Held, HELD_TTL};
 
-use super::ports::{BundleReview, ExportSelection, SessionLibrary, SessionSelection};
-
-/// How long a shown preview may be acted on.
-pub const HELD_TTL: Duration = Duration::from_secs(15 * 60);
-/// Previews of each kind held at once.
-pub const HELD_CAP: usize = 4;
-
-struct Held<T> {
-    entries: Mutex<HashMap<Uuid, (Instant, T)>>,
-    ttl: Duration,
-}
-
-impl<T: Clone> Held<T> {
-    fn new(ttl: Duration) -> Self {
-        Self {
-            entries: Mutex::new(HashMap::new()),
-            ttl,
-        }
-    }
-
-    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<Uuid, (Instant, T)>> {
-        // The entries are disposable previews; a poisoned lock is recovered.
-        self.entries
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-    }
-
-    fn insert(&self, value: T) -> Uuid {
-        let mut entries = self.lock();
-        let now = Instant::now();
-        entries.retain(|_, (created, _)| now.duration_since(*created) < self.ttl);
-        while entries.len() >= HELD_CAP {
-            let Some(oldest) = entries
-                .iter()
-                .min_by_key(|(_, (created, _))| *created)
-                .map(|(id, _)| *id)
-            else {
-                break;
-            };
-            entries.remove(&oldest);
-        }
-        let id = Uuid::new_v4();
-        entries.insert(id, (now, value));
-        id
-    }
-
-    fn peek(&self, id: &Uuid) -> Option<T> {
-        let entries = self.lock();
-        entries
-            .get(id)
-            .filter(|(created, _)| created.elapsed() < self.ttl)
-            .map(|(_, value)| value.clone())
-    }
-
-    fn take(&self, id: &Uuid) -> Option<T> {
-        let mut entries = self.lock();
-        entries
-            .remove(id)
-            .filter(|(created, _)| created.elapsed() < self.ttl)
-            .map(|(_, value)| value)
-    }
-}
-
-fn expired() -> String {
-    "This review expired or was already used. Prepare it again.".to_string()
-}
+use super::ports::{
+    BundleReview, DeleteSession, ExportSelection, KeepSessions, SessionLibrary, SessionSelection,
+};
 
 pub struct SessionDesk {
     library: Arc<dyn SessionLibrary>,
+    keeper: Arc<dyn KeepSessions>,
+    remover: Arc<dyn DeleteSession>,
     picker: Arc<dyn BundlePicker>,
     exports: Held<ExportSelection>,
     imports: Held<BundleReview>,
+    deletions: Held<ApprovedSession>,
     running: Mutex<Option<SessionCancel>>,
 }
 
 impl SessionDesk {
-    pub fn new(library: Arc<dyn SessionLibrary>, picker: Arc<dyn BundlePicker>) -> Self {
-        Self::with_ttl(library, picker, HELD_TTL)
+    pub fn new(
+        library: Arc<dyn SessionLibrary>,
+        keeper: Arc<dyn KeepSessions>,
+        remover: Arc<dyn DeleteSession>,
+        picker: Arc<dyn BundlePicker>,
+    ) -> Self {
+        Self::with_ttl(library, keeper, remover, picker, HELD_TTL)
     }
 
     pub fn with_ttl(
         library: Arc<dyn SessionLibrary>,
+        keeper: Arc<dyn KeepSessions>,
+        remover: Arc<dyn DeleteSession>,
         picker: Arc<dyn BundlePicker>,
         ttl: Duration,
     ) -> Self {
         Self {
             library,
+            keeper,
+            remover,
             picker,
             exports: Held::new(ttl),
             imports: Held::new(ttl),
+            deletions: Held::new(ttl),
             running: Mutex::new(None),
         }
     }
@@ -234,6 +186,18 @@ impl SessionDesk {
         else {
             return Ok(None);
         };
+        self.review_bundle(path).await.map(Some)
+    }
+
+    /// Verifies a kept copy and holds it for the same import as any bundle.
+    pub async fn open_kept(&self, id: &str) -> Result<SessionBundlePreview, String> {
+        self.review_bundle(self.keeper.copy_path(id)?).await
+    }
+
+    async fn review_bundle(
+        &self,
+        path: std::path::PathBuf,
+    ) -> Result<SessionBundlePreview, String> {
         let cancel = self.begin();
         let review = self.library.open_bundle(path, cancel.clone()).await;
         self.finish(&cancel);
@@ -246,7 +210,28 @@ impl SessionDesk {
             projects: review.projects.clone(),
         };
         let id = self.imports.insert(review);
-        Ok(Some(SessionBundlePreview { id, ..preview }))
+        Ok(SessionBundlePreview { id, ..preview })
+    }
+
+    /// Copies the chosen sessions into neati's own folder.
+    pub async fn keep(&self, keys: Vec<String>) -> Result<SessionKeepOutcome, String> {
+        let cancel = self.begin();
+        let outcome = self.keeper.keep(keys, cancel.clone()).await;
+        self.finish(&cancel);
+        outcome
+    }
+
+    /// Freezes one conversation for the question the window asks next.
+    pub async fn prepare_delete(&self, key: String) -> Result<SessionDeletePreview, String> {
+        let (approved, preview) = self.remover.approve(key).await?;
+        let id = self.deletions.insert(approved);
+        Ok(SessionDeletePreview { id, ..preview })
+    }
+
+    /// Deletes exactly the conversation that was shown, once.
+    pub async fn delete(&self, id: Uuid) -> Result<SessionDeleteOutcome, String> {
+        let approved = self.deletions.take(&id).ok_or_else(expired)?;
+        self.remover.delete(approved).await
     }
 
     /// A project folder on this Mac for a remap. `None` when the dialog was

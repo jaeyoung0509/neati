@@ -38,7 +38,7 @@ export function worktreeStateDetail(item: WorktreeItem, idleDays: number): strin
     case 'recently_active':
       return `Worked on within ${idleDays} days, or a process works inside it.`;
     case 'activity_unknown':
-      return 'When it was last worked on could not be observed.';
+      return 'neati could not tell when it was last worked on.';
     case 'has_changes':
       return 'It has uncommitted or untracked files that exist only here.';
     case 'has_submodules':

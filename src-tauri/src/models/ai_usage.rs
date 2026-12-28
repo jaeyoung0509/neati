@@ -187,6 +187,27 @@ pub struct AiProviderUsage {
     /// credits after a window is spent, and the free limit resets on hand.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subscription: Option<SubscriptionStatus>,
+    /// The extra accounts of this tool the person added in Settings (#579),
+    /// in settings order. Every field above is the default account.
+    #[serde(default)]
+    pub accounts: Vec<AiAccountUsage>,
+}
+
+/// Usage of one extra account: a profile folder the person confirmed for a
+/// tool that reports usage per account.
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
+pub struct AiAccountUsage {
+    /// Stable for the profile folder, and not the folder itself.
+    pub id: String,
+    /// The person's name for the account, or one derived from the folder
+    /// name. Never read from the account.
+    pub label: String,
+    pub connected: bool,
+    pub collection_status: Option<UsageCollectionStatus>,
+    pub status_message: String,
+    /// Empty unless the account answered.
+    pub windows: Vec<UsageWindow>,
+    pub subscription: Option<SubscriptionStatus>,
 }
 
 /// What a subscription allows beyond its usage windows, as the provider
@@ -228,7 +249,40 @@ impl AiUsageSnapshot {
 
 #[cfg(test)]
 mod tests {
-    use super::AiUsageSnapshot;
+    use super::{AiAccountUsage, AiUsageSnapshot, ResetCredit, SubscriptionStatus, UsageWindow};
+
+    #[test]
+    fn account_reset_times_cross_ipc_through_the_guarded_adapter() {
+        const LARGEST_SAFE: u64 = (1 << 53) - 1;
+        let account = |resets_at, expires_at| AiAccountUsage {
+            id: "0123456789abcdef".into(),
+            label: "Work".into(),
+            connected: true,
+            collection_status: None,
+            status_message: String::new(),
+            windows: vec![UsageWindow {
+                label: "5h".into(),
+                used_percent: 1.0,
+                resets_at,
+            }],
+            subscription: Some(SubscriptionStatus {
+                reset_credits: vec![ResetCredit {
+                    title: "Limit reset".into(),
+                    expires_at,
+                }],
+                ..SubscriptionStatus::default()
+            }),
+        };
+        let value = serde_json::to_value(account(Some(LARGEST_SAFE), Some(LARGEST_SAFE))).unwrap();
+        assert_eq!(value["windows"][0]["resets_at"], LARGEST_SAFE);
+        assert_eq!(
+            value["subscription"]["reset_credits"][0]["expires_at"],
+            LARGEST_SAFE
+        );
+        assert!(value["collection_status"].is_null());
+        assert!(serde_json::to_value(account(Some(LARGEST_SAFE + 1), None)).is_err());
+        assert!(serde_json::to_value(account(None, Some(LARGEST_SAFE + 1))).is_err());
+    }
 
     #[test]
     fn snapshot_freshness_honors_ttl_boundary_and_clock_skew() {

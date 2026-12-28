@@ -15,8 +15,8 @@ afterEach(() => {
 describe('read-only application resource review', () => {
   it('keeps observation work closed until explicitly opened', () => {
     const { body } = render(AppLeftoverReview);
-    expect(body).toContain('Review possible app leftovers');
-    expect(body).toContain('Read-only');
+    expect(body).toContain('What deleted apps may have left behind');
+    expect(body).toContain('Look only');
     expect(body).not.toContain('Refresh review');
     expect(body).not.toContain('Read-only application resource inventory');
   });
@@ -47,7 +47,7 @@ describe('read-only application resource review', () => {
     inventory.items[0].allocated_size = 0;
     inventory.items[1].quality = 'partial';
     const { body } = render(AppLeftoverReview, { props: { initialOpen: true, initialInventory: inventory } });
-    expect(body).toContain('Partial resource review');
+    expect(body).toContain('Some leftovers weren’t checked');
     expect(body).toContain('Application root access denied');
     expect(body).toContain('Unknown size');
     expect(body).toContain('At least');
@@ -70,7 +70,7 @@ describe('read-only application resource review', () => {
       expect(inventory.quality).toBe('unavailable');
       expect(inventory.items).toEqual([]);
       const { body } = render(AppLeftoverReview, { props: { initialOpen: true, initialInventory: inventory } });
-      expect(body).toContain('Resource review unavailable');
+      expect(body).toContain('Couldn’t check what it leaves behind');
       expect(body).toContain('macOS adapter only');
       expect(body).not.toContain('No possible leftovers were identified');
     }

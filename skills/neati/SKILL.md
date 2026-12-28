@@ -44,11 +44,13 @@ settings file.
 | `neati apps --json` | Installed apps by size, read-only |
 | `neati docker --json` | Docker engine status, images, containers, volumes, read-only |
 | `neati ports --json` | Development servers listening (port, pid, project) |
+| `neati leftovers --json` | Processes that ended Claude Code sessions left running (pid, name, folder, memory, `stoppable`). Read-only |
 | `neati ai --json` | AI tool usage windows and token counts |
 | `neati history --json` | Past cleanups |
 | `neati sessions --json` | Claude Code and Codex sessions by project, with sizes and whether the project folder still exists. Read-only |
 | `neati sessions export --out FILE --only KEY,KEY --json` | Writes those sessions to one new bundle file. Refuses when likely secrets are found |
 | `neati sessions import FILE --json` | Adds a bundle's sessions; never replaces a file. `--remap OLD=NEW` moves a project folder |
+| `neati sessions keep KEY … --json` | Copies those sessions into neati's own folder before the tool deletes them. The originals stay |
 
 Every JSON object has `"schema": "neati.cli/1"` and `"command"`. If a command
 fails, it prints `{"error": "..."}` and exits 1. A usage error exits 2.
@@ -87,9 +89,18 @@ with `--folder ~/code` on both the preview and the `--yes` run. To remember it,
   models and the Trash stays in the app. The CLI can list large files, apps
   and Docker data so you can point the user at them; never delete them
   yourself.
+- Never start `neati ui`. It is a full-screen interface for a person, and its
+  confirmation is theirs to answer. Suggest it when the user wants to pick
+  items themselves.
 - Do not run `clean` repeatedly to "make sure". Preview once, remove once.
 - neati only lists dev servers (`ports`); it does not stop them from the CLI.
+- You cannot stop leftovers: `neati leftovers stop` asks a person at the
+  terminal about each one. Show the list and let the user run it. Never `kill` those PIDs
+  yourself; neati checks each process again right before it stops it.
 - Session bundles hold full transcripts. Export only the sessions the user
   named, to a path they chose. If export reports `findings`, show the counts
   and pass `--allow-secrets` only after the user explicitly agrees. Never
-  delete or edit session files yourself; neati never removes them either.
+  delete or edit session files yourself. Deleting a session stays in the app,
+  where the user confirms it.
+- Never run `neati ai open`. It hands the terminal to another tool as one of
+  the user's accounts; tell the user the command instead.

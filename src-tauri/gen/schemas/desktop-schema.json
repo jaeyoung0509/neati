@@ -183,6 +183,12 @@
           "markdownDescription": "Enables the add_suggested_developer_workspace command without any pre-configured scope."
         },
         {
+          "description": "Enables the ai_account_command command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-ai-account-command",
+          "markdownDescription": "Enables the ai_account_command command without any pre-configured scope."
+        },
+        {
           "description": "Enables the cancel_developer_artifact_scan command without any pre-configured scope.",
           "type": "string",
           "const": "allow-cancel-developer-artifact-scan",
@@ -231,6 +237,12 @@
           "markdownDescription": "Enables the check_for_update command without any pre-configured scope."
         },
         {
+          "description": "Enables the choose_share_files command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-choose-share-files",
+          "markdownDescription": "Enables the choose_share_files command without any pre-configured scope."
+        },
+        {
           "description": "Enables the connect_openrouter_oauth command without any pre-configured scope.",
           "type": "string",
           "const": "allow-connect-openrouter-oauth",
@@ -247,6 +259,12 @@
           "type": "string",
           "const": "allow-create-delete-plan",
           "markdownDescription": "Enables the create_delete_plan command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the delete_agent_session command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-delete-agent-session",
+          "markdownDescription": "Enables the delete_agent_session command without any pre-configured scope."
         },
         {
           "description": "Enables the delete_ai_provider_credential command without any pre-configured scope.",
@@ -313,6 +331,12 @@
           "type": "string",
           "const": "allow-export-session-bundle",
           "markdownDescription": "Enables the export_session_bundle command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the finish_task command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-finish-task",
+          "markdownDescription": "Enables the finish_task command without any pre-configured scope."
         },
         {
           "description": "Enables the forget_missing_worktrees command without any pre-configured scope.",
@@ -417,6 +441,12 @@
           "markdownDescription": "Enables the get_diagnostics command without any pre-configured scope."
         },
         {
+          "description": "Enables the get_disk_growth command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-disk-growth",
+          "markdownDescription": "Enables the get_disk_growth command without any pre-configured scope."
+        },
+        {
           "description": "Enables the get_disk_volumes command without any pre-configured scope.",
           "type": "string",
           "const": "allow-get-disk-volumes",
@@ -427,6 +457,12 @@
           "type": "string",
           "const": "allow-get-docker-status",
           "markdownDescription": "Enables the get_docker_status command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_file_share_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-file-share-status",
+          "markdownDescription": "Enables the get_file_share_status command without any pre-configured scope."
         },
         {
           "description": "Enables the get_installed_apps command without any pre-configured scope.",
@@ -507,10 +543,28 @@
           "markdownDescription": "Enables the install_update command without any pre-configured scope."
         },
         {
+          "description": "Enables the keep_agent_sessions command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-keep-agent-sessions",
+          "markdownDescription": "Enables the keep_agent_sessions command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the list_agent_leftovers command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-list-agent-leftovers",
+          "markdownDescription": "Enables the list_agent_leftovers command without any pre-configured scope."
+        },
+        {
           "description": "Enables the list_development_listeners command without any pre-configured scope.",
           "type": "string",
           "const": "allow-list-development-listeners",
           "markdownDescription": "Enables the list_development_listeners command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the open_ai_account command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-open-ai-account",
+          "markdownDescription": "Enables the open_ai_account command without any pre-configured scope."
         },
         {
           "description": "Enables the open_dashboard_window command without any pre-configured scope.",
@@ -523,6 +577,12 @@
           "type": "string",
           "const": "allow-open-full-disk-access-settings",
           "markdownDescription": "Enables the open_full_disk_access_settings command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the open_kept_session command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-open-kept-session",
+          "markdownDescription": "Enables the open_kept_session command without any pre-configured scope."
         },
         {
           "description": "Enables the open_logs_folder command without any pre-configured scope.",
@@ -573,6 +633,12 @@
           "markdownDescription": "Enables the post_agent_event command without any pre-configured scope."
         },
         {
+          "description": "Enables the prepare_agent_session_delete command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-prepare-agent-session-delete",
+          "markdownDescription": "Enables the prepare_agent_session_delete command without any pre-configured scope."
+        },
+        {
           "description": "Enables the prepare_app_uninstall command without any pre-configured scope.",
           "type": "string",
           "const": "allow-prepare-app-uninstall",
@@ -583,6 +649,12 @@
           "type": "string",
           "const": "allow-prepare-developer-artifact-cleanup",
           "markdownDescription": "Enables the prepare_developer_artifact_cleanup command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the prepare_file_share command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-prepare-file-share",
+          "markdownDescription": "Enables the prepare_file_share command without any pre-configured scope."
         },
         {
           "description": "Enables the prepare_large_file_removal command without any pre-configured scope.",
@@ -681,6 +753,12 @@
           "markdownDescription": "Enables the reveal_large_file command without any pre-configured scope."
         },
         {
+          "description": "Enables the review_task_finish command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-review-task-finish",
+          "markdownDescription": "Enables the review_task_finish command without any pre-configured scope."
+        },
+        {
           "description": "Enables the run_ai_safety_scan command without any pre-configured scope.",
           "type": "string",
           "const": "allow-run-ai-safety-scan",
@@ -741,6 +819,12 @@
           "markdownDescription": "Enables the start_developer_artifact_scan command without any pre-configured scope."
         },
         {
+          "description": "Enables the start_file_share command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-start-file-share",
+          "markdownDescription": "Enables the start_file_share command without any pre-configured scope."
+        },
+        {
           "description": "Enables the start_large_file_scan command without any pre-configured scope.",
           "type": "string",
           "const": "allow-start-large-file-scan",
@@ -757,6 +841,18 @@
           "type": "string",
           "const": "allow-start-temporary-storage-scan",
           "markdownDescription": "Enables the start_temporary_storage_scan command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the stop_agent_leftovers command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-stop-agent-leftovers",
+          "markdownDescription": "Enables the stop_agent_leftovers command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the stop_file_share command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-stop-file-share",
+          "markdownDescription": "Enables the stop_file_share command without any pre-configured scope."
         },
         {
           "description": "Enables the suggest_ai_tool_profiles command without any pre-configured scope.",
@@ -787,6 +883,12 @@
           "type": "string",
           "const": "deny-add-suggested-developer-workspace",
           "markdownDescription": "Denies the add_suggested_developer_workspace command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the ai_account_command command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-ai-account-command",
+          "markdownDescription": "Denies the ai_account_command command without any pre-configured scope."
         },
         {
           "description": "Denies the cancel_developer_artifact_scan command without any pre-configured scope.",
@@ -837,6 +939,12 @@
           "markdownDescription": "Denies the check_for_update command without any pre-configured scope."
         },
         {
+          "description": "Denies the choose_share_files command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-choose-share-files",
+          "markdownDescription": "Denies the choose_share_files command without any pre-configured scope."
+        },
+        {
           "description": "Denies the connect_openrouter_oauth command without any pre-configured scope.",
           "type": "string",
           "const": "deny-connect-openrouter-oauth",
@@ -853,6 +961,12 @@
           "type": "string",
           "const": "deny-create-delete-plan",
           "markdownDescription": "Denies the create_delete_plan command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the delete_agent_session command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-delete-agent-session",
+          "markdownDescription": "Denies the delete_agent_session command without any pre-configured scope."
         },
         {
           "description": "Denies the delete_ai_provider_credential command without any pre-configured scope.",
@@ -919,6 +1033,12 @@
           "type": "string",
           "const": "deny-export-session-bundle",
           "markdownDescription": "Denies the export_session_bundle command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the finish_task command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-finish-task",
+          "markdownDescription": "Denies the finish_task command without any pre-configured scope."
         },
         {
           "description": "Denies the forget_missing_worktrees command without any pre-configured scope.",
@@ -1023,6 +1143,12 @@
           "markdownDescription": "Denies the get_diagnostics command without any pre-configured scope."
         },
         {
+          "description": "Denies the get_disk_growth command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-disk-growth",
+          "markdownDescription": "Denies the get_disk_growth command without any pre-configured scope."
+        },
+        {
           "description": "Denies the get_disk_volumes command without any pre-configured scope.",
           "type": "string",
           "const": "deny-get-disk-volumes",
@@ -1033,6 +1159,12 @@
           "type": "string",
           "const": "deny-get-docker-status",
           "markdownDescription": "Denies the get_docker_status command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_file_share_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-file-share-status",
+          "markdownDescription": "Denies the get_file_share_status command without any pre-configured scope."
         },
         {
           "description": "Denies the get_installed_apps command without any pre-configured scope.",
@@ -1113,10 +1245,28 @@
           "markdownDescription": "Denies the install_update command without any pre-configured scope."
         },
         {
+          "description": "Denies the keep_agent_sessions command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-keep-agent-sessions",
+          "markdownDescription": "Denies the keep_agent_sessions command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the list_agent_leftovers command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-list-agent-leftovers",
+          "markdownDescription": "Denies the list_agent_leftovers command without any pre-configured scope."
+        },
+        {
           "description": "Denies the list_development_listeners command without any pre-configured scope.",
           "type": "string",
           "const": "deny-list-development-listeners",
           "markdownDescription": "Denies the list_development_listeners command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the open_ai_account command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-open-ai-account",
+          "markdownDescription": "Denies the open_ai_account command without any pre-configured scope."
         },
         {
           "description": "Denies the open_dashboard_window command without any pre-configured scope.",
@@ -1129,6 +1279,12 @@
           "type": "string",
           "const": "deny-open-full-disk-access-settings",
           "markdownDescription": "Denies the open_full_disk_access_settings command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the open_kept_session command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-open-kept-session",
+          "markdownDescription": "Denies the open_kept_session command without any pre-configured scope."
         },
         {
           "description": "Denies the open_logs_folder command without any pre-configured scope.",
@@ -1179,6 +1335,12 @@
           "markdownDescription": "Denies the post_agent_event command without any pre-configured scope."
         },
         {
+          "description": "Denies the prepare_agent_session_delete command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-prepare-agent-session-delete",
+          "markdownDescription": "Denies the prepare_agent_session_delete command without any pre-configured scope."
+        },
+        {
           "description": "Denies the prepare_app_uninstall command without any pre-configured scope.",
           "type": "string",
           "const": "deny-prepare-app-uninstall",
@@ -1189,6 +1351,12 @@
           "type": "string",
           "const": "deny-prepare-developer-artifact-cleanup",
           "markdownDescription": "Denies the prepare_developer_artifact_cleanup command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the prepare_file_share command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-prepare-file-share",
+          "markdownDescription": "Denies the prepare_file_share command without any pre-configured scope."
         },
         {
           "description": "Denies the prepare_large_file_removal command without any pre-configured scope.",
@@ -1287,6 +1455,12 @@
           "markdownDescription": "Denies the reveal_large_file command without any pre-configured scope."
         },
         {
+          "description": "Denies the review_task_finish command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-review-task-finish",
+          "markdownDescription": "Denies the review_task_finish command without any pre-configured scope."
+        },
+        {
           "description": "Denies the run_ai_safety_scan command without any pre-configured scope.",
           "type": "string",
           "const": "deny-run-ai-safety-scan",
@@ -1347,6 +1521,12 @@
           "markdownDescription": "Denies the start_developer_artifact_scan command without any pre-configured scope."
         },
         {
+          "description": "Denies the start_file_share command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-start-file-share",
+          "markdownDescription": "Denies the start_file_share command without any pre-configured scope."
+        },
+        {
           "description": "Denies the start_large_file_scan command without any pre-configured scope.",
           "type": "string",
           "const": "deny-start-large-file-scan",
@@ -1363,6 +1543,18 @@
           "type": "string",
           "const": "deny-start-temporary-storage-scan",
           "markdownDescription": "Denies the start_temporary_storage_scan command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the stop_agent_leftovers command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-stop-agent-leftovers",
+          "markdownDescription": "Denies the stop_agent_leftovers command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the stop_file_share command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-stop-file-share",
+          "markdownDescription": "Denies the stop_file_share command without any pre-configured scope."
         },
         {
           "description": "Denies the suggest_ai_tool_profiles command without any pre-configured scope.",

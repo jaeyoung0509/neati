@@ -41,6 +41,7 @@ const openRouter: AiProviderUsage = {
   auth_label: 'OAuth PKCE',
   status_message: 'Connect to read usage.',
   support: 'manual',
+  accounts: [],
   windows: [],
   summary: {
     lifetime_tokens: null, last_7d_tokens: null, peak_daily_tokens: null, current_streak_days: null,
@@ -156,16 +157,16 @@ describe('Keep Awake busy states', () => {
   it('keeps the first state read from reading as final', () => {
     awakeStore.loadPhase = 'idle';
     const body = render(AwakeView).body;
-    expect(body).toContain('Checking Keep Awake…');
-    expect(body).not.toContain('Normal sleep is active');
+    expect(body).toContain('Reading the current session and rules.');
+    expect(body).not.toContain('sleeps as usual');
     // Durations wait for the current state before they can be pressed.
-    expect(isDisabled(buttonTag(body, '30 Minutes'))).toBe(true);
+    expect(isDisabled(buttonTag(body, '30 min'))).toBe(true);
 
     awakeStore.loadPhase = 'ready';
     const ready = render(AwakeView).body;
-    expect(ready).toContain('Normal sleep is active');
-    expect(ready).not.toContain('Checking Keep Awake…');
-    expect(isDisabled(buttonTag(ready, '30 Minutes'))).toBe(false);
+    expect(ready).toContain('sleeps as usual');
+    expect(ready).not.toContain('Reading the current session and rules.');
+    expect(isDisabled(buttonTag(ready, '30 min'))).toBe(false);
   });
 
   it('keeps a failed first read apart from a failed change', async () => {
@@ -182,9 +183,9 @@ describe('Keep Awake busy states', () => {
     awakeStore.loadPhase = 'error';
     awakeStore.readError = 'power assertion query failed';
     const body = render(AwakeView).body;
-    expect(body).toContain('Keep Awake state unknown');
+    expect(body).toContain('Keep awake state unknown');
     expect(body).toContain('power assertion query failed');
-    expect(body).not.toContain('Normal sleep is active');
+    expect(body).not.toContain('sleeps as usual');
   });
 
   it('disables every duration and labels the one starting', () => {
@@ -192,11 +193,11 @@ describe('Keep Awake busy states', () => {
     awakeStore.pending = { kind: 'manual', durationSecs: 3600 };
     const body = render(AwakeView).body;
     expect(body).toContain('Starting…');
-    for (const label of ['30 Minutes', '1 Hour', '2 Hours', 'Indefinite']) {
+    for (const label of ['30 min', '1 hour', '2 hours', 'Until I stop it']) {
       expect(isDisabled(buttonTag(body, label)), label).toBe(true);
     }
-    expect(buttonTag(body, '1 Hour')).toContain('aria-busy="true"');
-    expect(buttonTag(body, '30 Minutes')).toContain('aria-busy="false"');
+    expect(buttonTag(body, '1 hour')).toContain('aria-busy="true"');
+    expect(buttonTag(body, '30 min')).toContain('aria-busy="false"');
   });
 
   it('locks rule switches until settings load and while a change saves', () => {

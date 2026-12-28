@@ -2,16 +2,21 @@ import type {
   AgentSessionInventory,
   AgentSessionProject,
   AgentSessionSummary,
+  KeptSession,
   SessionBundlePreview,
+  SessionDeleteOutcome,
+  SessionDeletePreview,
   SessionExportOutcome,
   SessionExportPreview,
   SessionImportOutcome,
+  SessionKeepOutcome,
   SessionRemap,
 } from '../../models/types';
 
 /** A fixed clock so the preview renders the same dates every time. */
 const NOW = 1_795_515_072;
 const HOUR = 3_600;
+const DAY = 24 * HOUR;
 const EXPIRED = 'This review expired or was already used. Prepare it again.';
 
 function session(
@@ -29,6 +34,8 @@ function session(
     file_count: 1,
     archived: false,
     issue: null,
+    deleted_after: null,
+    kept: null,
     ...overrides,
   };
 }
@@ -61,6 +68,18 @@ export function createAgentSessionsMock() {
         title: 'Add a Sessions tab to the AI section',
         size_bytes: 48_234_496,
         file_count: 87,
+        deleted_after: NOW + 29 * DAY,
+        kept: 'current',
+      }),
+      session('c0ffee0000000004', {
+        tool: 'claude',
+        session_id: '4a1c9d3e-6666-4c3e-9a1b-2c3d4e5f6a7b',
+        cwd: app,
+        title: 'Why the menu bar icon disappears after sleep',
+        last_activity_at: NOW - 27 * DAY,
+        size_bytes: 9_437_184,
+        file_count: 4,
+        deleted_after: NOW + 3 * DAY,
       }),
       session(MOCK_SESSION_WITH_FINDING, {
         tool: 'codex',
@@ -85,6 +104,19 @@ export function createAgentSessionsMock() {
     ]),
   ];
   const all = projects.flatMap((entry) => entry.sessions);
+  let copies: KeptSession[] = [
+    {
+      id: 'claude-c0ffee0000000009-1.neati-sessions',
+      tool: 'claude',
+      title: 'Plan the storage scanner rewrite',
+      cwd: app,
+      last_activity_at: NOW - 64 * DAY,
+      kept_at: NOW - 60 * DAY,
+      bytes: 1_992_294,
+      original_present: false,
+    },
+  ];
+  const deletions = new Map<string, string>();
   const exports = new Map<string, SessionExportPreview>();
   const imports = new Map<string, SessionBundlePreview>();
   let counter = 0;
@@ -103,19 +135,90 @@ export function createAgentSessionsMock() {
             sessions: sessions.length,
             files: sessions.reduce((sum, entry) => sum + entry.file_count, 0),
             bytes: sessions.reduce((sum, entry) => sum + entry.size_bytes, 0),
+            retention: tool === 'claude' ? { days: 30, source: 'default' as const } : { days: null, source: 'not_documented' as const },
           };
         }),
+        kept_copies: structuredClone(copies),
         truncated: false,
         cancelled: false,
         incomplete_reasons: [],
       };
     },
 
+    async keep(keys: string[]): Promise<SessionKeepOutcome> {
+      const chosen = all.filter((entry) => keys.includes(entry.key));
+      const fresh = chosen.filter((entry) => entry.kept !== 'current');
+      for (const entry of fresh) {
+        entry.kept = 'current';
+        copies = [
+          {
+            id: `${entry.tool}-${entry.key}-${entry.last_activity_at}.neati-sessions`,
+            tool: entry.tool,
+            title: entry.title,
+            cwd: entry.cwd,
+            last_activity_at: entry.last_activity_at ?? NOW,
+            kept_at: NOW,
+            bytes: Math.round(entry.size_bytes / 8),
+            original_present: true,
+          },
+          ...copies,
+        ];
+      }
+      return {
+        kept: fresh.length,
+        already_kept: chosen.length - fresh.length,
+        bytes: fresh.reduce((sum, entry) => sum + Math.round(entry.size_bytes / 8), 0),
+        failed: [],
+      };
+    },
+
+    async openKept(id: string): Promise<SessionBundlePreview> {
+      const copy = copies.find((entry) => entry.id === id);
+      if (!copy) throw new Error("That copy is no longer in neati's folder.");
+      const cwd = copy.cwd ?? '';
+      const preview: SessionBundlePreview = {
+        id: nextId(),
+        name: copy.id,
+        neati_version: '0.3.162',
+        sessions: [{ tool: copy.tool, session_id: 'restored', original_cwd: cwd, files: 1, bytes: copy.bytes * 8, existing_files: 0 }],
+        projects: [{ original_cwd: cwd, folder: 'present', sessions: 1 }],
+      };
+      imports.set(preview.id, preview);
+      return preview;
+    },
+
+    async prepareDelete(key: string): Promise<SessionDeletePreview> {
+      const entry = all.find((candidate) => candidate.key === key);
+      if (!entry) throw new Error(`${key} is not a session in the current inventory. Nothing was changed.`);
+      const id = nextId();
+      deletions.set(id, key);
+      return {
+        id,
+        key,
+        tool: entry.tool,
+        session_id: entry.session_id,
+        title: entry.title,
+        cwd: entry.cwd,
+        last_activity_at: entry.last_activity_at,
+        files: entry.file_count,
+        bytes: entry.size_bytes,
+        kept: entry.kept,
+      };
+    },
+
+    async deleteSession(previewId: string): Promise<SessionDeleteOutcome> {
+      const key = deletions.get(previewId);
+      const entry = all.find((candidate) => candidate.key === key);
+      if (!key || !entry) throw new Error(EXPIRED);
+      deletions.delete(previewId);
+      return { files: entry.file_count, bytes: entry.size_bytes };
+    },
+
     async prepareExport(keys: string[]): Promise<SessionExportPreview> {
-      if (keys.length === 0) throw new Error('Choose at least one session to export.');
+      if (keys.length === 0) throw new Error('Choose at least one session.');
       const chosen = keys.map((key) => {
         const found = all.find((entry) => entry.key === key);
-        if (!found) throw new Error(`${key} is not a session in the current inventory. Nothing was exported.`);
+        if (!found) throw new Error(`${key} is not a session in the current inventory. Nothing was changed.`);
         return found;
       });
       const preview: SessionExportPreview = {

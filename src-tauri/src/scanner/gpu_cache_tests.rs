@@ -14,7 +14,18 @@ use neati_platform::{MockTrashBackend, PlatformEnvironment};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-const CACHE_NAMES: [&str; 3] = ["DawnGraphiteCache", "DawnWebGPUCache", "GrShaderCache"];
+#[cfg(target_os = "windows")]
+const CACHE_NAMES: &[&str] = WINDOWS_CACHE_NAMES;
+#[cfg(not(target_os = "windows"))]
+const CACHE_NAMES: &[&str] = MACOS_CACHE_NAMES;
+const WINDOWS_CACHE_NAMES: &[&str] = &["DawnGraphiteCache", "DawnWebGPUCache", "GrShaderCache"];
+/// Chromium's macOS browsers and apps also keep a `GraphiteDawnCache` (#581).
+const MACOS_CACHE_NAMES: &[&str] = &[
+    "DawnGraphiteCache",
+    "DawnWebGPUCache",
+    "GrShaderCache",
+    "GraphiteDawnCache",
+];
 const OWNERS: [&str; 3] = ["Codex", "Antigravity", "Cursor"];
 
 #[test]
@@ -375,16 +386,21 @@ fn assert_refused(result: Result<DeletePlan, NeatiError>, reason: CleanFailureRe
 #[test]
 fn gpu_catalog_has_exact_owner_scopes_on_both_platforms() {
     let registry = SignatureRegistry::load_embedded_catalog().unwrap();
-    for (suffix, root, executable_suffix) in [
-        ("", "~/Library/Application Support", ""),
-        (".windows", "${ROAMING_APP_DATA}", ".exe"),
+    for (suffix, root, executable_suffix, names) in [
+        ("", "~/Library/Application Support", "", MACOS_CACHE_NAMES),
+        (
+            ".windows",
+            "${ROAMING_APP_DATA}",
+            ".exe",
+            WINDOWS_CACHE_NAMES,
+        ),
     ] {
         let advisory = registry
             .get(&format!("system.advisory.application_gpu_caches{suffix}"))
             .unwrap();
         assert_eq!(advisory.risk, RiskTier::Manual);
         assert_eq!(advisory.strategy, CleanStrategy::Manual);
-        assert_eq!(advisory.exclusions.len(), OWNERS.len() * CACHE_NAMES.len());
+        assert_eq!(advisory.exclusions.len(), OWNERS.len() * names.len());
         for owner in OWNERS {
             let signature = registry
                 .get(&format!(
@@ -392,10 +408,13 @@ fn gpu_catalog_has_exact_owner_scopes_on_both_platforms() {
                     owner.to_ascii_lowercase()
                 ))
                 .unwrap();
-            assert_eq!(
-                signature.paths,
-                [format!("{root}/{owner}/{{{}}}", CACHE_NAMES.join(","))]
-            );
+            let mut paths = vec![format!("{root}/{owner}/{{{}}}", names.join(","))];
+            if owner == "Codex" && suffix.is_empty() {
+                paths.push(format!(
+                    "{root}/Codex/Default/{{GPUCache,DawnCache,DawnGraphiteCache,DawnWebGPUCache}}"
+                ));
+            }
+            assert_eq!(signature.paths, paths);
             assert_eq!(signature.ownership().owner, owner);
             assert_eq!(signature.risk, RiskTier::Rebuild);
             assert_eq!(signature.strategy, CleanStrategy::DeleteDirectory);
@@ -413,7 +432,7 @@ fn gpu_catalog_has_exact_owner_scopes_on_both_platforms() {
                     .process_guard()
                     .matches(&format!("{owner} Helper (GPU)")));
             }
-            for cache in CACHE_NAMES {
+            for cache in names {
                 assert!(advisory
                     .exclusions
                     .contains(&format!("{root}/{owner}/{cache}")));
@@ -428,7 +447,7 @@ fn gpu_discovery_keeps_unknown_owners_visible_without_shadowing_known_owners() {
     let mut registry = SignatureRegistry::new();
     let mut expected_bytes = 0;
     for owner in OWNERS {
-        for cache in CACHE_NAMES {
+        for cache in CACHE_NAMES.iter().copied() {
             fixture.cache(owner, cache);
         }
         write(&fixture.profiles.join(owner).join("Cookies"));
@@ -448,7 +467,7 @@ fn gpu_discovery_keeps_unknown_owners_visible_without_shadowing_known_owners() {
         registry.register(fixture.signature(owner).clone());
     }
     for owner in ["UnknownApp", "Codex-neighbor"] {
-        for cache in CACHE_NAMES {
+        for cache in CACHE_NAMES.iter().copied() {
             fixture.cache(owner, cache);
         }
     }
@@ -493,7 +512,7 @@ fn gpu_discovery_keeps_unknown_owners_visible_without_shadowing_known_owners() {
             .iter()
             .map(|category| category.items.len())
             .sum::<usize>(),
-        15
+        5 * CACHE_NAMES.len()
     );
     assert_eq!(result.suppressed_duplicate_count, 0);
     assert!(result
@@ -502,6 +521,56 @@ fn gpu_discovery_keeps_unknown_owners_visible_without_shadowing_known_owners() {
         .flat_map(|category| &category.items)
         .filter(|item| item.signature_id.starts_with("ai."))
         .all(|item| item.risk == RiskTier::Rebuild && item.overlaps.is_empty()));
+}
+
+/// Codex moved its profile into `Default` (#581). The moved caches keep the
+/// owner's guard, and nothing beside them in the profile is a unit.
+#[cfg(target_os = "macos")]
+#[test]
+fn gpu_caches_of_the_codex_browser_profile_are_units_and_its_state_is_not() {
+    let fixture = Fixture::new();
+    let moved = [
+        "Default/GPUCache",
+        "Default/DawnGraphiteCache",
+        "Default/DawnWebGPUCache",
+        "GraphiteDawnCache",
+    ];
+    for name in moved {
+        fixture.cache("Codex", name);
+    }
+    for state in ["Cookies", "Local Storage/state.bin", "IndexedDB/state.bin"] {
+        write(&fixture.profiles.join("Codex/Default").join(state));
+    }
+    let items = fixture.scan("Codex", &idle());
+    let mut found: Vec<_> = items
+        .iter()
+        .map(|item| {
+            Path::new(&item.path)
+                .strip_prefix(fixture.profiles.join("Codex"))
+                .unwrap()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    found.sort();
+    let mut expected = moved.to_vec();
+    expected.sort();
+    assert_eq!(found, expected);
+    assert!(items.iter().all(|item| item.is_selected));
+    let ids: std::collections::HashSet<_> = items.iter().map(|item| &item.id).collect();
+    assert_eq!(ids.len(), items.len());
+
+    for process in ["ChatGPT", "Codex (Aperitif)", "Codex (Aperitif Renderer)"] {
+        let running = RunningApplications::from_process_names([process.to_string()]);
+        assert!(fixture
+            .scan("Codex", &running)
+            .iter()
+            .all(|item| item.owner_running && !item.is_selected));
+        assert_refused(
+            fixture.plan(&items, &running),
+            CleanFailureReason::SafetyBoundary,
+        );
+    }
 }
 
 #[test]
@@ -572,7 +641,10 @@ fn gpu_execution_rechecks_owner_before_any_mutation() {
 #[test]
 fn gpu_cleanup_only_removes_authorized_cache_subtrees_in_a_temporary_profile() {
     let fixture = Fixture::new();
-    let caches = CACHE_NAMES.map(|name| fixture.cache("Cursor", name));
+    let caches: Vec<_> = CACHE_NAMES
+        .iter()
+        .map(|name| fixture.cache("Cursor", name))
+        .collect();
     let profile = fixture.profiles.join("Cursor");
     let siblings = [
         "Cookies",
@@ -586,7 +658,7 @@ fn gpu_cleanup_only_removes_authorized_cache_subtrees_in_a_temporary_profile() {
     }
     let items = fixture.scan("Cursor", &idle());
     let plan = fixture.plan(&items, &idle()).unwrap();
-    assert_eq!(plan.targets.len(), 3);
+    assert_eq!(plan.targets.len(), caches.len());
     assert_eq!(plan.mode, CleanupMode::PermanentDelete);
     let trash = MockTrashBackend::new();
     let result = fixture.execute(plan, &idle(), &trash);
@@ -594,7 +666,7 @@ fn gpu_cleanup_only_removes_authorized_cache_subtrees_in_a_temporary_profile() {
         trash.moved().is_empty(),
         "permanent cleanup never calls Trash"
     );
-    assert_eq!(result.items.len(), 3);
+    assert_eq!(result.items.len(), caches.len());
     assert!(
         result
             .items

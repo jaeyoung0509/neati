@@ -547,7 +547,7 @@ mod tests {
             item.disposition
                 .reason
                 .as_deref()
-                .is_some_and(|reason| reason.contains("explicit confirmation")),
+                .is_some_and(|reason| reason.contains("choose and confirm")),
             "the item states what authorizes the action: {:?}",
             item.disposition
         );

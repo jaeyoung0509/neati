@@ -1,16 +1,7 @@
 <script lang="ts">
+  import InlineNotice from '../../lib/components/InlineNotice.svelte';
   import { onDestroy } from 'svelte';
-  import {
-    ArrowLeft,
-    Bot,
-    ExternalLink,
-    FolderOpen,
-    HardDrive,
-    RefreshCw,
-    Server,
-    Square,
-    Terminal,
-  } from '@lucide/svelte';
+  import { ArrowLeft, FolderOpen, RotateCw, Terminal } from '@lucide/svelte';
   import type { ProjectContext } from '../../lib/models/types';
   import { agentActivityStore } from '../../lib/stores/agentActivity.svelte';
   import { SessionStopStore } from '../../lib/stores/sessionStop.svelte';
@@ -23,7 +14,8 @@
   import { tauriShowInFileManager } from '../../lib/utils/tauri';
   import Badge from '../../lib/components/Badge.svelte';
   import Button from '../../lib/components/Button.svelte';
-  import Card from '../../lib/components/Card.svelte';
+  import PageHeader from '../../lib/components/PageHeader.svelte';
+  import ToolLogo from '../../lib/components/ToolLogo.svelte';
 
   interface Props {
     project: ProjectContext;
@@ -40,6 +32,13 @@
   onDestroy(() => stops.dispose());
   let revealError = $state<string | null>(null);
 
+  let facts = $derived([
+    project.identity.branch ?? (project.identity.is_detached ? 'No branch' : null),
+    project.identity.is_worktree ? 'Worktree' : null,
+    project.identity.is_dirty ? 'Uncommitted changes' : null,
+    project.identity.display_path,
+  ].filter(Boolean).join(' · '));
+
   function handleShowInFileManager(path: string) {
     revealError = null;
     void runReveal(() => tauriShowInFileManager(path), (message) => (revealError = message));
@@ -51,231 +50,69 @@
 </script>
 
 <div class="space-y-6">
-  <div class="flex items-center justify-between gap-4">
-    <Button
-      variant="ghost"
-      size="sm"
-      onclick={onBack}
-      class="gap-1.5 -ml-2 text-muted-foreground hover:text-foreground"
-      aria-label="Back to Projects"
-      title="Back to Projects"
-    >
-      <ArrowLeft size={14} />
-      Back to Projects
+  <PageHeader title={project.identity.display_name} subtitle={facts} working={project.sessions.length > 0}>
+    {#snippet actions()}
+      <Button variant="ghost" size="sm" onclick={onBack} aria-label="Back to Projects"><ArrowLeft size={14} strokeWidth={1.6} aria-hidden="true" />Back</Button>
+      <Button variant="ghost" size="sm" disabled={agentActivityStore.isLoading} onclick={() => agentActivityStore.refresh(true)} aria-label="Refresh project activity">
+        <LoadingActionContent busy={agentActivityStore.isLoading} busyLabel="Refreshing…"><RotateCw size={14} strokeWidth={1.6} aria-hidden="true" />Refresh</LoadingActionContent>
+      </Button>
+    {/snippet}
+  </PageHeader>
+
+  {#if stops.feedback}<InlineNotice variant="info" message={stops.feedback} />{/if}
+  {#if revealError}<InlineNotice variant="destructive" message={revealError} />{/if}
+
+  <div class="flex flex-wrap gap-2">
+    <Button variant="secondary" size="sm" onclick={handleOpenInTerminal}><Terminal size={14} strokeWidth={1.6} aria-hidden="true" />Open in Terminal</Button>
+    <Button variant="ghost" size="sm" disabled={!canReveal()} title={canReveal() ? undefined : revealUnavailableReason()} onclick={() => handleShowInFileManager(project.identity.display_path)}>
+      <FolderOpen size={14} strokeWidth={1.6} aria-hidden="true" />{platformContextStore.revealLabel}
     </Button>
-    <div class="flex items-center gap-2">
-      <Button
-        variant="outline"
-        size="sm"
-        disabled={!canReveal()}
-        onclick={() => handleShowInFileManager(project.identity.display_path)}
-        title={canReveal() ? platformContextStore.revealLabel : revealUnavailableReason()}
-      >
-        <FolderOpen size={13} />
-        {platformContextStore.revealLabel}
-      </Button>
-      <Button
-        variant="outline"
-        size="sm"
-        onclick={() => handleOpenInTerminal()}
-        title="Open repository folder in Terminal"
-      >
-        <Terminal size={13} />
-        Open in Terminal
-      </Button>
-      <Button
-        variant="outline"
-        size="sm"
-        disabled={agentActivityStore.isLoading}
-        onclick={() => agentActivityStore.refresh(true)}
-        title="Refresh project activity"
-        aria-label="Refresh project activity"
-      >
-        <LoadingActionContent busy={agentActivityStore.isLoading} busyLabel="Refreshing…">
-          <RefreshCw size={13} aria-hidden="true" />Refresh
-        </LoadingActionContent>
-      </Button>
-    </div>
   </div>
 
-  <Card class="p-5 bg-card/70 border-border/70">
-    <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
-      <div>
-        <div class="flex items-center gap-2.5 flex-wrap">
-          <h2 class="text-title font-bold tracking-tight">{project.identity.display_name}</h2>
-          {#if project.identity.is_worktree}
-            <Badge variant="outline">Worktree</Badge>
-          {/if}
-          {#if project.identity.branch}
-            <Badge variant="secondary" class="font-mono">{project.identity.branch}</Badge>
-          {/if}
-          {#if project.identity.is_detached}
-            <Badge variant="warning">Detached HEAD</Badge>
-          {/if}
-          {#if project.identity.is_dirty}
-            <Badge variant="warning">Modified working tree</Badge>
-          {/if}
-        </div>
-        <p class="mt-1 font-mono text-meta text-muted-foreground">{project.identity.display_path}</p>
-      </div>
-
-      <div class="flex items-center gap-4 text-meta text-muted-foreground divide-x divide-border/60">
-        <div>
-          <span class="font-semibold text-foreground">{project.sessions.length}</span>
-          <span> agent sessions</span>
-        </div>
-        {#if project.dev_ports.length > 0}
-          <div class="pl-4">
-            <span class="font-semibold text-foreground">{project.dev_ports.length}</span>
-            <span> dev ports</span>
-          </div>
-        {/if}
-        {#if project.artifact_size_bytes}
-          <div class="pl-4">
-            <span class="font-semibold text-foreground">{formatBytes(project.artifact_size_bytes)}</span>
-            <span> artifacts</span>
-          </div>
-        {/if}
-      </div>
-    </div>
-  </Card>
-
-  {#if stops.feedback}
-    <div role="status" class="rounded-xl border border-primary/20 bg-primary/5 px-4 py-3 text-meta text-primary">
-      {stops.feedback}
-    </div>
-  {/if}
-
-  {#if revealError}
-    <div role="alert" class="rounded-xl border status-panel-destructive px-4 py-3 text-meta text-destructive">
-      {revealError}
-    </div>
-  {/if}
-
-  <div class="space-y-3">
-    <div class="flex items-center justify-between">
-      <h3 class="text-sm font-semibold tracking-tight">Active Agent Sessions</h3>
-      <span class="text-caption text-muted-foreground">
-        {isWindows ? 'Windows stop requests are forced when no window or console channel is available' : 'Graceful termination sends SIGTERM only'}
-      </span>
-    </div>
-
+  <section aria-labelledby="project-sessions">
+    <h2 id="project-sessions" class="border-b border-border pb-2.5 text-title">Agents working here</h2>
     {#if project.sessions.length === 0}
-      <Card class="p-8 text-center bg-card/50">
-        <Bot size={24} class="mx-auto text-muted-foreground mb-2" />
-        <p class="text-meta text-muted-foreground">No active agent sessions running in this project.</p>
-      </Card>
+      <p class="py-6 text-meta text-muted-foreground">No agent is running in this project.</p>
     {:else}
-      <div class="space-y-3">
+      <ul class="rows">
         {#each project.sessions as session (session.id)}
           {@const status = statusBadge(session.status)}
           {@const evidence = evidenceBadge(session.evidence)}
           {@const attention = attentionBadge(session.attention_reason)}
-          <Card class="p-4 bg-card/70 border-border/70">
-            <div class="flex items-start justify-between gap-3">
-              <div class="flex items-start gap-3 min-w-0">
-                <div class="h-8 w-8 shrink-0 rounded-lg bg-secondary flex items-center justify-center text-foreground mt-0.5">
-                  <Bot size={16} />
-                </div>
-                <div class="min-w-0">
-                  <div class="flex items-center gap-2 flex-wrap">
-                    <span class="text-sm font-semibold">{session.tool_name}</span>
-                    <Badge variant={status.variant}>{status.label}</Badge>
-                    <Badge variant={evidence.variant}>{evidence.label}</Badge>
-                    {#if attention}
-                      <Badge variant={attention.variant}>{attention.label}</Badge>
-                    {/if}
-                  </div>
-                  <p class="mt-1 text-meta text-muted-foreground">{session.detail}</p>
-                </div>
-              </div>
-
+          <li class="row">
+            <ToolLogo names={[session.tool_name]} size={22} />
+            <div class="min-w-0 flex-1">
+              <p class="flex flex-wrap items-center gap-x-3"><span>{session.tool_name}</span><Badge variant={status.variant}>{status.label}</Badge>{#if attention}<Badge variant={attention.variant}>{attention.label}</Badge>{/if}</p>
+              <p class="truncate text-meta text-muted-foreground" title={session.detail}>{sessionDuration(session.elapsed_seconds)} · {session.cpu_percent?.toFixed(1) ?? '0.0'}% CPU · {evidence.label}</p>
+            </div>
+            <span class="shrink-0 text-muted-foreground tabular-nums">{formatBytes(session.memory_bytes)}</span>
+            <span class="row-tools w-[84px] justify-end">
               {#if session.can_stop}
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  disabled={stops.isStopping(session.id)}
-                  onclick={() => stops.stop(session)}
-                  title={isWindows ? 'Request forced stop of agent process (Windows)' : 'Send graceful SIGTERM to agent process'}
-                >
-                  <Square size={11} class="fill-current" />
-                  {stops.isStopping(session.id) ? 'Stopping...' : 'Stop'}
+                <Button variant="ghost" size="sm" class="danger" disabled={stops.isStopping(session.id)} onclick={() => stops.stop(session)} title={isWindows ? 'Ends the agent by force' : 'Asks the agent to exit'} aria-label={`Stop ${session.tool_name}`}>
+                  <LoadingActionContent busy={stops.isStopping(session.id)} busyLabel="" word="working">Stop</LoadingActionContent>
                 </Button>
               {/if}
-            </div>
-
-            <div class="mt-4 pt-3 border-t border-border/50 grid grid-cols-3 gap-2 text-caption text-muted-foreground font-mono">
-              <div>Elapsed: <span class="text-foreground">{sessionDuration(session.elapsed_seconds)}</span></div>
-              <div>CPU: <span class="text-foreground">{session.cpu_percent?.toFixed(1) ?? '0.0'}%</span></div>
-              <div>Memory: <span class="text-foreground">{formatBytes(session.memory_bytes)}</span></div>
-            </div>
-          </Card>
+            </span>
+          </li>
         {/each}
-      </div>
+      </ul>
     {/if}
-  </div>
+  </section>
 
-  <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-    <Card class="p-4 bg-card/70 border-border/70 space-y-3">
-      <div class="flex items-center justify-between">
-        <div class="flex items-center gap-2">
-          <Server size={16} class="text-primary" />
-          <h4 class="text-meta font-semibold tracking-normal">Development Services</h4>
-        </div>
-        {#if onNavigateTab}
-          <Button
-            variant="ghost"
-            size="sm"
-            class="text-caption gap-1 text-muted-foreground hover:text-foreground"
-            onclick={() => onNavigateTab?.('development_servers')}
-          >
-            View Dev Servers <ExternalLink size={11} />
-          </Button>
-        {/if}
-      </div>
-
-      {#if project.dev_ports.length === 0}
-        <p class="text-caption text-muted-foreground py-2">No active development listeners detected for this project.</p>
-      {:else}
-        <div class="flex flex-wrap gap-2 pt-1">
-          {#each project.dev_ports as port}
-            <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-secondary/80 text-foreground text-meta font-mono">
-              <span class="w-1.5 h-1.5 rounded-full bg-success"></span>
-              <span>localhost:{port}</span>
-            </div>
-          {/each}
+  {#if project.dev_ports.length > 0 || project.artifact_size_bytes}
+    <section class="rows border-y border-border" aria-label="What it left behind">
+      {#if project.dev_ports.length > 0}
+        <div class="row">
+          <p class="min-w-0 flex-1">{project.dev_ports.length === 1 ? 'A port' : `${project.dev_ports.length} ports`} in use<span class="block text-meta text-muted-foreground tabular-nums">{project.dev_ports.join(', ')}</span></p>
+          {#if onNavigateTab}<Button variant="ghost" size="sm" onclick={() => onNavigateTab?.('development_servers')}>Open Ports</Button>{/if}
         </div>
       {/if}
-    </Card>
-
-    <Card class="p-4 bg-card/70 border-border/70 space-y-3">
-      <div class="flex items-center justify-between">
-        <div class="flex items-center gap-2">
-          <HardDrive size={16} class="text-primary" />
-          <h4 class="text-meta font-semibold tracking-normal">Developer Storage</h4>
-        </div>
-        {#if onNavigateTab}
-          <Button
-            variant="ghost"
-            size="sm"
-            class="text-caption gap-1 text-muted-foreground hover:text-foreground"
-            onclick={() => onNavigateTab?.('developer-artifacts')}
-          >
-            View Artifacts <ExternalLink size={11} />
-          </Button>
-        {/if}
-      </div>
-
       {#if project.artifact_size_bytes}
-        <div class="pt-1">
-          <div class="text-title font-semibold tabular-nums">{formatBytes(project.artifact_size_bytes)}</div>
-          <p class="text-caption text-muted-foreground mt-0.5">
-            Correlated node_modules, build caches, and test artifacts in this project root.
-          </p>
+        <div class="row">
+          <p class="min-w-0 flex-1">{formatBytes(project.artifact_size_bytes)} of build output<span class="block text-meta text-muted-foreground">Dependencies, build caches and test output</span></p>
+          {#if onNavigateTab}<Button variant="ghost" size="sm" onclick={() => onNavigateTab?.('developer-artifacts')}>Open Projects</Button>{/if}
         </div>
-      {:else}
-        <p class="text-caption text-muted-foreground py-2">No developer artifact total recorded for this root.</p>
       {/if}
-    </Card>
-  </div>
+    </section>
+  {/if}
 </div>

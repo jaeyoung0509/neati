@@ -49,8 +49,8 @@ describe('Automatic Clean (#507)', () => {
     const body = render(SettingsAutomaticClean, {
       props: { initialStatus: status({ settings: { enabled: false, interval: 'weekly' }, waiting: 'disabled' }) },
     }).body;
-    expect(body).toContain('Automatic Clean');
-    expect(body).toContain('AC power');
+    expect(body).toContain('Clean automatically');
+    expect(body).toContain('plugged in');
     expect(body).toContain('permanent');
     expect(body).toContain('aria-label="Clean automatically"');
     expect(body).not.toContain('automatic-clean-interval');

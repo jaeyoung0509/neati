@@ -3,27 +3,113 @@ use crate::models::ProjectIdentity;
 use neati_platform::path_algebra::{self, PathFlavor};
 use neati_platform::PlatformEnvironment;
 use sha2::{Digest, Sha256};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-pub fn resolve_project(
-    cwd: &Path,
-    environment: &PlatformEnvironment,
-) -> Option<(PathBuf, ProjectIdentity)> {
+/// The project a working directory belongs to: its nearest repository root, or
+/// the directory itself. Metadata only; no `git` runs.
+pub fn project_root(cwd: &Path, environment: &PlatformEnvironment) -> Option<PathBuf> {
     let canonical_cwd = cwd.canonicalize().ok()?;
     if !canonical_cwd.is_dir() {
         return None;
     }
+    let root =
+        find_git_root(&canonical_cwd, environment.user_home().as_deref()).unwrap_or(canonical_cwd);
+    // A root without a name (`/`) is not a project anyone can be shown.
+    root.file_name().is_some().then_some(root)
+}
 
-    let git_root = find_git_root(&canonical_cwd, environment.user_home().as_deref());
+/// Resolves each project once per collection pass.
+///
+/// Several agent sessions often work in one project, and reading its Git state
+/// takes three child processes (#581). The answers live only as long as the
+/// pass, so the next pass reads the repository again.
+#[derive(Default)]
+pub struct ProjectPass {
+    identities: HashMap<PathBuf, Option<ProjectIdentity>>,
+}
 
-    let root = git_root.unwrap_or_else(|| canonical_cwd.clone());
+/// Projects one pass reads at the same time. Each spends its time waiting for
+/// `git`, so this bounds child processes rather than work done here.
+const PROJECT_READERS: usize = 4;
+
+impl ProjectPass {
+    /// Reads every project these directories belong to, a few at a time, so
+    /// that [`Self::resolve`] finds them ready (#581).
+    pub fn read_ahead<'a>(
+        &mut self,
+        cwds: impl IntoIterator<Item = &'a Path>,
+        environment: &PlatformEnvironment,
+    ) {
+        let roots: Vec<PathBuf> = cwds
+            .into_iter()
+            .filter_map(|cwd| project_root(cwd, environment))
+            .filter(|root| !self.identities.contains_key(root))
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        let read = || {
+            let mut found = Vec::new();
+            while let Some(root) =
+                roots.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+            {
+                found.push((root.clone(), identify_project(root, environment)));
+            }
+            found
+        };
+        std::thread::scope(|scope| {
+            let readers: Vec<_> = (0..PROJECT_READERS.min(roots.len()))
+                .map(|_| scope.spawn(read))
+                .collect();
+            for reader in readers {
+                // A reader that panicked leaves its projects to `resolve`.
+                self.identities.extend(reader.join().unwrap_or_default());
+            }
+        });
+    }
+
+    pub fn resolve(
+        &mut self,
+        cwd: &Path,
+        environment: &PlatformEnvironment,
+    ) -> Option<(PathBuf, ProjectIdentity)> {
+        self.resolve_with(cwd, environment, |root| identify_project(root, environment))
+    }
+
+    fn resolve_with(
+        &mut self,
+        cwd: &Path,
+        environment: &PlatformEnvironment,
+        identify: impl FnOnce(&Path) -> Option<ProjectIdentity>,
+    ) -> Option<(PathBuf, ProjectIdentity)> {
+        let root = project_root(cwd, environment)?;
+        let identity = self
+            .identities
+            .entry(root.clone())
+            .or_insert_with(|| identify(&root))
+            .clone()?;
+        Some((root, identity))
+    }
+}
+
+/// One project, read on its own.
+#[cfg(test)]
+pub fn resolve_project(
+    cwd: &Path,
+    environment: &PlatformEnvironment,
+) -> Option<(PathBuf, ProjectIdentity)> {
+    ProjectPass::default().resolve(cwd, environment)
+}
+
+/// What neati can say about the project at `root`, including its Git state.
+fn identify_project(root: &Path, environment: &PlatformEnvironment) -> Option<ProjectIdentity> {
     let marker = root.join(".git");
     // One inspection answers both questions the identity needs — whether this is
     // a repository, and whether an invocation may run — so the dirty check does
     // not repeat the filesystem and configuration work.
-    let inspection = GitInspection::open(&root, environment);
+    let inspection = GitInspection::open(root, environment);
     if let Some(refusal) = inspection.refusal() {
         // A repository neati will not read is not the same state as a directory
         // that is not a repository, so it is recorded where the user can see it
@@ -40,13 +126,13 @@ pub fn resolve_project(
 
     let display_name = root.file_name()?.to_string_lossy().to_string();
     let location_hint =
-        location_hint(&root, environment.flavor()).unwrap_or_else(|| display_name.clone());
+        location_hint(root, environment.flavor()).unwrap_or_else(|| display_name.clone());
 
-    let display_path = crate::privacy::paths::display_path(&root, environment);
+    let display_path = crate::privacy::paths::display_path(root, environment);
 
-    let id = opaque_id("project", &root);
+    let id = opaque_id("project", root);
     let worktree_id = if is_worktree {
-        Some(opaque_id("worktree", &root))
+        Some(opaque_id("worktree", root))
     } else {
         None
     };
@@ -65,21 +151,18 @@ pub fn resolve_project(
         false
     };
 
-    Some((
-        root,
-        ProjectIdentity {
-            id,
-            display_name,
-            location_hint,
-            display_path,
-            repository_id,
-            worktree_id,
-            is_worktree,
-            branch,
-            is_dirty,
-            is_detached,
-        },
-    ))
+    Some(ProjectIdentity {
+        id,
+        display_name,
+        location_hint,
+        display_path,
+        repository_id,
+        worktree_id,
+        is_worktree,
+        branch,
+        is_dirty,
+        is_detached,
+    })
 }
 
 /// The last two components of a project root, used as a low-information hint.
@@ -188,19 +271,19 @@ pub fn candidate_project_roots(
 ) -> Vec<PathBuf> {
     let mut candidates = HashSet::new();
     for cwd in agent_cwds {
-        if let Some((root, _)) = resolve_project(cwd, environment) {
+        if let Some(root) = project_root(cwd, environment) {
             candidates.insert(root);
         }
     }
     for listener in dev_listeners {
         if let Some(dir) = listener.working_directory.as_deref() {
-            if let Some((root, _)) = resolve_project(Path::new(dir), environment) {
+            if let Some(root) = project_root(Path::new(dir), environment) {
                 candidates.insert(root);
             }
         }
     }
     for ws in registered_workspaces {
-        if let Some((root, _)) = resolve_project(ws, environment) {
+        if let Some(root) = project_root(ws, environment) {
             candidates.insert(root);
         }
     }
@@ -227,6 +310,55 @@ mod tests {
     /// The host machine these project fixtures live on.
     fn test_environment() -> neati_platform::PlatformEnvironment {
         neati_platform::PlatformEnvironment::native()
+    }
+
+    #[test]
+    fn one_pass_reads_each_project_once_and_the_next_pass_reads_it_again() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("shared");
+        for folder in ["src", "docs", ".git"] {
+            std::fs::create_dir_all(root.join(folder)).unwrap();
+        }
+        std::fs::write(root.join(".git/HEAD"), "ref: refs/heads/first\n").unwrap();
+        let other = temp.path().join("other");
+        std::fs::create_dir_all(&other).unwrap();
+
+        let environment = test_environment();
+        let reads = std::cell::RefCell::new(Vec::new());
+        let mut pass = ProjectPass::default();
+        let mut branches = Vec::new();
+        for cwd in [&root.join("src"), &root.join("docs"), &root, &other] {
+            let (resolved, identity) = pass
+                .resolve_with(cwd, &environment, |found| {
+                    reads.borrow_mut().push(found.to_path_buf());
+                    identify_project(found, &environment)
+                })
+                .unwrap();
+            assert_eq!(identity.id, opaque_id("project", &resolved));
+            branches.push(identity.branch);
+        }
+        assert_eq!(
+            reads.into_inner(),
+            [root.canonicalize().unwrap(), other.canonicalize().unwrap()]
+        );
+        assert_eq!(branches[..3], vec![Some("first".to_string()); 3]);
+
+        std::fs::write(root.join(".git/HEAD"), "ref: refs/heads/second\n").unwrap();
+        let (_, identity) = ProjectPass::default().resolve(&root, &environment).unwrap();
+        assert_eq!(identity.branch.as_deref(), Some("second"));
+
+        // Reading ahead gives the same answers and leaves nothing to read.
+        let mut ahead = ProjectPass::default();
+        ahead.read_ahead([root.as_path(), &root.join("src"), &other], &environment);
+        for cwd in [&root, &other] {
+            let found = ahead
+                .resolve_with(cwd, &environment, |_| panic!("read again"))
+                .unwrap();
+            let alone = resolve_project(cwd, &environment).unwrap();
+            assert_eq!(found.0, alone.0);
+            assert_eq!(found.1.id, alone.1.id);
+            assert_eq!(found.1.branch, alone.1.branch);
+        }
     }
 
     #[test]

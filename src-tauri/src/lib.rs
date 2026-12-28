@@ -1,4 +1,5 @@
 pub mod agent_activity;
+pub mod agent_leftovers;
 pub mod agent_sessions;
 pub mod ai_control_center;
 pub mod ai_providers;
@@ -16,9 +17,11 @@ pub mod composition;
 pub mod dev_ports;
 pub mod developer_artifacts;
 pub mod diagnostics;
+pub mod disk_growth;
 pub mod docker;
 pub mod events;
 pub mod execution_budget;
+pub mod file_share;
 pub mod git;
 pub mod hash;
 // The wire rule for a `u64` that crosses IPC is a property of the contract,
@@ -170,6 +173,12 @@ pub fn run() {
                 app.manage(automatic.clone());
                 automatic_clean::spawn(automatic);
             }
+            // Complete scans leave one line a day about what fills the disk (#589).
+            if let Ok(directory) = app.path().app_config_dir() {
+                app.state::<DesktopState>()
+                    .cleanup
+                    .keep_growth_in(directory.join(disk_growth::RECORD_FILE_NAME));
+            }
             // Usage alerts (#536): read the usage neati already collected, on
             // a timer only the app runs. A check never collects usage itself.
             {
@@ -309,6 +318,12 @@ pub fn run() {
         tauri::RunEvent::Reopen { .. } => {
             show_main_window_or_report(app);
         }
+        // A running share ends with neati, before the process does (#580).
+        tauri::RunEvent::Exit => {
+            app.state::<composition::ApplicationPorts>()
+                .share_desk
+                .shut_down();
+        }
         _ => {}
     });
 }
@@ -341,6 +356,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::resume_scan,
             commands::cancel_scan,
             commands::get_last_scan,
+            commands::get_disk_growth,
             commands::create_delete_plan,
             commands::preview_cleanup_quit,
             commands::preview_empty_trash,
@@ -353,12 +369,27 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::get_command_line_status,
             commands::install_agent_skill,
             commands::get_agent_sessions,
+            commands::keep_agent_sessions,
+            commands::open_kept_session,
+            commands::prepare_agent_session_delete,
+            commands::delete_agent_session,
+            commands::list_agent_leftovers,
+            commands::stop_agent_leftovers,
+            commands::review_task_finish,
+            commands::finish_task,
+            commands::open_ai_account,
+            commands::ai_account_command,
             commands::prepare_session_export,
             commands::export_session_bundle,
             commands::open_session_bundle,
             commands::pick_session_project_folder,
             commands::import_session_bundle,
             commands::cancel_session_operation,
+            commands::get_file_share_status,
+            commands::choose_share_files,
+            commands::prepare_file_share,
+            commands::start_file_share,
+            commands::stop_file_share,
             commands::get_memory_metrics,
             commands::get_cpu_metrics,
             commands::get_battery_metrics,

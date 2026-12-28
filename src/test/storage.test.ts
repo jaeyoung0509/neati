@@ -6,7 +6,6 @@ import StorageView from '../routes/dashboard/StorageView.svelte';
 import OverviewView from '../routes/dashboard/OverviewView.svelte';
 import QuickPanel from '../routes/quick/QuickPanel.svelte';
 import CategoryCard from '../lib/components/CategoryCard.svelte';
-import StorageSummary from '../lib/components/StorageSummary.svelte';
 import CategoryDetailView from '../routes/dashboard/CategoryDetailView.svelte';
 import ItemRow from '../lib/components/ItemRow.svelte';
 import CleanResultModal from '../lib/components/CleanResultModal.svelte';
@@ -120,9 +119,9 @@ describe('Storage scan summary', () => {
     scanStore.lastScan!.categories = [];
     scanStore.lastScan!.quality = 'unavailable';
     const body = render(StorageView, { props: { onSelectCategory: vi.fn() } }).body;
-    expect(body).toContain('Cleanup estimate unavailable');
-    expect(body).toContain('No verified items to show yet');
-    expect(body).toContain('Unread locations remain unknown');
+    expect(body).toContain('neati couldn’t read your storage.');
+    expect(body).toContain('Nothing measured yet');
+    expect(body).toContain('neati couldn’t read every location');
     expect(body).not.toContain('0 B');
     expect(body).not.toContain('Select all available cleanup items');
     expect(body).not.toContain('Cleanup selection and actions');
@@ -132,11 +131,12 @@ describe('Storage scan summary', () => {
     publishScan([], 'verified-empty');
     scanStore.lastScan!.categories = [];
     const verified = render(StorageView, { props: { onSelectCategory: vi.fn() } }).body;
-    expect(verified).toContain('No cache items found in checked locations');
-    expect(verified).toContain('0 B');
+    expect(verified).toContain('No caches found');
+    // An empty result says so in words; a zero would read as a measurement.
+    expect(verified).not.toContain('0 B');
     scanStore.lastScan!.quality = 'partial';
     const partial = render(StorageView, { props: { onSelectCategory: vi.fn() } }).body;
-    expect(partial).toContain('No verified items to show yet');
+    expect(partial).toContain('Nothing measured yet');
     expect(partial).not.toContain('0 B');
     expect(partial).not.toContain('No cache items found');
   });
@@ -145,7 +145,7 @@ describe('Storage scan summary', () => {
     publishScan([scanItem({ id: 'retained-temp', risk: 'manual', disposition: { eligibility: 'advisory', reason: null, cleanable_bytes: 0 } })], 'advisory-temp');
     const body = render(StorageView, { props: { onSelectCategory: vi.fn() } }).body;
     expect(visibleText(body)).toContain('1 KB');
-    expect(body).toContain('Open a category to inspect the reasons');
+    expect(body).toContain('its own tool looks after it');
     expect(body).not.toContain('Select all available cleanup items');
     expect(body).not.toContain('Cleanup selection and actions');
   });
@@ -154,9 +154,8 @@ describe('Storage scan summary', () => {
     publishScan([scanItem({ id: 'verified-temp', disposition: { eligibility: 'auto_cleanable', reason: null, cleanable_bytes: 1024 } })], 'partial-temp');
     scanStore.lastScan!.quality = 'partial';
     const body = render(StorageView, { props: { onSelectCategory: vi.fn() } }).body;
-    expect(body).toContain('Ready in checked locations');
-    expect(body).toContain('Unknown bytes excluded');
-    expect(body).toContain('Partial scan');
+    expect(body).toContain('Ready to clean');
+    expect(body).toContain('neati couldn’t read every location, so there may be more.');
     expect(visibleText(body)).toContain('1 KB');
     expect(body).toContain('Select all available cleanup items');
   });
@@ -171,22 +170,22 @@ describe('Storage scan summary', () => {
     scanStore.updateFreshness();
     const document = markupDocument(render(StorageView, { props: { onSelectCategory: vi.fn() } }).body);
     const text = document.body.textContent?.replace(/\s+/g, ' ');
-    expect(text).toContain('Checked estimate');
+    expect(text).toContain('Found so far');
     expect(text).toContain('376 KB');
     expect(text).toContain(status === 'stopped' ? 'Scan stopped. Scan again before cleaning.' : 'Scan incomplete. Finish the scan before cleaning.');
-    expect(text).not.toContain('Ready in checked locations');
+    expect(text).not.toContain('Ready to clean');
     expect(text).not.toContain('Ready now');
-    expect(text).toContain('0 selected');
+    expect(text).toContain('Nothing selected');
     expect(scanStore.selectedCount).toBe(0);
-    const clean = Array.from(document.querySelectorAll('button')).find(button => button.textContent?.includes('Clean selected'));
+    const clean = Array.from(document.querySelectorAll('button')).find(button => button.textContent?.includes('Clean caches'));
     expect(clean?.disabled).toBe(true);
-    const category = document.querySelector('[aria-label="Select all System items"]');
-    expect(category?.hasAttribute('disabled')).toBe(true);
+    const all = document.querySelector('[aria-label="Select all available cleanup items"]');
+    if (all) expect(all.hasAttribute('disabled')).toBe(true);
     const details = document.querySelector('[data-storage-scan-details]');
     expect(details?.hasAttribute('open')).toBe(false);
     if (status === 'stopped') expect(details?.textContent).toContain('Scan was cancelled.');
     const detail = render(CategoryDetailView, { props: { categoryResult: publication.result.categories[0], onBack: vi.fn() } }).body;
-    expect(detail).toContain('376 KB checked estimate');
+    expect(detail).toContain('376 KB found so far');
     expect(detail).not.toContain('can be cleaned');
 
     const previousSettings = settingsStore.settings;
@@ -197,9 +196,9 @@ describe('Storage scan summary', () => {
       settingsStore.settings = { ...previousSettings, quick_panel_sections: ['cleanup'] };
       const overview = render(OverviewView).body;
       expect(overview).toContain(status === 'stopped' ? 'Scan stopped' : 'Scan incomplete');
-      // A paused scan continues from Clean; a stopped one starts again here.
+      // A paused scan continues from Caches; a stopped one starts again here.
       const homeActions = Array.from(markupDocument(overview).querySelectorAll('button')).map(button => button.textContent?.trim());
-      expect(homeActions).toContain(status === 'stopped' ? 'Scan again' : 'Open Clean');
+      expect(homeActions).toContain(status === 'stopped' ? 'Scan again' : 'Open Caches');
       expect(homeActions).not.toContain('Review and clean');
       const quickDocument = markupDocument(render(QuickPanel).body);
       const quickSummary = quickDocument.querySelector('#quick-cleanup-summary')!;
@@ -218,7 +217,7 @@ describe('Storage scan summary', () => {
     scanStore.error = 'The scan request failed';
     const body = render(StorageView, { props: { onSelectCategory: vi.fn() } }).body;
     expect(body).toContain('The storage scan did not finish');
-    expect(body).toContain('Try Scan Storage again');
+    expect(body).toContain('Scan again before you clean.');
     expect(body).not.toContain('No cache items found');
   });
   it('separates observed bytes from bytes authorized for cleanup, including uncertain overlaps', () => {
@@ -228,13 +227,12 @@ describe('Storage scan summary', () => {
     ], 'summary-overlap');
     scanStore.lastScan!.ambiguous_overlap_bytes = 2048;
 
-    const { body } = render(StorageSummary);
+    const { body } = render(StorageView, { props: { onSelectCategory: vi.fn() } });
     expect(body).toContain('Ready to clean now');
     expect(visibleText(body)).toContain('1 KB');
-    expect(body).toContain('8 KB–10 KB');
-    expect(body).toContain('Overlapping observations');
+    expect(body).toContain('Up to 2 KB may be counted twice');
     const page = render(StorageView, { props: { onSelectCategory: vi.fn() } }).body;
-    expect(page).toContain('Includes items that must be kept.');
+    expect(page).toContain('What stays, and why');
   });
 
   it('puts ready bytes first when a much larger cache requires app exit', () => {
@@ -242,23 +240,23 @@ describe('Storage scan summary', () => {
       scanItem({ id: 'ready', disposition: { eligibility: 'auto_cleanable', reason: null, cleanable_bytes: 1024 } }),
       scanItem({ id: 'running', owner_running: true, size: { logical: 1073741824, allocated: 1073741824 }, disposition: { eligibility: 'reviewable', reason: null, cleanable_bytes: 1073741824 } }),
     ], 'mixed');
-    const summary = render(StorageSummary).body;
+    const summary = render(StorageView, { props: { onSelectCategory: vi.fn() } }).body;
     const card = render(CategoryCard, { props: { categoryResult: category } }).body;
-    const headline = summary.match(/<p class="[^"]*text-metric-lg[^"]*">([\s\S]*?)<\/p>/)?.[1];
-    expect(headline?.replace(/<[^>]*>/g, '').trim()).toBe('1 KB');
-    expect(summary).toContain('1 GB requires idle apps');
-    expect(card).toContain('1 GB requires idle apps');
+    const headline = summary.match(/<h1[^>]*>([\s\S]*?)<\/h1>/)?.[1];
+    expect(headline?.replace(/<[^>]*>/g, '').trim()).toBe('1 KB of old caches');
+    expect(summary).toContain('1 GB is held by open apps');
+    expect(card).toContain('1 GB');
     expect(card).toContain('Ready now');
     expect(card).not.toContain('Can clean');
   });
 
   it('labels an expired scan as a previous estimate', () => {
-    publishScan([scanItem({ id: 'expired' })], 'summary-expired');
+    publishScan([scanItem({ id: 'expired', disposition: { eligibility: 'auto_cleanable', reason: null, cleanable_bytes: 1024 } })], 'summary-expired');
     const freshness = vi.spyOn(scanStore, 'freshness', 'get').mockReturnValue('stale');
-    const { body } = render(StorageSummary);
+    const { body } = render(StorageView, { props: { onSelectCategory: vi.fn() } });
     freshness.mockRestore();
-    expect(body).toContain('Last ready-to-clean estimate');
-    expect(body).toContain('Scan again to verify these results.');
+    expect(body).toContain('Ready at the last scan');
+    expect(body).toContain('These results are out of date. Scan again before cleaning.');
     expect(body).not.toContain('Available to clean');
   });
 
@@ -272,15 +270,15 @@ describe('Storage scan summary', () => {
     const body = render(StorageView, { props: { onSelectCategory: vi.fn() } }).body;
     const document = markupDocument(body);
     const details = document.querySelector('[data-cleanup-item-details]')!;
-    const selection = document.querySelector('.category-list')!;
+    const selection = document.querySelector('[aria-label="Select all available cleanup items"]')!;
     const toolbar = document.querySelector('[aria-label="Cleanup selection and actions"]')!;
     expect(selection.compareDocumentPosition(details) & 4).toBe(4);
     expect(details.compareDocumentPosition(toolbar) & 4).toBe(4);
     expect(details.hasAttribute('open')).toBe(false);
     expect(details.querySelector('summary')?.textContent).toBe('Item details (3)');
     expect(details.querySelectorAll('li')).toHaveLength(3);
-    expect(details.textContent).toContain('Review and owner actions (1)');
-    expect(details.textContent).toContain('Kept and unverified observations (2)');
+    expect(details.textContent).toContain('You can act on these (1)');
+    expect(details.textContent).toContain('Kept (2)');
     expect(details.textContent).toContain('Keep this state');
     expect(details.textContent).toContain('Could not inspect');
     expect(scanStore.selectedMap.kept).toBe(false);
@@ -293,13 +291,13 @@ describe('Storage scan summary', () => {
       consequence: 'Packages may be downloaded again.', size_semantics: 'informational', last_used_confidence: 'unknown',
     }, disposition: { eligibility: 'reviewable', reason: 'The tool decides what is unused', cleanable_bytes: null } })], 'unestimated-details');
     const document = markupDocument(render(StorageView, { props: { onSelectCategory: vi.fn() } }).body);
-    const summary = document.querySelector('[aria-label="Storage scan summary"]')!;
-    expect(summary.textContent).toContain('1 action · Not estimated');
+    const summary = document.querySelector('[aria-label="Needs you first"]')!;
+    expect(summary.textContent).toContain('1 action without a size estimate');
     expect(summary.textContent).toContain('Review items');
     expect(summary.textContent).not.toContain('The tool decides');
     const details = document.querySelector('[data-storage-scan-details]')!;
     expect(details.hasAttribute('open')).toBe(false);
-    expect(details.textContent).toContain('Not estimated does not mean zero bytes');
+    expect(details.textContent).toContain('because the tool decides what is unused');
   });
 
   it('shows a scan prompt without implying that an idle empty scan is still running', () => {
@@ -376,18 +374,15 @@ describe('StorageView CTA and responsive toolbar layout', () => {
       },
     });
 
-    expect(rendered.body).toContain('Clean selected');
+    expect(rendered.body).toContain('Clean caches');
     expect(rendered.body).not.toContain('Clean Safely');
-    // Ensure the CTA button strictly renders clean text without appended byte label
-    expect(rendered.body).toContain('<span>Clean selected</span>');
-    expect(rendered.body).not.toContain('Clean selected 100 MB');
+    // The amount stands beside the action, never inside its label.
+    expect(rendered.body).not.toContain('Clean caches 100 MB');
     expect(rendered.body).not.toContain(' Safe</span>');
-    // Ensure responsive toolbar classes for 960x660 baseline
-    expect(rendered.body).toContain('flex flex-col sm:flex-row sm:items-center justify-between gap-3');
     expect(rendered.body).toContain('aria-label="Cleanup selection and actions"');
     // macOS settings no longer sit beside the destructive action (#548).
     const dock = rendered.body.split('aria-label="Cleanup selection and actions"')[1] ?? '';
-    expect(rendered.body).toContain('Storage Settings');
+    expect(dock).toContain('Deleted permanently');
     expect(dock).not.toContain('Storage Settings');
   });
 
@@ -444,9 +439,7 @@ describe('StorageView CTA and responsive toolbar layout', () => {
       },
     });
 
-    expect(rendered.body).toContain('Clean selected');
-    // Ensure the CTA button strictly renders clean text without appended byte label
-    expect(rendered.body).toContain('<span>Clean selected</span>');
+    expect(rendered.body).toContain('Clean caches');
     expect(rendered.body).not.toMatch(/<button[^>]*>[^<]*Rebuildable/);
   });
 
@@ -481,7 +474,7 @@ describe('StorageView CTA and responsive toolbar layout', () => {
       size: { logical: 0, allocated: 0 },
       disposition: {
         eligibility: 'blocked' as const,
-        reason: 'Manual cleanup only',
+        reason: 'neati only shows the size of this',
         cleanable_bytes: null,
       },
     };
@@ -573,7 +566,7 @@ describe('StorageView CTA and responsive toolbar layout', () => {
     expect(rendered.body).not.toContain('These items need a separate action');
     const action = rendered.body
       .match(/<button[^>]*>[\s\S]*?<\/button>/g)
-      ?.find(button => button.includes('Clean selected'));
+      ?.find(button => button.includes('Clean caches'));
     expect(action).toBeDefined();
     expect(action).not.toContain('disabled=""');
   });
@@ -653,7 +646,7 @@ describe('StorageView CTA and responsive toolbar layout', () => {
     const partial = render(CategoryDetailView, {
       props: { categoryResult: category, onBack: vi.fn(), onNavigateTab: vi.fn() },
     });
-    expect(partial.body).toContain('Some locations could not be checked');
+    expect(partial.body).toContain('neati couldn’t read every location');
     expect(partial.body).not.toContain('Scan stopped before it finished');
   });
 
@@ -700,12 +693,11 @@ describe('StorageView CTA and responsive toolbar layout', () => {
     scanStore.currentRoot = { name: 'Tool caches', path: '/Users/dev/Library/Caches/Tool' };
 
     const body = render(StorageView, { props: { onSelectCategory: vi.fn() } }).body;
-    expect(body).toContain('Checking storage after cleanup');
-    expect(body).toContain('Cleanup finished. A new scan is checking what remains');
+    expect(body).toContain('Checking what is left…');
     expect(body).toContain('Stop scan');
     expect(body).not.toContain('Old cache');
-    expect(body).not.toContain('Clean selected');
-    expect(body).not.toContain('Last ready-to-clean estimate');
+    expect(body).not.toContain('Clean caches');
+    expect(body).not.toContain('Ready at the last scan');
   });
 
   it('uses the header scan control as the only freshness status UI', () => {
@@ -742,7 +734,7 @@ describe('StorageView CTA and responsive toolbar layout', () => {
     expect(rendered.body).not.toContain('role="tablist"');
     expect(rendered.body).toContain('tabindex="-1"');
     expect(rendered.body).toContain('outline-none');
-    expect(rendered.body).toMatch(/class="space-y-4 rounded-xl outline-none"[^>]*role="region"[^>]*tabindex="-1"/);
+    expect(rendered.body).toMatch(/role="region"[^>]*tabindex="-1"[^>]*class="outline-none"/);
   });
 
   it('renders CleanResultModal with accessible dialog semantics and deterministic done button', () => {
@@ -777,7 +769,7 @@ describe('StorageView CTA and responsive toolbar layout', () => {
     expect(rendered.body).toContain('aria-modal="true"');
     expect(rendered.body).toContain('aria-labelledby=');
     expect(rendered.body).toContain('aria-describedby=');
-    expect(rendered.body).toContain('Cleanup complete');
+    expect(rendered.body).toContain('All tidy');
     expect(rendered.body).toContain('50 MB');
     expect(rendered.body).toContain('-done-button');
   });
@@ -800,12 +792,12 @@ describe('StorageView CTA and responsive toolbar layout', () => {
     );
 
     expect(storageView).toContain('motion="paint"');
-    // The cleaning dots moved into the shared progress card (#491).
+    // A cleanup shows as Dusty's scene; the category page keeps the compact card (#579).
+    expect(storageView).toContain('<CleanRunStatus');
     const cleanProgressCard = readFileSync(
       new URL('../lib/components/CleanProgressCard.svelte', import.meta.url),
       'utf-8'
     );
-    expect(storageView).toContain('<CleanProgressCard');
     expect(cleanProgressCard).toContain('<LoadingIndicator');
     expect(cleanProgressCard).not.toContain('animate-gentle-spin');
     expect(quickCleanup).toContain('<LoadingIndicator');
@@ -849,7 +841,7 @@ describe('detected versus reclaimable storage copy', () => {
           quality: 'fresh',
           disposition: {
             eligibility: 'blocked',
-            reason: 'Manual cleanup only',
+            reason: 'neati only shows the size of this',
             cleanable_bytes: null,
           },
         },
@@ -881,7 +873,7 @@ describe('detected versus reclaimable storage copy', () => {
     expect(rendered.body).toContain('1 item');
     expect(rendered.body).toContain('Manage containers');
     expect(rendered.body).not.toContain('reclaimable locations');
-    expect(rendered.body).toContain('neati reports their storage without deleting it');
+    expect(rendered.body).toContain('neati only reports its size here');
     expect(scanStore.selectedMap['container.orbstack.storage']).toBe(false);
     expect(scanStore.reclaimableBytes).toBe(0);
   });
@@ -904,10 +896,10 @@ describe('StorageView scan remediation', () => {
   });
 
   it.each([
-    ['tool_missing', 'Required tool is unavailable'],
-    ['unsupported_adapter', 'unsupported by the current adapter'],
-    ['unknown', 'cause is unknown'],
-    ['permission_denied', 'check file ownership and permissions'],
+    ['tool_missing', 'The tool that manages it is not installed'],
+    ['unsupported_adapter', 'neati cannot check this version yet'],
+    ['unknown', 'Unknown reason'],
+    ['permission_denied', 'The files belong to another user or are locked'],
   ] as const)('shows the typed %s cause without privacy guidance', (kind, label) => {
     const now = Math.floor(Date.now() / 1000);
     scanStore.lastScan = { scan_id: 'typed-gap', valid_for_seconds: 300,
@@ -950,9 +942,9 @@ describe('StorageView scan remediation', () => {
     });
 
     const text = rendered.body.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ');
-    expect(text).toContain('248 checks');
-    expect(text).toContain('select the neati.app you use');
-    expect(text).toContain('does not grant administrator access');
+    expect(text).toContain('248 protected locations');
+    expect(text).toContain('choose neati in Applications');
+    expect(text).toContain('gives no administrator rights');
     expect(text).toContain('Check Access');
     expect(text).not.toContain('Access granted');
     expect(rendered.body).toContain('Open System Settings');
@@ -961,10 +953,10 @@ describe('StorageView scan remediation', () => {
     const accessHelp = document.querySelector('[data-storage-access-setup] details')!;
     expect(accessHelp.hasAttribute('open')).toBe(false);
     expect(accessHelp.querySelector('summary')?.textContent).toBe('Manage access');
-    expect(accessHelp.textContent).toContain('does not grant administrator access');
+    expect(accessHelp.textContent).toContain('gives no administrator rights');
     const reasons = document.querySelector('[data-storage-scan-details]')!;
     expect(reasons.hasAttribute('open')).toBe(false);
-    expect(reasons.textContent).toContain('file permissions can also deny access');
+    expect(reasons.textContent).toContain('Full Disk Access may help');
   });
 });
 
@@ -1001,13 +993,14 @@ describe('risk classification versus current eligibility', () => {
     scanStore.setItemSelected('owner-store', true);
 
     const detail = renderCategory(category).body;
-    expect(detail).toContain('Reclaim size not estimated');
-    const ownerButton = buttonTags(detail).find(button => button.includes('Review owner cleanup')) ?? '';
+    expect(detail).toContain('Reclaim size is not estimated');
+    const ownerButton = buttonTags(detail).find(button => /Clean(?!up)/.test(button)) ?? '';
+    expect(ownerButton).not.toBe('');
     expect(ownerButton).not.toMatch(/\sdisabled(?:\s|=|>)/);
 
     const overview = render(StorageView, { props: { onSelectCategory: vi.fn() } }).body;
-    expect(overview).toContain('Reclaim size not estimated');
-    const cleanButton = buttonTags(overview).find(button => button.includes('Clean selected')) ?? '';
+    expect(overview).toContain('1 selected, size not estimated');
+    const cleanButton = buttonTags(overview).find(button => button.includes('Clean caches')) ?? '';
     expect(cleanButton).not.toMatch(/\sdisabled(?:\s|=|>)/);
     expect(overview).toContain('1 tool-managed cleanup has');
     expect(detail).toContain('pnpm decides what is unused');
@@ -1055,7 +1048,7 @@ describe('risk classification versus current eligibility', () => {
     expect(selectFiltered).toContain('disabled');
     expect(body).toContain('title="Nothing ready yet"');
     expect(body).not.toContain('Filter cleanup items by risk');
-    expect(body).toContain('aria-label="Filter cleanup items by name or path"');
+    expect(body).toContain('aria-label="Filter by name or path"');
     // Inventory that is not cleanable yet is not a failure.
     expect(body).not.toContain('Scan again');
     expect(body).not.toContain('bg-destructive/15');

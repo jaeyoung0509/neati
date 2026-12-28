@@ -348,6 +348,7 @@ mod tests {
                 model_vendor: None,
                 model_identity: None,
                 subscription: None,
+                accounts: vec![],
             }],
         };
         let rows = normalize(&existing, &AiControlPreferences::default());
@@ -400,6 +401,7 @@ mod tests {
                 model_vendor: None,
                 model_identity: None,
                 subscription: None,
+                accounts: vec![],
             }],
         };
         let rows = normalize(&existing, &AiControlPreferences::default());
@@ -442,6 +444,7 @@ mod tests {
                 model_vendor: None,
                 model_identity: None,
                 subscription: None,
+                accounts: vec![],
             }],
         };
         let rows = normalize(&existing, &AiControlPreferences::default());

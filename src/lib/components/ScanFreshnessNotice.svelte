@@ -18,7 +18,7 @@
 </script>
 
 {#if scanStore.freshness !== 'fresh' || scanStore.discovery.status !== 'exhausted'}
-  <div class="flex flex-wrap items-center justify-between gap-3 text-meta {compact ? 'border-b border-border py-2' : 'rounded-xl border border-border bg-secondary p-3'}" role="status">
+  <div class="flex flex-wrap items-center justify-between gap-3 text-meta {compact ? 'text-muted-foreground' : 'border-b border-border pb-4'}" role="status">
     <div class="min-w-0 flex-1">
       {#if scanStore.freshness === 'refreshing'}
         Checking storage…
@@ -27,25 +27,25 @@
       {:else if scanStore.freshness === 'partial' && scanStore.cancelledScanNotice}
         {scanStore.cancelledScanNotice}
       {:else if scanStore.freshness === 'partial' && compact}
-        Some locations weren’t checked. Unknown bytes excluded.
+        neati couldn’t read every location, so there may be more.
       {:else if scanStore.freshness === 'partial'}
         {#if hasFullDiskAccessGap}
-          Some protected locations could not be checked. Unknown bytes are excluded from totals. Only verified items can be cleaned.
+          macOS kept some locations closed, so there may be more.
         {:else}
-          Some locations could not be checked. Unknown bytes are excluded from totals. Only verified items can be cleaned.
+          neati couldn’t read every location, so there may be more.
         {/if}
       {:else if scanStore.freshness === 'unavailable' && compact}
-        Storage could not be checked. Unread bytes remain unknown.
+        neati couldn’t read your storage.
       {:else if scanStore.freshness === 'unavailable'}
         {#if hasFullDiskAccessGap}
-          Protected locations could not be checked. Unknown bytes are excluded from totals. Review storage access below.
+          macOS kept these locations closed. You can allow access below.
         {:else}
-          Storage could not be checked. Unknown bytes are excluded from totals. Try scanning again.
+          neati couldn’t read your storage. Try scanning again.
         {/if}
       {:else if scanStore.lastScan}
         Results are out of date. Scan again.
       {:else}
-        Scan storage to find current cleanup candidates.
+        Scan to see what can go.
       {/if}
       {#if !compact && (scanStore.freshness === 'partial' || scanStore.freshness === 'unavailable') && !scanStore.isScanning && inspectionDetails.length > 0}
         <ul class="mt-2 space-y-1">
@@ -59,7 +59,7 @@
     <span class="flex shrink-0 flex-wrap items-center gap-2">
       {#if showRetry && !scanStore.canContinue && !hasFullDiskAccessGap}
         <Button size="sm" variant="outline" disabled={scanStore.isScanning || scanStore.isCleaning} onclick={() => scanStore.runScan()}>
-          {scanStore.isScanning ? 'Scanning…' : 'Scan Again'}
+          {scanStore.isScanning ? 'Scanning…' : 'Scan again'}
         </Button>
       {/if}
     </span>
@@ -67,7 +67,7 @@
 {/if}
 
 {#if hasFullDiskAccessGap && !compact}
-  <div class="rounded-xl border border-border bg-secondary p-3">
+  <div class="mt-3">
     <StorageAccessSetup contextual />
   </div>
 {/if}

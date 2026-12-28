@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-choose-share-files"
+description = "Enables the choose_share_files command without any pre-configured scope."
+commands.allow = ["choose_share_files"]
+
+[[permission]]
+identifier = "deny-choose-share-files"
+description = "Denies the choose_share_files command without any pre-configured scope."
+commands.deny = ["choose_share_files"]

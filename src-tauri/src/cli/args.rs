@@ -6,6 +6,8 @@
 
 use std::path::PathBuf;
 
+use crate::models::ProviderId;
+
 /// What the parsed arguments ask for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Parsed {
@@ -53,9 +55,17 @@ pub enum Command {
     Apps,
     Docker,
     Clean(CleanOptions),
+    /// The full-screen terminal interface (#582).
+    Ui,
     Ports,
     Ai {
         refresh: bool,
+    },
+    /// Starts a tool as one of the person's accounts (#590).
+    AiOpen {
+        tool: ProviderId,
+        account: Option<String>,
+        arguments: Vec<String>,
     },
     History,
     Doctor,
@@ -70,6 +80,17 @@ pub enum Command {
     SessionsExport(SessionExportOptions),
     /// Imports a session bundle (#509). Never replaces a file.
     SessionsImport(SessionImportOptions),
+    /// Copies sessions into neati's own folder (#588).
+    SessionsKeep {
+        references: Vec<String>,
+    },
+    /// Processes finished Claude Code sessions left running. Read-only.
+    Leftovers,
+    /// Stops leftovers after a person at the terminal agreed.
+    LeftoversStop {
+        /// PIDs from this run's own list; empty means all of them.
+        only: Vec<u32>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -170,12 +191,14 @@ pub fn parse(args: &[String]) -> Parsed {
         "apps" => no_options(rest, Command::Apps),
         "docker" => no_options(rest, Command::Docker),
         "clean" => parse_clean(rest),
+        "ui" => parse_ui(rest),
         "ports" => no_options(rest, Command::Ports),
         "ai" => parse_ai(rest),
         "history" => no_options(rest, Command::History),
         "doctor" => no_options(rest, Command::Doctor),
         "skill" => parse_skill(rest),
         "sessions" => parse_sessions(rest),
+        "leftovers" => parse_leftovers(rest),
         _ => return Parsed::NotCli,
     };
     match result {
@@ -371,7 +394,20 @@ fn parse_clean(rest: &[String]) -> Result<Invocation, String> {
     Ok(globals.finish(Command::Clean(options)))
 }
 
+/// `ui` draws a screen: it takes no option, and has no JSON or quiet form.
+fn parse_ui(rest: &[String]) -> Result<Invocation, String> {
+    match rest.first() {
+        None => Ok(Globals::default().finish(Command::Ui)),
+        Some(argument) => Err(format!(
+            "ui takes no options ({argument}). For scripts, use `neati clean --json`."
+        )),
+    }
+}
+
 fn parse_ai(rest: &[String]) -> Result<Invocation, String> {
+    if rest.first().map(String::as_str) == Some("open") {
+        return parse_ai_open(&rest[1..]);
+    }
     let mut globals = Globals::default();
     let mut refresh = false;
     for argument in rest {
@@ -382,6 +418,30 @@ fn parse_ai(rest: &[String]) -> Result<Invocation, String> {
         }
     }
     Ok(globals.finish(Command::Ai { refresh }))
+}
+
+/// `ai open claude|codex [--account NAME] [-- ARGUMENTS…]`. The tool takes
+/// over the terminal, so there is no JSON form.
+fn parse_ai_open(rest: &[String]) -> Result<Invocation, String> {
+    let tool = match rest.first().map(String::as_str) {
+        Some("claude") => ProviderId::Claude,
+        Some("codex") => ProviderId::Codex,
+        _ => return Err("ai open needs a tool: claude or codex.".to_string()),
+    };
+    let mut account = None;
+    let mut own = rest[1..].iter();
+    while let Some(argument) = own.next() {
+        match argument.as_str() {
+            "--account" => account = Some(value(&mut own, "--account")?),
+            "--" => break,
+            other => return Err(unknown(other)),
+        }
+    }
+    Ok(Globals::default().finish(Command::AiOpen {
+        tool,
+        account,
+        arguments: own.cloned().collect(),
+    }))
 }
 
 fn parse_skill(rest: &[String]) -> Result<Invocation, String> {
@@ -432,7 +492,8 @@ fn parse_skill(rest: &[String]) -> Result<Invocation, String> {
     }
 }
 
-/// `sessions`, `sessions export --out PATH …`, `sessions import PATH …`.
+/// `sessions`, `sessions export --out PATH …`, `sessions import PATH …`,
+/// `sessions keep KEY…`.
 fn parse_sessions(rest: &[String]) -> Result<Invocation, String> {
     let mut globals = Globals::default();
     match rest.first().map(String::as_str) {
@@ -477,19 +538,59 @@ fn parse_sessions(rest: &[String]) -> Result<Invocation, String> {
                 bundle.ok_or_else(|| "sessions import needs a bundle path.".to_string())?;
             Ok(globals.finish(Command::SessionsImport(options)))
         }
+        Some("keep") => {
+            let mut references = Vec::new();
+            for argument in &rest[1..] {
+                match argument.as_str() {
+                    other if globals.take(other) => {}
+                    other if other.starts_with("--") => return Err(unknown(other)),
+                    other => references.push(other.to_string()),
+                }
+            }
+            if references.is_empty() {
+                return Err("sessions keep needs at least one session key.".to_string());
+            }
+            Ok(globals.finish(Command::SessionsKeep { references }))
+        }
         _ => {
             for argument in rest {
                 if !globals.take(argument) {
                     return Err(if argument.starts_with("--") {
                         unknown(argument)
                     } else {
-                        format!("Unknown sessions action {argument}. Use export or import.")
+                        format!("Unknown sessions action {argument}. Use export, import or keep.")
                     });
                 }
             }
             Ok(globals.finish(Command::Sessions))
         }
     }
+}
+
+/// `leftovers`, `leftovers stop [--only PID,…]`.
+fn parse_leftovers(rest: &[String]) -> Result<Invocation, String> {
+    if rest.first().map(String::as_str) != Some("stop") {
+        return no_options(rest, Command::Leftovers);
+    }
+    let mut globals = Globals::default();
+    let mut only = Vec::new();
+    let mut arguments = rest[1..].iter();
+    while let Some(argument) = arguments.next() {
+        match argument.as_str() {
+            "--only" => {
+                for reference in references(&mut arguments, "--only")? {
+                    only.push(
+                        reference
+                            .parse()
+                            .map_err(|_| format!("--only needs a PID, not {reference}."))?,
+                    );
+                }
+            }
+            other if globals.take(other) => {}
+            other => return Err(unknown(other)),
+        }
+    }
+    Ok(globals.finish(Command::LeftoversStop { only }))
 }
 
 fn value<'a>(
@@ -550,6 +651,14 @@ mod tests {
         assert_eq!(parse_words(&["--background"]), Parsed::NotCli);
         assert_eq!(parse_words(&["-psn_0_12345"]), Parsed::NotCli);
         assert_eq!(parse_words(&["--doctor"]), Parsed::NotCli);
+    }
+
+    #[test]
+    fn ui_takes_no_option_and_no_path() {
+        assert_eq!(run(&["ui"]).command, Command::Ui);
+        for argument in ["--json", "--quiet", "--yes", "--folder", "/Users/me/code"] {
+            assert!(matches!(parse_words(&["ui", argument]), Parsed::Usage(_)));
+        }
     }
 
     #[test]
@@ -646,6 +755,12 @@ mod tests {
             &["sessions", "import", "a", "b"][..],
             &["sessions", "import", "a", "--remap", "/old"][..],
             &["sessions", "delete"][..],
+            &["sessions", "keep"][..],
+            &["sessions", "keep", "--all"][..],
+            &["ai", "open"][..],
+            &["ai", "open", "gemini"][..],
+            &["ai", "open", "claude", "--json"][..],
+            &["ai", "open", "claude", "--account"][..],
         ] {
             assert!(matches!(parse_words(words), Parsed::Usage(_)), "{words:?}");
         }
@@ -730,6 +845,22 @@ mod tests {
             parse_words(&["large-files", "--root", "/"]),
             Parsed::Usage(_)
         ));
+    }
+
+    #[test]
+    fn leftovers_stop_takes_pids_and_has_no_flag_that_approves() {
+        assert_eq!(run(&["leftovers"]).command, Command::Leftovers);
+        assert_eq!(
+            run(&["leftovers", "stop", "--only", "10,20"]).command,
+            Command::LeftoversStop { only: vec![10, 20] }
+        );
+        for words in [
+            &["leftovers", "stop", "--yes"][..],
+            &["leftovers", "stop", "--only", "node"],
+            &["leftovers", "10"],
+        ] {
+            assert!(matches!(parse_words(words), Parsed::Usage(_)), "{words:?}");
+        }
     }
 
     #[test]

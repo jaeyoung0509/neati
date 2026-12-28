@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-keep-agent-sessions"
+description = "Enables the keep_agent_sessions command without any pre-configured scope."
+commands.allow = ["keep_agent_sessions"]
+
+[[permission]]
+identifier = "deny-keep-agent-sessions"
+description = "Denies the keep_agent_sessions command without any pre-configured scope."
+commands.deny = ["keep_agent_sessions"]

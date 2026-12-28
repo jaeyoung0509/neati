@@ -1,6 +1,7 @@
 //! Serializable projections, grouped by the workflow that produces them.
 
 pub mod cleanup;
+pub mod file_share;
 pub mod scan;
 pub mod storage;
 pub mod temporary_storage;

@@ -233,6 +233,11 @@ because no other crate has to name them.
   `services/insights.rs`: interface-agnostic use cases and their ports (#498).
   The one-button core (`mod.rs`, `ports.rs`, `selection.rs`) names no service
   and no interface; only `adapters.rs` adapts a service to a driven port.
+- `src-tauri/src/services/file_share/`: the sharing use case (#580). Its ports
+  and native adapters are in `src-tauri/src/file_share/` (dialog, first look at
+  a file, transport), the rules in `neati_core::domain::share` (token, routes,
+  download ledger, page), and the listener and tunnel process in
+  `neati_platform::file_share`.
 - `src-tauri/src/composition/interfaces.rs`: binds those ports into
   `ApplicationPorts`, the only handle an interface adapter receives.
 - `src-tauri/src/cli`: the command-line driving adapter (#498).
@@ -898,8 +903,8 @@ chunk both windows load carries none of them; `pnpm build` fails if the shared
 
 ### Main-window code splitting (#540)
 
-Clean → Caches (the first screen) and Home → Overview render from the
-dashboard chunk. Every other main-window view, Clean's other workflows and a
+Home (the first screen) and Caches render from the dashboard chunk. Every
+other main-window view, the other workflows and a
 category's detail page are listed once in `src/routes/dashboard/dashboardViews.ts`
 and render through `LazyView`, which shows the shared `LoadingState` naming the
 view until its code has loaded, offers Retry if it fails, and renders an

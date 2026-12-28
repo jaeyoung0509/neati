@@ -32,7 +32,7 @@
   <button type="button" onclick={onEdit} disabled={!settingsStore.hasLoaded} class="{iconButton} hover:text-foreground hover:bg-secondary/60" title={`Edit ${label}`} aria-label={`Edit ${label}`}>
     <Pencil size={14} aria-hidden="true" />
   </button>
-  <button type="button" onclick={() => void awakeStore.deleteRule(rule.id)} disabled={locked} class="{iconButton} hover:text-destructive hover:bg-destructive/10" title={deleting ? `Deleting ${label}…` : `Delete ${label}`} aria-label={deleting ? `Deleting ${label}…` : `Delete ${label}`}>
+  <button type="button" onclick={() => void awakeStore.deleteRule(rule.id)} disabled={locked} class="{iconButton} hover:text-destructive hover:bg-destructive/[0.08]" title={deleting ? `Deleting ${label}…` : `Delete ${label}`} aria-label={deleting ? `Deleting ${label}…` : `Delete ${label}`}>
     {#if deleting}
       <LoadingIndicator size="xs" />
     {:else}

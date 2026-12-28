@@ -17,11 +17,24 @@ import type {
   CommandLineStatus,
   AutomaticCleanStatus,
   AgentSessionInventory,
+  AgentLeftover,
+  AgentLeftoverStop,
+  SessionDeleteOutcome,
+  SessionDeletePreview,
+  SessionKeepOutcome,
+  TaskFinishChoice,
+  TaskFinishOutcome,
+  TaskFinishPreview,
   SessionBundlePreview,
   SessionExportOutcome,
   SessionExportPreview,
   SessionImportOutcome,
   SessionRemap,
+  ActiveShare,
+  FileShareStatus,
+  ShareConfirmation,
+  ShareSelection,
+  ShareTerms,
   OneButtonOutcome,
   OneButtonPreview,
   CleanItemResult,
@@ -34,6 +47,7 @@ import type {
   IngestedAgentEvent,
   DiagnosticsSnapshot,
   EnvironmentReport,
+  DiskGrowth,
   DiskVolume,
   DockerStatus,
   LocalModelInventory,
@@ -64,7 +78,9 @@ import * as emptyTrashMock from './mocks/emptyTrash';
 import { createDevelopmentPortsMock } from './mocks/developmentPorts';
 import { createOneButtonCleanMock } from './mocks/oneButtonClean';
 import { createCommandLineMock } from './mocks/commandLine';
+import { createAgentAftermathMock } from './mocks/agentAftermath';
 import { createAgentSessionsMock } from './mocks/agentSessions';
+import { createFileShareMock } from './mocks/fileShare';
 import { previewPlatform } from './mocks/previewPlatform';
 import { goldenCapabilitiesByPlatform } from '../models/platformCapabilities';
 import { goldenPlatformContextByPlatform } from '../models/platformContext';
@@ -112,7 +128,7 @@ const MOCK_PROVIDER_DESCRIPTORS: ProviderDescriptor[] = [
     supports_quick_panel: true,
     model_vendor: 'OpenAI',
     model_identity: null,
-    description: 'Live ChatGPT account limits through the official app server.',
+    description: 'The limits of your ChatGPT plan.',
     default_quota_provider: true,
   },
   {
@@ -124,7 +140,7 @@ const MOCK_PROVIDER_DESCRIPTORS: ProviderDescriptor[] = [
     supports_quick_panel: true,
     model_vendor: 'Anthropic',
     model_identity: null,
-    description: "Live session and weekly limits from Claude Code's /usage.",
+    description: "The limits of your Claude plan.",
     default_quota_provider: true,
   },
   {
@@ -136,7 +152,7 @@ const MOCK_PROVIDER_DESCRIPTORS: ProviderDescriptor[] = [
     supports_quick_panel: true,
     model_vendor: null,
     model_identity: null,
-    description: 'Local sessions and cost from connected providers.',
+    description: 'Sessions and cost on this Mac.',
     default_quota_provider: true,
   },
   {
@@ -148,7 +164,7 @@ const MOCK_PROVIDER_DESCRIPTORS: ProviderDescriptor[] = [
     supports_quick_panel: true,
     model_vendor: null,
     model_identity: null,
-    description: 'Live key usage through neati OAuth.',
+    description: 'What your key has used.',
     default_quota_provider: true,
   },
   {
@@ -160,7 +176,7 @@ const MOCK_PROVIDER_DESCRIPTORS: ProviderDescriptor[] = [
     supports_quick_panel: true,
     model_vendor: 'Google',
     model_identity: null,
-    description: 'Live Gemini and Claude/GPT limits from agy.',
+    description: 'Gemini, Claude and GPT limits of your plan.',
     default_quota_provider: true,
   },
   {
@@ -172,7 +188,7 @@ const MOCK_PROVIDER_DESCRIPTORS: ProviderDescriptor[] = [
     supports_quick_panel: false,
     model_vendor: null,
     model_identity: null,
-    description: 'Local availability; quota stays in Cursor settings.',
+    description: 'Whether it is installed. Limits are in Cursor.',
     default_quota_provider: false,
   },
   {
@@ -184,7 +200,7 @@ const MOCK_PROVIDER_DESCRIPTORS: ProviderDescriptor[] = [
     supports_quick_panel: false,
     model_vendor: 'xAI',
     model_identity: null,
-    description: 'Local availability; quota stays in the provider client.',
+    description: 'Whether it is installed. Limits are in its own app.',
     default_quota_provider: false,
   },
   {
@@ -196,7 +212,7 @@ const MOCK_PROVIDER_DESCRIPTORS: ProviderDescriptor[] = [
     supports_quick_panel: false,
     model_vendor: 'xAI',
     model_identity: null,
-    description: 'xAI team/organization usage and costs via official management API.',
+    description: 'Whether your key works.',
     default_quota_provider: false,
   },
   {
@@ -208,7 +224,7 @@ const MOCK_PROVIDER_DESCRIPTORS: ProviderDescriptor[] = [
     supports_quick_panel: false,
     model_vendor: 'OpenAI',
     model_identity: null,
-    description: 'Official OpenAI organization usage and costs.',
+    description: 'Whether your key works.',
     default_quota_provider: false,
   },
   {
@@ -220,7 +236,7 @@ const MOCK_PROVIDER_DESCRIPTORS: ProviderDescriptor[] = [
     supports_quick_panel: false,
     model_vendor: 'Anthropic',
     model_identity: null,
-    description: 'Organization API usage and costs separate from Claude individual subscription.',
+    description: 'Whether your key works.',
     default_quota_provider: false,
   },
   {
@@ -232,7 +248,7 @@ const MOCK_PROVIDER_DESCRIPTORS: ProviderDescriptor[] = [
     supports_quick_panel: false,
     model_vendor: 'Meta',
     model_identity: 'Muse Spark',
-    description: 'Meta terminal coding agent powered by Muse Spark.',
+    description: 'Meta’s coding agent.',
     default_quota_provider: false,
   },
   {
@@ -244,7 +260,7 @@ const MOCK_PROVIDER_DESCRIPTORS: ProviderDescriptor[] = [
     supports_quick_panel: false,
     model_vendor: 'Meta',
     model_identity: 'Muse Spark 1.3',
-    description: 'Meta Model API key stored in secure credential store (unvalidated).',
+    description: 'Your key, kept in the keychain. Not checked.',
     default_quota_provider: false,
   },
   {
@@ -256,7 +272,7 @@ const MOCK_PROVIDER_DESCRIPTORS: ProviderDescriptor[] = [
     supports_quick_panel: false,
     model_vendor: 'Mistral',
     model_identity: null,
-    description: 'Official Mistral workspace usage and billing.',
+    description: 'Whether your key works.',
     default_quota_provider: false,
   },
   {
@@ -268,7 +284,7 @@ const MOCK_PROVIDER_DESCRIPTORS: ProviderDescriptor[] = [
     supports_quick_panel: false,
     model_vendor: 'Fireworks',
     model_identity: null,
-    description: 'Official Fireworks AI developer usage and billing.',
+    description: 'Whether your key works.',
     default_quota_provider: false,
   },
 ];
@@ -276,6 +292,11 @@ const MOCK_PROVIDER_DESCRIPTORS: ProviderDescriptor[] = [
 const developmentPortsMock = createDevelopmentPortsMock();
 const commandLineMock = createCommandLineMock();
 const agentSessionsMock = createAgentSessionsMock();
+const agentAftermathMock = createAgentAftermathMock(
+  async () => (await (await import('./mocks/storage')).mockStorageApi.scanWorktrees()).items,
+  async () => (await agentSessionsMock.inventory()).projects.flatMap((project) => project.sessions),
+);
+const fileShareMock = createFileShareMock();
 // The ready caches are the mock scan's; the module itself holds no rule.
 const oneButtonCleanMock = createOneButtonCleanMock(() =>
   (lastMockScan?.result.categories ?? [])
@@ -563,6 +584,9 @@ export const mockApi = {
           connected: true,
           auth_label: 'ChatGPT sign-in',
           status_message: 'Live account limits from the official Codex app-server.',
+          accounts: [
+            { id: 'codex-work', label: 'Work', connected: true, collection_status: 'fresh', status_message: '', subscription: { plan_label: 'Plus', continues_on_credits: false, reset_credits: [] }, windows: [{ label: 'Weekly', used_percent: 27, resets_at: Math.floor(Date.now() / 1000) + 518400 }] },
+          ],
           support: 'live',
           windows: [
             { label: 'Credit limit', used_percent: 87, resets_at: Math.floor(Date.now() / 1000) + 190800 },
@@ -595,6 +619,10 @@ export const mockApi = {
           connected: true,
           auth_label: 'Claude.ai sign-in',
           status_message: 'Live limits from Claude Code (/usage).',
+          accounts: [
+            { id: 'claude-work', label: 'Work', connected: true, collection_status: 'fresh', status_message: '', subscription: { plan_label: 'Team', continues_on_credits: false, reset_credits: [] }, windows: [{ label: '5h', used_percent: 12, resets_at: Math.floor(Date.now() / 1000) + 15000 }, { label: 'Weekly', used_percent: 34, resets_at: Math.floor(Date.now() / 1000) + 432000 }, { label: 'Weekly · Fable', used_percent: 41, resets_at: Math.floor(Date.now() / 1000) + 432000 }] },
+            { id: 'claude-client', label: 'Client', connected: true, collection_status: 'fresh', status_message: '', subscription: { plan_label: 'Pro', continues_on_credits: false, reset_credits: [] }, windows: [{ label: '5h', used_percent: 46, resets_at: Math.floor(Date.now() / 1000) + 7200 }, { label: 'Weekly', used_percent: 78, resets_at: Math.floor(Date.now() / 1000) + 259200 }, { label: 'Weekly · Fable', used_percent: 100, resets_at: Math.floor(Date.now() / 1000) + 259200 }] },
+          ],
           support: 'live',
           windows: [
             { label: '5h', used_percent: 38, resets_at: Math.floor(Date.now() / 1000) + 12600 },
@@ -620,6 +648,7 @@ export const mockApi = {
           connected: true,
           auth_label: '4 OAuth providers',
           status_message: 'Local activity from opencode stats.',
+          accounts: [],
           support: 'local',
           windows: [],
           summary: {
@@ -641,6 +670,7 @@ export const mockApi = {
           connected: false,
           auth_label: 'OAuth PKCE',
           status_message: 'No neati OAuth session is connected yet.',
+          accounts: [],
           support: 'live',
           windows: [],
           summary: {
@@ -662,6 +692,7 @@ export const mockApi = {
           connected: true,
           auth_label: 'Google OAuth',
           status_message: 'Live limits from Antigravity CLI (/usage).',
+          accounts: [],
           support: 'live',
           windows: [
             {
@@ -704,6 +735,7 @@ export const mockApi = {
           connected: false,
           auth_label: 'Cursor account',
           status_message: 'Cursor does not expose account quota to neati; check usage in Cursor settings.',
+          accounts: [],
           support: 'manual',
           windows: [],
           summary: {
@@ -725,6 +757,7 @@ export const mockApi = {
           connected: false,
           auth_label: 'xAI account',
           status_message: 'Grok Build does not expose account quota to neati; check usage in the provider client.',
+          accounts: [],
           support: 'manual',
           windows: [],
           summary: {
@@ -855,7 +888,7 @@ export const mockApi = {
             path: '~/Library/Caches/Cursor',
             size: { logical: 2.1 * 1024 * 1024 * 1024, allocated: 2.1 * 1024 * 1024 * 1024 },
             file_count: 3200,
-            description: 'V8 code cache and GPU shader cache',
+            description: 'Compiled code and page data Cursor makes again when it opens.',
             cache_metadata: { provider: 'Cursor', management_mode: 'neati', artifact_kind: 'temporary', consequence: '', size_semantics: 'physical_reclaimable', last_used_confidence: 'unknown' },
             is_selected: true,
             last_modified: null,
@@ -879,7 +912,7 @@ export const mockApi = {
             path: '~/.claude/logs',
             size: { logical: 1.1 * 1024 * 1024 * 1024, allocated: 1.1 * 1024 * 1024 * 1024 },
             file_count: 140,
-            description: 'Session diagnostic logs',
+            description: 'Logs from Claude Code and its MCP servers.',
             cache_metadata: { provider: 'Claude Code', management_mode: 'neati', artifact_kind: 'temporary', consequence: '', size_semantics: 'physical_reclaimable', last_used_confidence: 'unknown' },
             is_selected: true,
             last_modified: null,
@@ -918,7 +951,7 @@ export const mockApi = {
             path: '~/Library/Caches/go-build',
             size: { logical: 3.1 * 1024 * 1024 * 1024, allocated: 3.1 * 1024 * 1024 * 1024 },
             file_count: 12000,
-            description: 'Compiled packages cache',
+            description: 'Compiled packages. The next Go build compiles them again.',
             cache_metadata: { provider: 'Go', management_mode: 'neati', artifact_kind: 'build_artifact', consequence: 'Packages will compile again.', size_semantics: 'physical_reclaimable', last_used_confidence: 'unknown' },
             is_selected: true,
             last_modified: null,
@@ -942,7 +975,7 @@ export const mockApi = {
             path: '~/.cargo/registry/cache',
             size: { logical: 2.0 * 1024 * 1024 * 1024, allocated: 2.0 * 1024 * 1024 * 1024 },
             file_count: 850,
-            description: 'Downloaded crates archive',
+            description: 'Crate downloads. Cargo fetches them again when a build needs them.',
             cache_metadata: { provider: 'Cargo', management_mode: 'neati', artifact_kind: 'download_cache', consequence: 'Crates will download again.', size_semantics: 'physical_reclaimable', last_used_confidence: 'unknown' },
             is_selected: true,
             last_modified: null,
@@ -975,7 +1008,7 @@ export const mockApi = {
           path: '~/Library/Caches/com.apple.python',
           size: { logical: intensiveBytes, allocated: intensiveBytes },
           file_count: 2400,
-          description: 'Regenerable Apple cache payloads; the owner is idle. No age delay is required.',
+          description: 'Files the app makes or downloads again.',
           cache_metadata: { provider: 'neati', management_mode: 'neati', artifact_kind: 'temporary', consequence: '', size_semantics: 'physical_reclaimable', last_used_confidence: 'approximate' },
           disposition: {
             eligibility: 'auto_cleanable',
@@ -1129,7 +1162,7 @@ export const mockApi = {
             path: '~/Library/Caches/Cursor',
             size: { logical: 2.1 * 1024 * 1024 * 1024, allocated: 2.1 * 1024 * 1024 * 1024 },
             file_count: 3200,
-            description: 'V8 code cache and GPU shader cache',
+            description: 'Compiled code and page data Cursor makes again when it opens.',
             // The listed row carries what the progress event carried: the real
             // scan result states the same facts the streamed item did, and the
             // preview must not be a thinner shape than the backend's.
@@ -1157,7 +1190,7 @@ export const mockApi = {
             path: '~/.claude/logs',
             size: { logical: 1.1 * 1024 * 1024 * 1024, allocated: 1.1 * 1024 * 1024 * 1024 },
             file_count: 140,
-            description: 'Session diagnostic logs',
+            description: 'Logs from Claude Code and its MCP servers.',
             cache_metadata: { provider: 'Claude Code', management_mode: 'neati', artifact_kind: 'log', consequence: '', size_semantics: 'physical_reclaimable', last_used_confidence: 'unknown' },
             unit: { kind: 'fixed_path', root: '~/.claude/logs', path: '~/.claude/logs' },
             ownership: { owner: 'Claude Code', confidence: 'declared' },
@@ -1184,7 +1217,7 @@ export const mockApi = {
             path: '~/Library/Caches/go-build',
             size: { logical: 3.1 * 1024 * 1024 * 1024, allocated: 3.1 * 1024 * 1024 * 1024 },
             file_count: 12000,
-            description: 'Compiled packages cache',
+            description: 'Compiled packages. The next Go build compiles them again.',
             cache_metadata: { provider: 'Go', management_mode: 'neati', artifact_kind: 'build_artifact', consequence: 'Packages will compile again.', size_semantics: 'physical_reclaimable', last_used_confidence: 'unknown' },
             unit: { kind: 'fixed_path', root: '~/Library/Caches/go-build', path: '~/Library/Caches/go-build' },
             ownership: { owner: 'Go toolchain', confidence: 'declared' },
@@ -1209,7 +1242,7 @@ export const mockApi = {
             path: '~/.cargo/registry/cache',
             size: { logical: 2.0 * 1024 * 1024 * 1024, allocated: 2.0 * 1024 * 1024 * 1024 },
             file_count: 850,
-            description: 'Downloaded crates archive',
+            description: 'Crate downloads. Cargo fetches them again when a build needs them.',
             cache_metadata: { provider: 'Cargo', management_mode: 'neati', artifact_kind: 'download_cache', consequence: 'Crates will download again.', size_semantics: 'physical_reclaimable', last_used_confidence: 'unknown' },
             unit: { kind: 'fixed_path', root: '~/.cargo/registry/cache', path: '~/.cargo/registry/cache' },
             ownership: { owner: 'Cargo', confidence: 'declared' },
@@ -1557,6 +1590,33 @@ export const mockApi = {
       name: 'Blender',
       executable_pattern: 'Blender',
       path: '/Applications/Blender.app',
+    };
+  },
+
+  async getDiskGrowth(): Promise<DiskGrowth | null> {
+    const now = Math.floor(Date.now() / 1000);
+    return {
+      since: now - 7 * 86_400,
+      until: now,
+      days: 7,
+      free_before: 214_000_000_000,
+      free_after: 187_000_000_000,
+      grown: [
+        {
+          signature_id: 'ai.claude_desktop.vm',
+          name: 'Claude Desktop virtual machine',
+          description: 'The disk image Claude Desktop runs Cowork in. It grows with use and does not shrink by itself. It can hold work in progress, so neati never removes it.',
+          bytes: 19_400_000_000,
+          grown_by: 11_800_000_000,
+        },
+        {
+          signature_id: 'dev.xcode.derived_data',
+          name: 'Xcode DerivedData',
+          description: 'Build output and indexes Xcode makes again for each project.',
+          bytes: 14_200_000_000,
+          grown_by: 6_100_000_000,
+        },
+      ],
     };
   },
 
@@ -1916,6 +1976,48 @@ export const mockApi = {
     return agentSessionsMock.inventory();
   },
 
+  async keepAgentSessions(keys: string[]): Promise<SessionKeepOutcome> {
+    return agentSessionsMock.keep(keys);
+  },
+
+  async openKeptSession(id: string): Promise<SessionBundlePreview> {
+    return agentSessionsMock.openKept(id);
+  },
+
+  async prepareAgentSessionDelete(key: string): Promise<SessionDeletePreview> {
+    return agentSessionsMock.prepareDelete(key);
+  },
+
+  async deleteAgentSession(previewId: string): Promise<SessionDeleteOutcome> {
+    return agentSessionsMock.deleteSession(previewId);
+  },
+
+  async listAgentLeftovers(): Promise<AgentLeftover[]> {
+    return agentAftermathMock.list();
+  },
+
+  async stopAgentLeftovers(ids: string[]): Promise<AgentLeftoverStop[]> {
+    return agentAftermathMock.stop(ids);
+  },
+
+  async reviewTaskFinish(_scanId: string, worktreeId: string): Promise<TaskFinishPreview> {
+    return agentAftermathMock.review(worktreeId);
+  },
+
+  async finishTask(previewId: string, choice: TaskFinishChoice): Promise<TaskFinishOutcome> {
+    return agentAftermathMock.finish(previewId, choice);
+  },
+
+  async openAiAccount(): Promise<void> {
+    throw new Error('The browser preview cannot open Terminal.');
+  },
+
+  async aiAccountCommand(provider: ProviderId, accountId: string | null): Promise<string> {
+    const program = provider === 'codex' ? 'codex' : 'claude';
+    if (!accountId) return program;
+    return `env ${program === 'codex' ? 'CODEX_HOME' : 'CLAUDE_CONFIG_DIR'}='/Users/mock/.${program}-work' ${program}`;
+  },
+
   async prepareSessionExport(keys: string[]): Promise<SessionExportPreview> {
     return agentSessionsMock.prepareExport(keys);
   },
@@ -1937,6 +2039,26 @@ export const mockApi = {
   },
 
   async cancelSessionOperation(): Promise<void> {},
+
+  async getFileShareStatus(): Promise<FileShareStatus> {
+    return fileShareMock.status();
+  },
+
+  async chooseShareFiles(): Promise<ShareSelection | null> {
+    return fileShareMock.choose();
+  },
+
+  async prepareFileShare(selectionId: string, terms: ShareTerms): Promise<ShareConfirmation> {
+    return fileShareMock.prepare(selectionId, terms);
+  },
+
+  async startFileShare(): Promise<ActiveShare> {
+    return fileShareMock.start();
+  },
+
+  async stopFileShare(): Promise<void> {
+    return fileShareMock.stop();
+  },
 
   async getLaunchAtLogin(): Promise<LaunchAtLogin> {
     return { status: 'unavailable', reason: 'Start at login is set in the desktop app, not the browser preview.' };

@@ -8,21 +8,15 @@
   import { withMinimumDuration } from '../../lib/utils/async';
   import { tauriShowInFileManager } from '../../lib/utils/tauri';
   import Button from '../../lib/components/Button.svelte';
-  import Card from '../../lib/components/Card.svelte';
-  import Badge from '../../lib/components/Badge.svelte';
-  import LoadingIndicator from '../../lib/components/LoadingIndicator.svelte';
+  import Dialog from '../../lib/components/Dialog.svelte';
+  import LoadingState from '../../lib/components/LoadingState.svelte';
+  import SearchField from '../../lib/components/SearchField.svelte';
+  import ToolLogo from '../../lib/components/ToolLogo.svelte';
   import LoadingActionContent from '../../lib/components/LoadingActionContent.svelte';
   import PageHeader from '../../lib/components/PageHeader.svelte';
   import InlineNotice from '../../lib/components/InlineNotice.svelte';
   import EmptyState from '../../lib/components/EmptyState.svelte';
-  import {
-    Boxes,
-    RotateCw,
-    Trash2,
-    FolderOpen,
-    AlertTriangle,
-    Search,
-  } from '@lucide/svelte';
+  import { FolderOpen, RotateCw } from '@lucide/svelte';
 
   let models = $derived(localModelsStore.models);
   let totalBytes = $derived(localModelsStore.totalBytes);
@@ -47,11 +41,11 @@
     );
   });
 
-  const sourceBadges = {
-    ollama: { label: 'Ollama', variant: 'secondary' as const },
-    huggingface: { label: 'HuggingFace', variant: 'warning' as const },
-    lmstudio: { label: 'LM Studio', variant: 'default' as const },
-    mlx: { label: 'Apple MLX', variant: 'success' as const },
+  const sourceLabels: Record<string, string> = {
+    ollama: 'Ollama',
+    huggingface: 'Hugging Face',
+    lmstudio: 'LM Studio',
+    mlx: 'Apple MLX',
   };
 
   function confirmDelete(model: LocalModelItem) {
@@ -63,6 +57,18 @@
     await localModelsStore.deleteModel(modelToDelete);
     modelToDelete = null;
   }
+
+  /** A measured size, qualified when some of it could not be read. */
+  function measured(bytes: number, quality?: string): string {
+    if (quality === 'unavailable') return 'Unknown size';
+    return `${quality === 'partial' ? '≥ ' : ''}${formatBytes(bytes)}`;
+  }
+
+  let title = $derived.by(() => {
+    if (localModelsStore.isUnavailable) return 'Models';
+    if (models.length === 0) return localModelsStore.isLoading ? 'Looking for models' : 'No models here';
+    return `${measured(totalBytes, localModelsStore.isPartial ? 'partial' : 'fresh')} of models`;
+  });
 
   let isRefreshing = $state(false);
 
@@ -77,215 +83,97 @@
   }
 </script>
 
-<div class="space-y-6">
-  <!-- Page Header -->
+<div class="space-y-5">
   <PageHeader
-    title="Models"
-    subtitle="Ollama, HuggingFace Hub, LM Studio, and Apple MLX downloaded model weights."
+    {title}
+    subtitle="Weights that Ollama, Hugging Face, LM Studio and MLX downloaded."
+    working={localModelsStore.isLoading}
   >
-    {#snippet badge()}
-      <Badge variant="outline" class="font-mono">
-        {#if localModelsStore.isUnavailable}
-          Unavailable
-        {:else if localModelsStore.isPartial}
-          ≥ {formatBytes(totalBytes)}
-        {:else}
-          {formatBytes(totalBytes)}
-        {/if}
-      </Badge>
-    {/snippet}
-
     {#snippet actions()}
-      <Button
-        variant="outline"
-        size="sm"
-        disabled={isRefreshing || localModelsStore.isLoading}
-        onclick={handleRefresh}
-        class="gap-1.5 text-meta"
-      >
-        <LoadingActionContent busy={isRefreshing || localModelsStore.isLoading} busyLabel="Discovering…" word="scanning">
-          <RotateCw size={13} aria-hidden="true" /><span>Rescan Models</span>
+      <Button variant="ghost" size="sm" disabled={isRefreshing || localModelsStore.isLoading} onclick={handleRefresh}>
+        <LoadingActionContent busy={isRefreshing || localModelsStore.isLoading} busyLabel="Looking…" word="scanning">
+          <RotateCw size={14} strokeWidth={1.6} aria-hidden="true" /><span>Look again</span>
         </LoadingActionContent>
       </Button>
     {/snippet}
   </PageHeader>
 
   {#if localModelsStore.error}
-    <InlineNotice
-      variant="destructive"
-      title="Model Scanner Error"
-      message={localModelsStore.error}
-      onDismiss={() => (localModelsStore.error = null)}
-    />
+    <InlineNotice variant="destructive" message={localModelsStore.error} onDismiss={() => (localModelsStore.error = null)} />
   {/if}
-
   {#if localModelsStore.isUnavailable}
     <InlineNotice
       variant="destructive"
-      title="Model discovery unavailable"
+      title="Couldn’t look for models"
       message={localModelsStore.incompleteReasons[0] || 'Local model directories could not be read.'}
     />
   {:else if localModelsStore.isPartial}
     <InlineNotice
       variant="warning"
-      title="Partial model discovery"
-      message={`Some model directories or files could not be read (${localModelsStore.skippedEntryCount} skipped item${localModelsStore.skippedEntryCount === 1 ? '' : 's'}). Displayed model sizes are lower bounds.`}
+      title="Some models weren’t read"
+      message={`${localModelsStore.skippedEntryCount} ${localModelsStore.skippedEntryCount === 1 ? 'item was' : 'items were'} skipped, so sizes are at least what is shown.`}
     />
   {/if}
+  {#if revealError}
+    <InlineNotice variant="destructive" title="Couldn’t show it" message={revealError} onDismiss={() => (revealError = null)} />
+  {/if}
 
-  <!-- Search Toolbar -->
-  <div class="relative w-full sm:w-80">
-    <Search
-      size={14}
-      class="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none"
-    />
-    <input
-      type="text"
-      bind:value={searchQuery}
-      placeholder="Search local models..."
-      class="w-full h-8 pl-8 pr-3 text-meta rounded-lg border border-border bg-card text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
-    />
-  </div>
-
-  <!-- Models List -->
-  {#if localModelsStore.isLoading}
-    <div class="py-16 text-center text-meta text-muted-foreground space-y-2" role="status">
-      <LoadingIndicator size="md" word="scanning" class="text-primary" />
-      <p>Discovering installed local models...</p>
-    </div>
-  {:else if filteredModels.length > 0}
-    {#if revealError}
-      <InlineNotice
-        variant="destructive"
-        title="Reveal failed"
-        message={revealError}
-        onDismiss={() => (revealError = null)}
-      />
-    {/if}
-    <div class="space-y-2.5">
+  {#if localModelsStore.isLoading && models.length === 0}
+    <LoadingState message="Looking for models…" word="scanning" />
+  {:else if models.length > 0}
+    {#if models.length > 5 || searchQuery}<SearchField bind:value={searchQuery} label="Search models" class="max-w-72" />{/if}
+    <ul class="rows border-y border-border" aria-label="Local models">
       {#each filteredModels as model (model.id)}
-        <div
-          class="group flex flex-col gap-3 rounded-xl border border-border/70 bg-card/70 p-3.5 transition-colors hover:border-border @2xl:flex-row @2xl:items-center @2xl:justify-between"
-        >
-          <div class="min-w-0 flex-1 space-y-1">
-            <div class="flex flex-wrap items-center gap-2">
-              <span class="min-w-0 break-words text-meta font-semibold text-foreground">{model.name}</span>
-              <Badge variant={sourceBadges[model.source]?.variant || 'secondary'}>
-                {sourceBadges[model.source]?.label || model.source}
-              </Badge>
-              {#if model.format}
-                <span class="text-caption text-muted-foreground font-mono bg-secondary/80 px-1.5 py-0.5 rounded">
-                  {model.format}
-                </span>
-              {/if}
-            </div>
-
-            <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-meta text-muted-foreground">
-              <span class="block max-w-full truncate" title={model.path}>{model.path}</span>
-              {#if model.last_modified}
-                <span class="whitespace-nowrap">Modified {formatTimeAgo(model.last_modified)}</span>
-              {/if}
-            </div>
+        <li class="row group">
+          <ToolLogo names={[model.source, sourceLabels[model.source] ?? model.source]} size={20} />
+          <div class="min-w-0 flex-1">
+            <p class="truncate" title={model.name}>{model.name}</p>
+            <p class="truncate text-meta text-muted-foreground" title={model.path}>
+              {sourceLabels[model.source] ?? model.source}{model.format ? ` · ${model.format}` : ''}{model.last_modified ? ` · ${formatTimeAgo(model.last_modified)}` : ''}
+            </p>
           </div>
-
-          <div class="flex shrink-0 items-center justify-end gap-3">
-            <span class="text-meta font-mono font-bold text-foreground">
-              {#if model.quality === 'partial'}
-                ≥ {formatBytes(model.size_bytes)}
-              {:else if model.quality === 'unavailable'}
-                Unavailable
-              {:else}
-                {formatBytes(model.size_bytes)}
-              {/if}
-            </span>
-
+          <span class="shrink-0 tabular-nums">{measured(model.size_bytes, model.quality)}</span>
+          <span class="row-tools">
             <Button
               variant="ghost"
               size="icon"
-              class="h-7 w-7 text-muted-foreground"
               disabled={!canReveal()}
-              onclick={() =>
-                void runReveal(
-                  () => tauriShowInFileManager(model.path),
-                  (message) => (revealError = message)
-                )}
+              onclick={() => void runReveal(() => tauriShowInFileManager(model.path), (message) => (revealError = message))}
               aria-label={`Show ${model.name} in file manager`}
               title={canReveal() ? platformContextStore.revealLabel : revealUnavailableReason()}
             >
-              <FolderOpen size={13} />
+              <FolderOpen size={15} strokeWidth={1.6} aria-hidden="true" />
             </Button>
-
-            <Button
-              variant="outline"
-              size="sm"
-              class="h-7 px-2 text-meta text-destructive hover:text-destructive hover:border-destructive/30 gap-1"
-              onclick={() => confirmDelete(model)}
-            >
-              <Trash2 size={12} />
-              <span>Delete</span>
-            </Button>
-          </div>
-        </div>
+            <Button variant="ghost" size="sm" class="danger" onclick={() => confirmDelete(model)} aria-label={`Delete ${model.name}`}>Delete</Button>
+          </span>
+        </li>
+      {:else}
+        <li class="py-10 text-center text-meta text-muted-foreground">Nothing matches “{searchQuery}”.</li>
       {/each}
-    </div>
-  {:else}
-    {#if localModelsStore.isUnavailable}
-      <EmptyState
-        icon={Boxes}
-        title="Local model discovery unavailable"
-        description="Could not access local model directories. Check file permissions and retry."
-      />
-    {:else if searchQuery.trim()}
-      <EmptyState
-        icon={Boxes}
-        title="No matching models"
-        description={`No local models found matching "${searchQuery}".`}
-      />
-    {:else if localModelsStore.isPartial}
-      <EmptyState
-        icon={Boxes}
-        title="No complete models discovered"
-        description="Some model directories were unreadable or skipped during discovery."
-      />
-    {:else}
-      <EmptyState
-        icon={Boxes}
-        title="No local models detected"
-        description="Ollama, HuggingFace Hub, or LM Studio model weights will appear here once downloaded."
-      />
-    {/if}
+    </ul>
+  {:else if !localModelsStore.isUnavailable}
+    <EmptyState
+      title={localModelsStore.isPartial ? 'No model could be read in full' : 'No local models'}
+      description={localModelsStore.isPartial ? 'Some model folders were unreadable or skipped.' : 'Weights from Ollama, Hugging Face, LM Studio and MLX appear here once you download them.'}
+    />
   {/if}
 
-  <!-- Delete Confirmation Modal -->
   {#if modelToDelete}
-    <div class="fixed inset-0 z-50 bg-background/80 backdrop-blur-sm flex items-center justify-center p-4">
-      <Card class="w-full max-w-sm bg-card border-border shadow-2xl p-5 space-y-4">
-        <div class="flex items-center gap-2.5 text-warning">
-          <AlertTriangle size={20} />
-          <h3 class="text-sm font-semibold text-foreground">Delete Model Weights?</h3>
-        </div>
-
-        <p class="text-meta text-muted-foreground leading-relaxed">
-          Are you sure you want to delete <span class="font-semibold text-foreground">{modelToDelete.name}</span> ({formatBytes(modelToDelete.size_bytes)})? You will need to re-download this model if you want to use it again.
-        </p>
-
-        <div class="flex items-center justify-end gap-2 pt-2">
-          <Button variant="ghost" size="sm" onclick={() => (modelToDelete = null)}>
-            Cancel
-          </Button>
-          <Button
-            variant="destructive"
-            size="sm"
-            disabled={localModelsStore.isDeleting}
-            onclick={executeDeleteModel}
-            class="min-w-[95px] gap-1.5"
-          >
-            <LoadingActionContent busy={localModelsStore.isDeleting} busyLabel="Deleting…" word="cleaning">
-              <Trash2 size={12} aria-hidden="true" /><span>Delete Model</span>
-            </LoadingActionContent>
-          </Button>
-        </div>
-      </Card>
-    </div>
+    <Dialog
+      onCancel={() => { if (!localModelsStore.isDeleting) modelToDelete = null; }} initialFocus="#model-delete-cancel"
+      aria-labelledby="model-delete-title" aria-describedby="model-delete-description"
+      size="sm" class="space-y-4"
+    >
+      <h3 id="model-delete-title" class="text-title">Delete {modelToDelete.name}?</h3>
+      <p id="model-delete-description" class="text-meta text-pretty text-muted-foreground">
+        {formatBytes(modelToDelete.size_bytes)} of model weights are deleted permanently. Using this model again means downloading it again.
+      </p>
+      <div class="flex justify-end gap-2">
+        <Button id="model-delete-cancel" variant="ghost" size="sm" disabled={localModelsStore.isDeleting} onclick={() => (modelToDelete = null)}>Cancel</Button>
+        <Button variant="destructive" size="sm" disabled={localModelsStore.isDeleting} onclick={executeDeleteModel} class="min-w-[95px]">
+          <LoadingActionContent busy={localModelsStore.isDeleting} busyLabel="Deleting…" word="cleaning">Delete model</LoadingActionContent>
+        </Button>
+      </div>
+    </Dialog>
   {/if}
 </div>

@@ -3,8 +3,9 @@
 //! The listing is read-only. `export` writes one bundle file that must not
 //! exist and refuses when likely secrets were found unless `--allow-secrets`
 //! is given; the findings are printed as counts per kind, never values.
-//! `import` verifies the bundle first and never replaces a file. No command
-//! deletes a session file.
+//! `import` verifies the bundle first and never replaces a file. `keep` copies
+//! sessions into neati's own folder. No command deletes a session file; that is
+//! a confirmed action in the app.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -14,9 +15,10 @@ use serde::Serialize;
 
 use crate::agent_sessions::SessionCancel;
 use crate::models::{
-    AgentSessionInventory, AgentSessionSummary, ProjectFolderState, SecretFinding, SessionRemap,
+    AgentSessionInventory, AgentSessionSummary, ProjectFolderState, SecretFinding,
+    SessionKeepOutcome, SessionRemap,
 };
-use crate::services::agent_sessions::ports::{SessionLibrary, SessionSelection};
+use crate::services::agent_sessions::ports::{KeepSessions, SessionLibrary, SessionSelection};
 
 use super::args::{SessionExportOptions, SessionImportOptions};
 use super::output::{display_path, print_json, Progress};
@@ -261,6 +263,45 @@ pub fn export(
         print_findings(&outcome.findings);
     }
     Ok(0)
+}
+
+#[derive(Serialize)]
+struct KeepResult<'a> {
+    action: &'static str,
+    #[serde(flatten)]
+    outcome: &'a SessionKeepOutcome,
+}
+
+pub fn keep(
+    copies: &dyn KeepSessions,
+    progress: Arc<Progress>,
+    references: Vec<String>,
+    json: bool,
+) -> Result<i32, String> {
+    progress.update("Copying sessions…");
+    let outcome = tauri::async_runtime::block_on(copies.keep(references, SessionCancel::new()));
+    progress.clear();
+    let outcome = outcome?;
+    if json {
+        print_json(
+            "sessions",
+            KeepResult {
+                action: "keep",
+                outcome: &outcome,
+            },
+        )?;
+    } else {
+        println!(
+            "Kept {} · {} already kept · {}",
+            outcome.kept,
+            outcome.already_kept,
+            format_bytes(outcome.bytes)
+        );
+        for failure in &outcome.failed {
+            println!("  {}: {}", failure.key, failure.message);
+        }
+    }
+    Ok(i32::from(!outcome.failed.is_empty()))
 }
 
 #[derive(Serialize)]

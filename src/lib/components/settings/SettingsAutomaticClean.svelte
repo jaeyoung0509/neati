@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Select from '../Select.svelte';
   import { onMount } from 'svelte';
   import type { AutomaticCleanInterval, AutomaticCleanStatus } from '../../models/types';
   import { settingsStore } from '../../stores/settings.svelte';
@@ -60,33 +61,22 @@
 </script>
 
 <div class="space-y-3">
-  <div>
-    <h3 class="text-meta font-semibold text-muted-foreground tracking-normal">Automatic Clean</h3>
-    <p class="text-meta text-muted-foreground mt-1">
-      Runs one-button Clean for you, with your cleanup rules, while neati is in the menu bar.
-    </p>
-  </div>
-  <Card class="p-4 space-y-3 bg-card">
+  <Card class="p-4 space-y-3">
     <div class="flex items-start justify-between gap-5 text-meta">
       <div class="min-w-0">
-        <div class="font-medium text-foreground">Clean automatically</div>
+        <div class="text-body text-foreground">Clean automatically</div>
         <div class="text-meta text-muted-foreground mt-0.5">
-          Only on AC power, after 10 minutes without keyboard or mouse use, and at most once per interval. Removal is
-          permanent; anything in use is skipped.
+          Only while your Mac is plugged in and you have been away for 10 minutes. Deleted permanently; anything in use stays.
         </div>
         {#if settings.enabled}
           <div class="mt-2 flex items-center gap-2">
             <label for="automatic-clean-interval" class="text-muted-foreground">How often</label>
-            <select
+            <Select
               id="automatic-clean-interval"
               value={settings.interval}
-              onchange={(event) =>
-                void save(true, (event.target as HTMLSelectElement).value as AutomaticCleanInterval)}
-              class="h-8 rounded-md border border-border-strong bg-card px-2 text-meta text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <option value="daily">Daily</option>
-              <option value="weekly">Weekly</option>
-            </select>
+              options={[{ value: 'daily', label: 'Daily' }, { value: 'weekly', label: 'Weekly' }] satisfies { value: AutomaticCleanInterval; label: string }[]}
+              onchange={(interval) => void save(true, interval)}
+            />
           </div>
         {/if}
       </div>
@@ -107,15 +97,13 @@
 
 {#if confirming}
   <Dialog onCancel={cancel} size="md" tone="destructive" aria-labelledby="automatic-clean-confirm">
-    <div class="space-y-4 p-5">
-      <h2 id="automatic-clean-confirm" class="text-body font-semibold">Clean automatically?</h2>
+    <div class="space-y-4">
+      <h2 id="automatic-clean-confirm" class="text-title">Clean automatically?</h2>
       <p class="text-meta text-muted-foreground">
-        neati will permanently remove the one-button Clean set without asking each time: verified caches and what your
-        project cleanup rules include. It runs {settings.interval === 'daily' ? 'once a day' : 'once a week'}, only on AC
-        power while you are away from the Mac, and tells you what it removed.
+        neati will permanently delete caches and what your project rules include, without asking each time. It runs {settings.interval === 'daily' ? 'once a day' : 'once a week'}, only while your Mac is plugged in and you are away, and tells you what went.
       </p>
       <div class="flex justify-end gap-2">
-        <Button variant="outline" size="sm" onclick={cancel}>Cancel</Button>
+        <Button variant="ghost" size="sm" onclick={cancel}>Cancel</Button>
         <Button
           variant="destructive"
           size="sm"

@@ -12,15 +12,21 @@
 //!   manifest, and imports a verified bundle without overwriting any file.
 //! - [`secrets`] counts likely secret shapes. A value is never kept.
 //! - [`remap`] rewrites `cwd` fields when a project moved.
+//! - [`retention`] reads when a tool deletes its own sessions, [`kept`] holds
+//!   copies a person asked for, and [`removal`] deletes the one conversation a
+//!   person named and confirmed (#588).
 //!
-//! Nothing here deletes a session file or reaches the network. The home folder
-//! comes from the injected `PlatformEnvironment`.
+//! Nothing here reaches the network. The home folder comes from the injected
+//! `PlatformEnvironment`.
 
 pub mod bundle;
 pub mod inventory;
+pub mod kept;
 pub mod picker;
 pub mod records;
 pub mod remap;
+pub mod removal;
+pub mod retention;
 pub mod secrets;
 #[cfg(test)]
 mod tests;

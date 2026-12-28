@@ -73,14 +73,15 @@ impl UsageAlerts {
 
     /// One check: announces the alerts due at `now` and returns them.
     pub fn tick(&self, now: u64) -> Vec<UsageAlert> {
-        let enabled = self
+        let Some(settings) = self
             .settings
             .snapshot()
-            .map(|settings| settings.usage_alerts)
-            .unwrap_or(false);
-        if !enabled {
+            .ok()
+            .filter(|settings| settings.usage_alerts)
+        else {
             return Vec::new();
-        }
+        };
+        let accounts = crate::ai_providers::accounts::identities(&settings.ai_tool_profiles);
         let snapshot = self.usage.cached_usage();
         let decision = {
             // The state is a disposable record: a poisoned lock is recovered.
@@ -88,7 +89,8 @@ impl UsageAlerts {
                 .state
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
-            let decision = decide::due(snapshot.as_ref(), &state, now);
+            let known = state.clone().for_accounts(&accounts);
+            let decision = decide::due(snapshot.as_ref(), &known, now);
             if decision.state != *state {
                 *state = decision.state.clone();
                 self.persist(&state);

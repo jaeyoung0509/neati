@@ -1,18 +1,26 @@
 <p align="center">
-  <img src="src-tauri/icons/app-icon.svg" width="112" height="112" alt="neati handwritten n logo" />
+  <img src="src-tauri/icons/neati-clay.png" width="128" height="128" alt="neati logo: a clay letter n with two eyes" />
 </p>
 
 <h1 align="center">neati</h1>
 
-The pre-release [identity contract](docs/NEATI_MIGRATION.md)
-uses new neati settings, credential and permission identities. Existing personal
-data is left untouched; settings and authentication may need to be set up again.
-
-<p align="center">A cross-platform utility for developer storage, processes, local services, AI usage, and sleep control.</p>
+<p align="center"><b>Your coding agents finished. neati cleans up after them.</b><br />
+Caches, build output, forgotten worktrees and running-out limits, handled by a crew of four on your Mac.</p>
 
 <p align="center">
-  <img src="docs/media/neati-intro.gif" width="800" alt="Animation: cache trails from Xcode, Docker, npm, Homebrew and other tools tangle together, then resolve into the single line of the neati logo, followed by the Clean, Home and AI screens of the app with sample data. Caption: Developer storage, untangled." />
+  <img src="docs/media/neati-intro.webp" width="800" alt="Animation: a messy room full of cache dust, crates of build output, stray branches and scattered counters. Four small clay characters vacuum, carry, prune and count until the room is tidy and the word neati remains." />
 </p>
+
+```bash
+brew install --cask jaeyoung0509/neati/neati
+```
+
+| | Who | What they look after |
+| --- | --- | --- |
+| **Dusty** | Caches | What tools can download again: caches, containers, local models, temporary folders |
+| **Bricks** | Projects | Build output and dependencies, large files, apps |
+| **Twig** | Worktrees | Finished Git worktrees, agent sessions, development ports |
+| **Tally** | Usage | Limits of every AI account side by side, this Mac, disks, Keep Awake |
 
 neati helps identify reclaimable caches created by AI tools, compilers, package
 managers, containers, and local model runtimes. Cleanup candidates are classified
@@ -21,13 +29,9 @@ remain outside the cleanup boundary.
 
 ## Features
 
-The app has four sections and Settings:
-
-- **Home**: an overview of this Mac and the next useful action.
-- **Clean**: caches, project build output, large files, apps, containers,
-  local models and disks.
-- **System**: performance readings, development ports and Keep Awake.
-- **AI**: usage, agent sessions and advisory controls.
+**Home** shows your free space, what the crew found and one button that cleans
+it all after you review it. The four sections above hold everything else, and
+**Settings** is searchable.
 
 Containers, Models, Ports and the AI views are labelled **Beta**: they work, but
 their data depends on tools neati only observes and may be incomplete.
@@ -44,13 +48,13 @@ recreated and keeps what cannot:
   environments and other dependency folders of projects you have not touched
   for a while, only when a lockfile can reinstall them. Every project item says
   why it is in Clean or not.
-- **Finished worktrees** (Clean → Projects): worktrees whose work is committed
+- **Finished worktrees** (Worktrees): worktrees whose work is committed
   and on a branch, that nothing uses, are removed through `git worktree
   remove`. Branches and commits stay. Worktrees with uncommitted or untracked
   files are never touched.
 - **Automatic Clean** (Settings, off by default): the same Clean, daily or
   weekly, only on AC power while you are away from the Mac.
-- **Agent sessions** (AI → Sessions): Claude Code and Codex sessions by
+- **Agent sessions** (Worktrees → Sessions): Claude Code and Codex sessions by
   project. Export them to one bundle with checksums and a secret check, and
   import them on another Mac; nothing is ever overwritten or deleted.
 - **Project folders** are suggested from where your agents actually worked.
@@ -61,9 +65,7 @@ What those sections cover:
 
 - Storage cleanup for Claude Code, Cursor, Antigravity (and legacy Gemini CLI caches), Codex,
   OpenCode, Cargo, Go, Node.js, Python, Xcode, Docker, and related tools.
-- An Overview control tower with CPU, memory, and disk readings, a compact
-  battery status, and active tools and services. **Review resources** opens
-  storage review and the protected running-app quit flow in one place.
+- Home with free space, CPU, memory and disk readings, and Keep Awake.
 - Explicit `Safe`, `Rebuild`, and `Manual` cleanup tiers. Fully measured, idle
   `Safe` and `Rebuild` items are selected by default; `Manual` items never are.
   Cleanup permanently removes the selected units; it does not move them to the
@@ -97,8 +99,9 @@ What those sections cover:
   `~/…` or a basename; features whose purpose is to display a location (Storage,
   Developer Artifacts, Large Files, and App Uninstaller) are explicit exceptions
   that may show an absolute path the user selected or already owns.
-- AI usage summaries for Codex, Antigravity, OpenCode, and OpenRouter. Providers without an
-  external usage API are clearly marked as manual.
+- AI usage for Claude Code, Codex, Antigravity, OpenCode and OpenRouter, with
+  every limit and reset time, and several accounts of one tool shown together.
+  Providers without an external usage API are clearly marked as manual.
 - AI Control Center: provenance-aware usage tracking, local budget alerts,
   advisory resource policy, and bounded project safety inspection. Provider
   availability and live, local, or manual data are identified in the interface.
@@ -111,10 +114,10 @@ What those sections cover:
 - Native Liquid Glass on macOS 26 and later, with vibrancy on older macOS.
   Light, Dark, and System preferences also control the native material. Reduced
   transparency uses opaque chrome; Windows keeps its own opaque adapter.
-- Reviewed local brand identities for the tools neati names, with the source,
-  licence and notices recorded in `docs/design/brand-assets.md`. Everything
-  unresolved falls back to a neutral glyph beside the factual product name, and
-  no icon is fetched at runtime.
+- Real marks for the tools neati names, bundled with the app and never fetched
+  at runtime. Sources and licences are in
+  [docs/design/tool-logos.md](docs/design/tool-logos.md). A tool without a mark
+  gets its first letter on a colour of its own.
 - Native Keep Awake rules for selected applications and manual timers.
 - Persistent theme, menu-bar layout, provider priority, cleanup defaults, and
   Keep Awake rules.
@@ -130,6 +133,8 @@ pre-built `.dmg`, an SPDX software bill of materials, SHA256 checksums, build
 metadata, and GitHub build provenance
 attestation are available under
 [GitHub Releases](https://github.com/jaeyoung0509/neati/releases).
+Settings, credentials and permissions use neati's own identities; see the
+[identity contract](docs/NEATI_MIGRATION.md).
 
 > **Windows is paused (2026-11-22, #445).** While neati prepares its macOS
 > launch, Windows builds are not produced, tested in CI, or published. The
@@ -269,6 +274,7 @@ neati projects --folder ~/code
 neati projects add ~/code   # remember it (quit neati first)
 neati large-files           # read-only; remove them in the app
 neati ports
+neati leftovers             # what ended Claude Code sessions left running
 neati ai
 ```
 
@@ -304,16 +310,17 @@ and installs the skill with one click. See [docs/CLI.md](docs/CLI.md).
 - **Secret Redaction**: Subprocess errors and diagnostic messages automatically redact sensitive API keys (`sk-...`, tokens, passwords) before writing to disk.
 - **Several accounts**: if you keep one configuration folder per account (for
   example `~/.claude-work` set through `CLAUDE_CONFIG_DIR`, or a second
-  `CODEX_HOME`), add each extra folder in **Settings → AI tool profiles** for
+  `CODEX_HOME`), add each extra folder in **Settings → Accounts** for
   Claude Code, Codex, Gemini/Antigravity, OpenCode or Cursor. neati measures
-  the same cache, temporary and log folders there as in the default profile.
+  the same cache, temporary and log folders there as in the default profile, and
+  shows the usage of Claude Code and Codex accounts together.
   Extra profiles are reported for review and are never cleaned automatically.
 - **Cleanup history**: Settings lists completed cleanups as totals (time, item
   count, removed data, and how many items were partly cleaned, failed or
   skipped). The history file sits beside the log, stores no file names or
   locations, and keeps the newest 200 cleanups.
 - **Local Logs**: Error logs are written under your own platform's application-data directory -- `~/Library/Logs/Neati/neati.log` on macOS, `%LOCALAPPDATA%\Neati\Logs\neati.log` on Windows -- and rotate to `neati.log.1` beside them once the live log exceeds 1 MB. The Settings diagnostics view shows the path this machine actually resolved, and Windows layout details are in [docs/WINDOWS.md](docs/WINDOWS.md).
-- **Diagnostics Export**: Inspect or export your local system snapshot anytime in **Dashboard -> Settings -> Diagnostics & Privacy Logs**.
+- **Diagnostics Export**: Inspect or export your local system snapshot anytime in **Settings → Diagnostics**.
 - **Doctor Self-Check**: run `Neati --doctor` (or `Neati --doctor --json`) to print a de-identified environment fingerprint and a self-check table; the command exits 1 when a self-check fails. It performs no network access, and nothing it prints contains a user name, machine name, drive letter, or profile path. Windows bug reports ask for this output because it is safe to paste.
 - **Minimized Agent Metadata**: Project Cockpit returns opaque project/session
   IDs, compact location hints, resource totals, and evidence labels. It does not

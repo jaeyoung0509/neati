@@ -979,7 +979,7 @@ fn a_child_holding_structured_state_is_blocked_not_cleanable() {
         .disposition
         .reason
         .as_deref()
-        .is_some_and(|reason| reason.contains("structured state")));
+        .is_some_and(|reason| reason.contains("neati keeps this")));
 
     #[cfg(unix)]
     {

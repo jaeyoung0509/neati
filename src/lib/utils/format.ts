@@ -1,12 +1,13 @@
 export function formatBytes(bytes: number, decimals: number = 1): string {
-  if (bytes === 0) return '0 B';
+  if (!Number.isFinite(bytes) || bytes === 0) return '0 B';
   if (bytes < 0) return '-' + formatBytes(-bytes, decimals);
 
   const k = 1024;
   const dm = decimals < 0 ? 0 : decimals;
   const sizes = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'];
 
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
+  // A count that is still rising can be a fraction of a byte.
+  const i = Math.max(0, Math.floor(Math.log(bytes) / Math.log(k)));
   const clampedI = Math.min(i, sizes.length - 1);
 
   return `${parseFloat((bytes / Math.pow(k, clampedI)).toFixed(dm))} ${sizes[clampedI]}`;

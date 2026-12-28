@@ -1,7 +1,7 @@
 {
   "name": "neati",
   "private": true,
-  "version": "0.3.155",
+  "version": "0.3.162",
   "license": "MIT",
   "repository": "https://github.com/jaeyoung0509/neati",
   "type": "module",
@@ -21,6 +21,7 @@
   "dependencies": {
     "@lucide/svelte": "^1.78.0",
     "@tauri-apps/api": "^2.12.5",
+    "bits-ui": "^2.24.4",
     "clsx": "^2.1.1",
     "tailwind-merge": "^3.7.1"
   },

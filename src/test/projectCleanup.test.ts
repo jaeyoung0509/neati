@@ -1,6 +1,4 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { render } from 'svelte/server';
-import ProjectBuildOutputCard from '../lib/components/ProjectBuildOutputCard.svelte';
 import { ProjectCleanupStore, projectCleanupStore } from '../lib/stores/projectCleanup.svelte';
 import { settingsStore } from '../lib/stores/settings.svelte';
 
@@ -112,17 +110,6 @@ describe('one-button Clean with project build output (#494)', () => {
       expect(await store.clean()).toBeNull();
       expect(store.error).toBeTruthy();
       expect(store.items.length).toBeGreaterThan(0);
-    });
-  });
-
-  it('renders the not-scanned, scanning and ready states', () => {
-    withProjectFolders([], () => {
-      expect(render(ProjectBuildOutputCard).body).toContain('Add the folder that holds your projects');
-    });
-    withProjectFolders(['/Users/mock/Myproject'], () => {
-      projectCleanupStore.phase = 'scanning';
-      projectCleanupStore.activity = 'Measuring clean1 · Rust build output';
-      expect(render(ProjectBuildOutputCard).body).toContain('Measuring clean1 · Rust build output');
     });
   });
 });

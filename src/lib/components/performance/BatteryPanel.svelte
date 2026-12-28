@@ -8,11 +8,10 @@
   } from '../../utils/systemReadings';
   import { formatTimeAgo } from '../../utils/format';
   import BatteryIndicator from '../metrics/BatteryIndicator.svelte';
-  import Card from '../Card.svelte';
+  import LoadingState from '../LoadingState.svelte';
   import AnimatedValue from '../AnimatedValue.svelte';
   import EmptyState from '../EmptyState.svelte';
   import InlineNotice from '../InlineNotice.svelte';
-  import { Battery } from '@lucide/svelte';
 
   /** The backend's tri-state power source, in the platform's own words. */
   const POWER_SOURCE_LABELS: Record<PowerSourceType, string> = {
@@ -30,71 +29,46 @@
   );
 </script>
 
-<div class="space-y-4">
+<div class="space-y-5">
   {#if systemMetricsStore.batteryError}
     <InlineNotice
       variant="destructive"
-      title="Battery Reading Failed"
+      title="Couldn’t read the battery"
       message={systemMetricsStore.batteryError}
       onDismiss={() => (systemMetricsStore.batteryError = null)}
     />
   {/if}
 
   {#if !battery}
-    <div class="space-y-2 py-12 text-center text-meta text-muted-foreground">
-      <Battery size={20} class="mx-auto opacity-50" aria-hidden="true" />
-      <p>Reading the battery state...</p>
-    </div>
+    <LoadingState message="Reading the battery…" />
   {:else if battery.presence === 'absent'}
     <EmptyState
-      icon={Battery}
       title="No battery"
       description="This machine reports no internal battery."
     />
   {:else if battery.presence === 'unavailable'}
     <EmptyState
-      icon={Battery}
       title={batteryPresenceLabel('unavailable')}
       description={battery.reason ?? 'The platform did not return a battery reading.'}
     />
   {:else}
-    <Card class="space-y-4">
-      <div class="flex flex-wrap items-center justify-between gap-2 text-meta font-medium text-muted-foreground">
-        <span>{batteryPresenceLabel(battery.presence)}</span>
-        {#if sampledAgo}
-          <span class="text-caption">Updated {sampledAgo}</span>
-        {/if}
-      </div>
-
-      <div class="flex min-h-16 items-center gap-3">
-        <BatteryIndicator percent={percent} chargeState={battery.charge_state} />
-        <div class="min-w-0 space-y-0.5">
-          {#if percent != null}
-            <div class="text-metric font-semibold tabular-nums text-foreground">
-              <AnimatedValue value={String(Math.round(percent))} class="min-w-[2ch]" /><span class="text-body font-normal text-muted-foreground">%</span>
-            </div>
-          {:else}
-            <div class="text-body font-medium text-muted-foreground">Charge level unavailable</div>
-          {/if}
-          <div class="text-meta text-muted-foreground">{batteryChargeStateLabel(battery.charge_state)}</div>
-        </div>
-      </div>
-
+    <div class="flex min-h-10 flex-wrap items-center gap-x-3">
+      {#if percent != null}
+        <span class="text-display tabular-nums"><AnimatedValue value={String(Math.round(percent))} class="min-w-[2ch]" />%</span>
+      {:else}
+        <span class="text-title text-muted-foreground">Charge level unavailable</span>
+      {/if}
+      <BatteryIndicator percent={percent} chargeState={battery.charge_state} />
+      <span class="text-muted-foreground">{batteryChargeStateLabel(battery.charge_state)}</span>
+    </div>
+    <dl class="rows border-y border-border">
+      <div class="row justify-between"><dt>Battery</dt><dd class="text-muted-foreground">{batteryPresenceLabel(battery.presence)}</dd></div>
+      <div class="row justify-between"><dt>Power source</dt><dd class="text-muted-foreground">{POWER_SOURCE_LABELS[battery.power_source]}</dd></div>
       {#if remaining}
         <!-- An estimate is attributed to the platform that produced it. -->
-        <p class="text-meta text-muted-foreground">Platform estimate: {remaining}.</p>
+        <div class="row justify-between"><dt>Platform estimate</dt><dd class="text-muted-foreground">{remaining}</dd></div>
       {/if}
-
-      <dl class="flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-border pt-3 text-meta text-muted-foreground">
-        <div class="flex items-center gap-1.5">
-          <dt>Power source</dt>
-          <dd class="text-foreground">{POWER_SOURCE_LABELS[battery.power_source]}</dd>
-        </div>
-        <div class="flex items-center gap-1.5">
-          <dt>Last reading</dt>
-          <dd class="text-foreground">{sampledAgo ?? 'Not reported'}</dd>
-        </div>
-      </dl>
-    </Card>
+      <div class="row justify-between"><dt>Last reading</dt><dd class="text-muted-foreground">{sampledAgo ?? 'Not reported'}</dd></div>
+    </dl>
   {/if}
 </div>

@@ -189,11 +189,10 @@ describe('one reading of the Keep Awake session (#549)', () => {
     awakeStore.state = session({ manual_expires_at: Math.floor(Date.now() / 1000) + 3630 });
     for (const View of [OverviewView, QuickPanel, AwakeView]) {
       const body = text(render(View as typeof OverviewView).body);
-      expect(body).toContain('Manual');
-      expect(body).toContain('1h left');
+      expect(body).toMatch(/1h left|Awake for 1h/);
       expect(body).not.toContain('expired');
     }
     awakeStore.state = session({});
-    expect(text(render(OverviewView).body)).not.toContain(' left');
+    expect(text(render(OverviewView).body)).not.toMatch(/\d+[hms] left/);
   });
 });

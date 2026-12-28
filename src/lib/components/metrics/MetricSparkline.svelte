@@ -59,9 +59,9 @@
   {#if compactReady}
     <svg class="h-full w-full overflow-visible" viewBox="0 0 100 40" preserveAspectRatio="none" role="img" aria-label={compactDescription}>
       <line x1="1" x2="99" y1="37" y2="37" stroke="hsl(var(--border))" stroke-width="1" vector-effect="non-scaling-stroke" />
-      <polygon points={compactArea} fill="hsl(var(--primary) / 0.12)" />
-      <polyline points={compactLine} fill="none" stroke="hsl(var(--primary))" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" />
-      <line x1={compactX(latest.at)} x2={compactX(latest.at)} y1={compactY(latest.percent)} y2={compactY(latest.percent)} stroke="hsl(var(--primary))" stroke-width="5" stroke-linecap="round" vector-effect="non-scaling-stroke" />
+      <polygon points={compactArea} fill="hsl(var(--foreground) / 0.06)" />
+      <polyline points={compactLine} fill="none" stroke="hsl(var(--foreground))" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" />
+      <line x1={compactX(latest.at)} x2={compactX(latest.at)} y1={compactY(latest.percent)} y2={compactY(latest.percent)} stroke="hsl(var(--foreground))" stroke-width="5" stroke-linecap="round" vector-effect="non-scaling-stroke" />
     </svg>
   {:else}
     <p class="flex h-full items-center text-caption text-muted-foreground" role="status">Collecting readings…</p>
@@ -69,7 +69,7 @@
 </div>
 {:else}
 <div class="grid gap-x-2 gap-y-1.5 grid-cols-[2.5rem_minmax(0,1fr)]" data-cpu-history>
-  <div class="flex h-28 flex-col justify-between text-right font-mono text-caption text-muted-foreground" aria-hidden="true">
+  <div class="flex h-28 flex-col justify-between text-right tabular-nums text-caption text-muted-foreground" aria-hidden="true">
     <span>100%</span><span>50%</span><span>0%</span>
   </div>
   <div class="relative min-w-0 h-28">
@@ -79,12 +79,12 @@
       {/each}
       {#each runs as run}
         {#if run.length > 1}
-          <polyline points={points(run)} fill="none" stroke="hsl(var(--primary))" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" />
+          <polyline points={points(run)} fill="none" stroke="hsl(var(--foreground))" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" />
         {/if}
         {#if run.length === 1 || run[run.length - 1] === latest}
           {@const point = run[run.length - 1]}
           <!-- A round, non-scaling stroke stays circular when the SVG stretches. -->
-          <line x1={pointX(point.at)} x2={pointX(point.at)} y1={pointY(point.percent)} y2={pointY(point.percent)} stroke="hsl(var(--primary))" stroke-width="5" stroke-linecap="round" vector-effect="non-scaling-stroke" />
+          <line x1={pointX(point.at)} x2={pointX(point.at)} y1={pointY(point.percent)} y2={pointY(point.percent)} stroke="hsl(var(--foreground))" stroke-width="5" stroke-linecap="round" vector-effect="non-scaling-stroke" />
         {/if}
       {/each}
     </svg>
@@ -93,7 +93,7 @@
     {/if}
   </div>
   <div></div>
-  <div class="flex justify-between font-mono text-caption text-muted-foreground" aria-hidden="true">
+  <div class="flex justify-between tabular-nums text-caption text-muted-foreground" aria-hidden="true">
     <span>2m 30s ago</span><span>1m 15s ago</span><span>Now</span>
   </div>
 </div>

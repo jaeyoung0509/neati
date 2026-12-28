@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { settingsGroupStore } from '../../lib/stores/settingsGroup.svelte';
+  import { settingsPageStore } from '../../lib/stores/settingsPage.svelte';
   import { onMount } from 'svelte';
-  import { RefreshCw } from '@lucide/svelte';
+  import { RotateCw } from '@lucide/svelte';
   import { agentActivityStore } from '../../lib/stores/agentActivity.svelte';
+  import { usageHeadline } from '../../lib/utils/usageAccounts';
   import { usageStore } from '../../lib/stores/usage.svelte';
   import LoadingActionContent from '../../lib/components/LoadingActionContent.svelte';
   import Button from '../../lib/components/Button.svelte';
@@ -39,6 +40,8 @@
       ? usageStore.isLoading
       : agentActivityStore.isLoading
   );
+
+  let headline = $derived(usageHeadline(usageStore.providers));
 
   const loadedTabs = new Set<AiActivitySubTab>();
   const loadingTabs = new Set<AiActivitySubTab>();
@@ -112,22 +115,23 @@
   }
 </script>
 
-<div class="max-w-5xl space-y-6">
+<div class="space-y-6">
   <PageHeader
-    title="Activity"
-    subtitle="Account limits, observed agent sessions, and local workspace activity."
+    title={visibleSubTab === 'usage' ? headline.title : 'Workspaces'}
+    subtitle={visibleSubTab === 'usage' ? headline.detail : 'Projects your coding agents worked in on this Mac.'}
   >
     {#snippet actions()}
       <Button
-        variant="outline"
+        variant="ghost"
         size="sm"
+        motion="paint"
         disabled={activeTabLoading}
         aria-label={`Refresh ${activeTabLabel.toLowerCase()}`}
         title={`Refresh ${activeTabLabel.toLowerCase()}`}
         onclick={handleRefreshActive}
       >
         <LoadingActionContent busy={activeTabLoading} busyLabel="Refreshing…">
-          <RefreshCw size={13} aria-hidden="true" />Refresh {activeTabLabel.toLowerCase()}
+          <RotateCw size={14} strokeWidth={1.6} aria-hidden="true" />Refresh
         </LoadingActionContent>
       </Button>
     {/snippet}
@@ -137,7 +141,7 @@
     role="tablist"
     aria-orientation="horizontal"
     aria-label="AI Activity sections"
-    class="inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-lg border border-border bg-card p-1"
+    class="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-[10px] bg-foreground/[0.06] p-[3px]"
   >
     {#each AI_ACTIVITY_TAB_ORDER as tab}
       {@const isSelected = visibleSubTab === tab}
@@ -148,9 +152,9 @@
         aria-selected={isSelected}
         aria-controls={panelId(tab)}
         tabindex={isSelected ? 0 : -1}
-        class="h-7 shrink-0 rounded-md px-3 text-meta font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring {isSelected
-          ? 'bg-accent font-semibold text-foreground'
-          : 'text-muted-foreground hover:bg-secondary hover:text-foreground'}"
+        class="h-7 shrink-0 rounded-lg px-3 text-meta transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring {isSelected
+          ? 'bg-card text-foreground shadow-sm dark:bg-foreground/10'
+          : 'text-muted-foreground hover:text-foreground'}"
         onclick={() => selectSubTab(tab)}
         onkeydown={(event) => handleTabKeydown(event, tab)}
       >
@@ -182,8 +186,8 @@
   {#if onNavigateTab}
     <p class="text-meta text-muted-foreground">
       Missing a tool?
-      <button type="button" class="rounded-sm text-primary underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-ring" onclick={() => { settingsGroupStore.current = 'app'; onNavigateTab('settings'); }}>
-        Check tool detection in Settings → App → Diagnostics.
+      <button type="button" class="link" onclick={() => { settingsPageStore.current = 'diagnostics'; onNavigateTab('settings'); }}>
+        Check tool detection in Settings → Diagnostics.
       </button>
     </p>
   {/if}

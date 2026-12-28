@@ -13,11 +13,11 @@
 
 <details class="text-meta text-muted-foreground" data-storage-scan-details>
   <summary class="w-fit cursor-pointer rounded-sm py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Scan details</summary>
-  <div class="mt-2 space-y-3 rounded-xl border border-border bg-card p-3">
+  <div class="mt-2 space-y-3 surface p-3">
     {#if discovery.status === 'stopped'}<p>{discovery.reason}</p>{/if}
     <p>Only verified items from a completed, current scan can be cleaned. Unread locations remain unknown and are excluded from totals. Apps may download or rebuild cleaned caches later.</p>
     {#if (scan.ambiguous_overlap_bytes ?? 0) > 0}
-      <p>Some observations overlap. The displayed range accounts for uncertain shared bytes; row and reason totals are upper bounds, not unique disk usage.</p>
+      <p>Up to {formatBytes(scan.ambiguous_overlap_bytes ?? 0)} may be counted twice, because some locations overlap. Row and reason totals are upper bounds, not unique disk usage.</p>
     {/if}
     {#if summary.unestimated_count > 0}
       <p>{summary.unestimated_count} tool-managed {summary.unestimated_count === 1 ? 'cleanup has' : 'cleanups have'} no size estimate. The tool decides what is unused; Not estimated does not mean zero bytes.</p>

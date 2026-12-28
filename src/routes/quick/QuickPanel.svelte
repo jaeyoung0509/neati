@@ -39,7 +39,7 @@
   } from '../../lib/utils/tauri';
   import { APP_VERSION, formatVersion } from '../../lib/utils/version';
   import Button from '../../lib/components/Button.svelte';
-  import BrandIcon from '../../lib/components/BrandIcon.svelte';
+  import neatiMark from '../../lib/assets/neati.png';
   import QuickMetricRow from '../../lib/components/metrics/QuickMetricRow.svelte';
   import { oneButtonCleanStore } from '../../lib/stores/oneButtonClean.svelte';
   import InlineNotice from '../../lib/components/InlineNotice.svelte';
@@ -93,6 +93,7 @@
       settings.quick_panel_sections,
       settings.quick_panel_ai_providers,
       settings.ai_accounts_quota_providers,
+      settings.ai_tool_profiles,
       platformCapabilitiesStore.capabilities,
       capabilitiesFailed,
     ]);
@@ -259,7 +260,7 @@
     onmousedown={handleWindowDrag}
   >
     <div class="flex items-center gap-2 min-w-0">
-      <BrandIcon identity="neati" label="neati" size={20} />
+      <img src={neatiMark} alt="" width="22" height="22" draggable="false" />
       <NeatiWordmark />
     </div>
     <div class="flex items-center gap-1 no-drag shrink-0">
@@ -294,7 +295,7 @@
              instead of reporting missing features. -->
         <InlineNotice
           variant="destructive"
-          title="Platform capabilities unavailable"
+          title="Couldn’t check what this Mac supports"
           message={platformCapabilitiesStore.error ?? 'neati could not read this platform\'s capability matrix from the backend.'}
           actionLabel="Retry"
           onAction={() => void retryCapabilities()}
@@ -328,13 +329,12 @@
     </div>
     <div class="flex items-center gap-1.5 shrink-0">
       <PreviewModeIndicator />
-      <span class="quick-version text-caption font-mono text-muted-foreground select-none">{formatVersion(APP_VERSION)}</span>
       <Button
         variant="secondary"
         size="sm"
         id="quick-open-neati-button"
         onclick={handleOpenDashboard}
-        class="gap-1.5 text-meta"
+        title={`neati ${formatVersion(APP_VERSION)}`}
       >
         <span>Open neati</span>
         <ArrowRight size={13} aria-hidden="true" />
@@ -351,6 +351,8 @@
     <QuickMetricRow
       active={panelActive}
       label="CPU"
+      meter={cpu?.usage_percent}
+      notable={!!cpu && cpu.state !== 'fresh'}
       value={cpu?.usage_percent != null ? `${Math.round(cpu.usage_percent)}%` : cpuAvailable ? 'Warming up' : 'Unavailable'}
       detail={cpu && cpu.state !== 'fresh'
         ? cpu.state === 'stale'
@@ -368,10 +370,12 @@
     <QuickMetricRow
       active={panelActive}
       label="Memory"
+      meter={memory ? (memory.used_bytes / memory.total_bytes) * 100 : null}
+      notable={!!memory && memory.pressure !== 'normal'}
       value={memory ? formatBytes(memory.used_bytes) : memoryAvailable ? 'Reading…' : 'Unavailable'}
       tone={memory?.pressure === 'critical' ? 'critical' : memory?.pressure === 'warning' ? 'warning' : 'default'}
       detail={memory
-        ? `of ${formatBytes(memory.total_bytes)} · ${memoryPressureLabel(memory.pressure)} pressure`
+        ? `${memoryPressureLabel(memory.pressure)} pressure · of ${formatBytes(memory.total_bytes)}`
         : platformCapabilitiesStore.feature('memory_metrics')?.reason ?? null}
       actionLabel="Open memory detail"
       onclick={() => handleOpenRoute('memory')}
@@ -384,6 +388,8 @@
         label="Battery"
         batteryState={battery?.charge_state}
         batteryPercent={batteryPresent ? battery?.percent ?? null : null}
+        meter={batteryPresent ? battery?.percent : null}
+        notable={battery?.presence === 'unavailable'}
         value={batteryPresent && battery?.percent != null ? `${Math.round(battery.percent)}%` : battery ? batteryChargeStateLabel(battery.charge_state) : 'Reading…'}
         detail={batteryPresent
           ? batteryChargeStateLabel(battery!.charge_state)
@@ -396,10 +402,10 @@
     <QuickMetricRow
       active={panelActive}
       label="Disk"
-      value={disk ? `${Math.round(disk.percent_used ?? 0)}% used` : 'Reading…'}
+      value={disk ? `${formatBytes(disk.available_bytes)} free` : 'Reading…'}
       meter={disk?.percent_used}
       detail={disk
-        ? `${formatBytes(disk.available_bytes)} free of ${formatBytes(disk.total_bytes)}`
+        ? `${Math.round(disk.percent_used ?? 0)}% of ${formatBytes(disk.total_bytes)} used`
         : cleanupCapability?.reason ?? null}
       actionLabel="Open storage"
       onclick={() => handleOpenRoute('storage')}
@@ -409,7 +415,7 @@
       <section class="quick-list-section divide-y divide-border" aria-label="Storage categories">
         {#each scan.categories as cat (cat.category)}
           <div class="flex items-center justify-between gap-2 px-3 py-2 text-meta">
-            <span class="truncate text-foreground font-medium">{cat.display_name}</span>
+            <span class="truncate text-foreground">{cat.display_name}</span>
             <span class="tabular-nums text-muted-foreground whitespace-nowrap">{formatBytes(cat.total_bytes)}</span>
           </div>
         {/each}
@@ -422,22 +428,12 @@
   {:else if section === 'agent_activity'}
     <QuickAiActivity active={panelActive} now={usageNow} summary={agentSummary} onOpen={() => handleOpenRoute('projects')} />
   {:else if section === 'awake'}
-    <section class="quick-list-section flex items-center justify-between gap-2" aria-label="Keep Awake">
-      <div class="flex items-center gap-2 min-w-0">
-        <Moon size={15} class="text-muted-foreground shrink-0" aria-hidden="true" />
-        <div class="min-w-0">
-          <p class="text-meta font-medium text-foreground">Keep Awake</p>
-          <p class="text-caption text-muted-foreground truncate">
-            {#if !awakeAvailable}
-              {awakeCapability?.reason ?? 'Unavailable on this platform.'}
-            {:else if awakeState.is_active}
-              {awakeSessionLabel(awakeState)}{awakeRemaining ? ` · ${awakeRemaining}` : ''}
-            {:else}
-              Inactive
-            {/if}
-          </p>
-        </div>
-      </div>
+    <section class="quick-data-row flex items-center gap-2.5" aria-label="Keep Awake">
+      <span class="flex h-7 w-7 shrink-0 items-center justify-center" aria-hidden="true"><Moon size={17} strokeWidth={1.5} /></span>
+      <span class="shrink-0 text-meta">Keep awake</span>
+      <span class="min-w-0 flex-1 truncate text-right text-caption text-muted-foreground">
+        {#if !awakeAvailable}{awakeCapability?.reason ?? 'Unavailable on this platform.'}{:else if awakeState.is_active}{awakeRemaining ?? awakeSessionLabel(awakeState)}{/if}
+      </span>
       {#if awakeAvailable}
         <Button
           variant="secondary"
@@ -447,7 +443,7 @@
           onclick={() => (awakeState.is_active ? awakeStore.disableManual() : awakeStore.setManual(3600, 'prevent_system_sleep'))}
           aria-label={awakeState.is_active ? 'Stop keeping this Mac awake' : 'Keep this Mac awake for one hour'}
         >
-          <span>{awakeState.is_active ? 'Stop' : '1 h'}</span>
+          <span>{awakeState.is_active ? 'Stop' : '1 hour'}</span>
         </Button>
       {/if}
     </section>

@@ -125,7 +125,7 @@ describe('platform capability contract', () => {
 
     const failed = render(QuickPanel);
 
-    expect(failed.body).toContain('Platform capabilities unavailable');
+    expect(failed.body).toContain('Couldn’t check what this Mac supports');
     expect(failed.body).toContain('IPC unavailable');
     expect(failed.body).toContain('Retry');
     expect(failed.body).not.toContain('Cleanup is unavailable on this platform.');
@@ -138,7 +138,7 @@ describe('platform capability contract', () => {
 
     const unsupported = render(QuickPanel);
 
-    expect(unsupported.body).not.toContain('Platform capabilities unavailable');
+    expect(unsupported.body).not.toContain('Couldn’t check what this Mac supports');
     expect(unsupported.body).toContain('Cleanup is not ported to Windows yet.');
   });
 

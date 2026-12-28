@@ -10,11 +10,11 @@ if (cssFiles.length === 0) {
 const css = cssFiles.map((file) => readFileSync(join(assetsDir, file), 'utf8')).join('\n');
 const required = [
   '.duration-fast',
-  '.status-panel-warning',
+  '.status-mark',
   '.focus-visible\\:ring-2',
   '.bg-background',
   '.liquid-sidebar',
-  '.overview-hero',
+  '.text-display',
   '--background:',
   '--ring:',
 ];

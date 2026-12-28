@@ -18,7 +18,7 @@
 </script>
 
 {#if scanStore.freshness !== 'fresh' || scanStore.discovery.status !== 'exhausted'}
-  <div class="flex flex-wrap items-center justify-between gap-3 text-meta {compact ? 'border-b border-border py-2' : 'rounded-xl border border-border bg-secondary p-3'}" role="status">
+  <div class="flex flex-wrap items-center justify-between gap-3 text-meta {compact ? 'text-muted-foreground' : 'rounded-xl border border-border p-3'}" role="status">
     <div class="min-w-0 flex-1">
       {#if scanStore.freshness === 'refreshing'}
         Checking storage…
@@ -67,7 +67,7 @@
 {/if}
 
 {#if hasFullDiskAccessGap && !compact}
-  <div class="rounded-xl border border-border bg-secondary p-3">
+  <div class="inset-surface p-3">
     <StorageAccessSetup contextual />
   </div>
 {/if}

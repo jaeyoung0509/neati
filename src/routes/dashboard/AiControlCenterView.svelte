@@ -1,18 +1,22 @@
 <script lang="ts">
+  import InlineNotice from '../../lib/components/InlineNotice.svelte';
+  import Select from '../../lib/components/Select.svelte';
   import { onMount } from 'svelte';
   import type { AiControlPreferences, BudgetPeriod, DashboardRoute, ProviderObservation } from '../../lib/models/types';
   import { aiControlStore } from '../../lib/stores/aiControl.svelte';
   import { settingsStore } from '../../lib/stores/settings.svelte';
   import { formatBytes } from '../../lib/utils/format';
-  import LoadingIndicator from '../../lib/components/LoadingIndicator.svelte';
+  import LoadingState from '../../lib/components/LoadingState.svelte';
+  import Dialog from '../../lib/components/Dialog.svelte';
+  import Badge from '../../lib/components/Badge.svelte';
+  import ToolLogo from '../../lib/components/ToolLogo.svelte';
   import LoadingActionContent from '../../lib/components/LoadingActionContent.svelte';
   import Button from '../../lib/components/Button.svelte';
-  import Card from '../../lib/components/Card.svelte';
   import PageHeader from '../../lib/components/PageHeader.svelte';
-  import ProgressBar from '../../lib/components/ProgressBar.svelte';
+  import TickGauge from '../../lib/components/TickGauge.svelte';
   import SegmentedTabs from '../../lib/components/SegmentedTabs.svelte';
   import Switch from '../../lib/components/Switch.svelte';
-  import { Battery, GitBranch, RefreshCw, ShieldCheck, X } from '@lucide/svelte';
+  import { RotateCw } from '@lucide/svelte';
 
   interface Props { onNavigateTab?: (tab: DashboardRoute) => void }
   let { onNavigateTab }: Props = $props();
@@ -27,9 +31,9 @@
   const controlPanelId = $props.id();
   const controlSections = [
     { id: 'overview', label: 'Overview' },
-    { id: 'usage', label: 'Usage & Budgets' },
-    { id: 'autopilot', label: 'Resource Autopilot' },
-    { id: 'safety', label: 'Safety Posture' },
+    { id: 'usage', label: 'Budgets' },
+    { id: 'autopilot', label: 'Automation' },
+    { id: 'safety', label: 'Safety' },
   ] as const;
 
   onMount(() => {
@@ -120,15 +124,28 @@
     const destination = await aiControlStore.consumePreview();
     if (destination && onNavigateTab) onNavigateTab(destination);
   }
+  const automations = [
+    ['keep_awake_for_verified_sessions', 'Keep awake for verified sessions', 'Lets go when the session ends.'],
+    ['keep_awake_ac_only', 'Only when plugged in', 'If the power source is unknown, it does not keep this Mac awake.'],
+    ['notify_on_battery', 'Tell me about battery', 'Advice only.'],
+    ['notify_on_memory_pressure', 'Tell me about memory pressure', 'Advice only.'],
+    ['notify_on_session_completion', 'Tell me when a session ends', 'Advice only.'],
+  ] as const;
+
+  let openFindings = $derived(aiControlStore.snapshot?.safety.findings.filter((finding) => !finding.dismissed) ?? []);
+  let title = $derived.by(() => {
+    const snapshot = aiControlStore.snapshot;
+    if (!snapshot) return 'Controls';
+    if (openFindings.length > 0) return `${openFindings.length} ${openFindings.length === 1 ? 'thing' : 'things'} to look at`;
+    const count = snapshot.resources.length;
+    return count === 0 ? 'No agent is running' : `${count} ${count === 1 ? 'agent is' : 'agents are'} running`;
+  });
 </script>
 
 <div class="space-y-6">
-  <PageHeader
-    title="Controls"
-    subtitle="Verified sessions, account usage, and advisory controls."
-  >
+  <PageHeader {title} subtitle="What your agents are doing, what they may spend, and what neati may do for them." working={aiControlStore.isLoading || aiControlStore.isScanning}>
     {#snippet actions()}
-      <Button variant="outline" size="sm" class="gap-1.5" disabled={aiControlStore.isLoading} onclick={() => aiControlStore.refresh(true)}><LoadingActionContent busy={aiControlStore.isLoading} busyLabel="Refreshing…"><RefreshCw size={13} aria-hidden="true" />Refresh</LoadingActionContent></Button>
+      <Button variant="ghost" size="sm" disabled={aiControlStore.isLoading} onclick={() => aiControlStore.refresh(true)}><LoadingActionContent busy={aiControlStore.isLoading} busyLabel="Refreshing…"><RotateCw size={14} strokeWidth={1.6} aria-hidden="true" />Refresh</LoadingActionContent></Button>
     {/snippet}
   </PageHeader>
 
@@ -140,60 +157,154 @@
     panelId={controlPanelId}
   />
 
-  <div id={controlPanelId} role="tabpanel" aria-label={controlSections.find((item) => item.id === selectedSection)?.label} tabindex="0" class="space-y-6 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring">
+  <div id={controlPanelId} role="tabpanel" aria-label={controlSections.find((item) => item.id === selectedSection)?.label} tabindex="0" class="space-y-8 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring">
 
-  {#if aiControlStore.error}<div class="rounded-xl border status-panel-destructive p-4 text-meta text-destructive">{aiControlStore.error}</div>{/if}
-  {#if aiControlStore.isLoading && !aiControlStore.snapshot}<div class="py-20 text-center text-meta text-muted-foreground" role="status"><LoadingIndicator size="md" class="text-primary" /><p class="mt-3">Building a verified snapshot…</p></div>
+  {#if aiControlStore.error}<InlineNotice variant="destructive" message={aiControlStore.error} />{/if}
+  {#if aiControlStore.isLoading && !aiControlStore.snapshot}
+    <LoadingState message="Looking at your agents…" />
   {:else if aiControlStore.snapshot}
     {@const snapshot = aiControlStore.snapshot}
     {@const runtimeHealth = aiControlStore.runtimeHealth ?? snapshot.runtime_health}
-    {#if snapshot.partial_errors.length}<div class="rounded-xl border status-panel-warning p-3 text-meta text-warning">Partial snapshot: {snapshot.partial_errors.join(' · ')}</div>{/if}
+    {#if snapshot.partial_errors.length}<InlineNotice variant="warning" title="Some of this is missing" message={snapshot.partial_errors.join(' · ')} />{/if}
     {#if runtimeHealth.status === 'degraded'}
-      <div class="rounded-xl border status-panel-warning p-3 text-meta text-warning">Background advisory tick failed: {runtimeHealth.last_failure_reason ?? 'unknown error'}. The shown recommendations are the last successful pass; the next interval retries.</div>
+      <InlineNotice variant="warning" title="The background check failed" message={`${runtimeHealth.last_failure_reason ?? 'unknown error'}. This is the last successful pass; the next one retries.`} />
     {:else if runtimeHealth.last_failed_at !== null}
-      <div class="rounded-xl border border-border bg-secondary/40 p-3 text-meta text-muted-foreground">Background advisory tick recovered after: {runtimeHealth.last_failure_reason ?? 'unknown error'}. Recommendations are current again.</div>
+      <p class="text-meta text-muted-foreground">The background check recovered after: {runtimeHealth.last_failure_reason ?? 'unknown error'}. This is current again.</p>
     {/if}
 
     {#if selectedSection === 'overview'}
-      <div class="grid grid-cols-2 gap-3 @2xl:grid-cols-4">
-        <Card><p class="text-meta text-muted-foreground">Observed sessions</p><p class="mt-1 tabular-nums text-metric font-semibold">{snapshot.resources.length}</p><p class="mt-0.5 text-micro text-muted-foreground">{snapshot.resources.filter((r) => r.mutable_actions_allowed).length} verified</p></Card>
-        <Card><p class="text-meta text-muted-foreground">Provider sources</p><p class="mt-1 tabular-nums text-metric font-semibold">{snapshot.providers.filter((p) => p.quality !== 'unavailable').length}</p></Card>
-        <Card><p class="text-meta text-muted-foreground">neati alerts</p><p class="mt-1 tabular-nums text-metric font-semibold">{snapshot.quick_summary.budget_alerts}</p></Card>
-        <Card><p class="text-meta text-muted-foreground">Safety findings</p><p class="mt-1 tabular-nums text-metric font-semibold">{snapshot.quick_summary.safety_findings}</p></Card>
-      </div>
-      <div class="grid grid-cols-1 gap-3 @2xl:grid-cols-2">
-        <Card class="space-y-3"><h3 class="text-sm font-semibold">Recommendations</h3>
-          {#if snapshot.recommendations.length === 0}<p class="text-meta text-muted-foreground">No advisory actions right now.</p>{/if}
-          {#each snapshot.recommendations as recommendation}<div class="flex items-start justify-between gap-3 rounded-lg bg-secondary/40 p-3"><div><p class="text-meta font-medium">{recommendation.title}</p><p class="mt-1 text-caption leading-relaxed text-muted-foreground">{recommendation.message}</p></div>{#if recommendation.action_label}<Button variant="outline" size="sm" onclick={() => openRecommendation(recommendation.id)}>{recommendation.action_label}</Button>{/if}</div>{/each}
-        </Card>
-        <Card class="space-y-3"><h3 class="text-sm font-semibold">Recent local audit</h3>{#if snapshot.audit.length === 0}<p class="text-meta text-muted-foreground">No Control Center actions recorded.</p>{/if}{#each snapshot.audit.slice(0, 6) as entry}<div class="flex justify-between gap-3 text-caption"><span class="truncate">{entry.message}</span><span class="shrink-0 font-mono text-muted-foreground">{entry.outcome}</span></div>{/each}<p class="text-micro text-muted-foreground">Bounded local log · no telemetry · opaque project references</p></Card>
-      </div>
+      <section>
+        <h3 class="pb-2 text-body">Running now</h3>
+        {#if snapshot.resources.length === 0}
+          <p class="border-y border-border py-6 text-meta text-muted-foreground">No agent session is running.</p>
+        {:else}
+          <ul class="rows border-y border-border">
+            {#each snapshot.resources as resource}
+              <li class="row">
+                <ToolLogo names={[resource.tool_name]} size={20} />
+                <div class="min-w-0 flex-1">
+                  <p class="flex flex-wrap items-center gap-x-3">{resource.tool_name}<Badge variant={resource.mutable_actions_allowed ? 'success' : 'warning'}>{resource.mutable_actions_allowed ? 'Verified' : 'Unassigned'}</Badge></p>
+                  <p class="text-meta text-muted-foreground">{resource.reason}</p>
+                </div>
+                <p class="shrink-0 text-right text-meta tabular-nums text-muted-foreground">{formatBytes(resource.memory_bytes)} · {resource.cpu_percent == null ? 'CPU —' : `CPU ${resource.cpu_percent.toFixed(1)}%`} · {resource.open_dev_ports} {resource.open_dev_ports === 1 ? 'port' : 'ports'}</p>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      </section>
+      <section>
+        <h3 class="pb-2 text-body">Suggestions</h3>
+        {#if snapshot.recommendations.length === 0}
+          <p class="border-y border-border py-6 text-meta text-muted-foreground">Nothing to suggest right now.</p>
+        {:else}
+          <ul class="rows border-y border-border">
+            {#each snapshot.recommendations as recommendation}
+              <li class="row">
+                <div class="min-w-0 flex-1"><p>{recommendation.title}</p><p class="text-meta text-muted-foreground">{recommendation.message}</p></div>
+                {#if recommendation.action_label}<Button variant="secondary" size="sm" onclick={() => openRecommendation(recommendation.id)}>{recommendation.action_label}</Button>{/if}
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      </section>
+      <section>
+        <h3 class="pb-2 text-body">What happened here</h3>
+        <ul class="rows border-y border-border text-meta">
+          {#each snapshot.audit.slice(0, 6) as entry}
+            <li class="flex justify-between gap-3 py-2.5"><span class="truncate">{entry.message}</span><span class="shrink-0 text-muted-foreground">{entry.outcome}</span></li>
+          {:else}
+            <li class="py-6 text-muted-foreground">No action has been recorded.</li>
+          {/each}
+        </ul>
+        <p class="mt-2 text-caption text-muted-foreground">A short log on this Mac only. It is never sent anywhere.</p>
+      </section>
     {:else if selectedSection === 'usage'}
-      <div class="grid grid-cols-1 gap-3 @2xl:grid-cols-2">
+      <ul class="rows border-y border-border" aria-label="Provider usage">
         {#each snapshot.providers as provider}
-          <Card class="space-y-3"><div class="flex items-start justify-between gap-3"><div><h3 class="text-sm font-semibold">{provider.display_name}</h3><p class="text-caption text-muted-foreground">{titleCase(provider.scope)} · {titleCase(provider.source_kind)}</p></div><span class="rounded-full border border-border px-2 py-0.5 text-caption {provider.quality === 'fresh' ? 'text-success' : provider.quality === 'partial' || provider.quality === 'stale' ? 'text-warning' : 'text-muted-foreground'}">{titleCase(provider.quality)}</span></div><div class="font-mono text-title font-semibold">{metricValue(provider)}</div><p class="text-caption leading-relaxed text-muted-foreground">{provider.status_message}</p><p class="text-micro text-muted-foreground">{provider.period.label}{provider.partial_error ? ` · ${provider.partial_error}` : ''}</p></Card>
+          <li class="row">
+            <ToolLogo names={[provider.provider_id, provider.display_name]} size={20} />
+            <div class="min-w-0 flex-1">
+              <p class="flex flex-wrap items-center gap-x-3">{provider.display_name}<Badge variant={provider.quality === 'fresh' ? 'success' : provider.quality === 'partial' || provider.quality === 'stale' ? 'warning' : 'secondary'}>{titleCase(provider.quality)}</Badge></p>
+              <p class="text-meta text-muted-foreground">{provider.status_message} {provider.period.label}{provider.partial_error ? ` · ${provider.partial_error}` : ''} · {titleCase(provider.source_kind)}</p>
+            </div>
+            <p class="max-w-[45%] shrink-0 text-right tabular-nums">{metricValue(provider)}</p>
+          </li>
         {/each}
-      </div>
-      <div class="grid grid-cols-1 gap-3 @2xl:grid-cols-2">
-        <Card class="space-y-3"><h3 class="text-sm font-semibold">neati local budget alert</h3><p class="text-caption text-muted-foreground">A local alert only. It does not change provider billing or limits.</p><div class="grid grid-cols-3 gap-2"><select bind:value={budgetProvider} aria-label="Budget provider" class="rounded-md border border-border bg-background px-2 py-1.5 text-meta"><option value="openai-api">OpenAI API</option><option value="openrouter">OpenRouter</option><option value="anthropic-api">Anthropic API</option><option value="xai-api">xAI API</option></select><select bind:value={budgetPeriod} aria-label="Budget period" class="rounded-md border border-border bg-background px-2 py-1.5 text-meta"><option value="weekly">Weekly</option><option value="monthly">Monthly</option></select><input bind:value={budgetLimit} aria-label={`${titleCase(budgetPeriod)} budget in USD`} inputmode="decimal" class="rounded-md border border-border bg-background px-2 py-1.5 text-meta" placeholder={`${titleCase(budgetPeriod)} USD`} /></div><Button size="sm" onclick={addBudget} disabled={savingPreference !== null}><LoadingActionContent busy={savingPreference === 'budget'} busyLabel="Saving…">Save local alert</LoadingActionContent></Button>{#each snapshot.budget_statuses as status}<div class="space-y-1"><div class="flex justify-between text-caption"><span>{titleCase(status.period)} · {status.source_label}{status.mixed_sources ? ' · mixed sources' : ''}</span><span>{dollars(status.spent.micros)} / {dollars(status.limit.micros)}</span></div><ProgressBar value={status.used_basis_points / 100} height="h-1.5" /></div>{/each}</Card>
-        <Card class="space-y-3"><h3 class="text-sm font-semibold">Manual provider entry</h3><p class="text-caption text-muted-foreground">Stored locally and always labelled Manual.</p><select bind:value={manualProvider} class="w-full rounded-md border border-border bg-background px-2 py-1.5 text-meta"><option value="claude-individual">Claude individual</option><option value="cursor-individual">Cursor individual</option><option value="grok-individual">Grok individual</option><option value="gemini-enterprise">Gemini enterprise</option><option value="openai-api">OpenAI API</option></select><div class="grid grid-cols-2 gap-2"><input bind:value={manualSpent} aria-label="Manual spend in USD" inputmode="decimal" class="rounded-md border border-border bg-background px-2 py-1.5 text-meta" placeholder="Spent USD" /><input bind:value={manualLimit} aria-label="Manual limit in USD" inputmode="decimal" class="rounded-md border border-border bg-background px-2 py-1.5 text-meta" placeholder="Limit (optional)" /></div><Button size="sm" onclick={saveManualUsage} disabled={savingPreference !== null}><LoadingActionContent busy={savingPreference === 'manual'} busyLabel="Saving…">Save manual value</LoadingActionContent></Button></Card>
-      </div>
+      </ul>
+      <section class="space-y-3">
+        <div><h3 class="text-body">Tell me when I spend this much</h3><p class="text-meta text-muted-foreground">An alert on this Mac. It does not change billing or limits at the provider.</p></div>
+        <div class="flex flex-wrap gap-2"><Select bind:value={budgetProvider} ariaLabel="Budget provider" options={[{ value: 'openai-api', label: 'OpenAI API' }, { value: 'openrouter', label: 'OpenRouter' }, { value: 'anthropic-api', label: 'Anthropic API' }, { value: 'xai-api', label: 'xAI API' }]} /><Select bind:value={budgetPeriod} ariaLabel="Budget period" options={[{ value: 'weekly', label: 'Weekly' }, { value: 'monthly', label: 'Monthly' }]} /><input bind:value={budgetLimit} aria-label={`${titleCase(budgetPeriod)} budget in USD`} inputmode="decimal" class="field h-8 w-32 px-2.5" placeholder={`${titleCase(budgetPeriod)} USD`} /><Button size="sm" class="h-8" onclick={addBudget} disabled={savingPreference !== null}><LoadingActionContent busy={savingPreference === 'budget'} busyLabel="Saving…">Save alert</LoadingActionContent></Button></div>
+        {#each snapshot.budget_statuses as status}<div class="space-y-1.5"><div class="flex justify-between gap-3"><span>{titleCase(status.period)} · {status.source_label}{status.mixed_sources ? ' · mixed sources' : ''}</span><span class="tabular-nums">{dollars(status.spent.micros)}<span class="text-muted-foreground">{' '}of {dollars(status.limit.micros)}</span></span></div><TickGauge value={status.used_basis_points / 100} height={14} /></div>{/each}
+      </section>
+      <section class="space-y-3">
+        <div><h3 class="text-body">Type a value in</h3><p class="text-meta text-muted-foreground">For providers neati cannot read. Kept on this Mac and always marked Manual.</p></div>
+        <div class="flex flex-wrap gap-2"><Select bind:value={manualProvider} ariaLabel="Provider" options={[{ value: 'claude-individual', label: 'Claude individual' }, { value: 'cursor-individual', label: 'Cursor individual' }, { value: 'grok-individual', label: 'Grok individual' }, { value: 'gemini-enterprise', label: 'Gemini enterprise' }, { value: 'openai-api', label: 'OpenAI API' }]} /><input bind:value={manualSpent} aria-label="Manual spend in USD" inputmode="decimal" class="field h-8 w-32 px-2.5" placeholder="Spent USD" /><input bind:value={manualLimit} aria-label="Manual limit in USD" inputmode="decimal" class="field h-8 w-36 px-2.5" placeholder="Limit (optional)" /><Button size="sm" class="h-8" onclick={saveManualUsage} disabled={savingPreference !== null}><LoadingActionContent busy={savingPreference === 'manual'} busyLabel="Saving…">Save value</LoadingActionContent></Button></div>
+      </section>
     {:else if selectedSection === 'autopilot'}
-      <Card class="space-y-4"><div><h3 class="text-sm font-semibold">Explicit automation</h3><p class="mt-1 text-caption text-muted-foreground">Off by default. Recommendations never terminate processes, close ports, or clean files.</p></div>
-        {#each [['keep_awake_for_verified_sessions', 'Keep Awake for verified sessions', 'Uses canonical session identity and releases when the session ends.'], ['keep_awake_ac_only', 'AC power only', 'Unknown power state fails closed.'], ['notify_on_battery', 'Battery recommendation notifications', 'Advisory only.'], ['notify_on_memory_pressure', 'Memory pressure notifications', 'Advisory only.'], ['notify_on_session_completion', 'Session completion notifications', 'Advisory only.']] as option}
-          <div class="flex items-center justify-between gap-4 border-t border-border/50 pt-3"><div><p class="text-meta font-medium">{option[1]}</p><p class="text-caption text-muted-foreground">{option[2]}</p></div><Switch checked={Boolean(preferences.autopilot?.[option[0] as keyof NonNullable<AiControlPreferences['autopilot']>])} ariaLabel={option[1]} disabled={savingPreference !== null} onchange={(checked) => updateAutopilot(option[0] as keyof NonNullable<AiControlPreferences['autopilot']>, checked)} /></div>
-        {/each}
-      </Card>
-      <div class="grid grid-cols-2 gap-3">{#each snapshot.resources as resource}<Card class="space-y-2"><div class="flex justify-between"><h3 class="text-sm font-semibold">{resource.tool_name}</h3><span class="text-caption {resource.mutable_actions_allowed ? 'text-success' : 'text-warning'}">{resource.mutable_actions_allowed ? 'Verified' : 'Unassigned'}</span></div><div class="grid grid-cols-3 gap-2 text-caption"><span>{formatBytes(resource.memory_bytes)}</span><span>{resource.cpu_percent == null ? 'CPU —' : `CPU ${resource.cpu_percent.toFixed(1)}%`}</span><span>{resource.open_dev_ports} ports</span></div><p class="text-caption text-muted-foreground">{resource.reason}</p></Card>{/each}</div>
+      <section>
+        <p class="pb-3 text-meta text-muted-foreground">Everything here is off until you turn it on. neati never quits a process, frees a port or cleans a file on its own from here.</p>
+        <ul class="rows border-y border-border">
+          {#each automations as [key, label, detail] (key)}
+            <li class="row justify-between"><div><p>{label}</p><p class="text-meta text-muted-foreground">{detail}</p></div><Switch checked={Boolean(preferences.autopilot?.[key])} ariaLabel={label} disabled={savingPreference !== null} onchange={(checked) => updateAutopilot(key, checked)} /></li>
+          {/each}
+        </ul>
+      </section>
     {:else}
-      <div class="flex items-center justify-between rounded-xl border border-border bg-card p-4"><div class="flex gap-3"><ShieldCheck size={18} class="text-success" /><div><p class="text-sm font-semibold">Bounded, redacted inspection</p><p class="text-caption text-muted-foreground">Projects inferred from running agent sessions; symlinks, raw secrets, arguments, headers, environment values, and email addresses are excluded. Credential dotfiles are selected by name, and a skipped credential file is always reported as partial.</p></div></div><Button variant="outline" size="sm" disabled={aiControlStore.isScanning} onclick={() => aiControlStore.scanSafety()}>{aiControlStore.isScanning ? 'Inspecting…' : 'Run inspection'}</Button></div>
-      <Card class="space-y-2"><div class="flex items-center justify-between"><h3 class="text-sm font-semibold">Scan scope</h3><span class="text-caption text-muted-foreground">{snapshot.safety.scanned_files} files · {snapshot.safety.skipped_files} skipped</span></div>{#if snapshot.safety.inspected_roots.length > 0}<p class="text-caption text-muted-foreground">Inspected: <span class="font-mono">{snapshot.safety.inspected_roots.join(', ')}</span></p>{:else}<p class="text-caption text-muted-foreground">No project root has been inspected yet.</p>{/if}{#if snapshot.safety.unreached_roots.length > 0}<p class="text-caption text-warning">Not inspected: <span class="font-mono">{snapshot.safety.unreached_roots.join(', ')}</span></p>{/if}<p class="text-caption text-muted-foreground">{snapshot.safety.status_message}</p></Card>
-      <div class="grid grid-cols-2 gap-3">{#if snapshot.safety.findings.filter((finding) => !finding.dismissed).length === 0}<Card class="col-span-2 text-center"><p class="text-meta text-muted-foreground">{snapshot.safety.status_message}</p></Card>{/if}{#each snapshot.safety.findings.filter((finding) => !finding.dismissed) as finding}<Card class="space-y-2"><div class="flex justify-between"><span class="text-meta font-semibold">{titleCase(finding.kind)}</span><span class="text-meta text-warning">{finding.severity}</span></div><p class="text-caption text-muted-foreground">{finding.remediation}</p><div class="flex items-center justify-between"><span class="font-mono text-micro text-muted-foreground">{finding.relative_path ?? 'project scope'}{finding.line_start ? `:${finding.line_start}` : ''}</span><Button variant="ghost" size="sm" onclick={() => aiControlStore.dismissFinding(finding.id)}>Dismiss</Button></div></Card>{/each}</div>
-      <Card class="space-y-3"><div><h3 class="text-sm font-semibold">Git changes since neati baseline</h3><p class="text-caption text-muted-foreground">Metadata only. The on-demand diff includes post-baseline commits and current working-tree changes.</p></div>{#each snapshot.git_summaries as git}<div class="flex items-center justify-between gap-3 rounded-lg bg-secondary/40 p-3"><div><p class="text-meta font-medium"><GitBranch size={12} class="mr-1 inline" />{git.status_message}</p><p class="mt-1 font-mono text-micro text-muted-foreground">+{git.added} ~{git.modified} -{git.deleted} R{git.renamed} ?{git.untracked}</p></div>{#if git.available}<Button variant="outline" size="sm" onclick={() => aiControlStore.loadGitDiff(git.project_id)}>View ephemeral diff</Button>{/if}</div>{/each}</Card>
+      <section>
+        <div class="flex items-start justify-between gap-6 pb-3">
+          <p class="max-w-prose text-meta text-muted-foreground">neati looks at the projects of running agent sessions. Symlinks, raw secrets, arguments, headers, environment values and email addresses are left out. Credential dotfiles are found by name, and a skipped credential file is always reported as partial.</p>
+          <Button size="sm" disabled={aiControlStore.isScanning} onclick={() => aiControlStore.scanSafety()}>{aiControlStore.isScanning ? 'Inspecting…' : 'Inspect now'}</Button>
+        </div>
+        {#if openFindings.length === 0}
+          <p class="border-y border-border py-6 text-meta text-muted-foreground">{snapshot.safety.status_message}</p>
+        {:else}
+          <ul class="rows border-y border-border">
+            {#each openFindings as finding}
+              <li class="row">
+                <div class="min-w-0 flex-1">
+                  <p class="flex flex-wrap items-center gap-x-3">{titleCase(finding.kind)}<Badge variant="warning">{titleCase(finding.severity)}</Badge></p>
+                  <p class="text-meta text-muted-foreground">{finding.remediation}</p>
+                  <p class="text-meta text-muted-foreground">{finding.relative_path ?? 'Whole project'}{finding.line_start ? `:${finding.line_start}` : ''}</p>
+                </div>
+                <span class="row-tools"><Button variant="ghost" size="sm" onclick={() => aiControlStore.dismissFinding(finding.id)}>Dismiss</Button></span>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+        <p class="mt-2 text-meta text-muted-foreground">
+          {snapshot.safety.scanned_files} files read, {snapshot.safety.skipped_files} skipped. {#if snapshot.safety.inspected_roots.length > 0}Inspected: {snapshot.safety.inspected_roots.join(', ')}.{:else}No project root has been inspected yet.{/if}{#if snapshot.safety.unreached_roots.length > 0}<span class="text-foreground">{' '}Not inspected: {snapshot.safety.unreached_roots.join(', ')}.</span>{/if}{#if openFindings.length > 0} {snapshot.safety.status_message}{/if}
+        </p>
+      </section>
+      <section>
+        <h3 class="text-body">Changes since neati first looked</h3>
+        <p class="pb-2 text-meta text-muted-foreground">Counts only. A diff is made when you ask and is never kept.</p>
+        <ul class="rows border-y border-border">
+          {#each snapshot.git_summaries as git}
+            <li class="row">
+              <div class="min-w-0 flex-1"><p>{git.status_message}</p><p class="text-meta tabular-nums text-muted-foreground">{git.added} added · {git.modified} changed · {git.deleted} deleted · {git.renamed} renamed · {git.untracked} untracked</p></div>
+              {#if git.available}<Button variant="secondary" size="sm" onclick={() => aiControlStore.loadGitDiff(git.project_id)}>Show diff</Button>{/if}
+            </li>
+          {:else}
+            <li class="py-6 text-meta text-muted-foreground">No project to compare.</li>
+          {/each}
+        </ul>
+      </section>
     {/if}
   {/if}
   </div>
 </div>
 
-{#if aiControlStore.preview}<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-8"><Card class="w-full max-w-md space-y-4"><div class="flex items-start justify-between"><div><h3 class="text-sm font-semibold">{aiControlStore.preview.title}</h3><p class="mt-2 text-meta leading-relaxed text-muted-foreground">{aiControlStore.preview.explanation}</p></div><button type="button" aria-label="Close preview" onclick={() => aiControlStore.preview = null}><X size={16} /></button></div><p class="text-caption text-warning"><Battery size={13} class="mr-1 inline" />One-shot preview expires automatically. No action has run.</p><Button onclick={confirmRecommendation}>{aiControlStore.preview.action_label || ('Open ' + titleCase(aiControlStore.preview.destination))}</Button></Card></div>{/if}
-{#if aiControlStore.gitDiff != null}<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-8"><Card class="flex max-h-[80vh] w-full max-w-3xl flex-col gap-3"><div class="flex items-center justify-between"><h3 class="text-sm font-semibold">Ephemeral Git diff</h3><button type="button" aria-label="Close Git diff" onclick={() => aiControlStore.clearGitDiff()}><X size={16} /></button></div><pre class="overflow-auto scroll-stable whitespace-pre-wrap rounded-lg bg-secondary/50 p-3 text-micro select-text">{aiControlStore.gitDiff || 'No post-baseline diff.'}</pre></Card></div>{/if}
+{#if aiControlStore.preview}
+  <Dialog onCancel={() => (aiControlStore.preview = null)} size="md" class="space-y-4" aria-labelledby="control-preview-title">
+    <div><h3 id="control-preview-title" class="text-title">{aiControlStore.preview.title}</h3><p class="mt-1 text-meta text-muted-foreground">{aiControlStore.preview.explanation}</p></div>
+    <p class="text-meta text-muted-foreground">No action has run. This preview works once and expires on its own.</p>
+    <div class="flex justify-end gap-2"><Button variant="ghost" size="sm" onclick={() => (aiControlStore.preview = null)}>Cancel</Button><Button size="sm" onclick={confirmRecommendation}>{aiControlStore.preview.action_label || ('Open ' + titleCase(aiControlStore.preview.destination))}</Button></div>
+  </Dialog>
+{/if}
+{#if aiControlStore.gitDiff != null}
+  <Dialog onCancel={() => aiControlStore.clearGitDiff()} size="lg" class="flex max-h-[80vh] flex-col gap-3" aria-labelledby="control-diff-title">
+    <h3 id="control-diff-title" class="text-title">Changes in this project</h3>
+    <pre class="inset-surface overflow-auto scroll-stable whitespace-pre-wrap p-3 font-mono text-caption select-text">{aiControlStore.gitDiff || 'No diff since the first look.'}</pre>
+    <div class="flex justify-end"><Button variant="ghost" size="sm" onclick={() => aiControlStore.clearGitDiff()}>Close</Button></div>
+  </Dialog>
+{/if}

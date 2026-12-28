@@ -41,9 +41,9 @@
     stroke-linecap="round" stroke-linejoin="round" focusable="false">
     <defs>
       <linearGradient id={inkId} x1="0" y1="0" x2={artwork.width} y2="0" gradientUnits="userSpaceOnUse">
-        <stop offset="0" style="--ink-base: var(--primary); --ink-wave: var(--meter-end); --ink-delay: 0s" />
-        <stop offset="0.52" style="--ink-base: var(--meter-middle); --ink-wave: var(--primary); --ink-delay: 0.16s" />
-        <stop offset="1" style="--ink-base: var(--meter-end); --ink-wave: var(--primary); --ink-delay: 0.32s" />
+        <stop offset="0" style="--ink-base: var(--foreground); --ink-wave: var(--switch); --ink-delay: 0s" />
+        <stop offset="0.52" style="--ink-base: var(--foreground); --ink-wave: var(--switch); --ink-delay: 0.16s" />
+        <stop offset="1" style="--ink-base: var(--foreground); --ink-wave: var(--switch); --ink-delay: 0.32s" />
       </linearGradient>
     </defs>
     <g stroke={tone === 'brand' ? `url(#${inkId})` : 'currentColor'}>

@@ -898,8 +898,8 @@ chunk both windows load carries none of them; `pnpm build` fails if the shared
 
 ### Main-window code splitting (#540)
 
-Clean → Caches (the first screen) and Home → Overview render from the
-dashboard chunk. Every other main-window view, Clean's other workflows and a
+Home (the first screen) and Caches render from the dashboard chunk. Every
+other main-window view, the other workflows and a
 category's detail page are listed once in `src/routes/dashboard/dashboardViews.ts`
 and render through `LazyView`, which shows the shared `LoadingState` naming the
 view until its code has loaded, offers Retry if it fails, and renders an

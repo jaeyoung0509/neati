@@ -42,6 +42,7 @@ function providerShell(id: ProviderId, name: string, authLabel: string): AiProvi
     auth_label: authLabel,
     status_message: 'Loading usage metadata…',
     support: 'manual',
+    accounts: [],
     windows: [],
     summary: {
       lifetime_tokens: null,

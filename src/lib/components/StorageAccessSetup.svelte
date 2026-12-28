@@ -1,4 +1,5 @@
 <script lang="ts">
+  import InlineNotice from './InlineNotice.svelte';
   import { onMount } from 'svelte';
   import { scanStore } from '../stores/scan.svelte';
   import { storageAccessStore } from '../stores/storageAccess.svelte';
@@ -45,7 +46,7 @@
   {/if}
   <details bind:open={helpOpen} class={compact ? '' : 'rounded-lg border border-border p-3'}>
     <summary class="w-fit cursor-pointer rounded-sm py-1 font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{compact ? 'Manage access' : 'How to allow access'}</summary>
-    <div class="mt-2 space-y-3 {compact ? 'rounded-xl border border-border bg-card p-3' : ''}">
+    <div class="mt-2 space-y-3 {compact ? 'surface p-3' : ''}">
       {@render instructions()}
       {#if compact}{@render actions()}{/if}
     </div>
@@ -72,7 +73,7 @@
   </p>
   {/if}
   {#if storageAccessStore.error}
-    <p class="text-destructive" role="alert">{storageAccessStore.error}</p>
+    <InlineNotice plain variant="destructive" message={storageAccessStore.error} />
   {/if}
   {#if !compact}{@render actions()}{/if}
 </div>

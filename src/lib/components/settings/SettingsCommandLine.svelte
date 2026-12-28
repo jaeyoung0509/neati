@@ -1,4 +1,5 @@
 <script lang="ts">
+  import InlineNotice from '../InlineNotice.svelte';
   import { onDestroy, onMount, untrack } from 'svelte';
   import { Check, Copy, Terminal } from '@lucide/svelte';
   import type { AgentSkillTarget, CommandLineStatus } from '../../models/types';
@@ -69,18 +70,15 @@
 </script>
 
 <div class="space-y-3" data-settings-command-line>
-  <div>
-    <h3 class="text-meta font-semibold text-muted-foreground tracking-normal">Command line and agents</h3>
-    <p class="mt-1 text-meta text-muted-foreground">
-      <code class="font-mono">neati clean</code> previews what Clean removes; nothing is removed without <code class="font-mono">--yes</code>.
-    </p>
-  </div>
-  <Card class="p-4 space-y-4 bg-card">
+  <p class="text-meta text-muted-foreground">
+    <code class="font-mono">neati clean</code> previews what Clean removes; nothing is removed without <code class="font-mono">--yes</code>.
+  </p>
+  <Card class="p-4 space-y-4">
     {#if phase === 'loading'}
       <LoadingState message="Checking the neati command…" class="py-6" />
     {:else if phase === 'error' || !status}
       <div class="flex items-center justify-between gap-3 text-meta">
-        <p class="text-destructive" role="alert">{error ?? 'The command line status is unavailable.'}</p>
+        <InlineNotice plain variant="destructive" message={error ?? 'The command line status is unavailable.'} />
         <Button size="sm" variant="outline" onclick={() => void load()}>Retry</Button>
       </div>
     {:else}
@@ -102,16 +100,16 @@
       </div>
 
       <div class="space-y-2 text-meta">
-        <div class="font-medium text-foreground">Agent skill</div>
+        <div class="text-body text-foreground">Agent skill</div>
         <p class="text-muted-foreground">Teaches Claude Code or Codex to preview first and ask before anything is removed.</p>
         <ul class="space-y-1.5">
           {#each status.skills as skill (skill.target)}
             {@const view = agentSkillPresentation(skill.state)}
             <li class="flex items-center justify-between gap-3">
               <div class="min-w-0">
-                <span class="font-medium text-foreground">{AGENT_SKILL_LABELS[skill.target]}</span>
+                <span class="text-body text-foreground">{AGENT_SKILL_LABELS[skill.target]}</span>
                 <Badge variant={view.tone} class="ml-2">{view.status}</Badge>
-                <p class="truncate font-mono text-caption text-muted-foreground" title={skill.path}>{skill.path}</p>
+                <p class="truncate text-caption text-muted-foreground" title={skill.path}>{skill.path}</p>
               </div>
               {#if view.action}
                 <Button size="sm" variant="outline" disabled={installing !== null} onclick={() => void install(skill.target)}>

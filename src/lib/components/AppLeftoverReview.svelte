@@ -38,44 +38,44 @@
   }
 </script>
 
-<details open={opened} class="rounded-xl border border-border bg-card" ontoggle={(event) => {
+<details open={opened} class="group/leftovers" ontoggle={(event) => {
   opened = event.currentTarget.open;
   if (opened && !inventory && !loading && !error) void refresh();
 }}>
-  <summary class="cursor-pointer px-4 py-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-    Review possible app leftovers
-    <span class="ml-2 text-caption font-normal text-muted-foreground">Read-only</span>
+  <summary class="w-fit rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+    What deleted apps may have left behind
+    <span class="ml-1 text-meta text-muted-foreground">Look only</span>
   </summary>
   {#if opened}
-    <div class="space-y-3 border-t border-border px-4 pb-4 pt-3">
+    <div class="space-y-3 pt-3">
       <div class="flex flex-wrap items-start justify-between gap-3">
         <p class="max-w-prose text-meta text-muted-foreground">Inspect named user Library resources and their possible owners.</p>
-        <Button variant="outline" size="sm" onclick={() => void refresh()} disabled={loading}>
+        <Button variant="secondary" size="sm" onclick={() => void refresh()} disabled={loading}>
           <RefreshCw size={14} aria-hidden="true" />{loading ? 'Inspecting…' : 'Refresh review'}
         </Button>
       </div>
-      {#if error}<InlineNotice variant="destructive" title="Resource review unavailable" message={error} />{/if}
+      {#if error}<InlineNotice variant="destructive" title="Couldn’t check what it leaves behind" message={error} />{/if}
       {#if revealError}<InlineNotice variant="destructive" title="Could not reveal resource" message={revealError} />{/if}
       {#if loading}<p class="text-meta text-muted-foreground" role="status">Inspecting named user Library locations and application identities…</p>{/if}
       {#if inventory}
         {#if loading || error}<p class="text-meta text-muted-foreground">Showing the previous observation; a fresh review has not completed.</p>{/if}
         <p class="text-meta text-muted-foreground">{inventory.limitation}</p>
         {#if inventory.quality !== 'fresh'}
-          <InlineNotice variant="info" title={inventory.quality === 'unavailable' ? 'Resource review unavailable' : 'Partial resource review'} message={inventory.incomplete_reasons[0] ?? 'Some owners or locations could not be checked. Unknown locations are not counted as empty.'} />
+          <InlineNotice variant="info" title={inventory.quality === 'unavailable' ? 'Couldn’t check what it leaves behind' : 'Some leftovers weren’t checked'} message={inventory.incomplete_reasons[0] ?? 'Some owners or locations could not be checked. Unknown locations are not counted as empty.'} />
         {/if}
         <Checkbox checked={showInstalled} onchange={(checked) => { showInstalled = checked; }}
           ariaLabel="Include resources with an installed owner" label="Include resources with an installed owner"
           class="w-fit justify-start gap-2 text-muted-foreground" />
         <p class="text-caption text-muted-foreground">{visibleItems.length} observed resource{visibleItems.length === 1 ? '' : 's'} · {inventory.observed_roots} checked locations · separate from Cleanup estimates</p>
         {#if visibleItems.length === 0}
-          <p class="rounded-lg bg-secondary p-3 text-meta text-muted-foreground">{inventory.quality === 'fresh' ? 'No possible leftovers were identified in the checked locations. Other locations or owners may be outside this bounded review.' : 'No resource rows are available from this partial review. Unchecked locations and owners remain unknown.'}</p>
+          <p class="py-2 text-meta text-muted-foreground">{inventory.quality === 'fresh' ? 'No possible leftovers were identified in the checked locations. Other locations or owners may be outside this bounded review.' : 'No resource rows are available from this partial review. Unchecked locations and owners remain unknown.'}</p>
         {:else}
-          <ul class="divide-y divide-border rounded-lg border border-border" aria-label="Read-only application resource inventory">
+          <ul class="rows border-y border-border" aria-label="Read-only application resource inventory">
             {#each visibleItems as item (item.id)}
-              <li class="space-y-2 px-3 py-3">
+              <li class="space-y-1.5 py-3">
                 <div class="flex items-start justify-between gap-3">
                   <div class="min-w-0">
-                    <p class="break-words text-sm font-medium">{item.name}</p>
+                    <p class="break-words text-body">{item.name}</p>
                     <p class="mt-1 text-caption text-muted-foreground">{labels[item.classification]} · cleanup unavailable</p>
                   </div>
                   <span class="shrink-0 whitespace-nowrap text-meta tabular-nums">
@@ -88,7 +88,7 @@
                     <p class="max-w-prose text-muted-foreground">{item.evidence}</p>
                     {#if item.owner_names.length}<p class="text-muted-foreground">Matched owners: {item.owner_names.join(', ')}</p>{/if}
                     {#if item.incomplete_reason}<p class="text-muted-foreground">{item.incomplete_reason}</p>{/if}
-                    <p class="break-all font-mono text-caption text-muted-foreground">{item.display_path}</p>
+                    <p class="break-all text-caption text-muted-foreground">{item.display_path}</p>
                     <Button variant="ghost" size="sm" disabled={!canReveal()} title={!canReveal() ? revealUnavailableReason() : undefined}
                       onclick={() => void runReveal(() => tauriShowInFileManager(item.display_path), message => revealError = message)}>
                       <FolderOpen size={14} aria-hidden="true" />{platformContextStore.revealLabel}

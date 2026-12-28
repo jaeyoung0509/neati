@@ -4,8 +4,8 @@
 //! invoking collectors independently. Each service owns its cache contract and
 //! one in-flight collection per normalized request key via [`SingleFlight`].
 //!
-//! - Usage keys derive from the provider selection order and a non-secret
-//!   key-presence flag. Response ordering follows the requested provider order.
+//! - Usage keys derive from the provider selection order, the extra accounts
+//!   and a non-secret key-presence flag. Response ordering follows the requested provider order.
 //! - Activity keys include the inactivity threshold so background and
 //!   foreground paths cannot silently publish differently configured results.
 //! - Force bypasses a completed cache but joins an already-running compatible
@@ -19,6 +19,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use crate::agent_activity::AgentActivityRegistry;
+use crate::ai_providers::UsageRequest;
 use crate::collection::{activity_request_key, usage_request_key, Admission, SingleFlight};
 use crate::models::{AiProviderUsage, AiUsageSnapshot, ProviderId};
 use crate::runtime_metrics::RuntimeMetrics;
@@ -63,21 +64,14 @@ fn supervise_collection<T, P>(
 fn usage_cache_hit(
     cache: &Arc<Mutex<Option<AiUsageSnapshot>>>,
     metrics: &Arc<RuntimeMetrics>,
-    providers: &[ProviderId],
+    request: &UsageRequest,
     now: u64,
 ) -> Option<AiUsageSnapshot> {
     let guard = cache
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     if let Some(snapshot) = guard.as_ref() {
-        if snapshot.is_fresh_at(now, USAGE_CACHE_TTL_SECS)
-            && snapshot.providers.len() == providers.len()
-            && snapshot
-                .providers
-                .iter()
-                .zip(providers)
-                .all(|(provider, selected)| provider.id == *selected)
-        {
+        if snapshot.is_fresh_at(now, USAGE_CACHE_TTL_SECS) && request.is_answered_by(snapshot) {
             metrics.record_cache_hit();
             return Some(snapshot.clone());
         }
@@ -101,7 +95,7 @@ pub async fn fetch_usage_snapshot(
     metrics: &Arc<RuntimeMetrics>,
     collection_service: Arc<crate::ai_providers::ProviderCollectionService>,
     credentials: Arc<dyn crate::ai_providers::CredentialStore>,
-    providers: Vec<ProviderId>,
+    request: UsageRequest,
     force: bool,
     on_provider: impl Fn(AiProviderUsage) + Send + Sync + Clone + 'static,
 ) -> Result<AiUsageSnapshot, String> {
@@ -111,11 +105,11 @@ pub async fn fetch_usage_snapshot(
         .ok()
         .flatten()
         .is_some();
-    let key = usage_request_key(&providers, has_openrouter_key);
+    let key = usage_request_key(&request.providers, has_openrouter_key) + &request.accounts_key();
     let now = unix_timestamp();
 
     if !force {
-        if let Some(snapshot) = usage_cache_hit(cache, metrics, &providers, now) {
+        if let Some(snapshot) = usage_cache_hit(cache, metrics, &request, now) {
             for provider in &snapshot.providers {
                 on_provider(provider.clone());
             }
@@ -136,7 +130,7 @@ pub async fn fetch_usage_snapshot(
         }
         Admission::Own(inflight) => {
             if !force {
-                if let Some(snapshot) = usage_cache_hit(cache, metrics, &providers, now) {
+                if let Some(snapshot) = usage_cache_hit(cache, metrics, &request, now) {
                     for provider in &snapshot.providers {
                         singleflight.push_progress(&inflight, provider.clone());
                         on_provider(provider.clone());
@@ -148,7 +142,12 @@ pub async fn fetch_usage_snapshot(
             let progress_sf = singleflight.clone();
             let progress_entry = inflight.clone();
             let creds = credentials.clone();
-            let provs = providers.clone();
+            // Read when this collection starts: a settings change clears the
+            // cache, so a removed account is never carried forward.
+            let previous = cache
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .clone();
             let service = collection_service.clone();
             supervise_collection(
                 cache.clone(),
@@ -157,7 +156,7 @@ pub async fn fetch_usage_snapshot(
                 singleflight.clone(),
                 inflight.clone(),
                 move || {
-                    service.collect_parallel(creds, &provs, move |provider| {
+                    service.collect_request(creds, &request, previous.as_ref(), move |provider| {
                         progress_sf.push_progress(&progress_entry, provider)
                     })
                 },
@@ -418,7 +417,7 @@ mod tests {
                     &metrics,
                     service,
                     Arc::new(crate::ai_providers::InMemoryCredentialStore::new()),
-                    providers,
+                    UsageRequest::default_accounts(providers),
                     false,
                     |_| {},
                 )
@@ -470,7 +469,7 @@ mod tests {
                     &metrics,
                     service,
                     Arc::new(crate::ai_providers::InMemoryCredentialStore::new()),
-                    providers,
+                    UsageRequest::default_accounts(providers),
                     force,
                     |_| {},
                 )

@@ -37,7 +37,7 @@
     <summary id={summaryId} class="w-fit cursor-pointer rounded-sm py-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">Item details ({rows.length})</summary>
     {#if !current}<p class="mt-2">This is the last scan. Scan again before cleaning.</p>{/if}
     {#if (scan.ambiguous_overlap_bytes ?? 0) > 0}<p class="mt-2">Overlapping paths or shared file storage make row amounts upper bounds; do not add them as unique disk usage.</p>{/if}
-    <div class="mt-2 max-h-80 overflow-y-auto rounded-xl border border-border bg-card">
+    <div class="mt-2 max-h-80 overflow-y-auto surface">
       {#each groups as group (group.label)}
       <h3 class="border-b border-border bg-secondary px-3 py-2 font-medium text-foreground">{group.label} ({group.rows.length})</h3>
       <ul class="divide-y divide-border">

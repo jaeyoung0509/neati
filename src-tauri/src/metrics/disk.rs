@@ -175,17 +175,63 @@ fn coalesce_apfs_startup_pair(reports: &mut Vec<VolumeReport>) {
         {
             return;
         }
-        let Some(root_group) = apfs_volume_group_id("/") else {
+        let Some(group) = startup_pair_group(&VERIFIED_STARTUP_PAIR, startup_devices(), |mount| {
+            apfs_volume_group_id(mount)
+        }) else {
             return;
         };
-        let Some(data_group) = apfs_volume_group_id("/System/Volumes/Data") else {
-            return;
-        };
-        coalesce_verified_startup_pair(reports, Some(&root_group), Some(&data_group));
+        coalesce_verified_startup_pair(reports, Some(&group), Some(&group));
     }
 
     #[cfg(not(target_os = "macos"))]
     let _ = reports;
+}
+
+/// The device numbers of the mounted `/` and `/System/Volumes/Data`.
+#[cfg(target_os = "macos")]
+type StartupDevices = (u64, u64);
+
+/// The startup pair this process has already verified. Which volume group two
+/// mounted volumes belong to cannot change while they stay mounted, and asking
+/// `diskutil` took 0.35 s on every Overview and Quick Panel activation (#581).
+#[cfg(target_os = "macos")]
+static VERIFIED_STARTUP_PAIR: std::sync::Mutex<Option<(StartupDevices, String)>> =
+    std::sync::Mutex::new(None);
+
+#[cfg(target_os = "macos")]
+fn startup_devices() -> Option<StartupDevices> {
+    use std::os::unix::fs::MetadataExt;
+    let device = |mount: &str| std::fs::metadata(mount).ok().map(|found| found.dev());
+    Some((device("/")?, device("/System/Volumes/Data")?))
+}
+
+/// The APFS volume group both startup volumes belong to, or `None` when that
+/// is not proven.
+///
+/// Only a proven pair is remembered, together with the devices it was proven
+/// for: a failed or negative answer is asked again, and so is a mount whose
+/// device changed or cannot be read.
+#[cfg(target_os = "macos")]
+fn startup_pair_group(
+    verified: &std::sync::Mutex<Option<(StartupDevices, String)>>,
+    devices: Option<StartupDevices>,
+    group_of: impl Fn(&str) -> Option<String> + Sync,
+) -> Option<String> {
+    let mut remembered = verified
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if let (Some(devices), Some((known, group))) = (devices, remembered.as_ref()) {
+        if *known == devices {
+            return Some(group.clone());
+        }
+    }
+    let (root, data) = std::thread::scope(|scope| {
+        let data = scope.spawn(|| group_of("/System/Volumes/Data"));
+        (group_of("/"), data.join().ok().flatten())
+    });
+    let group = root.filter(|root| data.as_ref() == Some(root))?;
+    *remembered = devices.map(|devices| (devices, group.clone()));
+    Some(group)
 }
 
 /// Applies the already-verified APFS group relationship to a report list.
@@ -272,6 +318,39 @@ mod tests {
     use neati_platform::paths::SimulatedPaths;
     use std::path::PathBuf;
     use std::sync::Arc;
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_proven_startup_pair_is_asked_once_per_mounted_pair() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let verified = std::sync::Mutex::new(None);
+        let asked = AtomicUsize::new(0);
+        let same = |_: &str| {
+            asked.fetch_add(1, Ordering::SeqCst);
+            Some("group".to_string())
+        };
+        for _ in 0..3 {
+            assert_eq!(
+                startup_pair_group(&verified, Some((1, 2)), same).as_deref(),
+                Some("group")
+            );
+        }
+        assert_eq!(asked.load(Ordering::SeqCst), 2);
+        // A replaced mount, and one whose device cannot be read, is asked again.
+        startup_pair_group(&verified, Some((1, 3)), same);
+        startup_pair_group(&verified, None, same);
+        assert_eq!(asked.load(Ordering::SeqCst), 6);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn an_unproven_startup_pair_is_never_remembered() {
+        let verified = std::sync::Mutex::new(None);
+        let different = |mount: &str| Some(mount.to_string());
+        assert_eq!(startup_pair_group(&verified, Some((1, 2)), different), None);
+        assert_eq!(startup_pair_group(&verified, Some((1, 2)), |_| None), None);
+        assert!(verified.lock().unwrap().is_none());
+    }
 
     #[test]
     fn only_the_verified_startup_system_data_pair_is_coalesced() {

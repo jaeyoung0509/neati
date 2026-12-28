@@ -442,6 +442,54 @@ All 150 signature results agree in all six runs except three folders that other
 programs were writing to at the time. The longest single step, the Homebrew
 preview (about 5 s), now decides the total.
 
+## Child processes and open files (#581)
+
+A measured pass over every feature showed that most of the waiting was for short
+child processes. None of the changes below alters what a check asks or when it
+is asked again: planning, execution and removal keep their own fresh checks.
+
+- **Plain files share an `lsof` call.** The batched check covered folders only,
+  so 34 crash reports and logs cost one `lsof` each. Files and folders now go
+  into the same calls. When a call names an open file that lies in none of its
+  units, for example a hard link opened under its other name, the batch proves
+  nothing and every unit is asked alone.
+- **Names compare as paths.** Without a UTF-8 character type `lsof` prints a
+  non-ASCII name as `\xed\x95…`, which matched no unit, so a held folder with a
+  Korean name could read as idle in a scan. The call now sets the character
+  type, and a path `lsof` would still escape is always asked alone.
+- **The wait for a child follows its run time.** The runner looks again after an
+  eighth of the time the child has taken, between 0.25 ms and 15 ms. A fixed
+  15 ms wait made a 4 ms `git` call cost 19 ms.
+- **One configuration check per Git command.** `git_command` checked the
+  repository twice in a row; it now checks it once, immediately before the
+  command is built. A held `GitInspection` still repeats the check each time.
+- **No Git for a repository without linked worktrees.** Only a `worktrees`
+  folder that is certainly absent, with no `commondir` pointer, skips
+  `git worktree list`.
+
+Release builds of 0.3.155 and this change on 2026-12-28, MacBook M1 (8 cores,
+16 GiB), macOS 27, no Full Disk Access. Other builds ran on the machine that
+evening, so a run started only while the one-minute load average was low;
+compare the two columns with each other and not with other tables. Values are
+medians, with the range of the wall time. The scan ran six times per build in
+the order new, old, old, new, so neither had the warmer cache; the other two
+ran three times per build, the old one first each time.
+
+| Command | Before | After | CPU before | CPU after |
+|---|---|---|---|---|
+| `scan --json` | 8.6 s (8.2–9.7) | 7.0 s (6.5–7.3) | 22.1 s | 16.0 s |
+| `worktrees`, 63 repositories | 16.2 s (16.0–16.7) | 6.4 s (6.0–7.4) | 9.0 s | 5.9 s |
+| `projects`, the same folder | 14.2 s (10.1–18.0) | 9.6 s (8.3–9.8) | 18.4 s | 15.3 s |
+
+Three runs of `scan_machine` per build, one build after the other, showed no
+difference in wall time (7.9 s and 8.1 s) and less system time (13.9 s and
+10.8 s).
+
+The Homebrew preview (about 5 s) still sets the floor of a scan. The private
+ledgers of one full scan each agree on the eligibility of every item both
+versions report; the only differences are the catalog entries added in #581 and
+two temporary log folders that appeared in between.
+
 ## Recorded real-machine baselines
 
 Counts are properties of the fixtures and are identical on every machine; the

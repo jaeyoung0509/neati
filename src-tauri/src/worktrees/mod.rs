@@ -230,6 +230,23 @@ fn is_main_checkout(directory: &Path) -> bool {
         .unwrap_or(false)
 }
 
+/// Whether a main checkout certainly has no linked worktree registered.
+///
+/// Git records every linked worktree under `worktrees` in the common git
+/// directory and removes that folder with the last one, so a scan need not
+/// start Git to learn that the list holds only the main worktree (#581). Only
+/// a missing folder is certain: any other answer, and a `commondir` pointer
+/// that moves the folder elsewhere, still asks Git.
+fn has_no_linked_worktrees(repository: &Path) -> bool {
+    let absent = |name: &str| {
+        matches!(
+            fs::symlink_metadata(repository.join(".git").join(name)),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound
+        )
+    };
+    absent("worktrees") && absent("commondir")
+}
+
 /// A stable, opaque name for a worktree location.
 pub fn worktree_id(path: &Path) -> String {
     let digest = crate::hash::sha256_hex(path.to_string_lossy().as_bytes());
@@ -442,6 +459,9 @@ pub fn scan(
     'repositories: for repository in &repositories {
         if is_cancelled() {
             break;
+        }
+        if has_no_linked_worktrees(repository) {
+            continue;
         }
         let listed = match list_worktrees(environment, repository) {
             Ok(listed) => listed,

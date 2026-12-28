@@ -80,6 +80,21 @@ pub fn configure_background_command(command: &mut Command) {
 #[cfg(not(target_os = "windows"))]
 pub fn configure_background_command(_command: &mut Command) {}
 
+/// Longest pause between two looks at a running child.
+const MAX_POLL_WAIT: Duration = Duration::from_millis(15);
+/// Shortest pause between two looks at a running child.
+const MIN_POLL_WAIT: Duration = Duration::from_micros(250);
+
+/// How long to wait before looking at a child again.
+///
+/// The wait follows the time the child has already taken, so noticing its exit
+/// adds about an eighth of its run time and never more than
+/// [`MAX_POLL_WAIT`]. A fixed 15 ms wait made a 4 ms `git` call cost 19 ms,
+/// which dominated scans that make hundreds of them (#581).
+fn next_poll_wait(elapsed: Duration) -> Duration {
+    (elapsed / 8).clamp(MIN_POLL_WAIT, MAX_POLL_WAIT)
+}
+
 /// Runs a command in an isolated process group or Windows Job Object with a
 /// strict timeout and pipe draining to prevent deadlock.
 pub fn run_with_timeout(cmd: Command, timeout: Duration) -> Result<Output, SubprocessError> {
@@ -292,7 +307,7 @@ pub fn run_with_timeout_cancellable(
                     log_subprocess_error(&err.to_string());
                     return Err(err);
                 }
-                std::thread::sleep(Duration::from_millis(15));
+                std::thread::sleep(next_poll_wait(start.elapsed()));
             }
             Err(e) => {
                 let _ = child.kill();
@@ -310,7 +325,7 @@ pub fn run_with_timeout_cancellable(
 ///
 /// Uses the existing Tauri async runtime; never creates a runtime per request.
 /// Async child waiting plus concurrent stdout/stderr draining replace the
-/// per-pipe OS threads and 15 ms `try_wait` poll loop of the synchronous
+/// per-pipe OS threads and `try_wait` poll loop of the synchronous
 /// runner. Capture byte limits, Unix process-group cleanup, Windows Job Object
 /// ownership, error redaction, exit-status mapping, and UTF-8 handling match
 /// the synchronous runner.
@@ -612,6 +627,15 @@ mod tests {
     // The fixture file the Windows job-object tests read back through the
     // captured pipe; every other test in this module drives process objects
     // directly, so the import is gated the way its users are.
+    #[test]
+    fn the_poll_wait_follows_the_run_time_within_its_bounds() {
+        use super::{next_poll_wait, MAX_POLL_WAIT, MIN_POLL_WAIT};
+        let millis = std::time::Duration::from_millis;
+        assert_eq!(next_poll_wait(millis(0)), MIN_POLL_WAIT);
+        assert_eq!(next_poll_wait(millis(8)), millis(1));
+        assert_eq!(next_poll_wait(millis(5_000)), MAX_POLL_WAIT);
+    }
+
     #[cfg(target_os = "windows")]
     use std::fs;
 

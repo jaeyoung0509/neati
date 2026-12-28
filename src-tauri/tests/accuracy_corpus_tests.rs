@@ -234,6 +234,33 @@ const CORPUS: &[Entry] = &[
         "Library/Application Support/Steam/config/htmlcache/Default/Login Data",
         "embedded browser saved sign-ins",
     ),
+    // Shader caches newer Chromium versions keep in the profile and beside it
+    // (#581): Steam's embedded browser, and Codex, whose profile moved into
+    // `Default`.
+    regen(
+        "Library/Application Support/Steam/config/htmlcache/Default/GraphiteDawnCache/data_1",
+        16 * KB,
+        "embedded browser Dawn shader cache",
+    ),
+    regen(
+        "Library/Application Support/Steam/config/htmlcache/GrShaderCache/index",
+        16 * KB,
+        "embedded browser Skia shader cache",
+    ),
+    regen(
+        "Library/Application Support/Codex/Default/GPUCache/data_1",
+        16 * KB,
+        "profile GPU cache after the move into Default",
+    ),
+    regen(
+        "Library/Application Support/Codex/GraphiteDawnCache/data_1",
+        16 * KB,
+        "browser-wide Dawn shader cache",
+    ),
+    keep(
+        "Library/Application Support/Codex/Default/Login Data",
+        "saved sign-ins of the moved profile",
+    ),
     // An Electron session partition keeps the default session's caches one
     // level deeper, beside its own sign-in and storage (#482).
     regen(
@@ -630,6 +657,9 @@ fn accuracy_matches_the_recorded_baseline() {
 ///   offered; the older iOS 17.0 set is still reclaimed, and the older watchOS
 ///   10.0 set is newly reclaimed (128 KB). Without the rule the newest sets
 ///   would be preselected false positives.
+/// - 2026-12-28, #581: four shader-cache folders newer Chromium versions write
+///   (Codex and Steam) are newly reclaimed, 16 KB each. The saved sign-ins of
+///   the Codex profile that moved into `Default` stay.
 fn baseline() -> Accuracy {
     Accuracy {
         preselected_false_positives: Vec::new(),
@@ -654,6 +684,7 @@ fn baseline() -> Accuracy {
         ]),
         offered_but_refused_bytes: 0,
         reclaimed_regenerable_bytes: (256
+            + 4 * 16
             + 128
             + 32
             + 512

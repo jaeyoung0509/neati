@@ -209,8 +209,22 @@ impl GitInspection {
 /// instead of running the repository's program. That is the intended direction
 /// — a forgotten flag must not become an executed program — and
 /// `tests/git_boundary_tests.rs` asserts the program is never reached either way.
+///
+/// The repository is checked once, immediately before the command is built.
+/// Going through [`GitInspection::open`] and then [`GitInspection::command`]
+/// ran the same configuration probe twice in a row (#581); only a held
+/// inspection can go stale, so only that one repeats it.
 pub fn git_command(root: &Path, environment: &PlatformEnvironment) -> Result<Command, GitRefusal> {
-    GitInspection::open(root, environment).command()
+    match git_directory(root, environment) {
+        GitDirectory::Resolved { git_dir, .. } => {
+            if let Some(refusal) = repository_refusal(root, &git_dir) {
+                return Err(refusal);
+            }
+        }
+        GitDirectory::Refused(reason) => return Err(GitRefusal::GitDirectory(reason)),
+        GitDirectory::Absent => {}
+    }
+    Ok(neutralized_command(root))
 }
 
 /// The command line and environment every invocation carries.

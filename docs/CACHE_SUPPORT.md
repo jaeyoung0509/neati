@@ -147,6 +147,16 @@ roaming app-data directory, not a hardcoded drive. Each existing nonempty
 subtree is a separate unit. Custom session-data locations, browser profiles,
 and MSIX package roots are not inferred by these entries.
 
+Applications move these folders between versions (#581). On macOS Chromium also
+keeps a browser-wide `GraphiteDawnCache`, and Codex, which embeds a full browser
+since its 159 framework, keeps its profile's caches under `Codex/Default`; both
+belong to the same entries and guards. Steam's embedded browser entry covers the
+same shader caches in its profile and beside it. `just catalog-drift` compares
+the catalog with the applications on a Mac and lists cache folders no entry
+covers, entries whose folder is gone, and helper processes a guard does not
+name. It is read-only, and what it lists still needs an owner, evidence and a
+test before it becomes an entry.
+
 Chromium's [GPU disk-cache directory mapping](https://github.com/chromium/chromium/blob/main/gpu/ipc/common/gpu_disk_cache_type.cc)
 identifies the Dawn shader-cache directories. Electron's
 [GPU shader disk-cache change](https://releases.electronjs.org/pr/54113)

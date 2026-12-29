@@ -5,6 +5,7 @@
   import { observedSize, RELATED_DOUBT, relatedKindLabel, shortPath } from '../../utils/installedApps';
   import ConfirmDialog, { type ConfirmItem } from '../ConfirmDialog.svelte';
   import AppIcon from './AppIcon.svelte';
+  import { installedAppIcon } from '../../stores/appIcons.svelte';
 
   /** Names the app and every file that goes with it, then deletes exactly those (#604). */
   let { review, returnFocusTarget }: { review: AppUninstallStore; returnFocusTarget: () => HTMLElement | null } = $props();
@@ -25,7 +26,7 @@
   ]);
 </script>
 
-{#snippet picture()}<AppIcon {app} size={52} />{/snippet}
+{#snippet picture()}<AppIcon source={installedAppIcon(app)} size={52} />{/snippet}
 
 <ConfirmDialog
   title={`Uninstall ${app.name}?`} {detail} {items} {picture} {returnFocusTarget}

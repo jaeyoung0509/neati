@@ -1,6 +1,6 @@
 <script lang="ts">
   import { FolderOpen, RotateCw } from '@lucide/svelte';
-  import { onMount, untrack } from 'svelte';
+  import { onMount, untrack, type Snippet } from 'svelte';
   import type { AppUninstallInspection, InstalledApp, ObservationQuality, RemovalResult } from '../../lib/models/types';
   import AppLeftoverReview from '../../lib/components/AppLeftoverReview.svelte';
   import Button from '../../lib/components/Button.svelte';
@@ -15,6 +15,7 @@
   import Select from '../../lib/components/Select.svelte';
   import AppIcon from '../../lib/components/apps/AppIcon.svelte';
   import UninstallDialog from '../../lib/components/apps/UninstallDialog.svelte';
+  import { installedAppIcon } from '../../lib/stores/appIcons.svelte';
   import { AppUninstallStore } from '../../lib/stores/appUninstall.svelte';
   import { platformCapabilitiesStore } from '../../lib/stores/platformCapabilities.svelte';
   import { platformContextStore } from '../../lib/stores/platformContext.svelte';
@@ -32,6 +33,8 @@
     initialIncompleteReasons?: string[];
     initialInspection?: AppUninstallInspection | null;
     initialRemovalResult?: RemovalResult | null;
+    /** The pages that open from this tab. */
+    more?: Snippet;
   }
 
   let {
@@ -41,6 +44,7 @@
     initialIncompleteReasons = [],
     initialInspection = null,
     initialRemovalResult = null,
+    more,
   }: Props = $props();
 
   // The seed starts this visit once; the store owns everything after it.
@@ -176,6 +180,8 @@
     <RemovalOutcomeCard result={review.removal} singular="reviewed item" plural="reviewed items" />
   {/if}
 
+  {@render more?.()}
+
   {#if review.apps.length > 1}
     <div class="flex items-center gap-3">
       <SearchField bind:value={query} label="Search applications" class="max-w-72" />
@@ -205,7 +211,7 @@
       <ul class="rows">
         {#each shownApps as app (app.id)}
           <li class="row h-[60px]">
-            <AppIcon {app} />
+            <AppIcon source={installedAppIcon(app)} />
             <div class="min-w-0 flex-1">
               <p class="truncate">{app.name}</p>
               <p class="truncate text-meta text-muted-foreground">{appFacts(app)}</p>
@@ -235,7 +241,7 @@
 
 {#if review.quitting}
   {@const running = review.quitting.app}
-  {#snippet picture()}<AppIcon app={running} size={52} />{/snippet}
+  {#snippet picture()}<AppIcon source={installedAppIcon(running)} size={52} />{/snippet}
   <ConfirmDialog
     title={`Quit ${running.name} first?`} {picture}
     detail="It has to be closed before it can be uninstalled, so save your work. Nothing is deleted yet: neati asks again once it is closed."

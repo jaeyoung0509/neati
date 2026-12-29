@@ -5,6 +5,7 @@ pub mod ai_control_center;
 pub mod ai_providers;
 pub mod ai_snapshots;
 pub mod ai_usage;
+pub mod app_updates;
 pub mod applications;
 pub mod automatic_clean;
 pub mod blocking;
@@ -47,6 +48,7 @@ pub mod scanner;
 pub mod services;
 pub mod settings_store;
 pub mod signatures;
+pub mod startup_items;
 pub mod storage_commands;
 pub mod tooling;
 pub mod usage_alerts;
@@ -466,6 +468,15 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             storage_commands::execute_worktree_removal,
             storage_commands::forget_missing_worktrees,
             storage_commands::get_installed_apps,
+            commands::check_app_updates,
+            commands::upgrade_app,
+            commands::open_app_update,
+            commands::get_app_update_icon,
+            commands::get_startup_items,
+            commands::set_startup_item_enabled,
+            commands::remove_startup_leftover,
+            commands::reveal_startup_item,
+            commands::open_login_items_settings,
             storage_commands::get_app_leftovers,
             storage_commands::get_app_icon,
             storage_commands::preview_app_quit,

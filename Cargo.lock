@@ -2548,7 +2548,7 @@ dependencies = [
 
 [[package]]
 name = "neati-core"
-version = "0.3.164"
+version = "0.3.165"
 dependencies = [
  "crc32fast",
  "serde",
@@ -2560,7 +2560,7 @@ dependencies = [
 
 [[package]]
 name = "neati-desktop"
-version = "0.3.164"
+version = "0.3.165"
 dependencies = [
  "base64 0.23.1",
  "flate2",
@@ -2571,6 +2571,7 @@ dependencies = [
  "objc2",
  "objc2-app-kit",
  "plist",
+ "quick-xml 0.42.0",
  "ratatui",
  "rayon",
  "regex",
@@ -2603,7 +2604,7 @@ dependencies = [
 
 [[package]]
 name = "neati-platform"
-version = "0.3.164"
+version = "0.3.165"
 dependencies = [
  "libc",
  "neati-core",

@@ -5,6 +5,7 @@ pub mod process_guard;
 pub mod providers;
 
 pub use executor::CleanExecutor;
+pub(crate) use owner_providers::homebrew_cleanup::trusted_brew;
 pub use owner_providers::{
     OwnerProviderRegistry, OwnerScan, OwnerScanContext, OwnerScopedProvider, ProcessView,
 };

@@ -18,7 +18,7 @@ brew install --cask jaeyoung0509/neati/neati
 | | Who | What they look after |
 | --- | --- | --- |
 | **Dusty** | Caches | What tools can download again: caches, containers, local models, temporary folders |
-| **Bricks** | Apps & projects | Uninstalling apps with their files, build output and dependencies, large files |
+| **Bricks** | Apps & projects | Uninstalling and updating apps, what opens at login, build output and dependencies, large files |
 | **Twig** | Worktrees | Finished Git worktrees, agent sessions |
 | **Tally** | Usage | Limits of every AI account side by side, this Mac, disks, ports, Keep Awake |
 
@@ -78,6 +78,10 @@ What those sections cover:
   dependencies. Partial measurements remain explicit and cleanup requires review.
 - A bounded Large Files inspector for approved user-content folders and an
   installed-application inspector with reviewed permanent deletion.
+- App updates in one place: which installed apps have a newer version, and the
+  one step that updates each. Homebrew apps update from neati after you confirm.
+- What opens at login, with who made it and a switch to turn it off. Turning an
+  item off deletes nothing.
 - Disk and local-model views with size, location, and modification details.
 - A Performance page with local CPU, memory and battery details. CPU is the
   system-wide share of all logical cores busy over the sampling window, and
@@ -309,6 +313,9 @@ and installs the skill with one click. See [docs/CLI.md](docs/CLI.md).
 - **Local processing**: Scans, cleanup decisions, and diagnostics stay on your
   machine. neati sends no analytics or telemetry. Enabled AI integrations may
   contact their provider APIs or official tools for authentication and usage.
+  Checking for app updates runs only when you press the button. It downloads
+  Homebrew's public list and compares it here, and asks each app's own update
+  feed, as the app itself does. neati never sends the list of your apps.
 - **Secret Redaction**: Subprocess errors and diagnostic messages automatically redact sensitive API keys (`sk-...`, tokens, passwords) before writing to disk.
 - **Several accounts**: if you keep one configuration folder per account (for
   example `~/.claude-work` set through `CLAUDE_CONFIG_DIR`, or a second

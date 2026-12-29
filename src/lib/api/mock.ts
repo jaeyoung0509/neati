@@ -31,6 +31,10 @@ import type {
   SessionImportOutcome,
   SessionRemap,
   ActiveShare,
+  AppUpdate,
+  AppUpdateReport,
+  StartupInventory,
+  StartupItem,
   FileShareStatus,
   ShareConfirmation,
   ShareSelection,
@@ -80,6 +84,7 @@ import { createOneButtonCleanMock } from './mocks/oneButtonClean';
 import { createCommandLineMock } from './mocks/commandLine';
 import { createAgentAftermathMock } from './mocks/agentAftermath';
 import { createAgentSessionsMock } from './mocks/agentSessions';
+import { createAppUpdatesMock, createStartupItemsMock } from './mocks/apps';
 import { createFileShareMock } from './mocks/fileShare';
 import { previewPlatform } from './mocks/previewPlatform';
 import { goldenCapabilitiesByPlatform } from '../models/platformCapabilities';
@@ -297,6 +302,8 @@ const agentAftermathMock = createAgentAftermathMock(
   async () => (await agentSessionsMock.inventory()).projects.flatMap((project) => project.sessions),
 );
 const fileShareMock = createFileShareMock();
+const appUpdatesMock = createAppUpdatesMock();
+const startupItemsMock = createStartupItemsMock();
 // The ready caches are the mock scan's; the module itself holds no rule.
 const oneButtonCleanMock = createOneButtonCleanMock(() =>
   (lastMockScan?.result.categories ?? [])
@@ -2039,6 +2046,42 @@ export const mockApi = {
   },
 
   async cancelSessionOperation(): Promise<void> {},
+
+  async checkAppUpdates(): Promise<AppUpdateReport> {
+    return appUpdatesMock.check();
+  },
+
+  async upgradeApp(updateId: string, version: string): Promise<AppUpdate> {
+    return appUpdatesMock.upgrade(updateId, version);
+  },
+
+  async openAppUpdate(updateId: string): Promise<void> {
+    return appUpdatesMock.open(updateId);
+  },
+
+  async getAppUpdateIcon(): Promise<string | null> {
+    return appUpdatesMock.icon();
+  },
+
+  async getStartupItems(): Promise<StartupInventory> {
+    return startupItemsMock.list();
+  },
+
+  async setStartupItemEnabled(itemId: string, enabled: boolean): Promise<StartupItem> {
+    return startupItemsMock.setEnabled(itemId, enabled);
+  },
+
+  async removeStartupLeftover(itemId: string): Promise<void> {
+    return startupItemsMock.remove(itemId);
+  },
+
+  async revealStartupItem(itemId: string): Promise<void> {
+    return startupItemsMock.reveal(itemId);
+  },
+
+  async openLoginItemsSettings(): Promise<void> {
+    // No-op in browser mock
+  },
 
   async getFileShareStatus(): Promise<FileShareStatus> {
     return fileShareMock.status();

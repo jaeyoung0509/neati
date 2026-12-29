@@ -37,6 +37,8 @@
     | DashboardRoute
     | 'large-files'
     | 'applications'
+    | 'app-updates'
+    | 'startup-items'
     | 'developer-artifacts'
     | 'disks'
     | 'temporary'
@@ -136,6 +138,8 @@
     storage: 'cleanup',
     'large-files': 'cleanup',
     applications: 'cleanup',
+    'app-updates': 'cleanup',
+    'startup-items': 'cleanup',
     'developer-artifacts': 'developer_artifacts',
     disks: 'cleanup',
     temporary: 'cleanup',
@@ -156,10 +160,13 @@
     share: 'file_share',
   };
 
+  /** Pages about the installed apps, which need that list to be readable. */
+  const APP_ROUTES: ReadonlySet<string> = new Set(['applications', 'app-updates', 'startup-items']);
+
   /** Whether a destination can run on this platform right now. */
   function isRouteAvailable(route: string): boolean {
     if (!capabilitiesReady || capabilitiesFailed) return false;
-    if (route === 'applications' && !platformCapabilitiesStore.isInspectable('installed_apps')) return false;
+    if (APP_ROUTES.has(route) && !platformCapabilitiesStore.isInspectable('installed_apps')) return false;
     const capability = routeCapabilities[normalizeDashboardTab(route)] ?? null;
     return !capability || platformCapabilitiesStore.isAvailable(capability);
   }
@@ -167,7 +174,7 @@
   /** Why a route is closed on this platform, when it is. */
   function routeUnavailableReason(route: string): string | undefined {
     if (isRouteAvailable(route)) return undefined;
-    const capabilityName = route === 'applications' ? 'installed_apps' : routeCapabilities[normalizeDashboardTab(route)];
+    const capabilityName = APP_ROUTES.has(route) ? 'installed_apps' : routeCapabilities[normalizeDashboardTab(route)];
     const reason = capabilityName ? platformCapabilitiesStore.feature(capabilityName)?.reason : undefined;
     return reason ?? 'Unavailable on this platform';
   }
@@ -403,7 +410,15 @@
               </LazyView>
             {:else if currentView === 'applications'}
               <LazyView view={lazyDashboardViews.applications}>
-                {#snippet children(ApplicationsView)}<ApplicationsView />{/snippet}
+                {#snippet children(ApplicationsView)}<ApplicationsView {more} />{/snippet}
+              </LazyView>
+            {:else if currentView === 'app-updates'}
+              <LazyView view={lazyDashboardViews['app-updates']}>
+                {#snippet children(AppUpdatesView)}<AppUpdatesView />{/snippet}
+              </LazyView>
+            {:else if currentView === 'startup-items'}
+              <LazyView view={lazyDashboardViews['startup-items']}>
+                {#snippet children(StartupItemsView)}<StartupItemsView onNavigateTab={(tab) => selectTab(tab)} />{/snippet}
               </LazyView>
             {:else if currentView === 'worktrees'}
               <LazyView view={lazyDashboardViews.worktrees}>

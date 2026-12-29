@@ -36,6 +36,10 @@ import type {
   SessionImportOutcome,
   SessionRemap,
   ActiveShare,
+  AppUpdate,
+  AppUpdateReport,
+  StartupInventory,
+  StartupItem,
   FileShareStatus,
   ShareConfirmation,
   ShareSelection,
@@ -506,6 +510,46 @@ export function tauriImportSessionBundle(previewId: string, remaps: SessionRemap
 /** Stops the running session read, export or import. */
 export function tauriCancelSessionOperation(): Promise<void> {
   return api.cancelSessionOperation();
+}
+
+/** Looks for newer versions of other apps once (#610). */
+export function tauriCheckAppUpdates(): Promise<AppUpdateReport> {
+  return api.checkAppUpdates();
+}
+
+export function tauriUpgradeApp(updateId: string, version: string): Promise<AppUpdate> {
+  return api.upgradeApp(updateId, version);
+}
+
+export function tauriOpenAppUpdate(updateId: string): Promise<void> {
+  return api.openAppUpdate(updateId);
+}
+
+/** An app's own icon, by the id of the last check. */
+export function tauriGetAppUpdateIcon(updateId: string): Promise<string | null> {
+  return api.getAppUpdateIcon(updateId);
+}
+
+/** What starts by itself on this Mac (#611). */
+export function tauriGetStartupItems(): Promise<StartupInventory> {
+  return api.getStartupItems();
+}
+
+export function tauriSetStartupItemEnabled(itemId: string, enabled: boolean): Promise<StartupItem> {
+  return api.setStartupItemEnabled(itemId, enabled);
+}
+
+/** Permanently removes one leftover whose program is gone. */
+export function tauriRemoveStartupLeftover(itemId: string): Promise<void> {
+  return api.removeStartupLeftover(itemId);
+}
+
+export function tauriRevealStartupItem(itemId: string): Promise<void> {
+  return api.revealStartupItem(itemId);
+}
+
+export function tauriOpenLoginItemsSettings(): Promise<void> {
+  return api.openLoginItemsSettings();
 }
 
 /** What can be shared from this Mac, and what is shared now (#580). */

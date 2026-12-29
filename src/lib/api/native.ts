@@ -38,6 +38,10 @@ import type {
   SessionImportOutcome,
   SessionRemap,
   ActiveShare,
+  AppUpdate,
+  AppUpdateReport,
+  StartupInventory,
+  StartupItem,
   FileShareStatus,
   ShareConfirmation,
   ShareSelection,
@@ -509,6 +513,42 @@ export const nativeApi = {
 
   async cancelSessionOperation(): Promise<void> {
     await commands.cancelSessionOperation();
+  },
+
+  async checkAppUpdates(): Promise<AppUpdateReport> {
+    return await unwrap(commands.checkAppUpdates());
+  },
+
+  async upgradeApp(updateId: string, version: string): Promise<AppUpdate> {
+    return await unwrap(commands.upgradeApp(updateId, version));
+  },
+
+  async openAppUpdate(updateId: string): Promise<void> {
+    await unwrap(commands.openAppUpdate(updateId));
+  },
+
+  async getAppUpdateIcon(updateId: string): Promise<string | null> {
+    return await unwrap(commands.getAppUpdateIcon(updateId));
+  },
+
+  async getStartupItems(): Promise<StartupInventory> {
+    return await unwrap(commands.getStartupItems());
+  },
+
+  async setStartupItemEnabled(itemId: string, enabled: boolean): Promise<StartupItem> {
+    return await unwrap(commands.setStartupItemEnabled(itemId, enabled));
+  },
+
+  async removeStartupLeftover(itemId: string): Promise<void> {
+    await unwrap(commands.removeStartupLeftover(itemId));
+  },
+
+  async revealStartupItem(itemId: string): Promise<void> {
+    await unwrap(commands.revealStartupItem(itemId));
+  },
+
+  async openLoginItemsSettings(): Promise<void> {
+    await unwrap(commands.openLoginItemsSettings());
   },
 
   async getFileShareStatus(): Promise<FileShareStatus> {

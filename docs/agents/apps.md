@@ -1,0 +1,53 @@
+# Apps on this Mac: updates and what opens at login
+
+Part of the [engineering guide](../../AGENTS.md). Read before changing `app_updates`, `startup_items`, their services or their pages. Uninstalling is in [cleanup safety](cleanup-safety.md).
+
+## Updates of other apps (#610)
+
+Owner direction, December 29, 2026: people should see every app that has an update in one place.
+
+- A check runs only when the person presses a button. No timer, no check at
+  launch, none from the Quick Panel or the CLI.
+- The list of installed apps never leaves this Mac. Homebrew's whole public
+  catalogue (`formulae.brew.sh/api/cask.json`) is downloaded and matched here;
+  never ask a service about one app by name. An app's own feed (Sparkle
+  `SUFeedURL`, electron-updater's `app-update.yml`) is asked the way that app
+  asks it.
+- An address from a bundle is untrusted. `app_updates::web` allows https on a
+  public named host only, checks every redirect, and bounds size and time.
+- `neati_core::domain::app_updates` decides. An answer nobody gave, or two
+  versions that count differently, is `Unclear` and never "up to date". Add the
+  real version pair to `real_apps_are_compared_the_way_their_makers_count` when
+  an app is compared wrongly.
+- A cask is this app only when Homebrew installed it here, or when the entry's
+  own `quit`, `signal` or `zap` values name the bundle id. A shared app name is
+  not evidence.
+- neati installs an update only through `brew upgrade --cask <token>`, for a
+  cask Homebrew installed that needs no installer, script or administrator
+  (`Cask::is_plain_app`). It confirms both versions first, refuses an open app
+  or a bundle that changed since the check, and reports the version it then
+  reads from the app, not Homebrew's exit code. Everything else opens the app,
+  its website or the App Store, or copies a command. neati never downloads or
+  replaces an app itself.
+- App Store, macOS and neati's own updates are not looked up.
+
+## What opens at login (#611)
+
+- Listed: `~/Library/LaunchAgents`, `/Library/LaunchAgents`,
+  `/Library/LaunchDaemons`, and helpers inside apps that launchd holds.
+  `com.apple.*` is left out. macOS shows its "Open at Login" list only to an
+  administrator, so the page says it is incomplete and opens System Settings.
+- Turning an item off is `launchctl disable` then `bootout`; on is `enable`
+  then `bootstrap`. Nothing is deleted. The answer shown is what launchd says
+  afterwards, so a switch macOS overrides goes back and says why.
+- `/Library/LaunchDaemons` and app helpers are read-only here. neati's own item
+  belongs to Settings.
+- The one file neati may remove is a leftover: a regular, unlinked file in the
+  person's own LaunchAgents whose program is certainly gone. A program on
+  another disk, behind a dangling link, or not named by an absolute path is
+  `Unknown`, never `Missing`. Each removal is confirmed on its own and rechecks
+  identity and the missing program in the same call.
+- A label reaches `launchctl` only through `is_usable_label`. Tests use a fake
+  `LaunchControl`; none may call the real one.
+- The maker comes from the code signature. It names the company and never says
+  a program is safe.

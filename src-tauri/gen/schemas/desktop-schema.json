@@ -231,6 +231,12 @@
           "markdownDescription": "Enables the cancel_temporary_storage_scan command without any pre-configured scope."
         },
         {
+          "description": "Enables the check_app_updates command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-check-app-updates",
+          "markdownDescription": "Enables the check_app_updates command without any pre-configured scope."
+        },
+        {
           "description": "Enables the check_for_update command without any pre-configured scope.",
           "type": "string",
           "const": "allow-check-for-update",
@@ -405,6 +411,12 @@
           "markdownDescription": "Enables the get_app_leftovers command without any pre-configured scope."
         },
         {
+          "description": "Enables the get_app_update_icon command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-app-update-icon",
+          "markdownDescription": "Enables the get_app_update_icon command without any pre-configured scope."
+        },
+        {
           "description": "Enables the get_automatic_clean_status command without any pre-configured scope.",
           "type": "string",
           "const": "allow-get-automatic-clean-status",
@@ -525,6 +537,12 @@
           "markdownDescription": "Enables the get_settings command without any pre-configured scope."
         },
         {
+          "description": "Enables the get_startup_items command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-startup-items",
+          "markdownDescription": "Enables the get_startup_items command without any pre-configured scope."
+        },
+        {
           "description": "Enables the import_session_bundle command without any pre-configured scope.",
           "type": "string",
           "const": "allow-import-session-bundle",
@@ -573,6 +591,12 @@
           "markdownDescription": "Enables the open_ai_account command without any pre-configured scope."
         },
         {
+          "description": "Enables the open_app_update command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-open-app-update",
+          "markdownDescription": "Enables the open_app_update command without any pre-configured scope."
+        },
+        {
           "description": "Enables the open_dashboard_window command without any pre-configured scope.",
           "type": "string",
           "const": "allow-open-dashboard-window",
@@ -589,6 +613,12 @@
           "type": "string",
           "const": "allow-open-kept-session",
           "markdownDescription": "Enables the open_kept_session command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the open_login_items_settings command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-open-login-items-settings",
+          "markdownDescription": "Enables the open_login_items_settings command without any pre-configured scope."
         },
         {
           "description": "Enables the open_logs_folder command without any pre-configured scope.",
@@ -741,6 +771,12 @@
           "markdownDescription": "Enables the remove_agent_integration command without any pre-configured scope."
         },
         {
+          "description": "Enables the remove_startup_leftover command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-remove-startup-leftover",
+          "markdownDescription": "Enables the remove_startup_leftover command without any pre-configured scope."
+        },
+        {
           "description": "Enables the request_stop_agent_session command without any pre-configured scope.",
           "type": "string",
           "const": "allow-request-stop-agent-session",
@@ -763,6 +799,12 @@
           "type": "string",
           "const": "allow-reveal-large-file",
           "markdownDescription": "Enables the reveal_large_file command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the reveal_startup_item command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-reveal-startup-item",
+          "markdownDescription": "Enables the reveal_startup_item command without any pre-configured scope."
         },
         {
           "description": "Enables the review_task_finish command without any pre-configured scope.",
@@ -811,6 +853,12 @@
           "type": "string",
           "const": "allow-set-manual-awake",
           "markdownDescription": "Enables the set_manual_awake command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the set_startup_item_enabled command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-startup-item-enabled",
+          "markdownDescription": "Enables the set_startup_item_enabled command without any pre-configured scope."
         },
         {
           "description": "Enables the setup_agent_integration command without any pre-configured scope.",
@@ -891,6 +939,12 @@
           "markdownDescription": "Enables the terminate_memory_group command without any pre-configured scope."
         },
         {
+          "description": "Enables the upgrade_app command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-upgrade-app",
+          "markdownDescription": "Enables the upgrade_app command without any pre-configured scope."
+        },
+        {
           "description": "Denies the add_suggested_developer_workspace command without any pre-configured scope.",
           "type": "string",
           "const": "deny-add-suggested-developer-workspace",
@@ -943,6 +997,12 @@
           "type": "string",
           "const": "deny-cancel-temporary-storage-scan",
           "markdownDescription": "Denies the cancel_temporary_storage_scan command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the check_app_updates command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-check-app-updates",
+          "markdownDescription": "Denies the check_app_updates command without any pre-configured scope."
         },
         {
           "description": "Denies the check_for_update command without any pre-configured scope.",
@@ -1119,6 +1179,12 @@
           "markdownDescription": "Denies the get_app_leftovers command without any pre-configured scope."
         },
         {
+          "description": "Denies the get_app_update_icon command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-app-update-icon",
+          "markdownDescription": "Denies the get_app_update_icon command without any pre-configured scope."
+        },
+        {
           "description": "Denies the get_automatic_clean_status command without any pre-configured scope.",
           "type": "string",
           "const": "deny-get-automatic-clean-status",
@@ -1239,6 +1305,12 @@
           "markdownDescription": "Denies the get_settings command without any pre-configured scope."
         },
         {
+          "description": "Denies the get_startup_items command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-startup-items",
+          "markdownDescription": "Denies the get_startup_items command without any pre-configured scope."
+        },
+        {
           "description": "Denies the import_session_bundle command without any pre-configured scope.",
           "type": "string",
           "const": "deny-import-session-bundle",
@@ -1287,6 +1359,12 @@
           "markdownDescription": "Denies the open_ai_account command without any pre-configured scope."
         },
         {
+          "description": "Denies the open_app_update command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-open-app-update",
+          "markdownDescription": "Denies the open_app_update command without any pre-configured scope."
+        },
+        {
           "description": "Denies the open_dashboard_window command without any pre-configured scope.",
           "type": "string",
           "const": "deny-open-dashboard-window",
@@ -1303,6 +1381,12 @@
           "type": "string",
           "const": "deny-open-kept-session",
           "markdownDescription": "Denies the open_kept_session command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the open_login_items_settings command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-open-login-items-settings",
+          "markdownDescription": "Denies the open_login_items_settings command without any pre-configured scope."
         },
         {
           "description": "Denies the open_logs_folder command without any pre-configured scope.",
@@ -1455,6 +1539,12 @@
           "markdownDescription": "Denies the remove_agent_integration command without any pre-configured scope."
         },
         {
+          "description": "Denies the remove_startup_leftover command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-remove-startup-leftover",
+          "markdownDescription": "Denies the remove_startup_leftover command without any pre-configured scope."
+        },
+        {
           "description": "Denies the request_stop_agent_session command without any pre-configured scope.",
           "type": "string",
           "const": "deny-request-stop-agent-session",
@@ -1477,6 +1567,12 @@
           "type": "string",
           "const": "deny-reveal-large-file",
           "markdownDescription": "Denies the reveal_large_file command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the reveal_startup_item command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-reveal-startup-item",
+          "markdownDescription": "Denies the reveal_startup_item command without any pre-configured scope."
         },
         {
           "description": "Denies the review_task_finish command without any pre-configured scope.",
@@ -1525,6 +1621,12 @@
           "type": "string",
           "const": "deny-set-manual-awake",
           "markdownDescription": "Denies the set_manual_awake command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_startup_item_enabled command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-startup-item-enabled",
+          "markdownDescription": "Denies the set_startup_item_enabled command without any pre-configured scope."
         },
         {
           "description": "Denies the setup_agent_integration command without any pre-configured scope.",
@@ -1603,6 +1705,12 @@
           "type": "string",
           "const": "deny-terminate-memory-group",
           "markdownDescription": "Denies the terminate_memory_group command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the upgrade_app command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-upgrade-app",
+          "markdownDescription": "Denies the upgrade_app command without any pre-configured scope."
         },
         {
           "description": "Default core plugins set.\n#### This default permission set includes:\n\n- `core:path:default`\n- `core:event:default`\n- `core:window:default`\n- `core:webview:default`\n- `core:app:default`\n- `core:image:default`\n- `core:resources:default`\n- `core:menu:default`\n- `core:tray:default`",

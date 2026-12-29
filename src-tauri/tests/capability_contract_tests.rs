@@ -52,7 +52,15 @@ const QUICK_WINDOW_PERMISSIONS: [&str; 16] = [
 /// surface. Together with [`MUTATING_PERMISSIONS`] this is an exhaustive
 /// partition of the generated command surface, so a new command cannot enter a
 /// capability file before its authority is classified here.
-const READ_ONLY_PERMISSIONS: [&str; 66] = [
+const READ_ONLY_PERMISSIONS: [&str; 72] = [
+    // Other apps on this Mac (#610, #611): lists, and opening what the backend
+    // already holds. No path or address crosses.
+    "allow-check-app-updates",
+    "allow-get-app-update-icon",
+    "allow-open-app-update",
+    "allow-get-startup-items",
+    "allow-reveal-startup-item",
+    "allow-open-login-items-settings",
     "allow-list-agent-leftovers",
     "allow-review-task-finish",
     "allow-prepare-agent-session-delete",
@@ -145,7 +153,10 @@ const READ_ONLY_PERMISSIONS: [&str; 66] = [
 /// permission that a rename retires is caught by
 /// [`mutation_guards_name_permissions_the_build_generates`], so the list cannot
 /// rot into an empty set of comparisons.
-const MUTATING_PERMISSIONS: [&str; 53] = [
+const MUTATING_PERMISSIONS: [&str; 56] = [
+    "allow-upgrade-app",
+    "allow-set-startup-item-enabled",
+    "allow-remove-startup-leftover",
     "allow-keep-agent-sessions",
     "allow-open-kept-session",
     "allow-delete-agent-session",

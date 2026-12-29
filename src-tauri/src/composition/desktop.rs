@@ -227,6 +227,23 @@ pub fn desktop_state_with_catalog(
         std::env::current_exe().ok(),
     ));
 
+    let app_updates = Arc::new(crate::services::app_updates::AppUpdates::new(
+        environment.clone(),
+        Arc::new(crate::app_updates::web::NativePublicWeb::default()),
+        Arc::new(crate::app_updates::homebrew::NativeHomebrew::new(
+            environment.clone(),
+        )),
+        Arc::new(crate::services::app_updates::NativeAppHost),
+    ));
+    let startup_items = Arc::new(crate::services::startup_items::StartupItems::new(
+        environment.clone(),
+        Arc::new(crate::startup_items::launchd::NativeLaunchControl::new(
+            environment.current_user_id(),
+        )),
+        Arc::new(crate::startup_items::signer::NativeProgramSigner),
+        removal_backend.clone(),
+    ));
+
     let environment_for_worktrees = environment.clone();
     let settings_for_worktrees = settings.clone();
     let operation_gate_for_worktrees = operation_gate.clone();
@@ -247,6 +264,8 @@ pub fn desktop_state_with_catalog(
         ai_service,
         system_service,
         Arc::new(UpdateService::new()),
+        app_updates,
+        startup_items,
         login_item,
     )
 }

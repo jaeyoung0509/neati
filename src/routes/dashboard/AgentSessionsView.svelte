@@ -1,9 +1,10 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { Archive, RotateCw, Trash2, X } from '@lucide/svelte';
+  import ConfirmDialog from '../../lib/components/ConfirmDialog.svelte';
   import { agentSessionsStore as sessions } from '../../lib/stores/agentSessions.svelte';
   import { awaitingFirstAnswer } from '../../lib/utils/loadPhase';
-  import { formatTimeAgo } from '../../lib/utils/format';
+  import { formatBytes, formatTimeAgo } from '../../lib/utils/format';
   import {
     SESSION_TOOL_LABELS,
     bundleSummary,
@@ -23,7 +24,6 @@
   import FloatBar from '../../lib/components/FloatBar.svelte';
   import ToolLogo from '../../lib/components/ToolLogo.svelte';
   import CrewHead from '../../lib/components/CrewHead.svelte';
-  import Dialog from '../../lib/components/Dialog.svelte';
   import EmptyState from '../../lib/components/EmptyState.svelte';
   import InlineNotice from '../../lib/components/InlineNotice.svelte';
   import LoadingActionContent from '../../lib/components/LoadingActionContent.svelte';
@@ -34,7 +34,6 @@
    * project, when the tool deletes them, copies that outlive that, bundles
    * for another Mac, and deleting one named session.
    */
-  let acknowledged = $state(false);
 
   /** Rows a project shows at first; the newest are what people look for. */
   const FIRST_ROWS = 8;
@@ -77,7 +76,6 @@
   }
 
   function openExport() {
-    acknowledged = false;
     void sessions.prepareExport();
   }
 </script>
@@ -273,86 +271,47 @@
 
   {#if sessions.exportPreview && (sessions.exportStep === 'review' || sessions.exportStep === 'writing')}
     {@const preview = sessions.exportPreview}
-    <Dialog
-      onCancel={() => sessions.closeExport()}
-      initialFocus="#session-export-cancel"
-      aria-labelledby="session-export-title"
-      aria-describedby="session-export-description"
-      size="md"
-      class="space-y-4"
+    <ConfirmDialog
+      title="Export these sessions?"
+      detail={`${bundleSummary(preview.sessions, preview.files, preview.bytes)}. They are copied as they are into one file, without the name of this Mac or your account.`}
+      consents={findings.length > 0 ? [{ id: 'secrets', label: 'Include them anyway' }] : []}
+      confirmLabel="Choose where to save…" error={sessions.exportError}
+      busy={sessions.exportStep === 'writing'} busyLabel="Writing…" stopLabel="Stop"
+      onCancel={() => (sessions.exportStep === 'writing' ? void sessions.stop() : sessions.closeExport())}
+      onConfirm={() => void sessions.exportBundle(findings.length > 0)}
     >
-      <div>
-        <h3 id="session-export-title" class="text-title">Export sessions to a bundle</h3>
-        <p id="session-export-description" class="mt-1 text-meta leading-relaxed text-muted-foreground">
-          {bundleSummary(preview.sessions, preview.files, preview.bytes)}. The bundle holds the session files exactly as they are, with a checksummed manifest. No machine name or account is recorded. neati never replaces an existing file.
-        </p>
-      </div>
       {#if findings.length > 0}
-        <div class="inset-surface space-y-2 p-3.5" role="alert">
-          <p><i class="status-mark mr-2 mb-0.5 text-[hsl(var(--warning-fill))]" aria-hidden="true"></i>Likely secrets in these sessions</p>
-          <ul class="list-disc pl-5 text-meta text-foreground">
+        <div class="inset-surface space-y-2 rounded-xl p-3.5" role="alert">
+          <p class="text-body"><i class="status-mark mr-2 mb-0.5 text-[hsl(var(--warning-fill))]" aria-hidden="true"></i>Likely secrets in these sessions</p>
+          <ul class="list-disc pl-5">
             {#each findingLines(findings) as line (line)}<li>{line}</li>{/each}
           </ul>
-          <p class="text-meta text-muted-foreground">Only counts are shown. Anyone who opens the bundle can read them.</p>
-          <Checkbox
-            checked={acknowledged}
-            ariaLabel="Include the likely secrets in the bundle anyway"
-            label="Include them in the bundle anyway"
-            class="w-fit justify-start gap-2"
-            onchange={(on) => (acknowledged = on)}
-          />
+          <p class="text-muted-foreground">Only counts are shown. Anyone who opens the file can read them.</p>
         </div>
       {:else}
-        <p class="text-meta text-muted-foreground">No likely secrets were found. Sessions can still hold other private text.</p>
+        <p class="text-muted-foreground">No likely secrets were found. Sessions can still hold other private text.</p>
       {/if}
-      {#if sessions.exportError}
-        <InlineNotice variant="destructive" message={sessions.exportError} />
-      {/if}
-      <div class="flex justify-end gap-2">
-        {#if sessions.exportStep === 'writing'}
-          <Button variant="ghost" size="sm" onclick={() => void sessions.stop()}>
-            Stop
-          </Button>
-        {/if}
-        <Button id="session-export-cancel" variant="ghost" size="sm" disabled={sessions.exportStep === 'writing'} onclick={() => sessions.closeExport()}>Cancel</Button>
-        <Button
-          size="sm"
-          disabled={sessions.exportStep === 'writing' || (findings.length > 0 && !acknowledged)}
-          title={findings.length > 0 && !acknowledged ? 'Confirm the findings first' : undefined}
-          onclick={() => void sessions.exportBundle(findings.length > 0 && acknowledged)}
-        >
-          <LoadingActionContent busy={sessions.exportStep === 'writing'} busyLabel="Writing…">
-            <span>Choose where to save…</span>
-          </LoadingActionContent>
-        </Button>
-      </div>
-    </Dialog>
+    </ConfirmDialog>
   {/if}
 
   {#if sessions.bundle && (sessions.importStep === 'review' || sessions.importStep === 'importing')}
     {@const bundle = sessions.bundle}
-    <Dialog
-      onCancel={() => sessions.closeImport()}
-      initialFocus="#session-import-cancel"
-      aria-labelledby="session-import-title"
-      aria-describedby="session-import-description"
-      size="lg"
-      class="space-y-4"
+    <ConfirmDialog
+      size="lg" title={`Import ${bundle.name}?`}
+      detail={`Every file matches its checksum. ${bundle.sessions.length} ${bundle.sessions.length === 1 ? 'session goes' : 'sessions go'} into the Claude Code and Codex folders. Files you already have are kept${keptFiles > 0 ? ` (${keptFiles} here)` : ''}.`}
+      confirmLabel="Import" error={sessions.importError}
+      busy={sessions.importStep === 'importing'} busyLabel="Importing…" stopLabel="Stop"
+      onCancel={() => (sessions.importStep === 'importing' ? void sessions.stop() : sessions.closeImport())}
+      onConfirm={() => void sessions.importBundle()}
     >
-      <div>
-        <h3 id="session-import-title" class="text-title">Import {bundle.name}</h3>
-        <p id="session-import-description" class="mt-1 text-meta leading-relaxed text-muted-foreground">
-          Verified: every file matches its checksum. {bundle.sessions.length} {bundle.sessions.length === 1 ? 'session' : 'sessions'} from neati {bundle.neati_version} go into the Claude Code and Codex session folders. Existing files are kept, never replaced{keptFiles > 0 ? ` (${keptFiles} already here)` : ''}.
-        </p>
-      </div>
       {#if missingProjects.length > 0}
         <div class="space-y-2">
           <p class="text-body">Project folders that are not on this Mac</p>
           <p class="text-meta text-muted-foreground">Choose where each project lives now, or import the sessions with the recorded folder.</p>
-          <ul class="rows border-y border-border">
+          <ul class="inset-surface divide-y divide-border rounded-xl">
             {#each missingProjects as project (project.original_cwd)}
               {@const chosen = sessions.remaps[project.original_cwd]}
-              <li class="row">
+              <li class="flex items-center gap-3 px-3.5 py-2.5">
                 <div class="min-w-0 flex-1">
                   <p class="truncate text-meta text-muted-foreground" title={project.original_cwd}>{project.original_cwd}</p>
                   {#if chosen}
@@ -380,41 +339,17 @@
           </ul>
         </div>
       {/if}
-      {#if sessions.importError}
-        <InlineNotice variant="destructive" message={sessions.importError} />
-      {/if}
-      <div class="flex justify-end gap-2">
-        {#if sessions.importStep === 'importing'}
-          <Button variant="ghost" size="sm" onclick={() => void sessions.stop()}>
-            Stop
-          </Button>
-        {/if}
-        <Button id="session-import-cancel" variant="ghost" size="sm" disabled={sessions.importStep === 'importing'} onclick={() => sessions.closeImport()}>Cancel</Button>
-        <Button size="sm" disabled={sessions.importStep === 'importing'} onclick={() => void sessions.importBundle()}>
-          <LoadingActionContent busy={sessions.importStep === 'importing'} busyLabel="Importing…">
-            <span>Import</span>
-          </LoadingActionContent>
-        </Button>
-      </div>
-    </Dialog>
+    </ConfirmDialog>
   {/if}
 
   {#if sessions.deletion}
     {@const asked = sessions.deletion}
-    <Dialog onCancel={() => sessions.closeDelete()} size="md" tone="destructive" initialFocus="#session-delete-cancel" aria-labelledby="session-delete-title" class="space-y-4">
-      <div>
-        <h3 id="session-delete-title" class="text-title">Delete “{sessionLabel(asked.title, asked.session_id)}”?</h3>
-        <p class="mt-1 text-meta text-muted-foreground">
-          {SESSION_TOOL_LABELS[asked.tool]} · {asked.last_activity_at ? formatTimeAgo(asked.last_activity_at) : 'date unknown'} · {asked.files} {asked.files === 1 ? 'file' : 'files'} · <ByteValue bytes={asked.bytes} />
-        </p>
-      </div>
-      <p class="text-body">{deleteConsequence(asked)}</p>
-      <div class="flex justify-end gap-2">
-        <Button id="session-delete-cancel" variant="ghost" size="sm" disabled={sessions.deleting} onclick={() => sessions.closeDelete()}>Cancel</Button>
-        <Button variant="destructive" size="sm" disabled={sessions.deleting} onclick={() => void sessions.confirmDelete()}>
-          <LoadingActionContent busy={sessions.deleting} busyLabel="Deleting…">Delete permanently</LoadingActionContent>
-        </Button>
-      </div>
-    </Dialog>
+    <ConfirmDialog
+      title="Delete this session?" detail={deleteConsequence(asked)}
+      items={[{ id: asked.session_id, name: sessionLabel(asked.title, asked.session_id), detail: `${SESSION_TOOL_LABELS[asked.tool]} · ${asked.last_activity_at ? formatTimeAgo(asked.last_activity_at) : 'Date unknown'} · ${asked.files} ${asked.files === 1 ? 'file' : 'files'}`, size: formatBytes(asked.bytes), logo: SESSION_TOOL_LABELS[asked.tool] }]}
+      itemsLabel="Session this deletes"
+      tone="destructive" confirmLabel="Delete" busy={sessions.deleting} busyLabel="Deleting…"
+      onCancel={() => sessions.closeDelete()} onConfirm={() => void sessions.confirmDelete()}
+    />
   {/if}
 </div>

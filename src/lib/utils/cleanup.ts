@@ -263,10 +263,10 @@ export function emptyCategoryMessage(
   }
   if (category === 'container') return 'Manage containers';
   if (summary.advisory_count === summary.visible_count) return 'Managed elsewhere';
-  if (summary.policy_gated_count > 0) return 'Review scan scope';
+  if (summary.policy_gated_count > 0) return 'Not something neati cleans';
   if (summary.recent_count > 0) return 'Nothing ready yet';
   if (summary.blocked_count > 0) return 'Needs attention';
-  return 'No items eligible';
+  return 'Nothing to clean';
 }
 
 /**

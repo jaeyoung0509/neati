@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import type { LocalModelItem } from '../../lib/models/types';
+  import ConfirmDialog from '../../lib/components/ConfirmDialog.svelte';
   import { localModelsStore } from '../../lib/stores/models.svelte';
   import { platformContextStore } from '../../lib/stores/platformContext.svelte';
   import { formatBytes, formatTimeAgo } from '../../lib/utils/format';
@@ -8,7 +9,6 @@
   import { withMinimumDuration } from '../../lib/utils/async';
   import { tauriShowInFileManager } from '../../lib/utils/tauri';
   import Button from '../../lib/components/Button.svelte';
-  import Dialog from '../../lib/components/Dialog.svelte';
   import LoadingState from '../../lib/components/LoadingState.svelte';
   import SearchField from '../../lib/components/SearchField.svelte';
   import ToolLogo from '../../lib/components/ToolLogo.svelte';
@@ -159,21 +159,11 @@
   {/if}
 
   {#if modelToDelete}
-    <Dialog
-      onCancel={() => { if (!localModelsStore.isDeleting) modelToDelete = null; }} initialFocus="#model-delete-cancel"
-      aria-labelledby="model-delete-title" aria-describedby="model-delete-description"
-      size="sm" class="space-y-4"
-    >
-      <h3 id="model-delete-title" class="text-title">Delete {modelToDelete.name}?</h3>
-      <p id="model-delete-description" class="text-meta text-pretty text-muted-foreground">
-        {formatBytes(modelToDelete.size_bytes)} of model weights are deleted permanently. Using this model again means downloading it again.
-      </p>
-      <div class="flex justify-end gap-2">
-        <Button id="model-delete-cancel" variant="ghost" size="sm" disabled={localModelsStore.isDeleting} onclick={() => (modelToDelete = null)}>Cancel</Button>
-        <Button variant="destructive" size="sm" disabled={localModelsStore.isDeleting} onclick={executeDeleteModel} class="min-w-[95px]">
-          <LoadingActionContent busy={localModelsStore.isDeleting} busyLabel="Deleting…" word="cleaning">Delete model</LoadingActionContent>
-        </Button>
-      </div>
-    </Dialog>
+    <ConfirmDialog
+      title={`Delete ${modelToDelete.name}?`}
+      detail={`This frees ${formatBytes(modelToDelete.size_bytes)}. Deleting is permanent. To use this model again, you download it again.`}
+      tone="destructive" confirmLabel="Delete" busy={localModelsStore.isDeleting} busyLabel="Deleting…"
+      onCancel={() => (modelToDelete = null)} onConfirm={executeDeleteModel}
+    />
   {/if}
 </div>

@@ -14,7 +14,6 @@ import type {
   LocalModelInventory,
   PlatformCapabilities,
   PlatformContext,
-  RemovalPlanPreview,
   RemovalResult,
 } from '../lib/models/types';
 import { isSelectedAppTrashLowerBound } from '../lib/utils/storageManagement';
@@ -378,7 +377,7 @@ describe('Inventory Truthfulness (#196)', () => {
       expect(rendered.body).not.toContain('≥');
     });
 
-    it('renders lower bound prefix ≥ on partial app bundle and related items in detail pane', () => {
+    it('renders lower bound prefix ≥ on partial app bundle and related items in the question', () => {
       const inspection: AppUninstallInspection = {
         inspection_id: 'insp-partial',
         app: partialApp,
@@ -409,16 +408,13 @@ describe('Inventory Truthfulness (#196)', () => {
         },
       });
 
-      // App bundle partial note
-      expect(rendered.body).toContain('≥ 114.4 MB app bundle (partial)');
-      // Ready for review banner has ≥ prefix
-      expect(rendered.body).toContain('≥');
-      expect(rendered.body).toContain(' selected');
+      expect(rendered.body).toContain('This frees at least');
+      expect(rendered.body).toContain('≥ 114.4 MB');
       // Related item has ≥ prefix
       expect(rendered.body).toContain('≥ 14.3 MB');
     });
 
-    it('renders lower bound prefix ≥ in plan preview card when size_is_lower_bound is true', () => {
+    it('renders lower bound prefix ≥ in the uninstall question', () => {
       const inspection: AppUninstallInspection = {
         inspection_id: 'insp-plan',
         app: partialApp,
@@ -427,25 +423,15 @@ describe('Inventory Truthfulness (#196)', () => {
         warnings: [],
       };
 
-      const plan: RemovalPlanPreview = {
-        id: 'plan-123',
-        item_count: 1,
-        logical_size: 100_000_000,
-        allocated_size: 120_000_000,
-        expires_at: Math.floor(Date.now() / 1000) + 300,
-        size_is_lower_bound: true,
-      };
-
       const rendered = render(ApplicationsView, {
         props: {
           initialApps: [partialApp],
           initialInspection: inspection,
-          initialPlan: plan,
         },
       });
 
       expect(rendered.body).toContain('Uninstall Partial App');
-      expect(rendered.body).toContain('App bundle plus reviewed data: 1 item · ≥ 114.4 MB');
+      expect(rendered.body).toContain('This frees at least 114.4 MB.');
     });
 
     it('renders lower bound prefix ≥ in removalResult summary card when size_is_lower_bound is true', () => {
@@ -479,7 +465,7 @@ describe('Inventory Truthfulness (#196)', () => {
           initialInventoryQuality: 'fresh',
         },
       });
-      expect(rendered.body).toContain('No applications found.');
+      expect(rendered.body).toContain('No apps found');
       expect(rendered.body).not.toContain('Some apps weren’t read');
       expect(rendered.body).not.toContain('Couldn’t look for apps');
 
@@ -493,7 +479,7 @@ describe('Inventory Truthfulness (#196)', () => {
         },
       });
       expect(rendered.body).toContain('Some apps weren’t read');
-      expect(rendered.body).toContain('Some application locations were inaccessible.');
+      expect(rendered.body).toContain('Some folders could not be opened.');
 
       // 3. Unavailable empty
       rendered = render(ApplicationsView, {
@@ -504,7 +490,7 @@ describe('Inventory Truthfulness (#196)', () => {
         },
       });
       expect(rendered.body).toContain('Couldn’t look for apps');
-      expect(rendered.body).toContain('Application discovery failed.');
+      expect(rendered.body).toContain('Couldn’t read your apps');
     });
   });
 });

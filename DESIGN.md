@@ -36,7 +36,7 @@ versions. The history is in Git; do not bring parts of it back.
   | Who | Section | Job | At work |
   | --- | --- | --- | --- |
   | Dusty | Caches | Caches, containers, models, temporary folders | Vacuums with both hands on the pipe |
-  | Bricks | Projects | Build output, large files, apps, sending files | Empties crates |
+  | Bricks | Apps & projects | Apps, build output, large files, sending files | Empties crates |
   | Twig | Worktrees | Finished worktrees, sessions, ports | Prunes and walks the line |
   | Tally | Usage | AI usage, this Mac, disks, Keep Awake | Counts |
 
@@ -220,7 +220,7 @@ for each crew member, and Settings at the bottom. The model is `SECTIONS` in
 ```text
 Home
 Dusty     Caches · Containers · Models · Temporary
-Bricks    Projects · Large files · Apps · Send files
+Bricks    Apps · Projects · Large files · Send files
 Twig      Worktrees · Sessions · Ports
 Tally     Usage · This Mac · Disks · Keep awake · Controls
 Settings  Cleanup · Agents · App, as a searchable list beside its page
@@ -255,6 +255,14 @@ line; the friend steps aside in a narrow window.
 - **Dialog**: every modal renders through `Dialog.svelte`: `showModal()`, Escape
   calls `onCancel`, Tab stays inside and focus returns to the trigger. A raw
   `<dialog>` elsewhere fails the design test.
+- **ConfirmDialog** (#603): the one question asked before something happens. A
+  title that is the question, one sentence with the size and what cannot be
+  undone, the things it is about by name and place, and two equal buttons,
+  Cancel first and focused. The crew member who does the work sits on the top
+  edge. Required statements are plain checkboxes above the buttons. The time
+  left shows only in the last minute; after it, the way on is `Look again`.
+  Extra facts go in one closed disclosure. Leave out `onConfirm` to report a
+  result with one button. Never build a second review card or ask twice.
 - **InlineNotice**: `info`, `warning`, `success`, `destructive`. A title that
   says what happened, the reason, and one action. `role="alert"` only for
   `destructive`. Ink on the page with one coloured mark, never a tinted box.
@@ -275,9 +283,8 @@ line; the friend steps aside in a narrow window.
   targets only, and a second press never starts a second request.
 - **Load phases**: `idle`, `loading`, `ready`, `error`. Only `ready` may render an
   empty list as final. A refresh keeps the previous answer.
-- **RemovalPlanCard / RemovalOutcomeCard**: the one-shot removal review and its
-  result, shared by Projects, Large files and Apps. The review owns the countdown,
-  expiry and focus. A result states each kept reason once and never claims a
+- **RemovalOutcomeCard**: the result of a reviewed removal, shared by Projects,
+  Large files and Apps. It states each kept reason once and never claims a
   free-space change.
 - **EmptyState**: separate states for no match, nothing here, a missing
   capability and a failed load.
@@ -313,7 +320,10 @@ The free space as the headline, what the crew found in one line per friend, the
 project folders when there are any, disk / memory / CPU as three gauges, and Keep
 Awake. The action is always `Clean everything` with a review, `Scan` when there
 is no current estimate, or `Open Caches` for a paused scan. Pointing at a line
-wakes its friend. A reading that could not be taken says so.
+wakes its friend. Under the lines, and only when there is something to do: the
+folder neati thinks holds the person's code, with **Add** beside it, while no
+project folder is saved; and the space open apps hold, with the same reviewed way
+to close them as Caches. A place that was never checked never reads as empty. A reading that could not be taken says so.
 
 ### Usage
 
@@ -421,18 +431,27 @@ wakes its friend. A reading that could not be taken says so.
   to ordinary cleanup totals. Keep exact scope and rebuild consequences in
   the evidence disclosure. Follow
   [the framework removal contract](docs/FRAMEWORK_ARTIFACT_CONTRACT.md).
-- `Temporary folders`, a tab of Caches: a size-sorted bounded
-  inventory with nothing selected, exact whole-folder/generated-subtree scopes,
-  timestamps and three use states. `No use detected` never means abandoned.
-  Keep unknown sizes, partial coverage and shared physical storage visible;
-  these bytes stay separate from ready cache totals. One dialog confirms the
-  exact paths and required unknown-use/source-loss acknowledgements. New active
-  use or changed identity blocks the unit. Explain that descriptor staging precedes permanent deletion. Successful
-  deletion cannot be restored from Trash; a failed or partial operation reports
-  the location of remaining entries. Removed bytes do not establish free space.
-- `Large Files`, `Applications`, `Disks`: searchable size-sorted files,
-  installed-app rows with related data, and volume capacity. No invented
-  disk-map engine.
+- `Temporary folders`, a tab of Caches: opening it reads the folders. Three
+  groups, in this order: what can be deleted (largest first, nothing selected),
+  what stays with its one reason, and what neati couldn't read, closed. A
+  session's scratch folder shows its agent's logo and project. Items under 1 MB
+  are one line with their count and size. Each row says when it was last used,
+  whether a program is using it and what it holds; "No program is using it"
+  never means abandoned, and the path and evidence sit in `Where it is`. These
+  bytes stay separate from cache totals. One dialog names the exact paths and
+  asks for the source-loss and unknown-use acknowledgements that apply. The same
+  dialog reports the result and the reason for each folder that stayed, then the
+  list is read again.
+- `Large Files`, `Disks`: searchable size-sorted files and volume capacity. No
+  invented disk-map engine.
+- `Applications` is the first tab of its section and has a row on Home (#604).
+  Each row is the app's own icon, name, when it was last opened, its size and
+  one `Uninstall` button; sort by size, by longest unopened, or by name. macOS
+  keeping no date is said as such and never sorts as unused. `Uninstall` asks
+  once: the app, and each file that goes with it. Data that is certainly the
+  app's is ticked; data that might be, or is shared, is listed unticked with
+  the reason. A running app gets its own `Quit … first?` question, which
+  deletes nothing.
 - Applications keeps possible leftover resources in a closed, read-only
   disclosure. Show observed size, typed ownership uncertainty and Reveal;
   protected or incomplete rows never become removal selections or Cleanup
@@ -508,7 +527,7 @@ changes only after the backend confirms it.
 
 ### Send files
 
-Bricks carries crates, so handing files over is a tab of Projects (#580). The
+Bricks carries crates, so handing files over is a tab of that section (#580). The
 headline says what the page does until files are picked, then how many are ready,
 or how many are shared and for how long. Then one path from top to bottom: the
 picked files, who can download, how long the link lives and how often, and the

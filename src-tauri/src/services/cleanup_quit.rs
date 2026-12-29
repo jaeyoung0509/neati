@@ -13,9 +13,34 @@ use crate::signatures::SignatureRegistry;
 use neati_platform::PlatformEnvironment;
 
 #[derive(Clone)]
-pub(super) struct CleanupQuitDependencies {
+pub(super) struct QuitDependencies {
     pub sampler: Arc<MemorySampler>,
     pub leases: Arc<Mutex<MemoryTerminationStore>>,
+}
+
+impl QuitDependencies {
+    /// One graceful, one-shot lease per group, in the order given.
+    pub fn lease(&self, groups: Vec<(String, Vec<MemoryLeaseMember>)>) -> Vec<String> {
+        // A poisoned disposable authority store is cleared before reuse.
+        let mut store = self.leases.lock().unwrap_or_else(|poisoned| {
+            let mut store = poisoned.into_inner();
+            *store = MemoryTerminationStore::default();
+            self.leases.clear_poison();
+            store
+        });
+        groups
+            .into_iter()
+            .map(|(group, members)| {
+                store.create_lease(CreateMemoryLeaseParams {
+                    group,
+                    members,
+                    can_terminate: true,
+                    force_authorized: false,
+                    now: Instant::now(),
+                })
+            })
+            .collect()
+    }
 }
 
 pub(super) fn matches_owner(guard: &RunningProcessPolicy, member: &MemoryLeaseMember) -> bool {
@@ -35,7 +60,7 @@ impl super::CleanupService {
         sampler: Arc<MemorySampler>,
         leases: Arc<Mutex<MemoryTerminationStore>>,
     ) -> Self {
-        self.quit_dependencies = Some(CleanupQuitDependencies { sampler, leases });
+        self.quit_dependencies = Some(QuitDependencies { sampler, leases });
         self
     }
 
@@ -106,28 +131,18 @@ impl super::CleanupService {
                             .into(),
                     );
                 }
-                // A poisoned disposable authority store is cleared before reuse.
-                let mut store = dependencies.leases.lock().unwrap_or_else(|poisoned| {
-                    let mut store = poisoned.into_inner();
-                    *store = MemoryTerminationStore::default();
-                    dependencies.leases.clear_poison();
-                    store
-                });
-                let apps = apps
+                let (groups, item_ids): (Vec<_>, Vec<_>) = apps
                     .into_iter()
-                    .map(|(name, (members, item_ids))| {
-                        let lease_id = store.create_lease(CreateMemoryLeaseParams {
-                            group: name.clone(),
-                            members,
-                            can_terminate: true,
-                            force_authorized: false,
-                            now: Instant::now(),
-                        });
-                        CleanupQuitApp {
-                            name,
-                            lease_id,
-                            item_ids,
-                        }
+                    .map(|(name, (members, item_ids))| ((name.clone(), members), (name, item_ids)))
+                    .unzip();
+                let apps = dependencies
+                    .lease(groups)
+                    .into_iter()
+                    .zip(item_ids)
+                    .map(|(lease_id, (name, item_ids))| CleanupQuitApp {
+                        name,
+                        lease_id,
+                        item_ids,
                     })
                     .collect();
                 Ok(CleanupQuitPreview {

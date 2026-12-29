@@ -1,6 +1,6 @@
 <script lang="ts">
-  import Dialog from '../Dialog.svelte';
   import type { ProcessMemory } from '../../models/types';
+  import ConfirmDialog from '../ConfirmDialog.svelte';
   import { memoryStore } from '../../stores/memory.svelte';
   import { platformCapabilitiesStore } from '../../stores/platformCapabilities.svelte';
   import { formatBytes, formatTimeAgo } from '../../utils/format';
@@ -202,32 +202,19 @@
 
   <!-- Quit Process Group Modal -->
   {#if pendingProcess}
-    <Dialog onCancel={() => { pendingProcess = null; forceAuthorized = false; }} returnFocusTarget={() => returnFocus} size="md" class="space-y-4" aria-labelledby="terminate-title">
-          <div>
-            <h3 id="terminate-title" class="text-title">Quit {pendingProcess.name}?</h3>
-            <p class="mt-1 text-meta leading-relaxed text-muted-foreground">
-              This group contains {pendingProcess.process_count} processes using approximately {formatBytes(pendingProcess.memory_bytes)}. Unsaved work, active downloads, or running tasks may be lost.
-            </p>
-          </div>
-
-        <div class="inset-surface px-3 py-2.5 text-meta leading-relaxed text-muted-foreground">
-          {#if isWindows}
-            Windows does not provide a safe generic graceful action for this process group. Force Quit stops every verified process immediately.
-          {:else if forceAuthorized}
-            The normal quit request did not stop every process. Force Quit immediately stops only the members that still match the verified snapshot.
-          {:else}
-            Try normal Quit first. Force Quit becomes available only if the verified processes do not respond.
-          {/if}
-        </div>
-
-        <div class="flex justify-end gap-2 pt-1">
-          <Button variant="ghost" size="sm" onclick={() => { pendingProcess = null; forceAuthorized = false; }}>Cancel</Button>
-          {#if !forceAuthorized}
-            <Button size="sm" onclick={() => terminatePending('graceful')}>Quit</Button>
-          {:else}
-            <Button variant="destructive" size="sm" onclick={() => terminatePending('force')}>Force quit</Button>
-          {/if}
-        </div>
-    </Dialog>
+    <ConfirmDialog
+      title={`${forceAuthorized ? 'Force quit' : 'Quit'} ${pendingProcess.name}?`}
+      detail={isWindows
+        ? 'Windows has no gentle way to end these processes. Forcing them stops everything at once, and unsaved work is lost.'
+        : forceAuthorized
+          ? 'It was asked to quit and is still running. Forcing it stops it at once, and unsaved work is lost.'
+          : 'It is asked to quit. Save your work first: open downloads and running tasks stop.'}
+      items={[{ id: 'process', name: pendingProcess.name, detail: `${pendingProcess.process_count} ${pendingProcess.process_count === 1 ? 'process' : 'processes'}`, size: formatBytes(pendingProcess.memory_bytes), logo: pendingProcess.name }]}
+      itemsLabel="What this quits"
+      tone={forceAuthorized ? 'destructive' : 'default'} confirmLabel={forceAuthorized ? 'Force quit' : 'Quit'}
+      returnFocusTarget={() => returnFocus}
+      onCancel={() => { pendingProcess = null; forceAuthorized = false; }}
+      onConfirm={() => terminatePending(forceAuthorized ? 'force' : 'graceful')}
+    />
   {/if}
 </div>

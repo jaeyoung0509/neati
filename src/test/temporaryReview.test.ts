@@ -3,6 +3,7 @@ import { render } from 'svelte/server';
 import TemporaryStorageView from '../routes/dashboard/TemporaryStorageView.svelte';
 import { TemporaryReviewStore } from '../lib/stores/temporaryReview.svelte';
 import { createTemporaryStorageMock, temporaryStorageFixture } from '../lib/api/mocks/temporaryStorage';
+import { groupTemporaryItems, temporaryFacts } from '../lib/utils/temporaryFolders';
 import nativeContract from '../lib/bindings/temporary-storage.golden.json';
 
 const consent = { confirmed: true, accept_unknown_usage: true, accept_source_loss: true };
@@ -30,13 +31,13 @@ describe('dedicated temporary review', () => {
 
   it('rejects active, forged, overlapping and generated-unknown scopes before consent', async () => {
     const mock = createTemporaryStorageMock(); const inventory = await mock.scan(() => {});
-    await expect(mock.prepare(inventory.scan_id, ['browser-whole'])).rejects.toThrow('Active use');
-    await expect(mock.prepare(inventory.scan_id, ['detached-whole', 'forged'])).rejects.toThrow('selection changed');
-    await expect(mock.prepare(inventory.scan_id, ['worktree-whole', 'worktree-target'])).rejects.toThrow('one scope');
+    await expect(mock.prepare(inventory.scan_id, ['browser-whole'])).rejects.toThrow('using this');
+    await expect(mock.prepare(inventory.scan_id, ['detached-whole', 'forged'])).rejects.toThrow('list changed');
+    await expect(mock.prepare(inventory.scan_id, ['worktree-whole', 'worktree-target'])).rejects.toThrow('only its build output');
     const unknownGenerated = structuredClone(temporaryStorageFixture);
     unknownGenerated.items.find(item => item.id === 'worktree')!.usage.state = 'unable_to_determine';
     const unknown = createTemporaryStorageMock(unknownGenerated); const scan = await unknown.scan(() => {});
-    await expect(unknown.prepare(scan.scan_id, ['worktree-target'])).rejects.toThrow('complete use observations');
+    await expect(unknown.prepare(scan.scan_id, ['worktree-target'])).rejects.toThrow('could not tell');
   });
 
   it('consumes exact consent once and reports preview moves without freeing bytes', async () => {
@@ -50,6 +51,15 @@ describe('dedicated temporary review', () => {
     expect(result.removed_count).toBe(1); expect(result.items[0].message).toContain('No files were changed');
   });
 
+  it('separates what can go, what stays for a reason and what could not be read', () => {
+    const { deletable, staying, unread } = groupTemporaryItems(temporaryStorageFixture.items);
+    expect(deletable.map((item) => item.id)).toEqual(['session', 'detached-target', 'worktree']);
+    expect(staying.map((item) => item.id)).toEqual(['browser']);
+    expect(unread.map((item) => item.id)).toEqual(['unclassified']);
+    expect(temporaryFacts(deletable[0])).toMatch(/^Claude Code · .* · No program is using it · Has build output$/);
+    expect(temporaryFacts(deletable[2])).toContain('Has build output, source code, and Git data');
+  });
+
   it('expires and cancels drafts and preserves cancelled scan qualification', async () => {
     vi.useFakeTimers(); vi.setSystemTime(new Date('2026-10-01T00:00:00Z'));
     const mock = createTemporaryStorageMock(); const scan = await mock.scan(() => {});
@@ -60,11 +70,11 @@ describe('dedicated temporary review', () => {
     vi.advanceTimersByTime(301_000);
     await expect(mock.execute(stale.id, consent)).rejects.toThrow('expired');
     vi.advanceTimersByTime(600_000);
-    await expect(mock.prepare(scan.scan_id, ['detached-whole'])).rejects.toThrow('inventory expired');
+    await expect(mock.prepare(scan.scan_id, ['detached-whole'])).rejects.toThrow('out of date');
     const cancelled = createTemporaryStorageMock();
     const partial = await cancelled.scan(event => { if (event.type === 'started') void cancelled.cancelScan(event.scan_id); });
     expect(partial).toMatchObject({ partial: true, cancelled: true, observed_allocated_bytes: 0 });
-    await expect(cancelled.prepare(partial.scan_id, ['detached-whole'])).rejects.toThrow('inventory expired');
+    await expect(cancelled.prepare(partial.scan_id, ['detached-whole'])).rejects.toThrow('out of date');
   });
 
   it('chooses one exact scope per folder and explains uncertainty without implied eligibility', () => {
@@ -73,9 +83,9 @@ describe('dedicated temporary review', () => {
     store.choose('worktree', 'worktree-whole', true); store.choose('worktree', 'worktree-target', true);
     expect(store.selectedIds).toEqual(['worktree-target']);
     const rendered = render(TemporaryStorageView, { props: { initialResult: temporaryStorageFixture } }).body;
-    expect(rendered).toContain('Unable to determine use'); expect(rendered).toContain('No use detected'); expect(rendered).toContain('In use');
-    expect(rendered).toContain('Not estimated'); expect(rendered).toContain('Partial inventory');
-    expect(rendered).toContain('Not part of what Clean removes'); expect(rendered).toContain('does not prove');
+    expect(rendered).toContain('Might be in use'); expect(rendered).toContain('No program is using it'); expect(rendered).toContain('A program is using this');
+    expect(rendered).toContain('3,172 smaller files and folders'); expect(rendered).toContain('neati couldn’t read');
+    expect(rendered).toContain('Clean never takes these'); expect(rendered).toContain('not proof that nobody needs');
     expect(rendered).not.toMatch(/<input[^>]*\schecked/);
   });
 });

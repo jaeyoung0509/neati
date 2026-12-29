@@ -32,16 +32,16 @@ describe('load phases', () => {
 
   it('shows Apps as loading until capabilities and the inventory answer', async () => {
     const pending = render(ApplicationsView).body;
-    expect(pending).toContain('Loading applications…');
-    expect(pending).not.toContain('No applications found.');
+    expect(pending).toContain('Reading your apps…');
+    expect(pending).not.toContain('No apps found');
 
     platformCapabilitiesStore.capabilities = await mockApi.getPlatformCapabilities();
     const reading = render(ApplicationsView).body;
-    expect(reading).toContain('Loading applications…');
+    expect(reading).toContain('Reading your apps…');
 
     const answered = render(ApplicationsView, { props: { initialApps: [] } }).body;
-    expect(answered).toContain('No applications found.');
-    expect(answered).not.toContain('Loading applications…');
+    expect(answered).toContain('No apps found');
+    expect(answered).not.toContain('Reading your apps…');
   });
 
   it('does not wait for an inventory the platform cannot read', async () => {
@@ -50,8 +50,8 @@ describe('load phases', () => {
       installed_apps: { status: 'unavailable', reason: 'Inventory is not supported here.' },
     };
     const body = render(ApplicationsView).body;
-    expect(body).not.toContain('Loading applications…');
-    expect(body).not.toContain('No applications found.');
+    expect(body).not.toContain('Reading your apps…');
+    expect(body).not.toContain('No apps found');
     expect(body).toContain('Inventory is not supported here.');
   });
 

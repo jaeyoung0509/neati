@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
   import { FilePlus2 } from '@lucide/svelte';
+  import ConfirmDialog from '../../lib/components/ConfirmDialog.svelte';
   import { fileShareStore as share } from '../../lib/stores/fileShare.svelte';
   import {
     CLOUDFLARED_DOWNLOADS,
@@ -23,8 +24,6 @@
   import Badge from '../../lib/components/Badge.svelte';
   import Button from '../../lib/components/Button.svelte';
   import ByteValue from '../../lib/components/ByteValue.svelte';
-  import Checkbox from '../../lib/components/Checkbox.svelte';
-  import Dialog from '../../lib/components/Dialog.svelte';
   import FloatBar from '../../lib/components/FloatBar.svelte';
   import InlineNotice from '../../lib/components/InlineNotice.svelte';
   import LoadingActionContent from '../../lib/components/LoadingActionContent.svelte';
@@ -37,7 +36,6 @@
    * and a link that ends by itself. The view holds ids only; files come from
    * the system dialog the backend opens.
    */
-  let acknowledged = $state(false);
   let copyError = $state<string | null>(null);
   const copied = new TimedValue<'link' | 'install'>(2000);
 
@@ -81,7 +79,6 @@
   let selectedBytes = $derived(selection?.files.reduce((sum, file) => sum + file.size_bytes, 0) ?? 0);
 
   function review() {
-    acknowledged = false;
     void share.review();
   }
 
@@ -300,29 +297,16 @@
   {#if confirmation && share.step === 'review'}
     {@const isPublic = confirmation.terms.reach === 'public'}
     {@const note = partlyCheckedNote(confirmation.files)}
-    <Dialog
-      onCancel={() => share.cancelReview()}
-      initialFocus="#share-cancel"
-      aria-labelledby="share-confirm-title"
-      aria-describedby="share-confirm-description"
-      size="lg"
-      class="space-y-4"
+    <ConfirmDialog
+      size="lg" title={isPublic ? 'Share these files on the internet?' : 'Share these files on this network?'}
+      detail={`Anyone ${isPublic ? '' : 'on this network '}with the link can download them${isPublic ? ', from anywhere' : ''}. The link ends after ${lifetimeLabel(confirmation.terms.lifetime_minutes)}, or when you stop it or quit neati. Up to ${downloadsLabel(confirmation.terms.max_downloads)}.`}
+      items={confirmation.files.map((file, index) => ({ id: `${index}`, name: file.name, detail: file.warning ? warningLabel(file.warning) : undefined, size: formatBytes(file.size_bytes) }))}
+      itemsLabel="Files that will be shared"
+      consents={confirmation.needs_secret_consent ? [{ id: 'secrets', label: 'Share them even if they hold keys or passwords' }] : []}
+      confirmLabel={isPublic ? 'Share on the internet' : 'Share on this network'} error={share.error}
+      onCancel={() => share.cancelReview()} onConfirm={() => void share.start(confirmation.needs_secret_consent)}
     >
-      <div>
-        <h3 id="share-confirm-title" class="text-title">
-          {isPublic ? 'Share these files on the internet?' : 'Share these files on this network?'}
-        </h3>
-        <p id="share-confirm-description" class="mt-1 text-meta text-muted-foreground">
-          {isPublic
-            ? 'Anyone with the link can download these files, from anywhere.'
-            : 'Anyone on this network with the link can download these files.'}
-          The link ends after {lifetimeLabel(confirmation.terms.lifetime_minutes)}, or when you stop it or quit neati. Up to {downloadsLabel(confirmation.terms.max_downloads)}.
-        </p>
-      </div>
-      <div class="max-h-56 overflow-y-auto">
-        {@render fileList(confirmation.files, 'Files that will be shared')}
-      </div>
-      <p class="text-meta text-muted-foreground">
+      <p class="text-muted-foreground">
         {#if isPublic}
           Files pass through Cloudflare, which could read them, so send nothing confidential. Its free test tunnel can stop at any time and is not meant for large or video files.
         {:else}
@@ -330,30 +314,6 @@
         {/if}
         {note ?? ''}
       </p>
-      {#if confirmation.needs_secret_consent}
-        <div class="inset-surface space-y-2 p-3.5" role="alert">
-          <p><i class="status-mark mr-2 mb-0.5 text-[hsl(var(--warning-fill))]" aria-hidden="true"></i>Some of these files may hold keys or passwords</p>
-          <Checkbox
-            checked={acknowledged}
-            ariaLabel="Share the files that may hold secrets anyway"
-            label="Share them anyway"
-            class="w-fit justify-start gap-2"
-            onchange={(on) => (acknowledged = on)}
-          />
-        </div>
-      {/if}
-      {#if share.error}
-        <InlineNotice plain variant="destructive" message={share.error} />
-      {/if}
-      <div class="flex justify-end gap-2">
-        <Button id="share-cancel" variant="ghost" size="md" onclick={() => share.cancelReview()}>Cancel</Button>
-        <Button
-          size="md"
-          disabled={confirmation.needs_secret_consent && !acknowledged}
-          title={confirmation.needs_secret_consent && !acknowledged ? 'Confirm the warning first' : undefined}
-          onclick={() => void share.start(acknowledged)}
-        >{isPublic ? 'Share on the internet' : 'Share on this network'}</Button>
-      </div>
-    </Dialog>
+    </ConfirmDialog>
   {/if}
 </div>

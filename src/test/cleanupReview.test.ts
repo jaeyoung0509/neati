@@ -36,15 +36,14 @@ describe('cleanup review presentation', () => {
     expect(summarizeCleanupReview(plan.targets).groups.every(group => group.label === 'Other selected items')).toBe(true);
     expect(JSON.stringify(plan)).toBe(original);
   });
-  it('puts exact names and paths in closed disclosures, with clear impact and size copy', () => {
+  it('names every item and its place, and keeps what happens afterwards closed', () => {
     const { body } = render(CleanupReviewDialog, { props: { plan, items, onCancel() {}, onConfirm() {} } });
-    expect(body).toContain('Example tool');
+    for (const target of plan.targets) { expect(body).toContain(target.name); expect(body).toContain(target.path); }
     expect(body).toContain('Packages may download again.');
     expect(body).toContain('still use disk space');
-    expect(body).toContain('1 action has no size estimate');
+    expect(body).toContain('1 item has no size yet');
     expect(body).not.toContain('Varies');
     expect(body).not.toMatch(/<details[^>]*\bopen/);
-    expect(body).toMatch(/<details[\s\S]*\/private\/one[\s\S]*<\/details>/);
-    expect(body).toContain('<footer');
+    expect(body).toMatch(/<details[\s\S]*Packages may download again\.[\s\S]*<\/details>/);
   });
 });

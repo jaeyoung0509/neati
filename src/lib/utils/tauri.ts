@@ -66,6 +66,7 @@ import type {
   MemoryTerminationMode,
   MemoryTerminationResult,
   PlanPreview,
+  AppQuitPreview,
   CleanupQuitPreview,
   PlatformCapabilities,
   PlatformContext,
@@ -629,6 +630,16 @@ export function tauriGetInstalledApps(): Promise<InstalledAppInventory> {
 
 export function tauriGetAppLeftovers(): Promise<AppLeftoverInventory> {
   return storageApi.getAppLeftovers();
+}
+
+/** The app's own icon as a data URL, or `null` when it ships none. */
+export function tauriGetAppIcon(appId: string): Promise<string | null> {
+  return storageApi.getAppIcon(appId);
+}
+
+/** Leases that ask one running app to quit. */
+export function tauriPreviewAppQuit(appId: string): Promise<AppQuitPreview> {
+  return storageApi.previewAppQuit(appId);
 }
 
 export function tauriInspectAppUninstall(appId: string): Promise<AppUninstallInspection> {

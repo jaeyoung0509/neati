@@ -18,8 +18,11 @@
     size?: 'sm' | 'md' | 'lg' | 'xl';
     /** `compact` is for the Quick Panel, whose window is narrower. */
     density?: 'default' | 'compact';
-    /** `flex` hands scrolling to the content so a header and footer can stay fixed. */
-    layout?: 'scroll' | 'flex';
+    /**
+     * `flex` hands scrolling to the content so a header and footer can stay
+     * fixed. `sheet` does too, and leaves room above for whoever sits on the edge.
+     */
+    layout?: 'scroll' | 'flex' | 'sheet';
     tone?: 'default' | 'destructive';
     class?: string;
     children: Snippet;
@@ -44,7 +47,11 @@
     default: 'w-[calc(100%-2rem)] max-h-[calc(100%-2rem)] p-5',
     compact: 'w-[calc(100%-1.5rem)] max-h-[calc(100%-1.5rem)] p-4',
   };
-  const layouts = { scroll: 'overflow-y-auto scroll-stable', flex: 'overflow-hidden p-0 open:flex open:flex-col' };
+  const layouts = {
+    scroll: 'overflow-y-auto scroll-stable',
+    flex: 'overflow-hidden p-0 open:flex open:flex-col',
+    sheet: 'overflow-visible p-0 max-h-[calc(100%-8rem)] translate-y-6 open:flex open:flex-col',
+  };
   const tones = { default: '', destructive: 'border border-destructive/40' };
 </script>
 

@@ -1,13 +1,12 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import type { AgentLeftover } from '../models/types';
+  import ConfirmDialog from './ConfirmDialog.svelte';
   import { agentLeftoversStore as leftovers } from '../stores/agentLeftovers.svelte';
   import { LEFTOVER_HOLD_LABELS, leftoverName, stopSummary } from '../utils/agentAftermath';
   import { formatBytes, formatProcessAge } from '../utils/format';
   import Button from './Button.svelte';
-  import Dialog from './Dialog.svelte';
   import InlineNotice from './InlineNotice.svelte';
-  import LoadingActionContent from './LoadingActionContent.svelte';
   import ToolLogo from './ToolLogo.svelte';
 
   /** Processes that agent sessions started and left running after they ended (#593). */
@@ -58,19 +57,12 @@
 
 {#if leftovers.asked}
   {@const asked = leftovers.asked}
-  <Dialog onCancel={() => leftovers.cancel()} size="md" initialFocus="#leftovers-cancel" aria-labelledby="leftovers-ask" class="space-y-4">
-    <div>
-      <h2 id="leftovers-ask" class="text-title">{asked.length === 1 ? `Stop ${leftoverName(asked[0])}?` : `Stop ${asked.length} processes?`}</h2>
-      <p class="mt-1 text-meta text-muted-foreground">{asked.length === 1 ? 'It is' : 'Each is'} asked to exit, never forced. {formatBytes(askedBytes)} of memory is in use.</p>
-    </div>
-    <ul class="rows max-h-64 overflow-auto border-y border-border">
-      {#each asked as item (item.pid)}<li class="row">{@render facts(item)}</li>{/each}
-    </ul>
-    <div class="flex justify-end gap-2">
-      <Button id="leftovers-cancel" variant="ghost" size="sm" disabled={leftovers.stopping} onclick={() => leftovers.cancel()}>Cancel</Button>
-      <Button size="sm" disabled={leftovers.stopping} onclick={() => void leftovers.stop()}>
-        <LoadingActionContent busy={leftovers.stopping} busyLabel="Stopping…">{asked.length === 1 ? 'Stop' : `Stop ${asked.length}`}</LoadingActionContent>
-      </Button>
-    </div>
-  </Dialog>
+  <ConfirmDialog
+    title={asked.length === 1 ? `Stop ${leftoverName(asked[0])}?` : `Stop ${asked.length} processes?`}
+    detail={`This gives back ${formatBytes(askedBytes)} of memory. ${asked.length === 1 ? 'It is' : 'Each is'} asked to exit, never forced.`}
+    items={asked.map((item) => ({ id: `${item.pid}`, name: leftoverName(item), detail: `${item.folder ? `${item.folder} · ` : ''}${formatProcessAge(item.started_at)}`, size: formatBytes(item.memory_bytes), logo: item.name }))}
+    itemsLabel="Processes this stops"
+    confirmLabel="Stop" busy={leftovers.stopping} busyLabel="Stopping…"
+    onCancel={() => leftovers.cancel()} onConfirm={() => void leftovers.stop()}
+  />
 {/if}

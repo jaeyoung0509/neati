@@ -4,6 +4,9 @@ import { tauriCheckForUpdate, tauriInstallUpdate } from '../utils/tauri';
 
 export type UpdatePhase = 'idle' | 'checking' | 'installing';
 
+/** Older than this, a found update is checked again before it is installed: the backend forgets it after 30 minutes. */
+const RECHECK_AFTER_MS = 25 * 60_000;
+
 /**
  * Update state for the main window. Every check is started by the person or by
  * their opt-in launch check; nothing here runs on a timer. The backend owns
@@ -17,6 +20,7 @@ export class UpdateStore {
   result = $state<UpdateCheck | null>(null);
   error = $state('');
   private launchCheckStarted = false;
+  private checkedAt: number | null = null;
 
   constructor(
     private readonly check = tauriCheckForUpdate,
@@ -33,6 +37,7 @@ export class UpdateStore {
     this.error = '';
     try {
       this.result = await this.check();
+      this.checkedAt = Date.now();
     } catch (cause) {
       this.result = { status: 'failed', message: describeError(cause) };
     } finally {
@@ -47,10 +52,18 @@ export class UpdateStore {
     await this.checkNow();
   }
 
-  /** On success the app restarts, so only failure returns here. */
+  /**
+   * On success the app restarts, so only failure returns here. The sidebar can
+   * show a found update for hours (#598), so an old one is checked again; if a
+   * newer release appeared meanwhile, the person decides about that one.
+   */
   async installAvailable(): Promise<void> {
     const update = this.available;
     if (!update || this.phase !== 'idle') return;
+    if (this.checkedAt !== null && Date.now() - this.checkedAt > RECHECK_AFTER_MS) {
+      await this.checkNow();
+      if (this.available?.version !== update.version) return;
+    }
     this.enter('installing');
     this.error = '';
     try {

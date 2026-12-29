@@ -8,8 +8,9 @@ runtime, and no value from the Mac is ever rendered as artwork.
 | --- | --- | --- |
 | [simple-icons](https://github.com/simple-icons/simple-icons) | 16.42.0 | CC0-1.0 |
 | [@lobehub/icons-static-svg](https://github.com/lobehub/lobe-icons) | 1.107.0 | MIT |
+| [devicon](https://github.com/devicons/devicon) (Visual Studio Code) | 2.17.0 | MIT |
 
-The notice of the second package:
+The MIT notice, which also covers devicon (Copyright (c) 2015 konpa):
 
 ```text
 MIT License

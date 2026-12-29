@@ -205,7 +205,9 @@ export const commands = {
  *  The Performance page's other local details. They are routes rather than
  *  tabs because a summary click must land on the exact destination.
  */
-"cpu" | "battery" | "docker" | "models" | "projects" | "development_servers" | "usage" | "ai_control" | "awake" | "developer_artifacts" | "large_files" | "applications" | "settings" | null) => typedError<null, string>(__TAURI_INVOKE("open_dashboard_window", { route })),
+"cpu" | "battery" | "docker" | "models" | "projects" | "development_servers" | "usage" | "ai_control" | "awake" | "developer_artifacts" | "large_files" | "applications" | "settings" |
+/**  Settings, on the Updates page, with a check started (#598). */
+"updates" | null) => typedError<null, string>(__TAURI_INVOKE("open_dashboard_window", { route })),
 	/**
 	 *  The destination the dashboard must open on, consumed exactly once.
 	 *
@@ -222,7 +224,9 @@ export const commands = {
  *  The Performance page's other local details. They are routes rather than
  *  tabs because a summary click must land on the exact destination.
  */
-"cpu" | "battery" | "docker" | "models" | "projects" | "development_servers" | "usage" | "ai_control" | "awake" | "developer_artifacts" | "large_files" | "applications" | "settings" | null>("take_pending_navigation"),
+"cpu" | "battery" | "docker" | "models" | "projects" | "development_servers" | "usage" | "ai_control" | "awake" | "developer_artifacts" | "large_files" | "applications" | "settings" |
+/**  Settings, on the Updates page, with a check started (#598). */
+"updates" | null>("take_pending_navigation"),
 	/**
 	 *  Reads the signed release manifest. Started by the person, or once at launch
 	 *  when they opted in; never on a timer.
@@ -297,6 +301,8 @@ export const commands = {
 	forgetMissingWorktrees: (scanId: string) => typedError<WorktreeForgetResult, string>(__TAURI_INVOKE("forget_missing_worktrees", { scanId })),
 	getInstalledApps: () => typedError<InstalledAppInventory_Serialize, string>(__TAURI_INVOKE("get_installed_apps")),
 	getAppLeftovers: () => typedError<AppLeftoverInventory_Serialize, string>(__TAURI_INVOKE("get_app_leftovers")),
+	getAppIcon: (appId: string) => typedError<string | null, string>(__TAURI_INVOKE("get_app_icon", { appId })),
+	previewAppQuit: (appId: string) => typedError<AppQuitPreview, string>(__TAURI_INVOKE("preview_app_quit", { appId })),
 	inspectAppUninstall: (appId: string) => typedError<AppUninstallInspection_Serialize, string>(__TAURI_INVOKE("inspect_app_uninstall", { appId })),
 	prepareAppUninstall: (inspectionId: string, selectedRelatedIds: string[]) => typedError<RemovalPlanPreview_Serialize, string>(__TAURI_INVOKE("prepare_app_uninstall", { inspectionId, selectedRelatedIds })),
 	executeRemovalPlan: (planId: string) => typedError<RemovalResult_Serialize, string>(__TAURI_INVOKE("execute_removal_plan", { planId })),
@@ -1009,6 +1015,12 @@ export type AppLeftoverItem_Serialize = {
 	allocated_size: number,
 	quality: ObservationQuality,
 	incomplete_reason: string | null,
+};
+
+/**  The leases that ask one listed app to quit, the app itself first. */
+export type AppQuitPreview = {
+	name: string,
+	lease_ids: string[],
 };
 
 /**  How strongly a path is tied to the application being uninstalled. */
@@ -2188,7 +2200,9 @@ export type DashboardRoute_Deserialize = "overview" | "disk" | "storage" |
  *  The Performance page's other local details. They are routes rather than
  *  tabs because a summary click must land on the exact destination.
  */
-"cpu" | "battery" | "docker" | "models" | "projects" | "development_servers" | "usage" | "ai_control" | "awake" | "developer_artifacts" | "large_files" | "applications" | "settings";
+"cpu" | "battery" | "docker" | "models" | "projects" | "development_servers" | "usage" | "ai_control" | "awake" | "developer_artifacts" | "large_files" | "applications" | "settings" |
+/**  Settings, on the Updates page, with a check started (#598). */
+"updates";
 
 export type DashboardRoute_Serialize = "overview" | "disk" | "storage" |
 /**
@@ -2200,7 +2214,9 @@ export type DashboardRoute_Serialize = "overview" | "disk" | "storage" |
  *  The Performance page's other local details. They are routes rather than
  *  tabs because a summary click must land on the exact destination.
  */
-"cpu" | "battery" | "docker" | "models" | "projects" | "development_servers" | "usage" | "ai_control" | "awake" | "developer_artifacts" | "large_files" | "applications" | "settings";
+"cpu" | "battery" | "docker" | "models" | "projects" | "development_servers" | "usage" | "ai_control" | "awake" | "developer_artifacts" | "large_files" | "applications" | "settings" |
+/**  Settings, on the Updates page, with a check started (#598). */
+"updates";
 
 export type DashboardTab = DashboardTab_Serialize | DashboardTab_Deserialize;
 
@@ -2920,6 +2936,8 @@ export type InstalledApp_Deserialize = {
 	logical_size: number,
 	allocated_size: number,
 	modified_at: number | null,
+	/**  When the person last opened it, as the system recorded it. */
+	last_opened_at?: number | null,
 	install_source: AppInstallSource,
 	is_running: boolean,
 	is_system_protected: boolean,
@@ -2939,6 +2957,8 @@ export type InstalledApp_Serialize = {
 	logical_size: number,
 	allocated_size: number,
 	modified_at: number | null,
+	/**  When the person last opened it, as the system recorded it. */
+	last_opened_at: number | null,
 	install_source: AppInstallSource,
 	is_running: boolean,
 	is_system_protected: boolean,
@@ -5329,6 +5349,9 @@ export type TemporaryStorageInventory_Deserialize = {
 	expires_at: number,
 	observed_allocated_bytes: number,
 	unknown_estimates: number,
+	/**  Units too small to list one by one. Their bytes are in the total. */
+	small_items: number,
+	small_bytes: number,
 	partial: boolean,
 	physical_overlap: boolean,
 	cancelled: boolean,
@@ -5345,6 +5368,9 @@ export type TemporaryStorageInventory_Serialize = {
 	expires_at: number,
 	observed_allocated_bytes: number,
 	unknown_estimates: number,
+	/**  Units too small to list one by one. Their bytes are in the total. */
+	small_items: number,
+	small_bytes: number,
 	partial: boolean,
 	physical_overlap: boolean,
 	cancelled: boolean,
@@ -5358,6 +5384,8 @@ export type TemporaryStorageItem = TemporaryStorageItem_Serialize | TemporarySto
 export type TemporaryStorageItem_Deserialize = {
 	id: string,
 	name: string,
+	/**  The coding agent whose session left this folder (#599). */
+	agent: string | null,
 	path: string,
 	logical_bytes: number | null,
 	allocated_bytes: number | null,
@@ -5373,6 +5401,8 @@ export type TemporaryStorageItem_Deserialize = {
 export type TemporaryStorageItem_Serialize = {
 	id: string,
 	name: string,
+	/**  The coding agent whose session left this folder (#599). */
+	agent: string | null,
 	path: string,
 	logical_bytes: number | null,
 	allocated_bytes: number | null,

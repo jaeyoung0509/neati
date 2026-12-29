@@ -38,6 +38,29 @@ describe('UpdateStore', () => {
     expect(install).toHaveBeenCalledWith('0.3.111');
   });
 
+  it('checks a long-shown update again and never installs a different one unasked', async () => {
+    vi.useFakeTimers();
+    try {
+      const install = vi.fn(async () => {});
+      let found: UpdateCheck = available;
+      const check = vi.fn(async () => found);
+      const store = new UpdateStore(check, install);
+      await store.checkNow();
+      vi.advanceTimersByTime(26 * 60_000);
+      await store.installAvailable();
+      expect(check).toHaveBeenCalledTimes(2);
+      expect(install).toHaveBeenCalledWith('0.3.111');
+
+      found = { ...available, version: '0.3.112' };
+      vi.advanceTimersByTime(26 * 60_000);
+      await store.installAvailable();
+      expect(install).toHaveBeenCalledOnce();
+      expect(store.available?.version).toBe('0.3.112');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('keeps a failed install visible and returns to idle', async () => {
     const store = new UpdateStore(async () => available, async () => { throw new Error('signature mismatch'); });
     await store.checkNow();

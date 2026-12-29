@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { RotateCw } from '@lucide/svelte';
   import type { WorktreeItem } from '../../lib/models/types';
+  import ConfirmDialog from '../../lib/components/ConfirmDialog.svelte';
   import { projectCleanupStore } from '../../lib/stores/projectCleanup.svelte';
   import { settingsPageStore } from '../../lib/stores/settingsPage.svelte';
   import { worktreeStore as defaultStore, type WorktreeStore } from '../../lib/stores/worktrees.svelte';
@@ -13,13 +14,13 @@
   import Button from '../../lib/components/Button.svelte';
   import Checkbox from '../../lib/components/Checkbox.svelte';
   import CrewHead from '../../lib/components/CrewHead.svelte';
-  import Dialog from '../../lib/components/Dialog.svelte';
   import ElapsedTime from '../../lib/components/ElapsedTime.svelte';
   import FloatBar from '../../lib/components/FloatBar.svelte';
   import InlineNotice from '../../lib/components/InlineNotice.svelte';
   import LoadingActionContent from '../../lib/components/LoadingActionContent.svelte';
   import TaskFinishDialog from '../../lib/components/TaskFinishDialog.svelte';
   import ToolLogo from '../../lib/components/ToolLogo.svelte';
+  import ProjectFolderOffer from '../../lib/components/projects/ProjectFolderOffer.svelte';
   import PruneScene from '../../lib/components/scenes/PruneScene.svelte';
 
   /**
@@ -58,7 +59,7 @@
   <span class="min-w-0 flex-1" title={item.path}>
     <span class="block truncate text-body">{item.name}</span>
     <span class="block truncate text-caption text-muted-foreground">
-      {#if worktreeAgentLabel(item.agent)}{worktreeAgentLabel(item.agent)} · {/if}{item.branch ?? `detached at ${item.head}`}{#if item.last_activity} · {formatTimeAgo(item.last_activity)}{/if}
+      {[worktreeAgentLabel(item.agent), item.branch ?? `No branch, at ${item.head}`, item.last_activity ? formatTimeAgo(item.last_activity) : null].filter(Boolean).join(' · ')}
     </span>
   </span>
 {/snippet}
@@ -85,7 +86,7 @@
   {/snippet}
   {#snippet actions()}
     {#if !store.inventory && !busy && !projectCleanupStore.hasSavedFolders}
-      <Button variant="primary" size="lg" onclick={() => onNavigateTab?.('developer-artifacts')}>Add a project folder</Button>
+      <ProjectFolderOffer onChoose={() => onNavigateTab?.('developer-artifacts')} />
     {/if}
   {/snippet}
   {#snippet tools()}
@@ -211,33 +212,15 @@
 </div>
 
 {#if store.phase === 'confirming'}
-  <Dialog onCancel={() => store.cancelReview()} size="md" tone="destructive" aria-labelledby="worktree-confirm-title">
-    <div class="space-y-4 p-5">
-      <h2 id="worktree-confirm-title" class="text-body font-medium">
-        Remove {store.preview?.items.length ?? store.selectedItems.length} finished
-        {(store.preview?.items.length ?? 0) === 1 ? 'worktree' : 'worktrees'}?
-      </h2>
-      <p class="text-meta text-muted-foreground">
-        Git removes each checkout folder, including its ignored build output and dependencies. This is permanent.
-        Branches and commits stay in the repository, so you can check a branch out again later. neati checks each one
-        again right before removal and skips any that changed.
-      </p>
-      {#if store.preview}
-        <ul class="max-h-48 space-y-1 overflow-auto text-meta">
-          {#each store.preview.items as item (item.id)}
-            <li class="flex justify-between gap-3">
-              <span class="truncate">{item.name} <span class="text-muted-foreground">· {item.branch ?? `detached at ${item.head}`}</span></span>
-              <span class="shrink-0 whitespace-nowrap tabular-nums">{formatBytes(item.allocated_bytes)}</span>
-            </li>
-          {/each}
-        </ul>
-      {/if}
-      <div class="flex justify-end gap-2">
-        <Button variant="outline" size="sm" onclick={() => store.cancelReview()}>Cancel</Button>
-        <Button variant="destructive" size="sm" onclick={() => void store.remove()}>Remove permanently · {formatBytes(store.preview?.total_bytes ?? 0)}</Button>
-      </div>
-    </div>
-  </Dialog>
+  {@const asked = store.preview?.items ?? store.selectedItems}
+  <ConfirmDialog
+    title={asked.length === 1 ? `Remove ${asked[0].name}?` : `Remove ${asked.length} worktrees?`}
+    detail={`This frees ${formatBytes(store.preview?.total_bytes ?? 0)}. The folders are deleted permanently. Their branches and commits stay, so you can check them out again.`}
+    items={asked.map((item) => ({ id: item.id, name: item.name, detail: item.branch ?? `Detached at ${item.head}`, size: formatBytes(item.allocated_bytes) }))}
+    itemsLabel="Worktrees this removes"
+    tone="destructive" confirmLabel="Remove"
+    onCancel={() => store.cancelReview()} onConfirm={() => void store.remove()}
+  />
 {/if}
 
 <TaskFinishDialog onFinished={() => void store.scan()} />

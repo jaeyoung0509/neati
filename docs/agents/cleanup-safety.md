@@ -15,7 +15,11 @@ Part of the [engineering guide](../../AGENTS.md). Read before changing scanning,
   live selection afterwards, and never add a unit to a dialog that authorized
   something else, such as quitting apps. One result reports every part of a
   run with the backend's reasons for what it kept. Reviewed workflows keep the
-  planned items in their store and list them with `PlanScopeList` (#561).
+  planned items in their store and list them in `ConfirmDialog` (#561, #603).
+- Uninstalling asks once (#604): the choices in that dialog are read when the
+  person answers, and nothing can change them afterwards. The store refuses a
+  plan whose count differs from the answer. Quitting a running app is a separate
+  question on `AppQuitPreview` leases and never leads to a deletion by itself.
 - An owner-provider item id is `<signature id>.<unit key>`. The rule is checked
   for every provider in `owner_providers::prepare` (#562); a provider does not
   repeat or relax it.
@@ -71,6 +75,14 @@ Part of the [engineering guide](../../AGENTS.md). Read before changing scanning,
   consent, current-user ownership, no-follow identity checks and fresh usage.
   Positive use always blocks. This usage exception never extends to ordinary
   cleanup or generated-only Developer Artifacts.
+- In that review a coding agent's own temporary folder is opened one level
+  (#599): `claude-<uid>`, only when it is private to and owned by the current
+  user. Each session folder in it is one unit, blocked while it was active in
+  the last day; everything else in it is shared between sessions and stays. A
+  link inside a whole unit is recorded by its own metadata and target text,
+  never followed, and removed as itself. A socket or pipe refuses the unit but
+  not its measurement. A scan may read open files for all units in one batch;
+  preparing and deleting always probe each unit again.
 - Do not follow symlinks. Apply blacklist, signature-scope, and TOCTOU checks
   before deletion and at every recursive entry. Fully measured, idle `Safe`
   and `Rebuild` caches are selected by default. Cleaning is an explicit user

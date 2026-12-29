@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ConfirmDialog from '../../lib/components/ConfirmDialog.svelte';
   import InlineNotice from '../../lib/components/InlineNotice.svelte';
   import Select from '../../lib/components/Select.svelte';
   import { onMount } from 'svelte';
@@ -295,11 +296,11 @@
 </div>
 
 {#if aiControlStore.preview}
-  <Dialog onCancel={() => (aiControlStore.preview = null)} size="md" class="space-y-4" aria-labelledby="control-preview-title">
-    <div><h3 id="control-preview-title" class="text-title">{aiControlStore.preview.title}</h3><p class="mt-1 text-meta text-muted-foreground">{aiControlStore.preview.explanation}</p></div>
-    <p class="text-meta text-muted-foreground">No action has run. This preview works once and expires on its own.</p>
-    <div class="flex justify-end gap-2"><Button variant="ghost" size="sm" onclick={() => (aiControlStore.preview = null)}>Cancel</Button><Button size="sm" onclick={confirmRecommendation}>{aiControlStore.preview.action_label || ('Open ' + titleCase(aiControlStore.preview.destination))}</Button></div>
-  </Dialog>
+  <ConfirmDialog
+    title={aiControlStore.preview.title} detail={aiControlStore.preview.explanation}
+    confirmLabel={aiControlStore.preview.action_label || ('Open ' + titleCase(aiControlStore.preview.destination))}
+    onCancel={() => (aiControlStore.preview = null)} onConfirm={confirmRecommendation}
+  />
 {/if}
 {#if aiControlStore.gitDiff != null}
   <Dialog onCancel={() => aiControlStore.clearGitDiff()} size="lg" class="flex max-h-[80vh] flex-col gap-3" aria-labelledby="control-diff-title">

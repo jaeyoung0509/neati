@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
 import ToolLogo from '../lib/components/ToolLogo.svelte';
 import { BRAND_IDENTITIES, resolveBrandIdentity, type BrandIdentity } from '../lib/utils/brandIcons';
-import { loadToolLogos, resolveToolLogo, toolHue, toolLogoArt } from '../lib/utils/toolLogos';
+import { ALIASES, loadToolLogos, resolveToolLogo, toolHue, toolLogoArt } from '../lib/utils/toolLogos';
 
 const registry = Object.entries(BRAND_IDENTITIES) as Array<[BrandIdentity, { label: string; aliases: readonly string[] }]>;
 const logoFile = readFileSync(new URL('../lib/assets/logos/toolLogos.json', import.meta.url), 'utf8');
@@ -40,6 +40,11 @@ describe('bundled tool marks (#579)', () => {
     // A prototype member is not a tool.
     expect(resolveToolLogo(['constructor'])).toBeNull();
     expect(toolLogoArt('constructor')).toBeNull();
+  });
+
+  it('has the artwork every alias points to', () => {
+    expect(Object.entries(ALIASES).filter(([, key]) => !Object.hasOwn(logos, key))).toEqual([]);
+    expect(resolveToolLogo(['Visual Studio Code'])).toBe('vscode');
   });
 
   it('gives a tool without a mark its first letter in a colour of its own', async () => {

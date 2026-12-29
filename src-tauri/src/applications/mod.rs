@@ -515,7 +515,21 @@ pub struct ApplicationScanner;
 
 impl ApplicationScanner {
     pub fn scan(environment: &PlatformEnvironment) -> AppInventory {
-        Self::scan_with(environment, &NativeAppFsProbe)
+        let mut inventory = Self::scan_with(environment, &NativeAppFsProbe);
+        let (ids, paths): (Vec<_>, Vec<_>) = inventory
+            .records
+            .iter()
+            .map(|(id, record)| (id.clone(), record.path.clone()))
+            .unzip();
+        for (id, opened) in ids
+            .iter()
+            .zip(neati_platform::app_facts::last_opened(&paths))
+        {
+            if let Some(record) = inventory.records.get_mut(id) {
+                record.app.last_opened_at = opened;
+            }
+        }
+        inventory
     }
 
     pub fn scan_with<P: AppFsProbe>(environment: &PlatformEnvironment, probe: &P) -> AppInventory {
@@ -727,6 +741,7 @@ impl ApplicationScanner {
                             .and_then(|value| value.modified().ok())
                             .and_then(|value| value.duration_since(UNIX_EPOCH).ok())
                             .map(|value| value.as_secs()),
+                        last_opened_at: None,
                         install_source: detect_install_source(&path),
                         is_running,
                         is_system_protected,
@@ -763,6 +778,22 @@ impl ApplicationScanner {
                 incomplete_reasons,
             }
         }
+    }
+
+    /// The icon an inventoried application ships, as PNG bytes.
+    #[cfg(not(target_os = "windows"))]
+    pub fn icon(record: &AppRecord) -> Option<Vec<u8>> {
+        let value = Value::from_file(record.path.join("Contents/Info.plist")).ok()?;
+        let name = value
+            .as_dictionary()?
+            .get("CFBundleIconFile")?
+            .as_string()?;
+        neati_platform::app_facts::icon_png(&record.path, name)
+    }
+
+    #[cfg(target_os = "windows")]
+    pub fn icon(_record: &AppRecord) -> Option<Vec<u8>> {
+        None
     }
 
     pub fn inspect(
@@ -1675,6 +1706,7 @@ mod tests {
             logical_size: 0,
             allocated_size: 0,
             modified_at: None,
+            last_opened_at: None,
             install_source: AppInstallSource::ApplicationBundle,
             is_running: false,
             is_system_protected: false,

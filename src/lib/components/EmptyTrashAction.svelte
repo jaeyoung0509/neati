@@ -1,10 +1,10 @@
 <script lang="ts">
-  import InlineNotice from './InlineNotice.svelte';
   import { describeError } from '../utils/errors';
   import { onDestroy } from 'svelte';
+  import ConfirmDialog from './ConfirmDialog.svelte';
   import Button from './Button.svelte';
-  import Dialog from './Dialog.svelte';
   import { formatBytes } from '../utils/format';
+  import { folderName } from '../utils/temporaryFolders';
   import { emptyReviewedTrash } from '../utils/emptyTrash';
   import { CleanupRefusalError } from '../api/native';
   import { tauriPreviewEmptyTrash, tauriCancelEmptyTrash, tauriOpenFullDiskAccessSettings } from '../utils/tauri';
@@ -19,7 +19,6 @@
   let loading = $state(false);
   let previous: HTMLElement | null = null;
   let disposed = false;
-  const id = $props.id();
   async function review() {
     previous = document.activeElement as HTMLElement | null;
     loading = true; error = ''; needsAccess = false; result = null;
@@ -54,37 +53,24 @@
 </script>
 <Button variant="ghost" size="sm" disabled={disabled || loading} onclick={review} aria-label="Review Trash" title="See what is in the Trash and empty it">{loading ? 'Reading…' : 'Trash'}</Button>
 {#if error && !preview}
-  <Dialog onCancel={closeFailure} returnFocusTarget={() => previous} aria-labelledby={id + '-failure-title'} aria-describedby={id + '-failure'}>
-    <h2 id={id + '-failure-title'} class="text-title">{needsAccess ? 'Allow access to the Trash' : 'Trash could not be read'}</h2>
-    <p id={id + '-failure'} class="mt-2 text-body text-muted-foreground">{error}</p>
-    <div class="mt-5 flex justify-end gap-2">
-      <Button variant="ghost" onclick={closeFailure}>Close</Button>
-      {#if needsAccess}<Button variant="primary" onclick={openSettings}>Open System Settings</Button>{/if}
-    </div>
-  </Dialog>
+  <ConfirmDialog
+    crew="dusty" title={needsAccess ? 'Allow access to the Trash' : 'Trash could not be read'} detail={error}
+    cancelLabel="Close" confirmLabel="Open System Settings" returnFocusTarget={() => previous}
+    onCancel={closeFailure} onConfirm={needsAccess ? openSettings : undefined}
+  />
 {/if}
 {#if preview}
-  <Dialog onCancel={close} returnFocusTarget={() => previous} aria-labelledby={id + '-title'} aria-describedby={id + '-description'}>
-    <h2 id={id + '-title'} class="text-title">{result ? 'Trash emptied' : 'Empty the Trash?'}</h2>
-    <p id={id + '-description'} class="mt-2 text-body text-muted-foreground">The items below are deleted permanently and cannot be put back. The Trash of other disks stays as it is.</p>
-    <p class="mt-3 break-all text-meta text-muted-foreground">{preview.scope}</p>
-    {#if result}
-      <p role="status" class="mt-3 text-body">{result.removed_entries} entries removed · {formatBytes(result.removed_bytes)} removed file data{result.cancelled ? ' · Stopped before completion' : ''}</p>
-      <p class="mt-2 text-meta text-muted-foreground">Removed file data is not a measurement of increased free disk space. Scan again to refresh storage totals.</p>
-      <details class="mt-3 text-meta"><summary>Per-item results</summary>
-        <ul class="mt-2 space-y-1">{#each result.items as item}<li class="break-all">{item.path}: {item.message}</li>{/each}</ul>
-      </details>
-    {:else}
-      <p class="mt-3 text-body">{preview.entry_count} entries · {formatBytes(preview.observed_bytes)}</p>
-      <details class="mt-3 text-meta"><summary>Review items</summary>
-        <ul class="mt-2 space-y-1">{#each preview.items as item}<li class="break-all">{item}</li>{/each}</ul>
-      </details>
-    {/if}
-    {#if error}<InlineNotice plain variant="destructive" message={error} class="mt-3" />{/if}
-    {#if busy}<p role="status" class="mt-3 text-body">Emptying reviewed items… Stop preserves entries that have not been removed yet.</p>{/if}
-    <div class="sticky bottom-0 mt-5 flex justify-end gap-2 bg-card py-2">
-      <Button variant="ghost" onclick={close}>{busy ? 'Stop' : result ? 'Done' : 'Cancel'}</Button>
-      {#if !result}<Button variant="destructive" disabled={busy || preview.entry_count === 0 || !!error} onclick={execute}>Empty Trash</Button>{/if}
-    </div>
-  </Dialog>
+  <ConfirmDialog
+    crew="dusty" title={result ? (result.cancelled ? 'Stopped before the end' : 'Trash emptied') : 'Empty the Trash?'}
+    detail={result
+      ? `${result.removed_entries} ${result.removed_entries === 1 ? 'item' : 'items'} deleted, ${formatBytes(result.removed_bytes)} in all. Free space can change by a different amount.`
+      : `This deletes ${preview.entry_count} ${preview.entry_count === 1 ? 'item' : 'items'}, ${formatBytes(preview.observed_bytes)} in all, permanently. The Trash of other disks stays as it is.`}
+    items={result
+      ? result.items.map((item) => ({ id: item.path, name: folderName(item.path), detail: item.message }))
+      : preview.items.map((path) => ({ id: path, name: folderName(path), detail: path }))}
+    itemsLabel={result ? 'What happened to each item' : 'Items this deletes'}
+    tone="destructive" confirmLabel="Empty Trash" cancelLabel={result ? 'Done' : 'Cancel'}
+    {busy} busyLabel="Emptying…" stopLabel="Stop" confirmDisabled={preview.entry_count === 0 || !!error} error={error || null}
+    returnFocusTarget={() => previous} onCancel={close} onConfirm={result ? undefined : execute}
+  />
 {/if}

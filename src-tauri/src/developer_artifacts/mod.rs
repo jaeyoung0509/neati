@@ -53,6 +53,8 @@ const MAX_CANDIDATES: usize = 512;
 const MAX_DISCOVERY_DEPTH: usize = 64;
 const MAX_MEASUREMENT_DEPTH: usize = 64;
 const MAX_DISCOVERY_ENTRIES: u64 = 250_000;
+/// The longest one artifact may be measured before its size is partial.
+const MEASUREMENT_TIME: std::time::Duration = std::time::Duration::from_secs(5);
 const INVENTORY_TTL_SECS: u64 = 15 * 60;
 
 #[derive(Debug, Clone)]
@@ -186,6 +188,27 @@ impl TreeStats {
             complete: true,
             ..Self::default()
         }
+    }
+
+    /// Counts one file or link by the metadata already read for it.
+    fn count_entry(&mut self, metadata: &fs::Metadata) {
+        self.logical_bytes = self.logical_bytes.saturating_add(metadata.len());
+        self.allocated_bytes = self
+            .allocated_bytes
+            .saturating_add(allocated_bytes(metadata));
+        self.file_count = self.file_count.saturating_add(1);
+        merge_mtime(&mut self.newest_mtime, metadata.modified().ok());
+    }
+
+    /// Adds a child's measurement; anything unknown below stays unknown here.
+    fn absorb(&mut self, child: TreeStats) {
+        self.logical_bytes = self.logical_bytes.saturating_add(child.logical_bytes);
+        self.allocated_bytes = self.allocated_bytes.saturating_add(child.allocated_bytes);
+        self.file_count = self.file_count.saturating_add(child.file_count);
+        merge_mtime(&mut self.newest_mtime, child.newest_mtime);
+        self.complete &= child.complete;
+        self.cancelled |= child.cancelled;
+        self.safety_blocked |= child.safety_blocked;
     }
 }
 
@@ -451,35 +474,34 @@ impl DeveloperArtifactScanner {
             }
         }
 
-        // Reuse the bounded shared scan pool for independent projects. A
-        // candidate whose measurement probes its project's use runs while no
-        // other candidate with an overlapping project-use scope does: another
-        // measurement's descriptors or Git subprocess must not manufacture
-        // active use in a sibling's exact project probe. `measure_group`
-        // keeps that for each group and measures the rest in parallel.
-        // Cancellation remains checked per candidate and per tree entry.
+        // Project use is read before the first measurement starts, so every
+        // candidate can then be measured on its own on the shared scan pool.
+        // Cancellation is checked per candidate and per tree entry.
         let (sender, receiver) = mpsc::channel();
         let worker_cancel = cancel.clone();
-        let worker_groups = project_measurement_groups(candidates);
         let worker_environment = environment.clone();
         let worker = std::thread::spawn(move || {
-            if let Some(pool) = crate::execution_budget::shared_scan_pool() {
-                pool.install(|| {
-                    worker_groups
-                        .into_par_iter()
-                        .for_each_with(sender, |tx, group| {
-                            measure_group(&worker_environment, group, tx, &worker_cancel);
-                        });
-                });
-            } else {
-                // Single-worker fallback: measure sequentially without
-                // touching the global Rayon pool.
-                for candidate in worker_groups.into_iter().flatten() {
-                    if worker_cancel.load(Ordering::Relaxed) {
-                        break;
-                    }
-                    measure_candidate(&worker_environment, candidate, &sender, &worker_cancel);
+            let project_use = ProjectUse::observe(&worker_environment, &candidates, &worker_cancel);
+            let measure = |candidate: Candidate, tx: &mpsc::Sender<MeasurementMessage>| {
+                if !worker_cancel.load(Ordering::Relaxed) {
+                    measure_candidate(
+                        &worker_environment,
+                        candidate,
+                        &project_use,
+                        tx,
+                        &worker_cancel,
+                    );
                 }
+            };
+            match crate::execution_budget::shared_scan_pool() {
+                Some(pool) => pool.install(|| {
+                    candidates
+                        .into_par_iter()
+                        .for_each_with(sender, |tx, candidate| measure(candidate, tx));
+                }),
+                None => candidates
+                    .into_iter()
+                    .for_each(|candidate| measure(candidate, &sender)),
             }
         });
 

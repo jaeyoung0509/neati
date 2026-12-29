@@ -99,9 +99,9 @@ describe('redesign interaction semantics', () => {
     expect(body).toContain('Build cache');
     expect(body).toContain('download or build again');
     expect(body).toContain('/fixture');
-    expect(body).toContain('Move to');
+    expect(body).toContain('Moves to');
     expect(body).toContain('This selection expired');
-    const confirm = body.match(/<button[^>]*>[\s\S]*?<\/button>/g)?.find(button => button.includes('Clean items'));
+    const confirm = body.match(/<button[^>]*>[\s\S]*?<\/button>/g)?.find(button => />\s*(<!--.*?-->)*\s*(Clean|Delete)\s*</.test(button));
     expect(confirm).toMatch(/<button[^>]*disabled/);
   });
 });

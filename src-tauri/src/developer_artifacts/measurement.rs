@@ -2,77 +2,56 @@
 
 use super::*;
 
-pub(super) fn project_measurement_groups(mut candidates: Vec<Candidate>) -> Vec<Vec<Candidate>> {
-    // Place ancestors first so each group's first root covers every member's
-    // project-use scope. Discovery already bounds the number of candidates.
-    candidates.sort_by_key(|candidate| candidate.project_root.components().count());
-    let mut groups: Vec<Vec<Candidate>> = Vec::new();
-    for candidate in candidates {
-        if let Some(group) = groups
-            .iter_mut()
-            .find(|group| candidate.project_root.starts_with(&group[0].project_root))
-        {
-            group.push(candidate);
-        } else {
-            groups.push(vec![candidate]);
+/// Which projects with framework output a program is using.
+///
+/// Read once for all of them, before anything is measured: neati's own reads
+/// and Git children inside a project would otherwise answer as its use, which
+/// used to force these candidates into single file (#540, #602). It decides
+/// only what a scan offers; planning and removal ask again for the one project.
+pub(super) struct ProjectUse {
+    idle: HashSet<PathBuf>,
+}
+
+impl ProjectUse {
+    pub(super) fn observe(
+        environment: &PlatformEnvironment,
+        candidates: &[Candidate],
+        cancel: &AtomicBool,
+    ) -> Self {
+        let projects: Vec<PathBuf> = candidates
+            .iter()
+            .filter(|candidate| framework_generated_kind(candidate.kind).is_some())
+            .map(|candidate| candidate.project_root.clone())
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        let uses = neati_platform::temporary_storage::observe_temporary_use_batch(
+            environment,
+            &projects,
+            cancel,
+        );
+        Self {
+            idle: projects
+                .into_iter()
+                .zip(uses)
+                .filter(|(_, found)| {
+                    found.state == neati_core::domain::storage::TemporaryUsageState::NoUseDetected
+                })
+                .map(|(project, _)| project)
+                .collect(),
         }
     }
-    groups
-}
 
-/// Whether measuring this candidate ends with an exact project-use probe: an
-/// `lsof +D` of its whole project, which neati's own concurrent reads and Git
-/// children inside that project would answer as active use.
-fn probes_project_use(kind: DeveloperArtifactKind) -> bool {
-    framework_generated_kind(kind).is_some()
-}
-
-/// Measures one project group (#540). The candidates that probe project use
-/// run first, one at a time, while nothing else of their group runs, exactly
-/// as when the whole group was sequential. The rest never probe use, so they
-/// are measured in parallel on the shared scan pool instead of waiting behind
-/// each other: one large repository with nested worktrees used to keep a
-/// single worker busy for the whole scan while the others sat idle.
-pub(super) fn measure_group(
-    environment: &PlatformEnvironment,
-    group: Vec<Candidate>,
-    tx: &mpsc::Sender<MeasurementMessage>,
-    cancel: &AtomicBool,
-) {
-    schedule_group(
-        group,
-        |candidate| probes_project_use(candidate.kind),
-        cancel,
-        &|candidate| measure_candidate(environment, candidate, tx, cancel),
-    );
-}
-
-/// The order `measure_group` keeps, apart from what measuring does: members
-/// that probe use one at a time and alone, in group order, then the rest in
-/// parallel. Cancellation stops both phases before the next member.
-pub(super) fn schedule_group<T: Send>(
-    group: Vec<T>,
-    probes_use: impl Fn(&T) -> bool,
-    cancel: &AtomicBool,
-    measure: &(dyn Fn(T) + Sync),
-) {
-    let (probing, independent): (Vec<T>, Vec<T>) = group.into_iter().partition(probes_use);
-    for member in probing {
-        if cancel.load(Ordering::Relaxed) {
-            return;
-        }
-        measure(member);
+    /// Unknown use and a project that was not asked about are never idle.
+    pub(super) fn is_idle(&self, project: &Path) -> bool {
+        self.idle.contains(project)
     }
-    independent.into_par_iter().for_each(|member| {
-        if !cancel.load(Ordering::Relaxed) {
-            measure(member);
-        }
-    });
 }
 
 pub(super) fn measure_candidate(
     environment: &PlatformEnvironment,
     candidate: Candidate,
+    project_use: &ProjectUse,
     tx: &mpsc::Sender<MeasurementMessage>,
     cancel: &AtomicBool,
 ) {
@@ -84,11 +63,10 @@ pub(super) fn measure_candidate(
     if cancel.load(Ordering::Relaxed) {
         return;
     }
-    let stats = measure_tree(
+    let mut stats = measure_tree(
         &candidate.path,
         candidate.workspace.identity.device(),
         cancel,
-        0,
     );
     let ownership = neati_platform::artifact_ownership::probe_artifact_ownership(
         environment,
@@ -97,14 +75,11 @@ pub(super) fn measure_candidate(
         cancel,
     );
     let mut candidate = candidate;
-    let mut stats = stats;
-    if probes_project_use(candidate.kind) {
-        if let Some(format) = framework_generated_kind(candidate.kind) {
-            if let Ok(metadata) =
-                neati_platform::framework_metadata::observe(&candidate.project_root, format)
-            {
-                candidate.evidence.extend(metadata.evidence);
-            }
+    if let Some(format) = framework_generated_kind(candidate.kind) {
+        if let Ok(metadata) =
+            neati_platform::framework_metadata::observe(&candidate.project_root, format)
+        {
+            candidate.evidence.extend(metadata.evidence);
         }
         let contract = verify_framework_generated_contract(
             environment,
@@ -120,18 +95,16 @@ pub(super) fn measure_candidate(
                 stats.safety_blocked = true;
             }
             candidate.evidence.push(reason);
-        } else if neati_platform::temporary_storage::observe_temporary_use(
-            environment,
-            &candidate.project_root,
-        )
-        .state
-            != neati_core::domain::storage::TemporaryUsageState::NoUseDetected
-        {
+        } else if !project_use.is_idle(&candidate.project_root) {
             stats.safety_blocked = true;
-            candidate.evidence.push("Framework project use is active or unknown; cleanup is unavailable until a complete idle observation.".into());
+            candidate
+                .evidence
+                .push("A program is using this project, or neati could not tell.".into());
         } else {
             stats.framework_verified = true;
-            candidate.evidence.push("A completed macOS use probe detected no current use. This does not establish future abandonment.".into());
+            candidate
+                .evidence
+                .push("No program is using this project.".into());
         }
     }
     let _ = tx.send(MeasurementMessage::Finished {
@@ -141,127 +114,127 @@ pub(super) fn measure_candidate(
     });
 }
 
-pub(super) fn measure_tree(
-    path: &Path,
-    _root_device: u64,
-    cancel: &AtomicBool,
-    depth: usize,
-) -> TreeStats {
-    measure_tree_bounded(
-        path,
-        _root_device,
-        cancel,
-        depth,
-        &mut (0usize, std::time::Instant::now()),
-    )
+/// How much one artifact's measurement may read before it reports a partial
+/// size instead of holding a scan worker.
+pub(super) struct MeasureBudget {
+    pub(super) entries_left: u64,
+    pub(super) deadline: std::time::Instant,
 }
 
-pub(super) fn measure_tree_bounded(
+impl MeasureBudget {
+    fn new() -> Self {
+        Self {
+            entries_left: MAX_DISCOVERY_ENTRIES,
+            deadline: std::time::Instant::now() + MEASUREMENT_TIME,
+        }
+    }
+
+    /// Accounts for one more entry; `false` once either limit is reached.
+    fn take(&mut self) -> bool {
+        self.entries_left = self.entries_left.saturating_sub(1);
+        !self.exhausted()
+    }
+
+    fn exhausted(&self) -> bool {
+        self.entries_left == 0 || std::time::Instant::now() >= self.deadline
+    }
+}
+
+/// Measures the artifact at `path` without following a link or leaving
+/// `root_device`.
+pub(super) fn measure_tree(path: &Path, root_device: u64, cancel: &AtomicBool) -> TreeStats {
+    measure_entry(path, root_device, cancel, 0, &mut MeasureBudget::new())
+}
+
+pub(super) fn measure_entry(
     path: &Path,
-    _root_device: u64,
+    root_device: u64,
     cancel: &AtomicBool,
     depth: usize,
-    budget: &mut (usize, std::time::Instant),
+    budget: &mut MeasureBudget,
 ) -> TreeStats {
     let mut stats = TreeStats::new();
-    budget.0 += 1;
-    if budget.0 > MAX_DISCOVERY_ENTRIES as usize
-        || budget.1.elapsed() > std::time::Duration::from_secs(5)
-    {
-        stats.complete = false;
-        return stats;
-    }
     if cancel.load(Ordering::Relaxed) {
         stats.complete = false;
         stats.cancelled = true;
         return stats;
     }
-    if depth > MAX_MEASUREMENT_DEPTH {
+    if !budget.take() || depth > MAX_MEASUREMENT_DEPTH {
         stats.complete = false;
         return stats;
     }
-    let metadata = match fs::symlink_metadata(path) {
-        Ok(metadata) => metadata,
-        Err(_) => {
-            stats.complete = false;
-            return stats;
-        }
+    let Ok(metadata) = fs::symlink_metadata(path) else {
+        stats.complete = false;
+        return stats;
     };
-    #[cfg(unix)]
-    if metadata.dev() != _root_device {
+    if crosses_device(&metadata, root_device) {
         stats.complete = false;
         stats.safety_blocked = true;
         return stats;
     }
     // Classify the no-follow observation just read rather than reading the
     // entry a second time (#540); a classification error fails closed.
-    if SymlinkGuard::is_symlink_from_metadata(path, &metadata).unwrap_or(true) {
-        stats.complete = false;
-        // A nested link is not followed and only makes aggregate size/count
-        // partial. The reviewed artifact root itself is still rejected by
-        // ReviewedFileIdentity before it can become a cleanup record.
-        stats.safety_blocked = depth == 0;
-        merge_mtime(&mut stats.newest_mtime, metadata.modified().ok());
-        stats.logical_bytes = metadata.len();
-        stats.allocated_bytes = allocated_bytes(&metadata);
-        stats.file_count = 1;
+    match SymlinkGuard::is_symlink_from_metadata(path, &metadata) {
+        // A nested link is an entry of its own: removal takes the link and
+        // never what it points to, so its own size is all there is to measure
+        // (#596). `node_modules/.bin` and Python environments always have some.
+        Ok(true) if depth > 0 => {
+            stats.count_entry(&metadata);
+            return stats;
+        }
+        Ok(false) => {}
+        // An artifact root that is a link, or an entry that cannot be
+        // classified, is never cleaned.
+        Ok(true) | Err(_) => {
+            stats.count_entry(&metadata);
+            stats.complete = false;
+            stats.safety_blocked = depth == 0;
+            return stats;
+        }
+    }
+    if metadata.is_file() {
+        stats.count_entry(&metadata);
         return stats;
     }
     merge_mtime(&mut stats.newest_mtime, metadata.modified().ok());
-    if metadata.is_file() {
-        stats.logical_bytes = metadata.len();
-        stats.allocated_bytes = allocated_bytes(&metadata);
-        stats.file_count = 1;
-        return stats;
-    }
     if !metadata.is_dir() {
         return stats;
     }
-    let entries = match fs::read_dir(path) {
-        Ok(entries) => entries,
-        Err(_) => {
-            stats.complete = false;
-            return stats;
-        }
+    let Ok(entries) = fs::read_dir(path) else {
+        stats.complete = false;
+        return stats;
     };
     for entry in entries {
-        if cancel.load(Ordering::Relaxed) {
-            stats.complete = false;
-            stats.cancelled = true;
-            break;
-        }
         let Ok(entry) = entry else {
             stats.complete = false;
             continue;
         };
-        let child = entry.path();
-        let child_stats = measure_tree_bounded(&child, _root_device, cancel, depth + 1, budget);
-        stats.logical_bytes = stats
-            .logical_bytes
-            .saturating_add(child_stats.logical_bytes);
-        stats.allocated_bytes = stats
-            .allocated_bytes
-            .saturating_add(child_stats.allocated_bytes);
-        stats.file_count = stats.file_count.saturating_add(child_stats.file_count);
-        merge_mtime(&mut stats.newest_mtime, child_stats.newest_mtime);
-        if !child_stats.complete {
-            stats.complete = false;
-        }
-        if child_stats.cancelled {
-            stats.cancelled = true;
+        stats.absorb(measure_entry(
+            &entry.path(),
+            root_device,
+            cancel,
+            depth + 1,
+            budget,
+        ));
+        if stats.cancelled {
             break;
         }
-        if child_stats.safety_blocked {
-            stats.safety_blocked = true;
-        }
-        if budget.0 > MAX_DISCOVERY_ENTRIES as usize
-            || budget.1.elapsed() > std::time::Duration::from_secs(5)
-        {
+        if budget.exhausted() {
             stats.complete = false;
             break;
         }
     }
     stats
+}
+
+#[cfg(unix)]
+fn crosses_device(metadata: &fs::Metadata, root_device: u64) -> bool {
+    metadata.dev() != root_device
+}
+
+#[cfg(not(unix))]
+fn crosses_device(_metadata: &fs::Metadata, _root_device: u64) -> bool {
+    false
 }
 
 pub(super) fn record_from_measurement(

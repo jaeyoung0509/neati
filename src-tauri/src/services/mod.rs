@@ -2,6 +2,7 @@ pub mod account_launch;
 pub mod agent_leftovers;
 pub mod agent_sessions;
 mod ai_service;
+mod app_quit;
 pub mod cancellation;
 mod cleanup_quit;
 pub mod command_line;

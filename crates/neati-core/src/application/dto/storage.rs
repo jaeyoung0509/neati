@@ -105,6 +105,10 @@ pub struct InstalledApp {
     #[serde(with = "crate::ipc_numeric::option_u64")]
     #[specta(type = Option<u64>)]
     pub modified_at: Option<u64>,
+    /// When the person last opened it, as the system recorded it.
+    #[serde(default, with = "crate::ipc_numeric::option_u64")]
+    #[specta(type = Option<u64>)]
+    pub last_opened_at: Option<u64>,
     pub install_source: AppInstallSource,
     pub is_running: bool,
     pub is_system_protected: bool,

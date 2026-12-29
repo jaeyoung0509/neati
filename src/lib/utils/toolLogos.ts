@@ -33,7 +33,7 @@ export function loadToolLogos(): Promise<void> {
 }
 
 /** Spellings neati, its catalog and its data use for a mark's own key. */
-const ALIASES: Readonly<Record<string, string>> = {
+export const ALIASES: Readonly<Record<string, string>> = {
   '1password': 'onepw', 'claude-code': 'claudecode', anthropic: 'claude', 'anthropic-api': 'claude', 'openai-api': 'openai', chatgpt: 'openai',
   'codex-cli': 'codex', 'gemini-cli': 'gemini', copilot: 'githubcopilot', 'github-copilot': 'githubcopilot', 'cursor-agent': 'cursor',
   'grok-build': 'grok', xai: 'grok', 'xai-api': 'grok', 'grok-api': 'grok', 'lm-studio': 'lmstudio', 'hugging-face': 'huggingface', 'huggingface-hub': 'huggingface',

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ConfirmDialog from '../../lib/components/ConfirmDialog.svelte';
   import Select from '../../lib/components/Select.svelte';
   import { onMount } from 'svelte';
   import type { LargeFileFilter } from '../../lib/models/types';
@@ -10,8 +11,6 @@
   import InlineNotice from '../../lib/components/InlineNotice.svelte';
   import RemovalOutcomeCard from '../../lib/components/RemovalOutcomeCard.svelte';
   import LoadingState from '../../lib/components/LoadingState.svelte';
-  import PlanScopeList from '../../lib/components/PlanScopeList.svelte';
-  import RemovalPlanCard from '../../lib/components/RemovalPlanCard.svelte';
   import { formatBytes, formatTimeAgo } from '../../lib/utils/format';
   import { countLabel, planSizeLabel } from '../../lib/utils/removalPlan';
   import { getVirtualWindow } from '../../lib/utils/virtualList';
@@ -51,7 +50,8 @@
   let visibleItems = $derived(review.items.slice(resultWindow.start, resultWindow.end));
   let plannedRows = $derived(review.plannedItems.map((item) => ({
     id: item.id,
-    path: `${item.name} · ${item.display_parent}`,
+    name: item.name,
+    detail: item.display_parent,
     size: formatBytes(item.allocated_size),
   })));
 
@@ -129,31 +129,20 @@
   </div>
 
   {#if error}<InlineNotice variant="destructive" message={error} />{/if}
-  {#if review.removal}<RemovalOutcomeCard result={review.removal} singular="item" plural="items" />{/if}
+  {#if review.removal}<RemovalOutcomeCard result={review.removal} singular="file" plural="files" />{/if}
   {#if review.result?.truncated}
     <InlineNotice variant="warning" title="More than 10,000 files matched" message="Results show the 10,000 largest files." />
   {/if}
 
   {#if review.plan}
-    <RemovalPlanCard
-      plan={review.plan}
-      title="Permanent deletion review ready"
-      summary={`These files cannot be restored from Trash. ${countLabel(review.plan.item_count, 'selected item')} · ${planSizeLabel(review.plan)} allocated`}
-      confirmLabel="Permanently delete files"
-      note="neati revalidates file identity and scope before each permanent deletion."
-      showExpiryTime
-      expiredMessage="Plan expired. Inventory is valid for 15 min — scan again to refresh."
-      expiryActionId="large-files-expiry-action"
-      expiryActionLabel="Scan again"
-      onExpiryAction={() => { review.dismissPlan(); scanFiles(); }}
-      onDismiss={() => review.dismissPlan()}
-      expiredTitle="Plan expired — prepare again"
-      executing={review.isExecuting}
-      onConfirm={() => review.execute()}
-      onCancel={() => review.dismissPlan()}
-    >
-      <PlanScopeList rows={plannedRows} label="Files this deletes" />
-    </RemovalPlanCard>
+    <ConfirmDialog
+      title={`Delete ${countLabel(review.plan.item_count, 'file')}?`}
+      detail={`This frees ${planSizeLabel(review.plan)}. Deleting is permanent, so nothing goes to ${platformContextStore.trashLabel}.`}
+      items={plannedRows} itemsLabel="Files this deletes"
+      tone="destructive" confirmLabel="Delete" busy={review.isExecuting} busyLabel="Deleting…" error={review.error}
+      expiresAt={review.plan.expires_at} onExpiryAction={() => { review.dismissPlan(); scanFiles(); }}
+      onCancel={() => review.dismissPlan()} onConfirm={() => void review.execute()}
+    />
   {/if}
 
   {#if review.items.length > 0}

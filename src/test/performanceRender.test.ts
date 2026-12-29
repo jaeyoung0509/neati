@@ -106,7 +106,7 @@ describe('performance readings', () => {
     const { body } = render(CpuPanel);
     expect(body).toContain('12.5');
     expect(body).toContain('Paused');
-    expect(body).toContain('last measured one');
+    expect(body).toContain('This is the last reading');
   });
 
   it('cpu unavailable and failed carry the backend reason', () => {

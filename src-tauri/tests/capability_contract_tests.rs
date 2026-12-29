@@ -52,7 +52,7 @@ const QUICK_WINDOW_PERMISSIONS: [&str; 16] = [
 /// surface. Together with [`MUTATING_PERMISSIONS`] this is an exhaustive
 /// partition of the generated command surface, so a new command cannot enter a
 /// capability file before its authority is classified here.
-const READ_ONLY_PERMISSIONS: [&str; 65] = [
+const READ_ONLY_PERMISSIONS: [&str; 66] = [
     "allow-list-agent-leftovers",
     "allow-review-task-finish",
     "allow-prepare-agent-session-delete",
@@ -77,6 +77,7 @@ const READ_ONLY_PERMISSIONS: [&str; 65] = [
     "allow-get-diagnostics",
     "allow-get-disk-volumes",
     "allow-get-docker-status",
+    "allow-get-app-icon",
     "allow-get-installed-apps",
     "allow-get-app-leftovers",
     "allow-get-last-scan",
@@ -144,7 +145,7 @@ const READ_ONLY_PERMISSIONS: [&str; 65] = [
 /// permission that a rename retires is caught by
 /// [`mutation_guards_name_permissions_the_build_generates`], so the list cannot
 /// rot into an empty set of comparisons.
-const MUTATING_PERMISSIONS: [&str; 52] = [
+const MUTATING_PERMISSIONS: [&str; 53] = [
     "allow-keep-agent-sessions",
     "allow-open-kept-session",
     "allow-delete-agent-session",
@@ -156,6 +157,7 @@ const MUTATING_PERMISSIONS: [&str; 52] = [
     "allow-connect-openrouter-oauth",
     "allow-consume-ai-recommendation-preview",
     "allow-create-delete-plan",
+    "allow-preview-app-quit",
     "allow-preview-cleanup-quit",
     "allow-preview-empty-trash",
     "allow-execute-empty-trash",

@@ -3,6 +3,7 @@ import { dispatchApi, lazyPreviewApi } from './index';
 import { commands } from '../bindings/tauri';
 import type {
   AppLeftoverInventory,
+  AppQuitPreview,
   AppUninstallInspection,
   DeveloperArtifactScanEvent,
   DeveloperArtifactScanResult,
@@ -61,6 +62,8 @@ export interface StorageManagementApi {
   ): Promise<RemovalPlanPreview>;
   getInstalledApps(): Promise<InstalledAppInventory>;
   getAppLeftovers(): Promise<AppLeftoverInventory>;
+  getAppIcon(appId: string): Promise<string | null>;
+  previewAppQuit(appId: string): Promise<AppQuitPreview>;
   inspectAppUninstall(appId: string): Promise<AppUninstallInspection>;
   prepareAppUninstall(
     inspectionId: string,
@@ -136,6 +139,14 @@ const nativeStorageApi: StorageManagementApi = {
 
   async getAppLeftovers() {
     return await unwrap(commands.getAppLeftovers());
+  },
+
+  async getAppIcon(appId) {
+    return await unwrap(commands.getAppIcon(appId));
+  },
+
+  async previewAppQuit(appId) {
+    return await unwrap(commands.previewAppQuit(appId));
   },
 
   async inspectAppUninstall(appId) {

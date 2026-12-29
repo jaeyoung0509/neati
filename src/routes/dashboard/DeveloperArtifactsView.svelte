@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ConfirmDialog from '../../lib/components/ConfirmDialog.svelte';
   import Select from '../../lib/components/Select.svelte';
   import { onMount, untrack } from 'svelte';
   import type { DeveloperArtifactScanResult } from '../../lib/models/types';
@@ -9,15 +10,13 @@
   import LoadingState from '../../lib/components/LoadingState.svelte';
   import PageHeader from '../../lib/components/PageHeader.svelte';
   import RemovalOutcomeCard from '../../lib/components/RemovalOutcomeCard.svelte';
-  import PlanScopeList from '../../lib/components/PlanScopeList.svelte';
-  import RemovalPlanCard from '../../lib/components/RemovalPlanCard.svelte';
   import ArtifactRow from '../../lib/components/projects/ArtifactRow.svelte';
   import ProjectFoldersPanel from '../../lib/components/projects/ProjectFoldersPanel.svelte';
   import UninspectedFoldersNotice from '../../lib/components/projects/UninspectedFoldersNotice.svelte';
   import { ArtifactReviewStore } from '../../lib/stores/artifactReview.svelte';
   import { platformContextStore } from '../../lib/stores/platformContext.svelte';
   import { ProjectFoldersStore } from '../../lib/stores/projectFolders.svelte';
-  import { developerArtifactKindLabel, isFrameworkOutput } from '../../lib/utils/developerArtifactKinds';
+  import { developerArtifactKindLabel } from '../../lib/utils/developerArtifactKinds';
   import { formatBytes } from '../../lib/utils/format';
   import { countLabel, planSizeLabel } from '../../lib/utils/removalPlan';
   import InlineNotice from '../../lib/components/InlineNotice.svelte';
@@ -102,55 +101,33 @@
   {/if}
 
   {#if review.removal}
-    <RemovalOutcomeCard result={review.removal} singular="artifact" plural="artifacts" sizeNote="free-space change not measured">
-      {#if review.relatedScopesChanged}<p class="mt-2 text-meta text-muted-foreground">Scan again to refresh related parent and child output scopes.</p>{/if}
+    <RemovalOutcomeCard result={review.removal} singular="folder" plural="folders">
+      {#if review.relatedScopesChanged}<p class="mt-2 text-meta text-muted-foreground">Scan again to update the folders around it.</p>{/if}
     </RemovalOutcomeCard>
   {/if}
 
   {#if review.plan}
-    <RemovalPlanCard
-      plan={review.plan}
-      title="Ready to delete"
-      summary={`${countLabel(review.plan.item_count, 'selected artifact')} · ${planSizeLabel(review.plan)} allocated`}
-      confirmLabel="Delete permanently"
-      note="One-shot plan. neati rechecks workspace identity, markers, exact artifact type, symlinks, and filesystem identity before each permanent deletion."
-      expiredMessage="Plan expired. Scan again to refresh the inventory."
-      expiryActionId="developer-artifact-expiry-action"
-      expiryActionLabel="Scan again"
-      onExpiryAction={() => { review.dismissPlan(); void folders.scan(); }}
-      executing={review.isExecuting}
-      confirmBlocked={review.planIsPartial && !review.partialConfirmed}
-      onConfirm={() => review.execute()}
+    <ConfirmDialog
+      title={`Delete ${countLabel(review.plan.item_count, 'folder')}?`}
+      detail={`This frees ${planSizeLabel(review.plan)}. Deleting is permanent, but your code and settings stay, and your tools can build these again.`}
+      items={review.plannedItems.map((item) => ({
+        id: item.id, name: item.project_name, detail: `${developerArtifactKindLabel(item.kind)} · ${item.path}`,
+        size: `${item.status === 'measurement_incomplete' ? '≥ ' : ''}${formatBytes(item.allocated_bytes)}`, logo: developerArtifactKindLabel(item.kind),
+      }))}
+      itemsLabel="Folders this deletes"
+      consents={review.planIsPartial ? [{ id: 'partial', label: 'Delete them even if they are larger than shown' }] : []}
+      tone="destructive" confirmLabel="Delete" busy={review.isExecuting} busyLabel="Deleting…" error={review.error}
+      expiresAt={review.plan.expires_at} onExpiryAction={() => { review.dismissPlan(); void folders.scan(); }}
       onCancel={() => review.dismissPlan()}
-    >
-      <div class="space-y-2 text-meta text-muted-foreground">
-        <p>Only the exact generated folders below are deleted, permanently. Project source and project configuration stay; verified generated metadata goes with its output.</p>
-        {#if review.plannedItems.some((item) => isFrameworkOutput(item.kind))}<p>Deletion cannot be undone from Trash. Rebuild verified generated outputs with their owning tools.</p>{/if}
-        <PlanScopeList
-          rows={review.plannedItems.map((item) => ({ id: item.id, path: item.path, size: formatBytes(item.allocated_bytes) }))}
-          label="Generated folders this deletes"
-        />
-      </div>
-      {#snippet footer()}
-        {#if review.planIsPartial}
-          <div class="inset-surface space-y-2 p-3.5 text-meta">
-            <p class="text-body"><i class="status-mark mr-2 mb-0.5 text-[hsl(var(--warning-fill))]" aria-hidden="true"></i>Some selected measurements are partial.</p>
-            <p class="text-muted-foreground">The generated-folder scope and project evidence were verified, but one or more entries could not be measured. The displayed size and file count may be lower than the actual contents. Nested links are not followed.</p>
-            <label class="flex items-start gap-2">
-              <input type="checkbox" bind:checked={review.partialConfirmed} class="mt-0.5 accent-control" />
-              <span>I understand the measurements may be partial and want to permanently delete the verified generated folder(s).</span>
-            </label>
-          </div>
-        {/if}
-      {/snippet}
-    </RemovalPlanCard>
+      onConfirm={() => { review.partialConfirmed = review.planIsPartial; void review.execute(); }}
+    />
   {/if}
 
   {#if !askForFirst}
     {#if sortedItems.length > 0}
       <section>
         <div class="flex flex-wrap items-center justify-between gap-3 pb-1.5 text-meta text-muted-foreground">
-          <span>{review.items.length} {review.items.length === 1 ? 'folder' : 'folders'} · {review.measuredCount} measured{review.uninspected.length > 0 ? ` · ${review.uninspected.length} uninspected` : ''}{review.result?.cancelled ? ' · scan cancelled' : ''}{review.result?.truncated ? ' · result cap reached' : ''}</span>
+          <span>{review.items.length} {review.items.length === 1 ? 'folder' : 'folders'} · {review.measuredCount} measured{review.uninspected.length > 0 ? ` · ${review.uninspected.length} not checked` : ''}{review.result?.cancelled ? ' · scan stopped early' : ''}{review.result?.truncated ? ' · more than one scan can list' : ''}</span>
           <span class="flex items-center gap-1">
             <Button variant="ghost" size="xs" onclick={() => review.selectAll()} disabled={review.busy}>Select rebuildable</Button>
             <Button variant="ghost" size="xs" onclick={() => review.deselectAll()} disabled={review.busy}>Clear</Button>
@@ -162,7 +139,7 @@
                 { value: 'size', label: 'Largest first' },
                 { value: 'activity', label: 'Most recently changed' },
                 { value: 'project', label: 'Project name' },
-                { value: 'type', label: 'Artifact type' },
+                { value: 'type', label: 'Kind' },
               ]}
             />
           </span>
@@ -187,7 +164,7 @@
 
     <details class="text-meta text-muted-foreground">
       <summary class="w-fit rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">What can be selected</summary>
-      <p class="mt-1 max-w-prose">Choose one whole folder or generated child per directory. Verified framework caches can be deleted as whole units; deployment, offline, custom and unknown output is only observed. System, credential and media folders are never scanned.</p>
+      <p class="mt-1 max-w-prose">Anything your tools can build or download again. Where a folder has parts, choose the whole folder or one part. Output neati does not recognize, or that a site may be served from, is only shown. System, password and media folders are never scanned.</p>
     </details>
 
     {#if review.selectedIds.length > 0 && !review.plan}

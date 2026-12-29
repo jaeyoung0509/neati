@@ -563,7 +563,6 @@ fn zero_byte_artifact_directories_are_not_reported() {
         &candidate.path,
         workspace.identity.device(),
         &AtomicBool::new(false),
-        0,
     );
 
     assert!(record_from_measurement(
@@ -580,7 +579,7 @@ fn measurement_collects_size_count_and_newest_mtime_in_one_pass() {
     let file = temp.path().join("a.bin");
     fs::write(&file, [1u8, 2, 3, 4]).unwrap();
     let device = identity_from_path(temp.path()).unwrap().device();
-    let stats = measure_tree(temp.path(), device, &AtomicBool::new(false), 0);
+    let stats = measure_tree(temp.path(), device, &AtomicBool::new(false));
     assert!(stats.complete);
     assert_eq!(stats.file_count, 1);
     assert_eq!(stats.logical_bytes, 4);
@@ -600,7 +599,6 @@ fn partial_measurement_is_typed_as_manual_cleanup_eligible() {
         &candidate.path,
         workspace.identity.device(),
         &AtomicBool::new(false),
-        0,
     );
     stats.complete = false;
 
@@ -763,7 +761,7 @@ fn workspace_identity_rejects_a_replaced_directory() {
 
 #[cfg(unix)]
 #[test]
-fn nested_symlink_is_not_followed_and_remains_manually_reviewable() {
+fn a_nested_link_counts_as_itself_and_is_never_followed() {
     use std::os::unix::fs::symlink;
     let temp = tempfile::tempdir().unwrap();
     let outside = tempfile::tempdir().unwrap();
@@ -773,6 +771,7 @@ fn nested_symlink_is_not_followed_and_remains_manually_reviewable() {
     fs::write(project.join("Cargo.toml"), "[package]\nname='demo'\n").unwrap();
     fs::write(target.join("output.bin"), [1u8, 2, 3]).unwrap();
     fs::write(outside.path().join("secret"), [1u8]).unwrap();
+    fs::write(outside.path().join("large"), [1u8; 9_000]).unwrap();
     symlink(outside.path(), target.join("linked")).unwrap();
 
     let workspace = workspace_record(temp.path());
@@ -781,11 +780,12 @@ fn nested_symlink_is_not_followed_and_remains_manually_reviewable() {
         &candidate.path,
         workspace.identity.device(),
         &AtomicBool::new(false),
-        0,
     );
-    assert!(!stats.complete);
+    assert!(stats.complete);
     assert!(!stats.safety_blocked);
     assert_eq!(stats.file_count, 2);
+    let link = fs::symlink_metadata(target.join("linked")).unwrap().len();
+    assert_eq!(stats.logical_bytes, 3 + link);
 
     let record = record_from_measurement(
         candidate,
@@ -793,11 +793,7 @@ fn nested_symlink_is_not_followed_and_remains_manually_reviewable() {
         ArtifactOwnershipEvidence::VerifiedGenerated,
     )
     .unwrap();
-    assert_eq!(
-        record.artifact.status,
-        DeveloperArtifactStatus::MeasurementIncomplete
-    );
-    assert!(record.artifact.status.allows_manual_cleanup());
+    assert_eq!(record.artifact.status, DeveloperArtifactStatus::Complete);
 }
 
 #[cfg(unix)]
@@ -809,7 +805,6 @@ fn filesystem_boundary_is_typed_as_safety_blocked() {
         temp.path(),
         actual_device.wrapping_add(1),
         &AtomicBool::new(false),
-        0,
     );
     assert!(!stats.complete);
     assert!(stats.safety_blocked);
@@ -837,7 +832,6 @@ fn developer_artifact_identity_roundtrips_and_is_never_zero() {
         &candidate.path,
         workspace.identity.device(),
         &AtomicBool::new(false),
-        0,
     );
     let record = record_from_measurement(
         candidate,
@@ -980,7 +974,6 @@ fn complete_measurement_cannot_override_incomplete_ownership_evidence() {
         &candidate.path,
         candidate.workspace.identity.device(),
         &AtomicBool::new(false),
-        0,
     );
     assert!(stats.complete);
     let evidence = ArtifactOwnershipEvidence::Incomplete(
@@ -1942,83 +1935,43 @@ mod superseded_cargo_units {
     }
 }
 
-/// A bounded pool like the shared scan pool, so the schedule can run members
-/// in parallel in these tests (#540).
-fn schedule_test_pool() -> rayon::ThreadPool {
-    rayon::ThreadPoolBuilder::new()
-        .num_threads(4)
-        .build()
-        .unwrap()
-}
-
+#[cfg(target_os = "macos")]
 #[test]
-fn a_group_member_that_probes_project_use_never_runs_beside_another_member() {
-    use std::sync::atomic::AtomicUsize;
-    let in_flight = AtomicUsize::new(0);
-    let overlapped = Mutex::new(Vec::new());
-    let order = Mutex::new(Vec::new());
-    let cancel = AtomicBool::new(false);
-    // (name, probes project use), in group order: ancestors first.
-    let group = vec![
-        ("next", true),
-        ("target", false),
-        ("webpack", true),
-        ("node_modules", false),
-        ("venv", false),
+fn one_read_of_project_use_tells_busy_projects_from_idle_ones() {
+    let fixture = tempfile::tempdir().unwrap();
+    let base = fixture.path().canonicalize().unwrap();
+    let environment = PlatformEnvironment::native();
+    let candidate = |name: &str, kind| {
+        let project = base.join(name);
+        fs::create_dir_all(project.join(".next")).unwrap();
+        fs::write(project.join("page.js"), "export {}").unwrap();
+        Candidate {
+            id: name.into(),
+            workspace: workspace_record(&base),
+            project_name: name.into(),
+            ecosystem: DeveloperEcosystem::Node,
+            kind,
+            path: project.join(".next"),
+            artifact_relative: PathBuf::from(".next"),
+            project_root: project,
+            marker_paths: vec![],
+            evidence: vec![],
+            rebuild_hint: None,
+        }
+    };
+    let candidates = [
+        candidate("busy", DeveloperArtifactKind::NextOutput),
+        candidate("idle", DeveloperArtifactKind::NextOutput),
+        candidate("other", DeveloperArtifactKind::NodeModules),
     ];
-    schedule_test_pool().install(|| {
-        schedule_group(group, |(_, probes)| *probes, &cancel, &|(name, probes)| {
-            let running = in_flight.fetch_add(1, Ordering::SeqCst) + 1;
-            order.lock().unwrap().push(name);
-            if probes {
-                // Leave time for a wrongly started sibling to show up.
-                std::thread::sleep(std::time::Duration::from_millis(30));
-                if running != 1 || in_flight.load(Ordering::SeqCst) != 1 {
-                    overlapped.lock().unwrap().push(name);
-                }
-            }
-            in_flight.fetch_sub(1, Ordering::SeqCst);
-        });
-    });
-    assert!(overlapped.into_inner().unwrap().is_empty());
-    let order = order.into_inner().unwrap();
-    assert_eq!(order[..2], ["next", "webpack"]);
-    let mut independent = order[2..].to_vec();
-    independent.sort_unstable();
-    assert_eq!(independent, ["node_modules", "target", "venv"]);
-}
+    let _open = fs::File::open(base.join("busy/page.js")).unwrap();
+    let observe =
+        |cancelled| ProjectUse::observe(&environment, &candidates, &AtomicBool::new(cancelled));
 
-#[test]
-fn group_members_that_do_not_probe_use_are_measured_in_parallel() {
-    use std::sync::atomic::AtomicUsize;
-    let in_flight = AtomicUsize::new(0);
-    let peak = AtomicUsize::new(0);
-    let cancel = AtomicBool::new(false);
-    schedule_test_pool().install(|| {
-        schedule_group((0..8).collect::<Vec<_>>(), |_| false, &cancel, &|_| {
-            let running = in_flight.fetch_add(1, Ordering::SeqCst) + 1;
-            peak.fetch_max(running, Ordering::SeqCst);
-            // Wait, bounded, for a sibling to start beside this member.
-            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-            while peak.load(Ordering::SeqCst) < 2 && std::time::Instant::now() < deadline {
-                std::thread::sleep(std::time::Duration::from_millis(1));
-            }
-            in_flight.fetch_sub(1, Ordering::SeqCst);
-        });
-    });
-    assert!(peak.load(Ordering::SeqCst) >= 2);
-}
-
-#[test]
-fn cancelling_a_group_measures_no_further_member() {
-    let cancel = AtomicBool::new(false);
-    let measured = Mutex::new(Vec::new());
-    let group = vec![("first", true), ("second", true), ("last", false)];
-    schedule_test_pool().install(|| {
-        schedule_group(group, |(_, probes)| *probes, &cancel, &|(name, _)| {
-            measured.lock().unwrap().push(name);
-            cancel.store(true, Ordering::SeqCst);
-        });
-    });
-    assert_eq!(measured.into_inner().unwrap(), ["first"]);
+    let found = observe(false);
+    assert!(found.is_idle(&base.join("idle")));
+    assert!(!found.is_idle(&base.join("busy")));
+    // Never asked about, so never claimed.
+    assert!(!found.is_idle(&base.join("other")));
+    assert!(!observe(true).is_idle(&base.join("idle")));
 }

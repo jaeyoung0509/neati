@@ -111,6 +111,8 @@ fn main() {
         "forget_missing_worktrees",
         "get_installed_apps",
         "get_app_leftovers",
+        "get_app_icon",
+        "preview_app_quit",
         "inspect_app_uninstall",
         "prepare_app_uninstall",
         "execute_removal_plan",

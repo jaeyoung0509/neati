@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ChevronLeft, Search, Settings } from '@lucide/svelte';
+  import { ChevronLeft, CircleArrowUp, Search, Settings } from '@lucide/svelte';
   import CrewMember from '../../lib/components/CrewMember.svelte';
   import MenuIcon from '../../lib/components/MenuIcon.svelte';
   import PreviewModeIndicator from '../../lib/components/PreviewModeIndicator.svelte';
@@ -19,11 +19,14 @@
     /** What a member has found, in a few characters. */
     notes: Partial<Record<SectionId, string>>;
     working?: SectionId | null;
+    /** A newer release a check found, waiting to be installed (#598). */
+    updateVersion?: string;
+    onOpenUpdate?: () => void;
     onSelect: (section: SectionDef) => void;
     onBack: () => void;
   }
 
-  let { current, isAvailable, notes, working = null, onSelect, onBack }: Props = $props();
+  let { current, isAvailable, notes, working = null, updateVersion, onOpenUpdate, onSelect, onBack }: Props = $props();
 
   const home = SECTIONS.find((section) => section.id === 'home')!;
   const settings = SECTIONS.find((section) => section.id === 'settings')!;
@@ -85,6 +88,16 @@
     </div>
     <div class="mt-auto space-y-1">
       <PreviewModeIndicator />
+      {#if updateVersion}
+        <button
+          type="button"
+          class="no-drag enter-fade flex min-h-9 w-full items-center gap-2 rounded-lg bg-foreground/[0.06] py-1 pr-2.5 pl-1 text-left text-body text-foreground hover:bg-foreground/[0.1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&>.menu-icon]:w-9 [&>.menu-icon]:justify-center"
+          onclick={onOpenUpdate}
+          title={`neati ${updateVersion} is ready to install`}
+        >
+          <MenuIcon icon={CircleArrowUp} move="hop" size={18} /><span class="min-w-0 truncate">Update to {updateVersion}</span>
+        </button>
+      {/if}
       {@render entry(settings)}
     </div>
   </nav>
@@ -139,7 +152,7 @@
   {@const busy = working === section.id}
   <button
     type="button"
-    class="side-item no-drag relative grid w-full min-h-9 grid-cols-[36px_1fr_auto] items-center gap-2 rounded-lg py-1 pr-2.5 pl-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-45 [&>.menu-icon]:justify-self-center {active ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'}"
+    class="side-item no-drag relative grid w-full min-h-9 grid-cols-[36px_minmax(0,1fr)] items-center gap-2 rounded-lg py-1 pr-2.5 pl-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-45 [&>.menu-icon]:justify-self-center {active ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'}"
     disabled={!available}
     aria-current={active ? 'page' : undefined}
     aria-label={notes[section.id] ? `${section.label}, ${notes[section.id]}` : section.label}
@@ -161,10 +174,14 @@
     {:else}
       <MenuIcon icon={section.id === 'home' ? 'home' : Settings} move="turn" size={18} />
     {/if}
-    <span class="min-w-0">
+    <span class="min-w-0 flex-1">
       <span class="block truncate text-body leading-[1.15rem] text-foreground">{section.label}</span>
-      {#if section.crew}<span class="block truncate text-caption leading-4">{section.crew.name}</span>{/if}
+      {#if section.crew}
+        <span class="flex items-baseline gap-2 text-caption leading-4">
+          <span class="min-w-0 flex-1 truncate">{section.crew.name}</span>
+          {#if notes[section.id]}<span class="shrink-0 tabular-nums">{notes[section.id]}</span>{/if}
+        </span>
+      {/if}
     </span>
-    {#if notes[section.id]}<span class="text-caption tabular-nums">{notes[section.id]}</span>{/if}
   </button>
 {/snippet}

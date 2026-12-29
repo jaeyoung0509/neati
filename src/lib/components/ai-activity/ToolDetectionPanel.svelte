@@ -62,32 +62,32 @@
 <section aria-label="Supported tools and detection status" class="space-y-3">
   <div class="flex flex-wrap items-start justify-between gap-3">
     <div class="min-w-0 flex-1 text-meta text-muted-foreground">
-      <p>Built-in detection, not installable plugins. Seeing a process does not mean it is working or using tokens.</p>
+      <p>neati finds these on its own. A tool that is open is not always working or using tokens.</p>
       {#if snapshot}
-        <p class="mt-1">Last observation: {formatTimeAgo(snapshot.observed_at)}</p>
+        <p class="mt-1">Checked {formatTimeAgo(snapshot.observed_at)}</p>
       {/if}
     </div>
     <Button variant="secondary" size="sm" disabled={loading || removing !== null} onclick={refresh}>
-      {loading ? 'Checking tools…' : 'Refresh detection'}
+      {loading ? 'Checking tools…' : 'Check again'}
     </Button>
   </div>
 
   {#if agentActivityStore.error}
-    <InlineNotice plain variant="destructive" title="Detection failed" message={`${snapshot ? 'Showing the last successful observation; it may be out of date.' : 'No observation is available.'} ${agentActivityStore.error}`} />
+    <InlineNotice plain variant="destructive" title="Couldn’t check your tools" message={`${snapshot ? 'This is the last result and may be out of date.' : ''} ${agentActivityStore.error}`} />
   {/if}
   {#if agentActivityStore.integrationsError}
-    <InlineNotice plain variant="warning" message={`Legacy integration status could not be refreshed. ${agentActivityStore.integrationsError}`} />
+    <InlineNotice plain variant="warning" message={`Couldn’t check for settings an older neati added. ${agentActivityStore.integrationsError}`} />
   {/if}
   {#if loading}
-    <p role="status" class="text-meta text-muted-foreground">Checking supported tools and legacy integration status…</p>
+    <p role="status" class="text-meta text-muted-foreground">Checking your tools…</p>
   {/if}
 
   {#if snapshot}
     {#if snapshot.partial_errors.length > 0}
-      <p role="status" class="text-meta text-muted-foreground">Some detection checks were incomplete: {snapshot.partial_errors.join(' · ')}</p>
+      <p role="status" class="text-meta text-muted-foreground">Some checks did not finish: {snapshot.partial_errors.join(' · ')}</p>
     {/if}
     {#if snapshot.adapters.length === 0}
-      <p class="text-meta text-muted-foreground">No supported tool detection results were returned.</p>
+      <p class="text-meta text-muted-foreground">No supported tools found.</p>
     {:else}
       <ul class="rows border-y border-border">
         {#each snapshot.adapters as adapter (adapter.tool_id)}
@@ -101,17 +101,17 @@
             </div>
             <p class="break-words text-meta text-muted-foreground">{description(adapter)}</p>
             <details class="text-meta text-muted-foreground">
-              <summary class="w-fit rounded-sm hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">Technical details</summary>
+              <summary class="w-fit rounded-sm hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">Details</summary>
               <div class="mt-2 space-y-1 break-words [overflow-wrap:anywhere]">
                 <p>{adapter.message}</p>
                 {#if adapter.installed_version}<p>Version: {adapter.installed_version}</p>{/if}
-                {#if adapter.evidence}<p>Evidence: {adapter.evidence.replaceAll('_', ' ')}</p>{/if}
+                {#if adapter.evidence}<p>Found by: {adapter.evidence.replaceAll('_', ' ')}</p>{/if}
                 {#if integration?.integration_active && integration.config_path}<p>Config: {integration.config_path}</p>{/if}
               </div>
             </details>
             {#if integration?.integration_active}
-              <Button variant="outline" size="sm" disabled={removing !== null || loading || agentActivityStore.integrationsError !== null} onclick={() => removeLegacyMarker(adapter.tool_id)} title={`Remove legacy marker for ${adapter.display_name}`}>
-                {removing === adapter.tool_id ? 'Removing marker…' : 'Remove legacy marker'}
+              <Button variant="outline" size="sm" disabled={removing !== null || loading || agentActivityStore.integrationsError !== null} onclick={() => removeLegacyMarker(adapter.tool_id)} title={`Remove what an older neati added to ${adapter.display_name}`}>
+                {removing === adapter.tool_id ? 'Removing…' : 'Remove old setting'}
               </Button>
             {/if}
           </li>
@@ -119,7 +119,7 @@
       </ul>
     {/if}
   {:else if !loading && !agentActivityStore.error}
-    <p class="text-meta text-muted-foreground">No observation yet. Refresh detection to check supported tools.</p>
+    <p class="text-meta text-muted-foreground">Not checked yet.</p>
   {/if}
   {#if actionFeedback}
     <p role={actionError ? 'alert' : 'status'} class="text-meta {actionError ? 'text-destructive' : 'text-muted-foreground'}">{actionFeedback}</p>

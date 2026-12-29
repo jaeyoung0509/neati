@@ -224,7 +224,7 @@ pub struct CleanupService {
     scan_admissions: Arc<Semaphore>,
     pub(super) platform_capabilities: Arc<dyn PlatformCapabilitiesProvider>,
     pub(super) empty_trash: Arc<super::empty_trash::EmptyTrashState>,
-    pub(super) quit_dependencies: Option<super::cleanup_quit::CleanupQuitDependencies>,
+    pub(super) quit_dependencies: Option<super::cleanup_quit::QuitDependencies>,
     /// What each complete scan measured, one entry a day (#589).
     growth: Arc<GrowthLog>,
 }

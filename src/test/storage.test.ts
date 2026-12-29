@@ -993,7 +993,7 @@ describe('risk classification versus current eligibility', () => {
     scanStore.setItemSelected('owner-store', true);
 
     const detail = renderCategory(category).body;
-    expect(detail).toContain('Reclaim size is not estimated');
+    expect(detail).toContain('how much goes is known only afterwards');
     const ownerButton = buttonTags(detail).find(button => /Clean(?!up)/.test(button)) ?? '';
     expect(ownerButton).not.toBe('');
     expect(ownerButton).not.toMatch(/\sdisabled(?:\s|=|>)/);

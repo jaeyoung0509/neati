@@ -38,12 +38,12 @@ export const SECTIONS: readonly SectionDef[] = [
   },
   {
     id: 'projects',
-    label: 'Projects',
+    label: 'Apps & projects',
     crew: { who: 'bricks', name: 'Bricks' },
     routes: [
+      { route: 'applications', label: 'Apps' },
       { route: 'developer-artifacts', label: 'Projects' },
       { route: 'large-files', label: 'Large files' },
-      { route: 'applications', label: 'Apps' },
       { route: 'share', label: 'Send files' },
     ],
   },

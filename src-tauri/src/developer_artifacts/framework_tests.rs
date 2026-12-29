@@ -242,20 +242,19 @@ fn byte_measurement_budgets_keep_unread_entries_partial() {
     let fixture = tempfile::tempdir().unwrap();
     fs::write(fixture.path().join("payload"), [1; 8]).unwrap();
     let device = identity_from_path(fixture.path()).unwrap().device();
-    for budget in [
-        (MAX_DISCOVERY_ENTRIES as usize, std::time::Instant::now()),
-        (
-            0,
-            std::time::Instant::now() - std::time::Duration::from_secs(6),
-        ),
+    for (entries_left, deadline) in [
+        (0, std::time::Instant::now() + MEASUREMENT_TIME),
+        (MAX_DISCOVERY_ENTRIES, std::time::Instant::now()),
     ] {
-        let mut budget = budget;
-        let measured = measure_tree_bounded(
+        let measured = measure_entry(
             fixture.path(),
             device,
             &AtomicBool::new(false),
             0,
-            &mut budget,
+            &mut MeasureBudget {
+                entries_left,
+                deadline,
+            },
         );
         assert!(!measured.complete);
         assert!(!measured.cancelled);
@@ -548,7 +547,7 @@ fn generated_metadata_banners_cannot_hide_appended_authored_sentinels() {
 
 #[cfg(target_os = "macos")]
 #[test]
-fn overlapping_project_probes_finish_before_the_next_measurement_starts() {
+fn overlapping_projects_never_mistake_neatis_own_reads_for_use() {
     let fixture = tempfile::tempdir().unwrap();
     let root = fixture.path().canonicalize().unwrap();
     let project = root.join("project");
@@ -561,13 +560,12 @@ fn overlapping_project_probes_finish_before_the_next_measurement_starts() {
         &["add", "--", "package.json", "packages/child/package.json"],
     );
     let env = environment(&root).with_tool("git", "/usr/bin/git");
-    let mut events = Vec::new();
     let inventory = DeveloperArtifactScanner::scan_workspaces(
         &env,
         &[workspace(&root)],
         FolderAccess::NotGated,
         Arc::new(AtomicBool::new(false)),
-        |event| events.push(event),
+        |_| {},
     )
     .unwrap();
     assert_eq!(inventory.records.len(), 4);
@@ -575,27 +573,6 @@ fn overlapping_project_probes_finish_before_the_next_measurement_starts() {
         .records
         .values()
         .all(|record| record.artifact.status == DeveloperArtifactStatus::Complete));
-
-    let mut active = None;
-    let mut finished = 0;
-    for event in events {
-        match event {
-            DeveloperArtifactScanEvent::ArtifactMeasurementStarted { artifact_id, .. } => {
-                assert!(
-                    active.is_none(),
-                    "Overlapping project probes ran concurrently"
-                );
-                active = Some(artifact_id);
-            }
-            DeveloperArtifactScanEvent::ArtifactFound { artifact } => {
-                assert_eq!(active.take().as_deref(), Some(artifact.id.as_str()));
-                finished += 1;
-            }
-            _ => {}
-        }
-    }
-    assert!(active.is_none());
-    assert_eq!(finished, 4);
 }
 
 #[cfg(target_os = "macos")]

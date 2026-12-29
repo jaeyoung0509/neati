@@ -15,6 +15,21 @@ import type { ArtifactReviewStore } from './artifactReview.svelte';
 import { projectCleanupStore } from './projectCleanup.svelte';
 import { settingsStore } from './settings.svelte';
 
+/**
+ * Saves `path` as a project folder, so Projects, Worktrees and Clean read it
+ * from now on. False when the settings kept their previous folders.
+ */
+export async function rememberProjectFolder(path: string): Promise<boolean> {
+  const saved = settingsStore.settings.project_folders ?? [];
+  return saved.includes(path) || saveProjectFolders([...saved, path]);
+}
+
+async function saveProjectFolders(folders: string[]): Promise<boolean> {
+  const saved = await settingsStore.save({ project_folders: folders });
+  if (saved) projectCleanupStore.invalidate();
+  return saved;
+}
+
 const nativePort = {
   restore: tauriRestoreDeveloperWorkspaces,
   suggest: tauriSuggestDeveloperWorkspaces,
@@ -23,11 +38,7 @@ const nativePort = {
   registerHome: tauriRegisterDeveloperHomeWorkspace,
   saved: (): string[] => settingsStore.settings.project_folders ?? [],
   /** False when the settings kept their previous folders. */
-  save: async (folders: string[]): Promise<boolean> => {
-    const saved = await settingsStore.save({ project_folders: folders });
-    if (saved) projectCleanupStore.invalidate();
-    return saved;
-  },
+  save: saveProjectFolders,
 };
 
 export type ProjectFoldersPort = typeof nativePort;

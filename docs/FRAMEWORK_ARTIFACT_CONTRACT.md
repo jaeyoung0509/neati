@@ -67,10 +67,10 @@ macOS use checks cover the entire project, including open files, working
 directories and held build locks. Active, failed, timed-out or incomplete checks
 block framework removal; there is no unknown-use consent override for these
 generated units. Discovery, planning and execution obtain fresh observations.
-Overlapping project scopes are measured sequentially to prevent sibling
-inspection descriptors or Git subprocesses from contaminating a project-use
-probe. Independent groups still use the shared scan pool, capped at four
-workers. This scheduling does not relax the use verdict or ignore other owners.
+A scan reads the use of all these projects in one batch before it measures
+anything, so its own inspection descriptors and Git subprocesses cannot
+contaminate the answer. Each project still gets its own verdict, and a batch
+that proves nothing is asked again one project at a time.
 Windows/Linux observations do not imply an implemented use/removal adapter.
 
 Execution holds no-follow descriptors, stages the exact accepted directory and

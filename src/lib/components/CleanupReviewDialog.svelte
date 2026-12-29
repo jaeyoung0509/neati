@@ -1,12 +1,10 @@
 <script lang="ts">
   import type { DeveloperArtifact, PlanPreview, ScanItem } from '../models/types';
-  import { developerArtifactKindLabel } from '../utils/developerArtifactKinds';
-  import { summarizeCleanupReview } from '../utils/cleanupReview';
+  import { cleanupReviewRows, summarizeCleanupReview } from '../utils/cleanupReview';
   import { formatBytes } from '../utils/format';
-  import Button from './Button.svelte';
-  import Dialog from './Dialog.svelte';
   import { isFocusable } from '../utils/focus';
   import { platformContextStore } from '../stores/platformContext.svelte';
+  import ConfirmDialog from './ConfirmDialog.svelte';
 
   let { plan, items = [], projects = [], disabled = false, onCancel, onConfirm, returnFocusTarget }: {
     /** Null when the confirmation covers project folders only. */
@@ -19,118 +17,52 @@
     onConfirm: () => void;
     returnFocusTarget?: HTMLElement | null;
   } = $props();
-  const id = $props.id();
+
+  let trash = $derived(platformContextStore.trashLabel);
   let targets = $derived(plan?.targets ?? []);
-  let mode = $derived(plan?.mode ?? 'permanent_delete');
   let summary = $derived(summarizeCleanupReview(targets, items));
-  let projectBytes = $derived(projects.reduce((total, item) => total + item.allocated_bytes, 0));
-  let deletedBytes = $derived(summary.deletedBytes + projectBytes);
-  let count = $derived(targets.length + projects.length);
-  let deletesEverything = $derived(mode !== 'trash' && mode !== 'mixed');
-  let hasRebuild = $derived(summary.groups.some(group => !group.consequence
-    && group.targets.some(target => target.risk === 'rebuild')));
-  let actionSummary = $derived(mode === 'trash' && projects.length === 0
-    ? `Move to ${platformContextStore.trashLabel}`
-    : mode === 'mixed' || mode === 'trash'
-      ? `Some items move to ${platformContextStore.trashLabel}; others are deleted`
-      : 'Delete permanently');
+  let rows = $derived(cleanupReviewRows(targets, items, projects, trash));
+  let deletedBytes = $derived(summary.deletedBytes + projects.reduce((total, item) => total + item.allocated_bytes, 0));
+  let consequences = $derived([...new Set([
+    ...summary.groups.map((group) => group.consequence),
+    targets.some((target) => target.risk === 'rebuild') ? 'Your tools download or build again what they still need.' : '',
+  ])].filter(Boolean));
+  let toTrash = $derived(summary.trashBytes > 0 || targets.some((target) => target.mode === 'trash'));
+  let unstated = $derived(plan?.mode === 'mixed' || plan?.mode === 'trash');
+  let detail = $derived([
+    deletedBytes > 0 ? `This frees about ${formatBytes(deletedBytes)}.` : null,
+    toTrash || unstated
+      ? `Some items move to ${trash} and still use disk space until it is emptied. The rest are deleted permanently.`
+      : `Deleting is permanent, so nothing goes to ${trash}.`,
+  ].filter(Boolean).join(' '));
   let isConfirmed = false;
 
   function handleConfirm() {
     isConfirmed = true;
     onConfirm();
   }
-
-  function handleCancel() {
-    onCancel();
-  }
 </script>
 
-<Dialog
-  onCancel={handleCancel}
-  returnFocusTarget={() => (isFocusable(returnFocusTarget) ? returnFocusTarget : null)}
+<ConfirmDialog
+  crew="dusty" size="lg" title={`${toTrash || unstated ? 'Clean' : 'Delete'} ${rows.length} ${rows.length === 1 ? 'item' : 'items'}?`} {detail}
+  items={rows} itemsLabel="Items this deletes"
+  tone="destructive" confirmLabel={toTrash || unstated ? 'Clean' : 'Delete'}
+  confirmDisabled={disabled || rows.length === 0}
+  error={disabled ? 'This selection expired. Scan again.' : null}
+  returnFocusTarget={() => (isFocusable(returnFocusTarget) ? returnFocusTarget! : null)}
   restoreFocusOnClose={() => !isConfirmed}
-  layout="flex"
-  id={id + '-dialog'}
-  aria-labelledby={id + '-title'}
-  aria-describedby={id + '-description'}
+  {onCancel} onConfirm={handleConfirm}
 >
-  <header class="shrink-0 border-b border-border p-5">
-  <h2 id={id + '-title'} class="text-title">{deletesEverything ? 'Delete' : 'Clean'} {count} {count === 1 ? 'item' : 'items'}?</h2>
-  <p id={id + '-description'} class="mt-2 text-body text-muted-foreground">
-    {#if deletesEverything}Deletes permanently. neati can't restore these items.{:else}{actionSummary}.{/if}
-  </p>
-  </header>
-  <div class="min-h-0 overflow-y-auto scroll-stable px-5 py-4">
-  <dl class="space-y-2 text-body">
-    {#if projects.length > 0 || targets.some(target => target.mode === 'permanent_delete')}
-      <div class="flex flex-wrap justify-between gap-2"><dt>Delete permanently</dt><dd class="tabular-nums">{deletedBytes > 0 ? formatBytes(deletedBytes) + ' estimated' : 'Not estimated'}</dd></div>
-    {/if}
-    {#if targets.some(target => target.mode === 'trash')}
-      <div class="flex flex-wrap justify-between gap-2"><dt>Move to {platformContextStore.trashLabel}</dt><dd class="tabular-nums">{summary.trashBytes > 0 ? formatBytes(summary.trashBytes) + ' estimated' : 'Not estimated'}</dd></div>
-    {/if}
-  </dl>
   {#if summary.unestimated > 0}
-    <p class="mt-2 text-meta text-muted-foreground">{summary.unestimated} {summary.unestimated === 1 ? 'action has' : 'actions have'} no size estimate. The tool decides what it can remove; this is not included in the measured amounts.</p>
+    <p class="text-muted-foreground">{summary.unestimated} {summary.unestimated === 1 ? 'item has' : 'items have'} no size yet. Its own tool decides what to remove, so it is not in the total.</p>
   {/if}
-  {#if targets.some(target => target.mode === 'trash')}
-    <p class="mt-2 text-meta text-muted-foreground">Items in {platformContextStore.trashLabel} still use disk space until it is emptied.</p>
+  {#if consequences.length > 0 || projects.length > 0}
+    <details class="text-muted-foreground">
+      <summary class="w-fit rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">What happens afterwards</summary>
+      <ul class="mt-2 space-y-1.5">
+        {#each consequences as consequence (consequence)}<li>{consequence}</li>{/each}
+        {#if projects.length > 0}<li>Your tools build project output again the next time you work on the project.</li>{/if}
+      </ul>
+    </details>
   {/if}
-  {#if hasRebuild}
-    <p class="mt-2 text-meta">Some items may download or build again later.</p>
-  {/if}
-  <ul class="mt-4 divide-y divide-border">
-    {#each summary.groups as group}
-      <li class="py-3 text-body">
-        <div class="flex flex-wrap justify-between gap-2">
-          <span class="min-w-0 break-words">{group.label}</span>
-          <span class="tabular-nums">{group.bytes > 0 ? formatBytes(group.bytes) : 'Not estimated'}{group.bytes > 0 && group.unestimated > 0 ? ' + unestimated' : ''}</span>
-        </div>
-        <p class="mt-1 text-meta text-muted-foreground">{group.mode === 'trash' ? `Move to ${platformContextStore.trashLabel}` : group.mode === 'permanent_delete' ? 'Delete permanently' : actionSummary}</p>
-        {#if group.consequence}<p class="mt-1 text-meta text-muted-foreground">{group.consequence}</p>{/if}
-        <details class="mt-2">
-          <summary class="w-fit cursor-pointer rounded text-meta text-muted-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">View {group.targets.length} {group.targets.length === 1 ? 'item' : 'items'} and locations</summary>
-          <ul class="mt-2 space-y-3 border-l border-border pl-3">
-            {#each group.targets as target (target.item_id)}
-              <li class="min-w-0 text-meta">
-                <div class="flex flex-wrap justify-between gap-2"><span class="break-words">{target.name}</span><span class="tabular-nums">{target.expected_bytes > 0 ? formatBytes(target.expected_bytes) : 'Not estimated'}</span></div>
-                <span class="mt-1 block text-muted-foreground [overflow-wrap:anywhere]">{target.path}</span>
-              </li>
-            {/each}
-          </ul>
-        </details>
-      </li>
-    {/each}
-    {#if projects.length > 0}
-      <li class="py-3 text-body" data-review-projects>
-        <div class="flex flex-wrap justify-between gap-2">
-          <span class="min-w-0 break-words">Project build output</span>
-          <span class="tabular-nums">{formatBytes(projectBytes)}</span>
-        </div>
-        <p class="mt-1 text-meta text-muted-foreground">Delete permanently</p>
-        <p class="mt-1 text-meta text-muted-foreground">Your tools rebuild or reinstall it the next time you work on the project.</p>
-        <details class="mt-2">
-          <summary class="w-fit cursor-pointer rounded text-meta text-muted-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">View {projects.length} {projects.length === 1 ? 'folder' : 'folders'} and locations</summary>
-          <ul class="mt-2 space-y-3 border-l border-border pl-3">
-            {#each projects as item (item.id)}
-              <li class="min-w-0 text-meta">
-                <div class="flex flex-wrap justify-between gap-2"><span class="break-words">{item.project_name} · {developerArtifactKindLabel(item.kind)}</span><span class="tabular-nums">{formatBytes(item.allocated_bytes)}</span></div>
-                <span class="mt-1 block text-muted-foreground [overflow-wrap:anywhere]">{item.path}</span>
-              </li>
-            {/each}
-          </ul>
-        </details>
-      </li>
-    {/if}
-  </ul>
-  </div>
-  <footer class="shrink-0 border-t border-border bg-card px-5 py-4">
-  {#if disabled}
-    <p role="status" class="mb-3 text-meta">This selection expired. Scan again.</p>
-  {/if}
-  <div class="flex flex-wrap justify-end gap-2">
-    <Button variant="secondary" onclick={handleCancel}>Cancel</Button>
-    <Button variant="destructive" disabled={disabled || count === 0} onclick={handleConfirm}>{deletesEverything ? 'Delete permanently' : 'Clean items'}</Button>
-  </div>
-  </footer>
-</Dialog>
+</ConfirmDialog>

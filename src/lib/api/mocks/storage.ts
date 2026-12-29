@@ -301,6 +301,7 @@ const mockApps: InstalledApp[] = [
     logical_size: 612 * MIB,
     allocated_size: 618 * MIB,
     modified_at: Math.floor(Date.now() / 1000) - 86400 * 5,
+    last_opened_at: Math.floor(Date.now() / 1000) - 14400,
     install_source: 'application_bundle',
     is_running: false,
     is_system_protected: false,
@@ -319,6 +320,7 @@ const mockApps: InstalledApp[] = [
     logical_size: 1.4 * GIB,
     allocated_size: 1.4 * GIB,
     modified_at: Math.floor(Date.now() / 1000) - 86400 * 2,
+    last_opened_at: Math.floor(Date.now() / 1000) - 120,
     install_source: 'application_bundle',
     is_running: true,
     is_system_protected: false,
@@ -337,6 +339,7 @@ const mockApps: InstalledApp[] = [
     logical_size: 278 * MIB,
     allocated_size: 282 * MIB,
     modified_at: Math.floor(Date.now() / 1000) - 86400 * 31,
+    last_opened_at: Math.floor(Date.now() / 1000) - 8294400,
     install_source: 'application_bundle',
     is_running: false,
     is_system_protected: false,
@@ -693,6 +696,17 @@ export const mockStorageApi: StorageManagementApi = {
 
   async getAppLeftovers(): Promise<AppLeftoverInventory> {
     return mockAppLeftoversForPlatform(previewPlatform());
+  },
+
+  async getAppIcon() {
+    // The preview has no app bundles to read.
+    return null;
+  },
+
+  async previewAppQuit(appId) {
+    const app = mockApps.find((candidate) => candidate.id === appId);
+    if (!app) throw new Error('The list of apps changed. Refresh and try again.');
+    return { name: app.name, lease_ids: ['mock-lease-app-quit'] };
   },
 
   async inspectAppUninstall(appId) {

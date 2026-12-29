@@ -205,9 +205,29 @@ pub fn run() {
                 true,
                 None::<&str>,
             )?;
+            // Asking from the menu is a person's own check (#598); the page it
+            // opens starts it and offers the install.
+            #[cfg(target_os = "macos")]
+            let check_updates = MenuItem::with_id(
+                app,
+                "check_updates",
+                "Check for Updates…",
+                true,
+                None::<&str>,
+            )?;
             let separator = PredefinedMenuItem::separator(app)?;
             let quit = MenuItem::with_id(app, "quit", "Quit neati", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&open_dashboard, &toggle_quick, &separator, &quit])?;
+            let menu = Menu::with_items(
+                app,
+                &[
+                    &open_dashboard,
+                    &toggle_quick,
+                    #[cfg(target_os = "macos")]
+                    &check_updates,
+                    &separator,
+                    &quit,
+                ],
+            )?;
             // macOS templates use alpha for system appearance; other platforms
             // need the full-color tile to stay legible on light and dark trays.
             #[cfg(target_os = "macos")]
@@ -230,6 +250,12 @@ pub fn run() {
                             .tray_by_id("main-tray")
                             .and_then(|tray| tray.rect().ok().flatten());
                         toggle_quick_panel(app, tray_rect);
+                    }
+                    "check_updates" => {
+                        app.state::<DesktopState>()
+                            .set_pending_navigation(models::DashboardRoute::Updates);
+                        show_main_window_or_report(app);
+                        events::navigation::notify(app);
                     }
                     "quit" => app.exit(0),
                     _ => {}
@@ -441,6 +467,8 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             storage_commands::forget_missing_worktrees,
             storage_commands::get_installed_apps,
             storage_commands::get_app_leftovers,
+            storage_commands::get_app_icon,
+            storage_commands::preview_app_quit,
             storage_commands::inspect_app_uninstall,
             storage_commands::prepare_app_uninstall,
             storage_commands::execute_removal_plan,

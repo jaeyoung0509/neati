@@ -5,6 +5,7 @@
     "expires_at": 1023,
     "items": [
       {
+        "agent": null,
         "allocated_bytes": 4096,
         "contents": [
           "unknown"
@@ -49,6 +50,8 @@
       "/fixture/temporary"
     ],
     "scan_id": "inventory",
+    "small_bytes": 0,
+    "small_items": 0,
     "unavailable_reason": null,
     "unknown_estimates": 0
   },

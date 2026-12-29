@@ -26,6 +26,11 @@
 
   let { item, selected, busy, onToggle, onRevealError }: Props = $props();
   let kind = $derived(developerArtifactKindLabel(item.kind));
+  /** Omitted when neither time could be read, instead of claiming "never". */
+  let lastUse = $derived(
+    idleDays(item.project_last_activity) !== null ? `Worked on ${formatTimeAgo(item.project_last_activity ?? undefined)}`
+    : item.newest_mtime ? `Changed ${formatTimeAgo(item.newest_mtime)}` : null
+  );
   /** Partial and observation-only are facts about the reading, not failures. */
   let quiet = $derived(item.status === 'measurement_incomplete' || item.status === 'observation_only');
 </script>
@@ -49,15 +54,15 @@
       {/if}
     </p>
     <p class="text-meta text-muted-foreground">
-      {idleDays(item.project_last_activity) !== null ? `Project last worked on ${formatTimeAgo(item.project_last_activity ?? undefined)}` : `Last changed ${formatTimeAgo(item.newest_mtime ?? undefined)}`} · {item.file_count.toLocaleString()} files
+      {lastUse ? `${lastUse} · ` : ''}{item.file_count.toLocaleString()} {item.file_count === 1 ? 'file' : 'files'}
     </p>
     {#if item.incomplete_reason}<p class="text-meta {quiet ? 'text-muted-foreground' : 'text-foreground'}">{item.incomplete_reason}</p>{/if}
     <details class="mt-0.5 text-meta text-muted-foreground">
-      <summary class="w-fit rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Evidence and rebuild details</summary>
+      <summary class="w-fit rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Where it is and how to rebuild</summary>
       <div class="mt-1 space-y-1">
         <p class="break-all">{item.path}</p>
-        <p>Observed unit: {artifactScopeLabel(item)} · last changed {formatTimeAgo(item.newest_mtime ?? undefined)}</p>
-        <p>Evidence: {item.evidence.join(' · ')}</p>
+        {#if item.reviewable}<p>Deletes: {artifactScopeLabel(item)}</p>{/if}
+        <p>How neati knows: {item.evidence.join(' · ')}</p>
         {#if item.rebuild_hint}<p>Rebuild: <span class="font-mono text-foreground">{item.rebuild_hint}</span></p>{/if}
       </div>
     </details>

@@ -115,6 +115,8 @@ pub enum DashboardRoute {
     LargeFiles,
     Applications,
     Settings,
+    /// Settings, on the Updates page, with a check started (#598).
+    Updates,
 }
 
 impl From<DashboardTab> for DashboardRoute {

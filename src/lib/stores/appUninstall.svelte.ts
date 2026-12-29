@@ -1,9 +1,8 @@
 import type {
-  AppRelatedItem,
+  AppQuitPreview,
   AppUninstallInspection,
   InstalledApp,
   ObservationQuality,
-  RemovalPlanPreview,
   RemovalResult,
 } from '../models/types';
 import { describeError } from '../utils/errors';
@@ -19,6 +18,8 @@ import {
   tauriGetInstalledApps,
   tauriInspectAppUninstall,
   tauriPrepareAppUninstall,
+  tauriPreviewAppQuit,
+  tauriTerminateMemoryGroup,
 } from '../utils/tauri';
 import { platformCapabilitiesStore } from './platformCapabilities.svelte';
 
@@ -27,17 +28,13 @@ const nativePort = {
   inspect: tauriInspectAppUninstall,
   prepare: tauriPrepareAppUninstall,
   execute: tauriExecuteRemovalPlan,
+  previewQuit: tauriPreviewAppQuit,
+  quit: (leaseId: string) => tauriTerminateMemoryGroup(leaseId, 'graceful'),
   refusal: refusalForPreview,
   canUninstall: () => platformCapabilitiesStore.isAvailable('app_uninstall'),
 };
 
 export type AppUninstallPort = typeof nativePort;
-
-/** What an uninstall plan was made from. */
-export interface PlannedUninstall {
-  app: InstalledApp;
-  related: AppRelatedItem[];
-}
 
 export interface AppUninstallSeed {
   /** A seeded inventory counts as an answer; without one the first read is pending. */
@@ -46,38 +43,37 @@ export interface AppUninstallSeed {
   skippedEntryCount?: number;
   incompleteReasons?: string[];
   inspection?: AppUninstallInspection | null;
-  plan?: RemovalPlanPreview | null;
   removal?: RemovalResult | null;
 }
 
 /**
- * One visit to Apps: the inventory, the inspected app, its related data, the
- * one-shot plan and its result (#561). While one step runs, nothing can change
- * what it covers, so a plan always belongs to the app on screen.
+ * One visit to Apps (#561, #604): the list, the app being asked about, the
+ * data that goes with it and the result. `asked` is the open question. While a
+ * step runs nothing can change what it covers, so the answer always belongs to
+ * the app and the files on screen.
  */
 export class AppUninstallStore {
   apps = $state<InstalledApp[]>([]);
-  // An empty list is "No applications found" only after the inventory answers (#491).
+  // An empty list is "No apps found" only after the inventory answers (#491).
   phase = $state<LoadPhase>('idle');
   inventoryQuality = $state<ObservationQuality>('fresh');
   skippedEntryCount = $state(0);
   incompleteReasons = $state<string[]>([]);
 
+  asked = $state.raw<InstalledApp | null>(null);
   inspection = $state<AppUninstallInspection | null>(null);
   selectedRelatedIds = $state<string[]>([]);
-  plan = $state<RemovalPlanPreview | null>(null);
-  /** What the plan was made from; the confirmation names exactly these. */
-  planned = $state.raw<PlannedUninstall | null>(null);
+  /** A running app that would have to quit first; its own question. */
+  quitting = $state.raw<{ app: InstalledApp; preview: AppQuitPreview } | null>(null);
   removal = $state<RemovalResult | null>(null);
 
   isLoading = $state(false);
   isInspecting = $state(false);
-  inspectingName = $state('');
-  isPreparing = $state(false);
+  isQuitting = $state(false);
   isExecuting = $state(false);
   error = $state<string | null>(null);
 
-  readonly busy = $derived(this.isLoading || this.isInspecting || this.isPreparing || this.isExecuting);
+  readonly busy = $derived(this.isLoading || this.isInspecting || this.isQuitting || this.isExecuting);
   readonly selectedBytes = $derived(
     this.inspection ? selectedAppTrashBytes(this.inspection, this.selectedRelatedIds) : 0
   );
@@ -93,10 +89,9 @@ export class AppUninstallStore {
     this.inventoryQuality = seed.inventoryQuality ?? 'fresh';
     this.skippedEntryCount = seed.skippedEntryCount ?? 0;
     this.incompleteReasons = seed.incompleteReasons ?? [];
-    if (seed.inspection) this.show(seed.inspection);
-    if (seed.plan) {
-      this.plan = seed.plan;
-      this.planned = this.selection();
+    if (seed.inspection) {
+      this.asked = seed.inspection.app;
+      this.show(seed.inspection);
     }
     this.removal = seed.removal ?? null;
   }
@@ -106,35 +101,32 @@ export class AppUninstallStore {
     this.selectedRelatedIds = defaultRelatedIds(inspection);
   }
 
-  private selection(): PlannedUninstall | null {
-    if (!this.inspection) return null;
-    const selected = new Set(this.selectedRelatedIds);
-    return {
-      app: this.inspection.app,
-      related: this.inspection.related_items.filter((item) => selected.has(item.id)),
-    };
+  private forget() {
+    this.asked = null;
+    this.inspection = null;
+    this.selectedRelatedIds = [];
+    this.quitting = null;
   }
 
-  private forgetPlan() {
-    this.plan = null;
-    this.planned = null;
-  }
-
-  dismissPlan() {
-    if (this.isExecuting) return;
-    this.forgetPlan();
+  /** Closes the open question. What already runs is not interrupted. */
+  dismiss() {
+    if (this.isExecuting || this.isQuitting) return;
+    this.forget();
+    this.error = null;
   }
 
   /** Reads the inventory again; true once it answered. */
   async load(): Promise<boolean> {
     if (this.busy) return false;
+    this.forget();
+    this.removal = null;
+    return this.read();
+  }
+
+  private async read(): Promise<boolean> {
     this.isLoading = true;
     this.phase = loadStarted(this.phase);
     this.error = null;
-    this.inspection = null;
-    this.selectedRelatedIds = [];
-    this.forgetPlan();
-    this.removal = null;
     try {
       const inventory = await this.port.list();
       this.apps = inventory.apps;
@@ -152,15 +144,34 @@ export class AppUninstallStore {
     }
   }
 
-  async inspect(app: InstalledApp): Promise<void> {
-    if (this.busy || app.is_running || app.is_system_protected) return;
-    this.isInspecting = true;
-    this.inspectingName = app.name;
+  /** Opens the question about one app: quit it first, or what goes with it. */
+  async ask(app: InstalledApp): Promise<void> {
+    if (this.busy || app.is_system_protected || !this.port.canUninstall()) return;
+    this.forget();
     this.error = null;
-    this.forgetPlan();
     this.removal = null;
+    if (app.is_running) await this.askToQuit(app);
+    else await this.inspect(app);
+  }
+
+  private async inspect(app: InstalledApp): Promise<void> {
+    this.asked = app;
+    this.isInspecting = true;
     try {
-      this.show(await this.port.inspect(app.id));
+      const inspection = await this.port.inspect(app.id);
+      // Cancel closed the question while the files were being read.
+      if (this.asked === app) this.show(inspection);
+    } catch (cause) {
+      if (this.asked === app) this.error = describeError(cause);
+    } finally {
+      this.isInspecting = false;
+    }
+  }
+
+  private async askToQuit(app: InstalledApp): Promise<void> {
+    this.isInspecting = true;
+    try {
+      this.quitting = { app, preview: await this.port.previewQuit(app.id) };
     } catch (cause) {
       this.error = describeError(cause);
     } finally {
@@ -168,74 +179,72 @@ export class AppUninstallStore {
     }
   }
 
+  /**
+   * Quits the app, reads the list again and goes on to the uninstall question.
+   * Quitting never removes anything: that is asked separately.
+   */
+  async quitAndAsk(): Promise<void> {
+    const quitting = this.quitting;
+    if (!quitting || this.busy) return;
+    const refusal = this.port.refusal('Quitting an app');
+    if (refusal) {
+      this.error = refusal;
+      return;
+    }
+    const { app, preview } = quitting;
+    this.isQuitting = true;
+    this.error = null;
+    try {
+      const [main, ...helpers] = preview.lease_ids;
+      const result = await this.port.quit(main);
+      if (result.outcome !== 'released') throw new Error(`${app.name} is still running. Quit it yourself, then try again.`);
+      // Helpers usually end with their app; one that is gone is not a failure.
+      for (const lease of helpers) await this.port.quit(lease).catch(() => undefined);
+    } catch (cause) {
+      this.error = describeError(cause);
+      return;
+    } finally {
+      this.isQuitting = false;
+    }
+    if (!(await this.read())) return;
+    this.quitting = null;
+    const fresh = this.apps.find((candidate) => candidate.display_path === app.display_path);
+    if (!fresh) this.error = `${app.name} is no longer installed.`;
+    else if (fresh.is_running) this.error = `${app.name} is running again. Quit it yourself, then try again.`;
+    else await this.inspect(fresh);
+  }
+
   toggleRelated(id: string) {
     if (this.busy) return;
     this.selectedRelatedIds = this.selectedRelatedIds.includes(id)
       ? this.selectedRelatedIds.filter((candidate) => candidate !== id)
       : [...this.selectedRelatedIds, id];
-    this.forgetPlan();
-    this.removal = null;
-  }
-
-  async prepare(): Promise<void> {
-    if (!this.inspection || this.busy || !this.port.canUninstall()) return;
-    const planned = this.selection();
-    if (!planned) return;
-    this.isPreparing = true;
     this.error = null;
-    this.forgetPlan();
-    this.removal = null;
-    try {
-      const plan = await this.port.prepare(
-        this.inspection.inspection_id,
-        planned.related.map((item) => item.id)
-      );
-      this.planned = planned;
-      this.plan = plan;
-    } catch (cause) {
-      this.error = describeError(cause);
-    } finally {
-      this.isPreparing = false;
-    }
   }
 
-  /** An expired plan needs a fresh inventory and a fresh look at the same app. */
-  async recoverExpiredPlan(): Promise<void> {
-    const appId = this.planned?.app.id;
-    if (!appId || this.busy) return;
-    if (!(await this.load())) return;
-    const app = this.apps.find((candidate) => candidate.id === appId);
-    if (!app) {
-      this.error = 'The application is no longer available. Refresh applications and choose it again.';
-      return;
-    }
-    await this.inspect(app);
-  }
-
-  async execute(): Promise<void> {
-    if (!this.plan || !this.planned || this.busy) return;
+  /** Deletes exactly the app and the data ticked when the person answered. */
+  async uninstall(): Promise<void> {
+    const inspection = this.inspection;
+    if (!inspection || this.busy || !this.port.canUninstall()) return;
     const refusal = this.port.refusal('Deleting an application');
     if (refusal) {
       this.error = refusal;
       return;
     }
+    const approved = [...this.selectedRelatedIds];
+    const appId = inspection.app.id;
     this.isExecuting = true;
     this.error = null;
-    const appId = this.planned.app.id;
     try {
-      const result = await this.port.execute(this.plan.id);
-      this.removal = result;
-      const removed = new Set(result.items.filter((item) => item.success).map((item) => item.item_id));
-      if (removed.has(appId)) {
-        this.apps = this.apps.filter((app) => app.id !== appId);
-        this.inspection = null;
-        this.selectedRelatedIds = [];
-      } else if (this.inspection) {
-        // The app stayed, so what is left can still be reviewed again.
-        this.inspection.related_items = this.inspection.related_items.filter((item) => !removed.has(item.id));
-        this.selectedRelatedIds = this.selectedRelatedIds.filter((id) => !removed.has(id));
+      const plan = await this.port.prepare(inspection.inspection_id, approved);
+      if (plan.item_count !== approved.length + 1) {
+        throw new Error('Some of these files changed. Close this and choose the app again.');
       }
-      this.forgetPlan();
+      const result = await this.port.execute(plan.id);
+      const removed = new Set(result.items.filter((item) => item.success).map((item) => item.item_id));
+      if (removed.has(appId)) this.apps = this.apps.filter((app) => app.id !== appId);
+      this.removal = result;
+      this.forget();
     } catch (cause) {
       this.error = describeError(cause);
     } finally {

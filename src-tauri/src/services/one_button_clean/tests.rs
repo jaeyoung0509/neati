@@ -20,7 +20,7 @@ struct FakeCaches {
     scans: Mutex<u32>,
     scan: ScanResult,
     chosen: Vec<String>,
-    report: RemovalReport,
+    report: Result<RemovalReport, String>,
     removals: Calls,
 }
 
@@ -48,7 +48,7 @@ impl CacheCleanup for FakeCaches {
     ) -> PortFuture<'_, Result<RemovalReport, String>> {
         Box::pin(async move {
             self.removals.lock().unwrap().push((scan_id, ids));
-            Ok(self.report.clone())
+            self.report.clone()
         })
     }
 }
@@ -143,7 +143,7 @@ fn no_worktrees() -> Arc<FakeWorktrees> {
 
 struct FakeProjects {
     inventory: ProjectInventory,
-    report: RemovalReport,
+    report: Result<RemovalReport, String>,
     scans: Mutex<u32>,
     removals: Calls,
 }
@@ -168,7 +168,7 @@ impl ProjectCleanup for FakeProjects {
     ) -> PortFuture<'_, Result<RemovalReport, String>> {
         Box::pin(async move {
             self.removals.lock().unwrap().push((scan_id, ids));
-            Ok(self.report.clone())
+            self.report.clone()
         })
     }
 }
@@ -285,12 +285,12 @@ fn world() -> World {
         scans: Mutex::new(0),
         scan: scan(vec![item("a", 100), item("b", 200), item("c", 300)]),
         chosen: vec!["a".to_string(), "c".to_string()],
-        report: RemovalReport {
+        report: Ok(RemovalReport {
             reclaimed_bytes: 100,
             removed: vec!["a".to_string()],
             skipped: 0,
             failed: Vec::new(),
-        },
+        }),
         removals: Mutex::new(Vec::new()),
     });
     let projects = Arc::new(FakeProjects {
@@ -311,12 +311,12 @@ fn world() -> World {
                 uninspected: Vec::new(),
             }),
         },
-        report: RemovalReport {
+        report: Ok(RemovalReport {
             reclaimed_bytes: 1000,
             removed: vec!["t1".to_string()],
             skipped: 0,
             failed: Vec::new(),
-        },
+        }),
         scans: Mutex::new(0),
         removals: Mutex::new(Vec::new()),
     });
@@ -403,12 +403,12 @@ fn execution_submits_only_the_chosen_ids_with_their_own_scan() {
 fn failures_come_back_named_by_reference() {
     let mut world = world();
     let caches = Arc::new(FakeCaches {
-        report: RemovalReport {
+        report: Ok(RemovalReport {
             reclaimed_bytes: 0,
             removed: Vec::new(),
             skipped: 1,
             failed: vec![("a".to_string(), "Locked by its owner.".to_string())],
-        },
+        }),
         current: None,
         scans: Mutex::new(0),
         scan: world.caches.scan.clone(),
@@ -487,7 +487,7 @@ fn reuse_takes_the_current_scan_and_only_then() {
         scans: Mutex::new(0),
         scan: world.caches.scan.clone(),
         chosen: vec!["a".to_string()],
-        report: RemovalReport::default(),
+        report: Ok(RemovalReport::default()),
         removals: Mutex::new(Vec::new()),
     });
     world.use_case = OneButtonClean::new(caches.clone(), world.projects.clone(), no_worktrees());
@@ -719,4 +719,49 @@ fn a_worktree_refusal_keeps_what_earlier_parts_removed() {
     assert_eq!(outcome.failed.len(), 1);
     assert_eq!(outcome.failed[0].reference, "worktree:aaaaaaaaaaaa");
     assert!(outcome.failed[0].message.contains("older scan"));
+}
+
+#[test]
+fn a_refused_project_part_still_reports_the_removed_caches() {
+    let mut world = world();
+    let refusal = "The project folders changed. Scan again.";
+    world.projects = Arc::new(FakeProjects {
+        inventory: world.projects.inventory.clone(),
+        report: Err(refusal.to_string()),
+        scans: Mutex::new(0),
+        removals: Mutex::new(Vec::new()),
+    });
+    world.use_case =
+        OneButtonClean::new(world.caches.clone(), world.projects.clone(), no_worktrees());
+    let preview = preview(&world, CleanRequest::default()).expect("preview");
+    let outcome =
+        tauri::async_runtime::block_on(world.use_case.execute(&preview, Arc::new(Silent)))
+            .expect("removed caches are reported");
+    assert_eq!((outcome.removed, outcome.reclaimed_bytes), (1, 100));
+    assert_eq!(outcome.failed.len(), 1);
+    assert_eq!(outcome.failed[0].message, refusal);
+}
+
+#[test]
+fn a_run_that_was_refused_before_removing_anything_says_so_once() {
+    let mut world = world();
+    let refusal = "The scan is out of date. Scan again.";
+    world.caches = Arc::new(FakeCaches {
+        current: None,
+        scans: Mutex::new(0),
+        scan: world.caches.scan.clone(),
+        chosen: world.caches.chosen.clone(),
+        report: Err(refusal.to_string()),
+        removals: Mutex::new(Vec::new()),
+    });
+    world.use_case =
+        OneButtonClean::new(world.caches.clone(), world.projects.clone(), no_worktrees());
+    let request = CleanRequest {
+        projects: false,
+        ..CleanRequest::default()
+    };
+    let preview = preview(&world, request).expect("preview");
+    let error = tauri::async_runtime::block_on(world.use_case.execute(&preview, Arc::new(Silent)))
+        .expect_err("nothing was removed");
+    assert_eq!(error, OneButtonError::Unavailable(refusal.to_string()));
 }

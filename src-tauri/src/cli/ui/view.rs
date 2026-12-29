@@ -76,7 +76,7 @@ fn group_name(source: Source) -> &'static str {
 fn group_note(source: Source) -> &'static str {
     match source {
         Source::Cache => "Idle caches. Tools fill them again when they need them.",
-        Source::Project => "Idle build output. The next build makes it again.",
+        Source::Project => "Idle project leftovers. The next build or install makes them again.",
         Source::Worktree => "Finished worktrees. Branches and commits stay.",
     }
 }

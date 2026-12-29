@@ -40,7 +40,7 @@
       {
         route: 'disks',
         name: 'Disk',
-        value: disk ? `${formatBytes(disk.available_bytes)} free` : '—',
+        value: disk ? `${formatBytes(disk.available_bytes)} free` : memoryStore.error ? 'Couldn’t read' : '—',
         share: diskUsed,
         tone: (diskUsed ?? 0) >= 95 ? 'critical' : (diskUsed ?? 0) >= 85 ? 'warning' : 'default',
       },

@@ -184,7 +184,7 @@ pub struct NeatiSettings {
     /// Extra AI tool profile directories the person confirmed (#451). They
     /// are measured like the default profile and never grant removal.
     pub ai_tool_profiles: Vec<crate::models::AiToolProfile>,
-    /// Project folders the person added to Clean → Projects (#486). They are
+    /// Project folders the person added to Apps & projects → Projects (#486). They are
     /// remembered across launches and re-validated whenever they are used;
     /// a saved folder only widens what is scanned, never what is removed.
     pub project_folders: Vec<String>,

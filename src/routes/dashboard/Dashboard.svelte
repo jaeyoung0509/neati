@@ -93,8 +93,9 @@
     if (currentTab === 'workspaces' && agentActivityStore.selectedProject) {
       return { label: currentPage.label, leave: () => agentActivityStore.selectProject(null) };
     }
-    const target = openedFrom ?? currentPage.under;
-    return { label: sectionRouteLabel(target), leave: () => leavePage(target) };
+    // Never a way back to a tab this system cannot open; the tabs show instead.
+    const target = [openedFrom, currentPage.under].find((route) => route && isRouteAvailable(route));
+    return target ? { label: sectionRouteLabel(target), leave: () => leavePage(target) } : null;
   });
   let backButton = $state<HTMLElement>();
   const headerSlot = providePageHeaderSlot();

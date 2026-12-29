@@ -22,5 +22,11 @@ Part of the [engineering guide](../../AGENTS.md). Read before touching anything 
 - Both choices are confirmed with the file names, the audience and the expiry.
   A likely credential needs its own yes; report a kind and a count, never a
   value.
+- The running link is also shown as a QR code (#608), drawn in the window by
+  `src/lib/utils/qr.ts`. The link is the only key to the files: never hand it to
+  a service to draw. Dark on white with a four-module margin in both themes, and
+  hidden once a network link has lost its address. The pinned codes in
+  `src/test/qr.test.ts` were read back by a real reader; do the same before
+  changing one.
 - Never log a token, file name, path or address of a share. Tests use loopback
   and a script named `cloudflared`; never open a real tunnel in a test.

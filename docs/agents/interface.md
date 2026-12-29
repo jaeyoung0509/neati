@@ -61,7 +61,7 @@ Part of the [engineering guide](../../AGENTS.md). Read before changing anything 
 - Keep unrelated user changes intact and avoid destructive Git commands.
 - Navigation is Home, one section per crew member, and Settings (owner
   direction #579, December 27, 2026, superseding #519): Dusty/Caches,
-  Bricks/Projects, Twig/Worktrees, Tally/Usage. The model lives in `SECTIONS`
+  Bricks/Apps & projects (Apps first, #604), Twig/Worktrees, Tally/Usage. The model lives in `SECTIONS`
   (`src/lib/utils/dashboardNavigation.ts`); a feature is a route in the section
   of the member whose job it is, shown as a tab, never in a More menu or as its
   own sidebar entry. Settings is one subject per page from

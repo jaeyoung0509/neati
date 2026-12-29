@@ -8,6 +8,7 @@ import { createFileShareMock } from '../lib/api/mocks/fileShare';
 import { DEFAULT_SHARE_TERMS, timeLeftLabel, warningLabel } from '../lib/utils/fileShare';
 import { sectionForRoute } from '../lib/utils/dashboardNavigation';
 import type { ActiveShare, FileShareStatus, ShareConfirmation } from '../lib/models/types';
+import { buttonTag, isDisabled } from './fixtures/markup';
 
 const LINK = 'https://quiet-river-demo.trycloudflare.com/s/0123456789abcdef/';
 
@@ -68,12 +69,12 @@ describe('Share view (#580)', () => {
     const html = render(ShareView).body;
     const dialog = text(html.split('<dialog')[1]);
     for (const file of selection.files) expect(dialog).toContain(file.name);
-    expect(dialog).toContain('Anyone with the link can download these files');
+    expect(dialog).toContain('Anyone with the link can download them, from anywhere');
     expect(dialog).toContain('ends after 1 hour');
     expect(dialog).toContain('Cloudflare, which could read them');
     // The likely secret keeps the action closed until it is accepted.
-    expect(dialog).toContain('Some of these files may hold keys or passwords');
-    expect(html).toMatch(/<button[^>]*disabled[^>]*title="Confirm the warning first"/);
+    expect(dialog).toContain('Share them even if they hold keys or passwords');
+    expect(isDisabled(buttonTag(html, 'Share on the internet'))).toBe(true);
   });
 
   it('says cloudflared is missing and offers only a command to copy', async () => {

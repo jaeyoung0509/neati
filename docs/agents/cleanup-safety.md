@@ -15,7 +15,11 @@ Part of the [engineering guide](../../AGENTS.md). Read before changing scanning,
   live selection afterwards, and never add a unit to a dialog that authorized
   something else, such as quitting apps. One result reports every part of a
   run with the backend's reasons for what it kept. Reviewed workflows keep the
-  planned items in their store and list them with `PlanScopeList` (#561).
+  planned items in their store and list them in `ConfirmDialog` (#561, #603).
+- Uninstalling asks once (#604): the choices in that dialog are read when the
+  person answers, and nothing can change them afterwards. The store refuses a
+  plan whose count differs from the answer. Quitting a running app is a separate
+  question on `AppQuitPreview` leases and never leads to a deletion by itself.
 - An owner-provider item id is `<signature id>.<unit key>`. The rule is checked
   for every provider in `owner_providers::prepare` (#562); a provider does not
   repeat or relax it.

@@ -1,4 +1,6 @@
-import type { PlanTargetPreview, ScanItem } from '../models/types';
+import type { DeveloperArtifact, PlanTargetPreview, ScanItem } from '../models/types';
+import { developerArtifactKindLabel } from './developerArtifactKinds';
+import { formatBytes } from './format';
 
 export function summarizeCleanupReview(targets: readonly PlanTargetPreview[], items: ScanItem[] = []) {
   const byId = new Map(items.map(item => [item.id, item]));
@@ -28,4 +30,26 @@ export function summarizeCleanupReview(targets: readonly PlanTargetPreview[], it
     deletedBytes: values.filter(group => group.mode === 'permanent_delete').reduce((sum, group) => sum + group.bytes, 0),
     trashBytes: values.filter(group => group.mode === 'trash').reduce((sum, group) => sum + group.bytes, 0),
   };
+}
+
+/** Every item one confirmation covers, largest first, each by its name and place. */
+export function cleanupReviewRows(
+  targets: readonly PlanTargetPreview[], items: readonly ScanItem[], projects: readonly DeveloperArtifact[], trashLabel: string,
+) {
+  const byId = new Map(items.map((item) => [item.id, item]));
+  return [
+    ...targets.map((target) => {
+      const item = byId.get(target.item_id);
+      return {
+        id: target.item_id, name: target.name, bytes: target.expected_bytes,
+        detail: target.mode === 'trash' ? `Moves to ${trashLabel} · ${target.path}` : target.path,
+        size: target.expected_bytes > 0 ? formatBytes(target.expected_bytes) : 'No size yet',
+        logo: item?.cache_metadata?.provider ?? item?.ownership?.owner ?? null,
+      };
+    }),
+    ...projects.map((item) => ({
+      id: item.id, name: `${item.project_name} · ${developerArtifactKindLabel(item.kind)}`, bytes: item.allocated_bytes,
+      detail: item.path, size: formatBytes(item.allocated_bytes), logo: developerArtifactKindLabel(item.kind),
+    })),
+  ].sort((a, b) => b.bytes - a.bytes);
 }

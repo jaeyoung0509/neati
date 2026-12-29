@@ -1,13 +1,12 @@
 <script lang="ts">
+  import ConfirmDialog from '../ConfirmDialog.svelte';
   import Select from '../Select.svelte';
   import { onMount } from 'svelte';
   import type { AutomaticCleanInterval, AutomaticCleanStatus } from '../../models/types';
   import { settingsStore } from '../../stores/settings.svelte';
   import { tauriGetAutomaticCleanStatus } from '../../utils/tauri';
   import { automaticCleanSummary } from '../../utils/automaticClean';
-  import Button from '../Button.svelte';
   import Card from '../Card.svelte';
-  import Dialog from '../Dialog.svelte';
   import Switch from '../Switch.svelte';
 
   /**
@@ -96,25 +95,10 @@
 </div>
 
 {#if confirming}
-  <Dialog onCancel={cancel} size="md" tone="destructive" aria-labelledby="automatic-clean-confirm">
-    <div class="space-y-4">
-      <h2 id="automatic-clean-confirm" class="text-title">Clean automatically?</h2>
-      <p class="text-meta text-muted-foreground">
-        neati will permanently delete caches and what your project rules include, without asking each time. It runs {settings.interval === 'daily' ? 'once a day' : 'once a week'}, only while your Mac is plugged in and you are away, and tells you what went.
-      </p>
-      <div class="flex justify-end gap-2">
-        <Button variant="ghost" size="sm" onclick={cancel}>Cancel</Button>
-        <Button
-          variant="destructive"
-          size="sm"
-          onclick={() => {
-            confirming = false;
-            void save(true, settings.interval);
-          }}
-        >
-          Turn on
-        </Button>
-      </div>
-    </div>
-  </Dialog>
+  <ConfirmDialog
+    crew="dusty" title="Clean automatically?"
+    detail={`neati will permanently delete caches and what your project rules include, without asking each time. It runs ${settings.interval === 'daily' ? 'once a day' : 'once a week'}, only while your Mac is plugged in and you are away, and tells you what went.`}
+    confirmLabel="Turn on" onCancel={cancel}
+    onConfirm={() => { confirming = false; void save(true, settings.interval); }}
+  />
 {/if}

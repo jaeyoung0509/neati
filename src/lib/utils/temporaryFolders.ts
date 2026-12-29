@@ -43,3 +43,11 @@ export function groupTemporaryItems(items: readonly TemporaryStorageItem[]) {
   }
   return { deletable, staying, unread };
 }
+
+/** The name and tool a chosen folder goes by on the page, for the question about it. */
+export function plannedFolder(items: readonly TemporaryStorageItem[], chosen: readonly TemporaryRemovalOption[], optionId: string) {
+  const item = items.find((candidate) => candidate.options.some((option) => option.id === optionId));
+  const option = chosen.find((candidate) => candidate.id === optionId);
+  const name = item?.name ?? folderName(option?.path ?? '');
+  return { name: option?.mode === 'generated_subtree' ? `Build output in ${name}` : name, logo: item?.agent };
+}

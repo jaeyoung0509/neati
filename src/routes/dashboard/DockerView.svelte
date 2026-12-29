@@ -1,11 +1,11 @@
 <script lang="ts">
+  import ConfirmDialog from '../../lib/components/ConfirmDialog.svelte';
   import LoadingState from '../../lib/components/LoadingState.svelte';
   import { onMount } from 'svelte';
   import { dockerStore } from '../../lib/stores/docker.svelte';
   import { platformContextStore } from '../../lib/stores/platformContext.svelte';
   import { formatBytes } from '../../lib/utils/format';
   import { withMinimumDuration } from '../../lib/utils/async';
-  import Dialog from '../../lib/components/Dialog.svelte';
   import Button from '../../lib/components/Button.svelte';
   import Badge from '../../lib/components/Badge.svelte';
   import LoadingActionContent from '../../lib/components/LoadingActionContent.svelte';
@@ -18,7 +18,6 @@
     Layers,
     Server,
     HardDrive,
-    AlertCircle,
   } from '@lucide/svelte';
 
   let status = $derived(dockerStore.status);
@@ -179,21 +178,11 @@
   {/if}
 
   {#if confirmVolumePrune}
-    <Dialog
-      onCancel={() => (confirmVolumePrune = false)} initialFocus="#volume-prune-cancel"
-      aria-labelledby="volume-prune-title" aria-describedby="volume-prune-description"
-      size="sm" class="space-y-4"
-      >
-        <div>
-          <h3 id="volume-prune-title" class="text-title">Delete unused Docker volumes?</h3>
-          <p id="volume-prune-description" class="mt-1 text-meta text-pretty text-muted-foreground">
-            Docker counts {formatBytes(overview?.volumes.reclaimable_bytes ?? 0)} in volumes no container uses. A volume can hold a database you still want, and nothing brings it back.
-          </p>
-        </div>
-        <div class="flex justify-end gap-2">
-          <Button id="volume-prune-cancel" variant="ghost" size="sm" onclick={() => (confirmVolumePrune = false)}>Cancel</Button>
-          <Button variant="destructive" size="sm" onclick={pruneVolumes}>Delete volumes</Button>
-        </div>
-    </Dialog>
+    <ConfirmDialog
+      title="Delete unused Docker volumes?"
+      detail={`Docker counts ${formatBytes(overview?.volumes.reclaimable_bytes ?? 0)} in volumes no container uses. A volume can hold a database you still want, and nothing brings it back.`}
+      tone="destructive" confirmLabel="Delete volumes"
+      onCancel={() => (confirmVolumePrune = false)} onConfirm={pruneVolumes}
+    />
   {/if}
 </div>

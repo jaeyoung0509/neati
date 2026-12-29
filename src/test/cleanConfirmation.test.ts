@@ -31,17 +31,17 @@ describe('Clean names everything it deletes (#547)', () => {
   it('lists project build output, its path and one total in the confirmation', () => {
     const body = text(render(CleanupReviewDialog, { props: { plan, projects: [project], onCancel() {}, onConfirm() {} } }).body);
     expect(body).toContain('Delete 2 items?');
-    expect(body).toContain('35 MB estimated');
-    expect(body).toContain('Project build output');
+    expect(body).toContain('This frees about 35 MB.');
+    expect(body).toContain('clean1 ·');
     expect(body).toContain('/work/clean1/target');
-    expect(body).toContain("neati can't restore these items");
-    expect(body).toContain('Delete permanently');
+    expect(body).toContain('Deleting is permanent, so nothing goes to the recoverable-delete location.');
+    expect(body).toContain('build project output again');
   });
 
   it('says nothing about projects when none are part of the plan', () => {
     const body = text(render(CleanupReviewDialog, { props: { plan, onCancel() {}, onConfirm() {} } }).body);
     expect(body).toContain('Delete 1 item?');
-    expect(body).not.toContain('Project build output');
+    expect(body).not.toContain('project output');
   });
 
   it('reports caches and projects in one result, with the backend reason for what stayed', () => {

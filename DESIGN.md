@@ -36,7 +36,7 @@ versions. The history is in Git; do not bring parts of it back.
   | Who | Section | Job | At work |
   | --- | --- | --- | --- |
   | Dusty | Caches | Caches, containers, models, temporary folders | Vacuums with both hands on the pipe |
-  | Bricks | Projects | Build output, large files, apps, sending files | Empties crates |
+  | Bricks | Apps & projects | Apps, build output, large files, sending files | Empties crates |
   | Twig | Worktrees | Finished worktrees, sessions, ports | Prunes and walks the line |
   | Tally | Usage | AI usage, this Mac, disks, Keep Awake | Counts |
 
@@ -220,7 +220,7 @@ for each crew member, and Settings at the bottom. The model is `SECTIONS` in
 ```text
 Home
 Dusty     Caches · Containers · Models · Temporary
-Bricks    Projects · Large files · Apps · Send files
+Bricks    Apps · Projects · Large files · Send files
 Twig      Worktrees · Sessions · Ports
 Tally     Usage · This Mac · Disks · Keep awake · Controls
 Settings  Cleanup · Agents · App, as a searchable list beside its page
@@ -255,6 +255,14 @@ line; the friend steps aside in a narrow window.
 - **Dialog**: every modal renders through `Dialog.svelte`: `showModal()`, Escape
   calls `onCancel`, Tab stays inside and focus returns to the trigger. A raw
   `<dialog>` elsewhere fails the design test.
+- **ConfirmDialog** (#603): the one question asked before something happens. A
+  title that is the question, one sentence with the size and what cannot be
+  undone, the things it is about by name and place, and two equal buttons,
+  Cancel first and focused. The crew member who does the work sits on the top
+  edge. Required statements are plain checkboxes above the buttons. The time
+  left shows only in the last minute; after it, the way on is `Look again`.
+  Extra facts go in one closed disclosure. Leave out `onConfirm` to report a
+  result with one button. Never build a second review card or ask twice.
 - **InlineNotice**: `info`, `warning`, `success`, `destructive`. A title that
   says what happened, the reason, and one action. `role="alert"` only for
   `destructive`. Ink on the page with one coloured mark, never a tinted box.
@@ -275,9 +283,8 @@ line; the friend steps aside in a narrow window.
   targets only, and a second press never starts a second request.
 - **Load phases**: `idle`, `loading`, `ready`, `error`. Only `ready` may render an
   empty list as final. A refresh keeps the previous answer.
-- **RemovalPlanCard / RemovalOutcomeCard**: the one-shot removal review and its
-  result, shared by Projects, Large files and Apps. The review owns the countdown,
-  expiry and focus. A result states each kept reason once and never claims a
+- **RemovalOutcomeCard**: the result of a reviewed removal, shared by Projects,
+  Large files and Apps. It states each kept reason once and never claims a
   free-space change.
 - **EmptyState**: separate states for no match, nothing here, a missing
   capability and a failed load.
@@ -435,9 +442,16 @@ to close them as Caches. A place that was never checked never reads as empty. A 
   asks for the source-loss and unknown-use acknowledgements that apply. The same
   dialog reports the result and the reason for each folder that stayed, then the
   list is read again.
-- `Large Files`, `Applications`, `Disks`: searchable size-sorted files,
-  installed-app rows with related data, and volume capacity. No invented
-  disk-map engine.
+- `Large Files`, `Disks`: searchable size-sorted files and volume capacity. No
+  invented disk-map engine.
+- `Applications` is the first tab of its section and has a row on Home (#604).
+  Each row is the app's own icon, name, when it was last opened, its size and
+  one `Uninstall` button; sort by size, by longest unopened, or by name. macOS
+  keeping no date is said as such and never sorts as unused. `Uninstall` asks
+  once: the app, and each file that goes with it. Data that is certainly the
+  app's is ticked; data that might be, or is shared, is listed unticked with
+  the reason. A running app gets its own `Quit … first?` question, which
+  deletes nothing.
 - Applications keeps possible leftover resources in a closed, read-only
   disclosure. Show observed size, typed ownership uncertainty and Reveal;
   protected or incomplete rows never become removal selections or Cleanup
@@ -513,7 +527,7 @@ changes only after the backend confirms it.
 
 ### Send files
 
-Bricks carries crates, so handing files over is a tab of Projects (#580). The
+Bricks carries crates, so handing files over is a tab of that section (#580). The
 headline says what the page does until files are picked, then how many are ready,
 or how many are shared and for how long. Then one path from top to bottom: the
 picked files, who can download, how long the link lives and how often, and the

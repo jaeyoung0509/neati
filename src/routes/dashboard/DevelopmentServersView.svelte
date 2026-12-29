@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ConfirmDialog from '../../lib/components/ConfirmDialog.svelte';
   import LoadingState from '../../lib/components/LoadingState.svelte';
   import { onMount } from 'svelte';
   import type { DevelopmentListener } from '../../lib/models/types';
@@ -10,7 +11,6 @@
   import { platformCapabilitiesStore } from '../../lib/stores/platformCapabilities.svelte';
   import { formatProcessAge } from '../../lib/utils/format';
   import { withMinimumDuration } from '../../lib/utils/async';
-  import Dialog from '../../lib/components/Dialog.svelte';
   import LoadingActionContent from '../../lib/components/LoadingActionContent.svelte';
   import Button from '../../lib/components/Button.svelte';
   import PageHeader from '../../lib/components/PageHeader.svelte';
@@ -193,40 +193,21 @@
   {/if}
 
   {#if pendingReleaseListener}
-    <Dialog
-      onCancel={closeDialogs} initialFocus="#release-cancel" returnFocusTarget={releaseFocusTarget}
-      aria-labelledby="release-title"
-      size="md" class="space-y-4"
-      >
-        <div>
-            <h3 id="release-title" class="text-title">Stop {pendingReleaseListener.server_name} on port {pendingReleaseListener.port}?</h3>
-            <p class="mt-1 text-meta text-pretty text-muted-foreground">
-              PID {pendingReleaseListener.pid}{pendingReleaseListener.project_name ? `, from ${pendingReleaseListener.project_name},` : ''} is asked to exit, which frees the port. Pages open on it stop working.
-            </p>
-          </div>
-        <div class="flex justify-end gap-2 pt-1">
-          <Button id="release-cancel" variant="ghost" size="sm" onclick={closeDialogs}>Cancel</Button>
-          <Button size="sm" disabled={developmentPortsStore.releasingId !== null} onclick={handleReleaseNormally}>Stop</Button>
-        </div>
-    </Dialog>
+    <ConfirmDialog
+      title={`Stop ${pendingReleaseListener.server_name}?`}
+      detail={`It is asked to exit, which frees port ${pendingReleaseListener.port}. Pages open on it stop working.`}
+      items={[{ id: 'server', name: pendingReleaseListener.server_name, detail: `${pendingReleaseListener.project_name ? `${pendingReleaseListener.project_name} · ` : ''}PID ${pendingReleaseListener.pid}`, size: `Port ${pendingReleaseListener.port}`, logo: pendingReleaseListener.server_name }]}
+      confirmLabel="Stop" confirmDisabled={developmentPortsStore.releasingId !== null}
+      returnFocusTarget={releaseFocusTarget} onCancel={closeDialogs} onConfirm={handleReleaseNormally}
+    />
   {/if}
 
   {#if pendingForceListener}
-    <Dialog
-      onCancel={closeDialogs} initialFocus="#force-release-cancel" returnFocusTarget={releaseFocusTarget}
-      aria-labelledby="force-release-title"
-      size="md" tone="destructive" class="space-y-4"
-      >
-        <div>
-            <h3 id="force-release-title" class="text-title">Force port {pendingForceListener.port} free?</h3>
-            <p class="mt-1 text-meta text-pretty text-muted-foreground">
-              {pendingForceListener.server_name} (PID {pendingForceListener.pid}) {isWindows ? 'can only be ended by force on Windows' : 'was asked to exit and is still running'}. Forcing it can lose unsaved work or break an open database write.
-            </p>
-          </div>
-        <div class="flex justify-end gap-2 pt-1">
-          <Button id="force-release-cancel" variant="ghost" size="sm" onclick={closeDialogs}>Cancel</Button>
-          <Button variant="destructive" size="sm" disabled={developmentPortsStore.releasingId !== null} onclick={handleForceRelease}>Force it</Button>
-        </div>
-    </Dialog>
+    <ConfirmDialog
+      title={`Force port ${pendingForceListener.port} free?`}
+      detail={`${pendingForceListener.server_name} (PID ${pendingForceListener.pid}) ${isWindows ? 'can only be ended by force on Windows' : 'was asked to exit and is still running'}. Forcing it can lose unsaved work or break an open database write.`}
+      tone="destructive" confirmLabel="Force it" confirmDisabled={developmentPortsStore.releasingId !== null}
+      returnFocusTarget={releaseFocusTarget} onCancel={closeDialogs} onConfirm={handleForceRelease}
+    />
   {/if}
 </div>

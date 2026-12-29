@@ -366,7 +366,6 @@ describe('AI Control Center Svelte component rendering', () => {
     const rendered = render(AiControlCenterView);
     expect(rendered.body).toContain('Review active dev ports');
     expect(rendered.body).toContain('Opens Development Servers. No mutations performed.');
-    expect(rendered.body).toContain('No action has run. This preview works once and expires on its own.');
     expect(rendered.body).toContain('Open Development Servers');
   });
 

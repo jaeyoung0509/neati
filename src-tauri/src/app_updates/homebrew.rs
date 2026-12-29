@@ -27,9 +27,17 @@ impl NativeHomebrew {
         Self { environment }
     }
 
+    #[cfg(target_os = "macos")]
     fn executable(&self) -> Option<PathBuf> {
         let found = crate::tooling::resolve_with("brew", &self.environment)?;
         crate::cleaner::trusted_brew(&found).ok()
+    }
+
+    /// Casks exist only on macOS.
+    #[cfg(not(target_os = "macos"))]
+    fn executable(&self) -> Option<PathBuf> {
+        let _ = &self.environment;
+        None
     }
 }
 

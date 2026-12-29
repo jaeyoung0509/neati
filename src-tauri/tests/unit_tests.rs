@@ -915,6 +915,7 @@ fn test_local_model_and_app_inventory_serialization_enforces_safe_integers() {
             logical_size: 100,
             allocated_size: 1024,
             modified_at: None,
+            last_opened_at: None,
             install_source: AppInstallSource::ApplicationBundle,
             is_running: false,
             is_system_protected: false,

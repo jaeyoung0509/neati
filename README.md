@@ -18,7 +18,7 @@ brew install --cask jaeyoung0509/neati/neati
 | | Who | What they look after |
 | --- | --- | --- |
 | **Dusty** | Caches | What tools can download again: caches, containers, local models, temporary folders |
-| **Bricks** | Projects | Build output and dependencies, large files, apps |
+| **Bricks** | Apps & projects | Uninstalling apps with their files, build output and dependencies, large files |
 | **Twig** | Worktrees | Finished Git worktrees, agent sessions, development ports |
 | **Tally** | Usage | Limits of every AI account side by side, this Mac, disks, Keep Awake |
 

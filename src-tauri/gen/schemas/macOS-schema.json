@@ -393,6 +393,12 @@
           "markdownDescription": "Enables the get_ai_usage command without any pre-configured scope."
         },
         {
+          "description": "Enables the get_app_icon command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-app-icon",
+          "markdownDescription": "Enables the get_app_icon command without any pre-configured scope."
+        },
+        {
           "description": "Enables the get_app_leftovers command without any pre-configured scope.",
           "type": "string",
           "const": "allow-get-app-leftovers",
@@ -685,6 +691,12 @@
           "type": "string",
           "const": "allow-preview-ai-recommendation",
           "markdownDescription": "Enables the preview_ai_recommendation command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the preview_app_quit command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-preview-app-quit",
+          "markdownDescription": "Enables the preview_app_quit command without any pre-configured scope."
         },
         {
           "description": "Enables the preview_cleanup_quit command without any pre-configured scope.",
@@ -1095,6 +1107,12 @@
           "markdownDescription": "Denies the get_ai_usage command without any pre-configured scope."
         },
         {
+          "description": "Denies the get_app_icon command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-app-icon",
+          "markdownDescription": "Denies the get_app_icon command without any pre-configured scope."
+        },
+        {
           "description": "Denies the get_app_leftovers command without any pre-configured scope.",
           "type": "string",
           "const": "deny-get-app-leftovers",
@@ -1387,6 +1405,12 @@
           "type": "string",
           "const": "deny-preview-ai-recommendation",
           "markdownDescription": "Denies the preview_ai_recommendation command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the preview_app_quit command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-preview-app-quit",
+          "markdownDescription": "Denies the preview_app_quit command without any pre-configured scope."
         },
         {
           "description": "Denies the preview_cleanup_quit command without any pre-configured scope.",

@@ -223,6 +223,24 @@ pub async fn get_app_leftovers(
 
 #[tauri::command]
 #[specta::specta]
+pub async fn get_app_icon(
+    app_id: String,
+    state: State<'_, DesktopState>,
+) -> Result<Option<String>, String> {
+    state.storage.app_icon(&app_id).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn preview_app_quit(
+    app_id: String,
+    state: State<'_, DesktopState>,
+) -> Result<crate::models::AppQuitPreview, String> {
+    state.storage.preview_app_quit(&app_id).await
+}
+
+#[tauri::command]
+#[specta::specta]
 pub async fn inspect_app_uninstall(
     app_id: String,
     state: State<'_, DesktopState>,

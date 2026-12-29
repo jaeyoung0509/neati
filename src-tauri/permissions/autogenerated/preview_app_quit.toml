@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-preview-app-quit"
+description = "Enables the preview_app_quit command without any pre-configured scope."
+commands.allow = ["preview_app_quit"]
+
+[[permission]]
+identifier = "deny-preview-app-quit"
+description = "Denies the preview_app_quit command without any pre-configured scope."
+commands.deny = ["preview_app_quit"]

@@ -8,6 +8,13 @@ pub struct CleanupQuitApp {
     pub item_ids: Vec<String>,
 }
 
+/// The leases that ask one listed app to quit, the app itself first.
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
+pub struct AppQuitPreview {
+    pub name: String,
+    pub lease_ids: Vec<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct CleanupQuitPreview {
     pub scan_id: String,

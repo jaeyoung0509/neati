@@ -10,7 +10,6 @@ import type {
   RemovalPlanPreview,
   RemovalResult,
 } from '../lib/models/types';
-import PlanScopeList from '../lib/components/PlanScopeList.svelte';
 import ApplicationsView from '../routes/dashboard/ApplicationsView.svelte';
 import { AppUninstallStore, type AppUninstallPort } from '../lib/stores/appUninstall.svelte';
 import { LargeFilesStore, type LargeFilesPort } from '../lib/stores/largeFiles.svelte';
@@ -28,6 +27,8 @@ const preview = (count: number): RemovalPlanPreview => ({
   id: 'plan', item_count: count, logical_size: 10, allocated_size: 10,
   expires_at: Math.floor(Date.now() / 1000) + 300, size_is_lower_bound: false,
 });
+
+const released = { terminated_count: 1, outcome: 'released' as const, fresh_lease_id: null };
 
 function outcome(items: Record<string, boolean>): RemovalResult {
   const entries = Object.entries(items);
@@ -66,102 +67,113 @@ function appPort(overrides: Partial<AppUninstallPort> = {}): AppUninstallPort {
     inspect: vi.fn(async (id: string) => inspected(app(id))),
     prepare: vi.fn(async (_id: string, ids: string[]) => preview(ids.length + 1)),
     execute: vi.fn(async () => { throw new Error('unexpected'); }),
+    previewQuit: vi.fn(async (id: string) => ({ name: id, lease_ids: [`lease-${id}`] })),
+    quit: vi.fn(async () => released),
     refusal: () => null,
     canUninstall: () => true,
     ...overrides,
   };
 }
 
-describe('uninstall confirmation (#561)', () => {
-  it('keeps the plan with its app when another app is chosen while it is prepared', async () => {
+describe('uninstall confirmation (#561, #604)', () => {
+  it('prepares and deletes exactly what was ticked when the person answered', async () => {
     const answer = deferred<RemovalPlanPreview>();
-    const port = appPort({ prepare: vi.fn(() => answer.promise) });
-    const store = new AppUninstallStore({ apps: [app('a'), app('b')], inspection: inspected(app('a')) }, port);
-    const preparing = store.prepare();
-    await store.inspect(app('b'));
+    const port = appPort({ prepare: vi.fn(() => answer.promise), execute: vi.fn(async () => outcome({ a: true, one: true })) });
+    const store = new AppUninstallStore({ apps: [app('a'), app('b')], inspection: inspected(app('a'), [related('one'), related('two')]) }, port);
+    store.toggleRelated('two');
+    const running = store.uninstall();
+    store.toggleRelated('two');
+    store.dismiss();
+    await store.ask(app('b'));
     expect(await store.load()).toBe(false);
-    answer.resolve(preview(1));
-    await preparing;
+    answer.resolve(preview(2));
+    await running;
+    expect(port.prepare).toHaveBeenCalledWith('insp-a', ['one']);
+    expect(port.execute).toHaveBeenCalledTimes(1);
     expect(port.inspect).not.toHaveBeenCalled();
-    expect(store.inspection?.app.id).toBe('a');
-    expect(store.planned?.app.id).toBe('a');
+    expect(store.apps.map((item) => item.id)).toEqual(['b']);
+    expect(store.asked).toBeNull();
+    expect(store.removal?.removed_count).toBe(2);
   });
 
-  it('ignores related data toggled while the plan is prepared', async () => {
-    const answer = deferred<RemovalPlanPreview>();
-    const port = appPort({ prepare: vi.fn(() => answer.promise) });
-    const store = new AppUninstallStore({ inspection: inspected(app('a'), [related('one'), related('two')]) }, port);
-    store.toggleRelated('two');
-    const preparing = store.prepare();
-    store.toggleRelated('two');
-    answer.resolve(preview(2));
-    await preparing;
-    expect(port.prepare).toHaveBeenCalledWith('insp-a', ['one']);
-    expect(store.planned?.related.map((item) => item.id)).toEqual(['one']);
+  it('deletes nothing when the plan covers something else than the question', async () => {
+    const port = appPort({ prepare: vi.fn(async () => preview(3)) });
+    const store = new AppUninstallStore({ apps: [app('a')], inspection: inspected(app('a'), [related('one')]) }, port);
+    await store.uninstall();
+    expect(port.execute).not.toHaveBeenCalled();
+    expect(store.error).toContain('Some of these files changed');
+    expect(store.asked?.id).toBe('a');
+  });
+
+  it('keeps an app in the list when only its data was removed', async () => {
+    const port = appPort({ execute: vi.fn(async () => outcome({ a: false, one: true })) });
+    const store = new AppUninstallStore({ apps: [app('a')], inspection: inspected(app('a'), [related('one')]) }, port);
+    await store.uninstall();
+    expect(store.apps).toHaveLength(1);
+    expect(store.removal?.failed_count).toBe(1);
+  });
+
+  it('ticks only data that is certainly the app’s own', async () => {
+    const doubtful = { ...related('maybe'), confidence: 'medium' as const, selected_by_default: false };
+    const store = new AppUninstallStore({}, appPort({ inspect: vi.fn(async () => inspected(app('a'), [related('one'), doubtful])) }));
+    await store.ask(app('a'));
     expect(store.selectedRelatedIds).toEqual(['one']);
   });
 
-  it('keeps the app reviewable when only its data was removed', async () => {
-    const port = appPort({ execute: vi.fn(async () => outcome({ a: false, one: true, two: false })) });
-    const store = new AppUninstallStore({ apps: [app('a')], inspection: inspected(app('a'), [related('one'), related('two')]) }, port);
-    await store.prepare();
-    await store.execute();
-    expect(store.apps).toHaveLength(1);
-    expect(store.inspection?.related_items.map((item) => item.id)).toEqual(['two']);
-    expect(store.selectedRelatedIds).toEqual(['two']);
-    expect(store.plan).toBeNull();
-  });
-
-  it('forgets the app once it is removed', async () => {
-    const port = appPort({ execute: vi.fn(async () => outcome({ a: true })) });
-    const store = new AppUninstallStore({ apps: [app('a'), app('b')], inspection: inspected(app('a')) }, port);
-    await store.prepare();
-    await store.execute();
-    expect(store.apps.map((item) => item.id)).toEqual(['b']);
+  it('forgets an answer that arrives after the question was closed', async () => {
+    const answer = deferred<AppUninstallInspection>();
+    const store = new AppUninstallStore({}, appPort({ inspect: vi.fn(() => answer.promise) }));
+    const asking = store.ask(app('a'));
+    store.dismiss();
+    answer.resolve(inspected(app('a')));
+    await asking;
+    expect(store.asked).toBeNull();
     expect(store.inspection).toBeNull();
   });
 
-  it('recovers an expired plan for the same app, or says why not', async () => {
-    const port = appPort();
-    const store = new AppUninstallStore({ inspection: inspected(app('a')) }, port);
-    await store.prepare();
-    await store.recoverExpiredPlan();
-    expect(store.inspection?.app.id).toBe('a');
-    expect(store.plan).toBeNull();
-
-    await store.prepare();
-    port.list = vi.fn(async () => { throw new Error('inventory unreadable'); });
-    await store.recoverExpiredPlan();
-    expect(store.error).toBe('inventory unreadable');
-    expect(port.inspect).toHaveBeenCalledTimes(1);
-
-    const gone = new AppUninstallStore({ inspection: inspected(app('gone')) }, appPort());
-    await gone.prepare();
-    await gone.recoverExpiredPlan();
-    expect(gone.error).toContain('no longer available');
+  it('quits a running app as its own question and deletes nothing for it', async () => {
+    const port = appPort({
+      list: vi.fn(async () => ({ apps: [app('new-id', { display_path: '/Applications/App a.app' })], quality: 'fresh' as const, skipped_entry_count: 0, incomplete_reasons: [] })),
+    });
+    const store = new AppUninstallStore({}, port);
+    await store.ask(app('a', { is_running: true }));
+    expect(store.quitting?.app.id).toBe('a');
+    expect(port.inspect).not.toHaveBeenCalled();
+    expect(port.quit).not.toHaveBeenCalled();
+    await store.quitAndAsk();
+    expect(port.quit).toHaveBeenCalledTimes(1);
+    expect(store.quitting).toBeNull();
+    expect(port.inspect).toHaveBeenCalledWith('new-id');
+    expect(port.prepare).not.toHaveBeenCalled();
+    expect(port.execute).not.toHaveBeenCalled();
   });
 
-  it('does not inspect a running or protected app', async () => {
-    const port = appPort();
+  it('stays on the quit question when the app does not close', async () => {
+    const port = appPort({ quit: vi.fn(async () => ({ ...released, outcome: 'still_listening' as const })) });
     const store = new AppUninstallStore({}, port);
-    await store.inspect(app('a', { is_running: true }));
-    await store.inspect(app('b', { is_system_protected: true }));
+    await store.ask(app('a', { is_running: true }));
+    await store.quitAndAsk();
+    expect(store.error).toContain('still running');
+    expect(store.quitting).not.toBeNull();
+    expect(port.list).not.toHaveBeenCalled();
+  });
+
+  it('never asks about a protected app or where uninstalling is unavailable', async () => {
+    const port = appPort();
+    await new AppUninstallStore({}, port).ask(app('b', { is_system_protected: true }));
+    await new AppUninstallStore({}, { ...port, canUninstall: () => false }).ask(app('a'));
     expect(port.inspect).not.toHaveBeenCalled();
   });
 
-  it('names the app and each selected item in the confirmation', async () => {
+  it('names the app and each file in the confirmation', async () => {
     platformCapabilitiesStore.capabilities = await mockApi.getPlatformCapabilities();
     const { body } = render(ApplicationsView, {
-      props: {
-        initialApps: [app('a')], initialPlan: preview(2),
-        initialInspection: inspected(app('a'), [related('one')]),
-      },
+      props: { initialApps: [app('a')], initialInspection: inspected(app('a'), [related('one')]) },
     });
     platformCapabilitiesStore.reset();
-    expect(body).toContain('Uninstall App a');
-    const scope = body.slice(body.indexOf('aria-label="App and data this deletes"'));
-    expect(scope).toContain('title="/Applications/App a.app"');
-    expect(scope).toContain('title="~/Library/Caches/one"');
+    const scope = body.slice(body.indexOf('Uninstall App a?'));
+    expect(scope).toContain('/Applications/App a.app');
+    expect(scope).toContain('~/Library/Caches/one');
   });
 });
 
@@ -252,16 +264,5 @@ describe('large file confirmation (#561)', () => {
     await scanning;
     emit({ type: 'item_found', item: file('late') } as LargeFileScanEvent);
     expect(store.items.map((item) => item.id)).toEqual(['a']);
-  });
-});
-
-describe('plan scope list', () => {
-  it('mounts only the rows in view but keeps the height of the whole scope', () => {
-    const rows = Array.from({ length: 10_000 }, (_, index) => ({ id: `${index}`, path: `/p/${index}`, size: '1 MB' }));
-    const { body } = render(PlanScopeList, { props: { rows, label: 'Files this deletes' } });
-    expect(body).toContain('title="/p/0"');
-    const mounted = body.match(/title="\/p\//g)?.length ?? 0;
-    expect(mounted).toBeLessThan(30);
-    expect(body).toContain(`height: ${(10_000 - mounted) * 22}px`);
   });
 });

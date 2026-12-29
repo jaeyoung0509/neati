@@ -42,14 +42,13 @@ describe('ApplicationsView responsive layout contract', () => {
     expect(body).not.toContain('Applications unavailable');
     expect(body).toContain('Uninstallation unavailable');
   });
-  it('bounds the inventory and gives the details room only once an app is open', () => {
+  it('bounds the inventory and asks about nothing until an app is chosen', () => {
     const rendered = render(ApplicationsView, {
       props: {
       },
     });
 
     expect(rendered.body).toContain('max-h-[calc(100vh-15rem)]');
-    expect(rendered.body).not.toContain('aria-label="Application details"');
-    expect(rendered.body).toContain('Choose an app to see the data neati can link to it.');
+    expect(rendered.body).not.toContain('<dialog');
   });
 });

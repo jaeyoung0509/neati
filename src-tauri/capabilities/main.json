@@ -117,6 +117,8 @@
     "allow-forget-missing-worktrees",
     "allow-get-installed-apps",
     "allow-get-app-leftovers",
+    "allow-get-app-icon",
+    "allow-preview-app-quit",
     "allow-inspect-app-uninstall",
     "allow-prepare-app-uninstall",
     "allow-execute-removal-plan",

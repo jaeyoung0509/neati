@@ -124,9 +124,10 @@ pub struct StorageService {
     environment: Arc<PlatformEnvironment>,
     removal_executor: Arc<RemovalExecutor>,
     system_actions: Arc<dyn neati_platform::SystemActionProvider>,
-    platform_capabilities: Arc<dyn PlatformCapabilitiesProvider>,
+    pub(super) platform_capabilities: Arc<dyn PlatformCapabilitiesProvider>,
     temporary_review: Option<Arc<super::temporary_storage::TemporaryStorageService>>,
     settings: Option<Arc<super::SettingsAuthority>>,
+    pub(super) quit_dependencies: Option<super::cleanup_quit::QuitDependencies>,
 }
 
 impl StorageService {
@@ -148,7 +149,18 @@ impl StorageService {
             platform_capabilities,
             temporary_review: None,
             settings: None,
+            quit_dependencies: None,
         }
+    }
+
+    /// Lets the Apps page ask a running app to quit first (#604).
+    pub(crate) fn with_quit_dependencies(
+        mut self,
+        sampler: Arc<crate::metrics::memory::MemorySampler>,
+        leases: Arc<Mutex<crate::metrics::memory_termination::MemoryTerminationStore>>,
+    ) -> Self {
+        self.quit_dependencies = Some(super::cleanup_quit::QuitDependencies { sampler, leases });
+        self
     }
 
     /// Lets the project review read the folders saved in settings (#486).
@@ -722,6 +734,39 @@ impl StorageService {
             "Application resource review worker panicked",
         )
         .await
+    }
+
+    /// The icon of one listed application as a data URL, or `None` when it
+    /// ships none neati can read.
+    pub async fn app_icon(&self, app_id: &str) -> Result<Option<String>, String> {
+        let record = self.listed_app(app_id)?;
+        crate::blocking::run_blocking(
+            move || -> Result<_, String> {
+                use base64::Engine as _;
+                Ok(ApplicationScanner::icon(&record).map(|png| {
+                    format!(
+                        "data:image/png;base64,{}",
+                        base64::engine::general_purpose::STANDARD.encode(png)
+                    )
+                }))
+            },
+            "Application icon worker panicked",
+        )
+        .await
+    }
+
+    /// One application of the inventory the window is showing.
+    pub(super) fn listed_app(
+        &self,
+        app_id: &str,
+    ) -> Result<crate::applications::AppRecord, String> {
+        self.state
+            .app_inventory
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .as_ref()
+            .and_then(|inventory| inventory.records.get(app_id).cloned())
+            .ok_or_else(|| "The list of apps changed. Refresh and try again.".to_string())
     }
 
     /// Inspects one installed application and the data related to it.

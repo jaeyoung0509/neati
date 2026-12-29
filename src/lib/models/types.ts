@@ -5,6 +5,7 @@ export type {
   EmptyTrashResult,
   EmptyTrashItemResult,
   CleanupQuitApp,
+  AppQuitPreview,
   CleanupQuitPreview,
   AgentActivitySnapshot,
   AgentActivityStatus,

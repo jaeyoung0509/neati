@@ -98,7 +98,8 @@ pub fn desktop_state_with_catalog(
             platform_capabilities.clone(),
         )
         .with_temporary_review(removal_backend.clone())
-        .with_settings(settings.clone()),
+        .with_settings(settings.clone())
+        .with_quit_dependencies(memory_sampler.clone(), memory_termination_store.clone()),
     );
 
     // The reviewed lifecycle providers are built once here and shared by the

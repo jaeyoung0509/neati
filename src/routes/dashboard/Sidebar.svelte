@@ -152,7 +152,7 @@
   {@const busy = working === section.id}
   <button
     type="button"
-    class="side-item no-drag relative grid w-full min-h-9 grid-cols-[36px_1fr_auto] items-center gap-2 rounded-lg py-1 pr-2.5 pl-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-45 [&>.menu-icon]:justify-self-center {active ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'}"
+    class="side-item no-drag relative grid w-full min-h-9 grid-cols-[36px_minmax(0,1fr)] items-center gap-2 rounded-lg py-1 pr-2.5 pl-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-45 [&>.menu-icon]:justify-self-center {active ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'}"
     disabled={!available}
     aria-current={active ? 'page' : undefined}
     aria-label={notes[section.id] ? `${section.label}, ${notes[section.id]}` : section.label}
@@ -174,10 +174,14 @@
     {:else}
       <MenuIcon icon={section.id === 'home' ? 'home' : Settings} move="turn" size={18} />
     {/if}
-    <span class="min-w-0">
+    <span class="min-w-0 flex-1">
       <span class="block truncate text-body leading-[1.15rem] text-foreground">{section.label}</span>
-      {#if section.crew}<span class="block truncate text-caption leading-4">{section.crew.name}</span>{/if}
+      {#if section.crew}
+        <span class="flex items-baseline gap-2 text-caption leading-4">
+          <span class="min-w-0 flex-1 truncate">{section.crew.name}</span>
+          {#if notes[section.id]}<span class="shrink-0 tabular-nums">{notes[section.id]}</span>{/if}
+        </span>
+      {/if}
     </span>
-    {#if notes[section.id]}<span class="text-caption tabular-nums">{notes[section.id]}</span>{/if}
   </button>
 {/snippet}

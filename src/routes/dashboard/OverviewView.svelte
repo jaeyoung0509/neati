@@ -70,6 +70,7 @@
   let memoryAvailable = $derived(platformCapabilitiesStore.isInspectable('memory_metrics'));
   let cpuAvailable = $derived(platformCapabilitiesStore.isInspectable('cpu_metrics'));
   let batteryCapability = $derived(platformCapabilitiesStore.feature('battery_metrics'));
+  let appsAvailable = $derived(platformCapabilitiesStore.isAvailable('app_uninstall'));
   let awakeAvailable = $derived(platformCapabilitiesStore.isAvailable('keep_awake'));
 
   // The number on the button is what the button removes: the current choice.
@@ -251,10 +252,16 @@
       {/each}
     </section>
 
-    {#if !working && (projectFoldersUnscanned || heldBytes > 0)}
+    {#if !working && (projectFoldersUnscanned || heldBytes > 0 || appsAvailable)}
       <section class="rows text-body" aria-label="More room">
         {#if projectFoldersUnscanned}<ProjectFolderOffer onChoose={() => onNavigateTab?.('developer-artifacts')} />{/if}
         {#if heldBytes > 0}<HeldByAppsRow {flow} bytes={heldBytes} />{/if}
+        {#if appsAvailable}
+          <div class="row">
+            <p class="min-w-0 flex-1">Remove an app and the files it keeps</p>
+            <Button variant="outline" size="sm" onclick={() => onNavigateTab?.('applications')}>Open Apps</Button>
+          </div>
+        {/if}
       </section>
     {/if}
 

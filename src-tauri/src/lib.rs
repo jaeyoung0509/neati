@@ -467,6 +467,8 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             storage_commands::forget_missing_worktrees,
             storage_commands::get_installed_apps,
             storage_commands::get_app_leftovers,
+            storage_commands::get_app_icon,
+            storage_commands::preview_app_quit,
             storage_commands::inspect_app_uninstall,
             storage_commands::prepare_app_uninstall,
             storage_commands::execute_removal_plan,

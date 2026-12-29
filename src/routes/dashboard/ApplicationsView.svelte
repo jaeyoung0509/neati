@@ -23,7 +23,6 @@
   import { awaitingFirstAnswer } from '../../lib/utils/loadPhase';
   import { canReveal, revealUnavailableReason, runReveal } from '../../lib/utils/reveal';
   import { tauriShowInFileManager } from '../../lib/utils/tauri';
-  import { getVirtualWindow } from '../../lib/utils/virtualList';
 
   interface Props {
     /** A seeded inventory counts as an answer; without one the first read is pending. */
@@ -90,11 +89,6 @@
       : review.apps, sortBy);
   });
 
-  const ROW_HEIGHT = 60;
-  let scrollTop = $state(0);
-  let viewportHeight = $state(480);
-  let appWindow = $derived(getVirtualWindow(shownApps.length, ROW_HEIGHT, scrollTop, viewportHeight));
-
   let totalBytes = $derived(review.apps.reduce((sum, app) => sum + app.allocated_size, 0));
   let title = $derived(
     review.apps.length > 0
@@ -103,8 +97,9 @@
   );
 
   let asker: HTMLElement | null = null;
-  function ask(app: InstalledApp) {
-    asker = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  function ask(app: InstalledApp, button: HTMLElement) {
+    // A clicked button is not focused on macOS, so it is named here.
+    asker = button;
     revealError = null;
     void review.ask(app);
   }
@@ -188,15 +183,8 @@
     </div>
   {/if}
 
-  <!-- svelte-ignore a11y_no_noninteractive_tabindex (keyboard users must be able to scroll the virtualized region) -->
-  <div
-    class="max-h-[calc(100vh-15rem)] min-h-24 overflow-y-auto border-y border-border scroll-stable focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-    bind:clientHeight={viewportHeight}
-    onscroll={(event) => (scrollTop = event.currentTarget.scrollTop)}
-    role="region"
-    aria-label="Installed applications"
-    tabindex="0"
-  >
+  <!-- The page scrolls, not the list: one scrollbar and nothing to frame. -->
+  <section class="min-h-24 border-y border-border" aria-label="Installed applications">
     {#if waitingForApps}
       <LoadingState message="Reading your apps…" />
     {:else if shownApps.length === 0}
@@ -214,9 +202,8 @@
         <EmptyState title="No apps found" />
       {/if}
     {:else}
-      <div style={`height: ${appWindow.offsetTop}px`}></div>
       <ul class="rows">
-        {#each shownApps.slice(appWindow.start, appWindow.end) as app (app.id)}
+        {#each shownApps as app (app.id)}
           <li class="row h-[60px]">
             <AppIcon {app} />
             <div class="min-w-0 flex-1">
@@ -233,16 +220,15 @@
             {#if isUninstallAvailable}
               <span class="w-[92px] shrink-0">
                 {#if !app.is_system_protected}
-                  <Button variant="secondary" size="sm" class="danger w-full" disabled={review.busy} aria-label={`Uninstall ${app.name}`} onclick={() => ask(app)}>Uninstall</Button>
+                  <Button variant="secondary" size="sm" class="danger w-full" disabled={review.busy} aria-label={`Uninstall ${app.name}`} onclick={(event) => ask(app, event.currentTarget as HTMLElement)}>Uninstall</Button>
                 {/if}
               </span>
             {/if}
           </li>
         {/each}
       </ul>
-      <div style={`height: ${appWindow.offsetBottom}px`}></div>
     {/if}
-  </div>
+  </section>
 
   {#if isInstalledAppsInspectable}<AppLeftoverReview />{/if}
 </div>

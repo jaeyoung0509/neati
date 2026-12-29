@@ -75,6 +75,18 @@ describe('modal workflow keyboard and lifetime', () => {
     expect(busy).toHaveBeenCalledOnce();
   });
 
+  it('returns focus without a keyboard ring when the pointer opened it', () => {
+    const { trigger, dialog } = fixture();
+    const query = vi.spyOn(document, 'querySelector');
+    query.mockImplementation(((selector: string) => (selector === ':focus-visible' ? null : Document.prototype.querySelector.call(document, selector))) as typeof document.querySelector);
+    const action = modalDialog(dialog, { onCancel: vi.fn() });
+    const focus = vi.spyOn(trigger, 'focus');
+    action.destroy();
+    query.mockRestore();
+    expect(focus).toHaveBeenCalledExactlyOnceWith({ focusVisible: false });
+    expect(document.activeElement).toBe(trigger);
+  });
+
   it('uses the current explicit trigger after an asynchronous second-step dialog', () => {
     const { trigger, fallback, dialog } = fixture();
     const action = modalDialog(dialog, { onCancel: vi.fn(), returnFocusTarget: () => fallback });

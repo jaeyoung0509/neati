@@ -10,7 +10,7 @@ use crate::models::{
 use crate::services::ports::{ActivityPort, PortFuture, Silent};
 
 use super::ports::*;
-use super::selection::project_reference;
+use super::selection::{project_reference, Source};
 use super::OneButtonClean;
 
 type Calls = Mutex<Vec<(String, Vec<String>)>>;
@@ -397,6 +397,41 @@ fn execution_submits_only_the_chosen_ids_with_their_own_scan() {
     assert_eq!(outcome.reclaimed_bytes, 1100);
     assert_eq!(outcome.removed, 2);
     assert!(outcome.failed.is_empty());
+}
+
+#[derive(Default)]
+struct Turns(Mutex<Vec<Source>>);
+
+impl ActivityPort for Turns {
+    fn report(&self, _: crate::services::ports::Activity) {}
+    fn entered(&self, group: Source) {
+        self.0.lock().unwrap().push(group);
+    }
+}
+
+#[test]
+fn a_run_says_which_group_it_is_on_and_skips_empty_ones() {
+    let world = world();
+    let turns = Arc::new(Turns::default());
+    let preview = tauri::async_runtime::block_on(
+        world
+            .use_case
+            .preview(CleanRequest::default(), turns.clone()),
+    )
+    .expect("a preview");
+    assert_eq!(
+        turns.0.lock().unwrap().split_off(0),
+        [Source::Cache, Source::Project]
+    );
+    let projects: Vec<String> = preview
+        .chosen
+        .iter()
+        .filter(|unit| unit.source == Source::Project)
+        .map(|unit| unit.reference.clone())
+        .collect();
+    let narrowed = preview.narrowed_to(&projects).expect("a narrowing");
+    let _ = tauri::async_runtime::block_on(world.use_case.execute(&narrowed, turns.clone()));
+    assert_eq!(*turns.0.lock().unwrap(), [Source::Project]);
 }
 
 #[test]

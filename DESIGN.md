@@ -198,6 +198,8 @@ always immediate so focus never waits.
 - **The crew** are strips of 12 baked frames stepped by CSS (`CrewMember`), so a
   moving one costs one compositor transform and a still one nothing. They move
   while their work runs, or while the pointer is on their row or menu entry.
+  In `neati ui` they are 12×8 pixel drawings under the same rule (#607): still on
+  a list, stepping only during a scan or a removal.
 - **Scenes** (Dusty vacuuming, Bricks emptying crates) follow the backend's real
   progress. They never invent progress, and they stop with the work.
 - **Entering content** uses `enter-page`, `enter-reveal`, `enter-menu`,

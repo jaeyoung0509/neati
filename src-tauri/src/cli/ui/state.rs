@@ -20,9 +20,15 @@ use crate::services::one_button_clean::selection::{Candidate, Source};
 use crate::services::one_button_clean::sessions::PREVIEW_TTL;
 use crate::services::ports::Activity;
 
+use super::crew;
+
 /// The smallest window the interface can show a confirmation in.
 pub const MIN_COLUMNS: u16 = 40;
 pub const MIN_ROWS: u16 = 14;
+
+/// The smallest window that also has the crew in it.
+pub const CREW_COLUMNS: u16 = 60;
+pub const CREW_ROWS: u16 = 22;
 
 /// How long a confirmation is on screen before `y` counts, so a key typed
 /// ahead cannot answer a question nobody has read.
@@ -47,9 +53,11 @@ impl Now {
 pub enum Message {
     Key(KeyEvent),
     Resized(u16, u16),
-    /// A second passed while something is running.
+    /// The clock of a running scan or removal moved on.
     Tick,
     Activity(Activity),
+    /// The scan or the removal reached this group.
+    Entered(Source),
     Previewed(Result<Box<CleanPreview>, OneButtonError>),
     Removed(Result<CleanOutcome, OneButtonError>),
     Status(Result<MachineStatus, String>),
@@ -126,21 +134,36 @@ pub struct Listing {
 }
 
 impl Listing {
-    fn new(preview: CleanPreview, arrived: Instant) -> Self {
-        let mut rows = Vec::new();
-        for source in GROUPS {
-            rows.push(Row::Group(source));
-            let units = largest_first(&preview.chosen, source);
-            if units.is_empty() {
-                rows.push(Row::Empty(source));
-            }
-            rows.extend(units.into_iter().map(Row::Unit));
-        }
-        Self {
+    fn new(preview: CleanPreview, arrived: Instant, folded: &[Source]) -> Self {
+        let mut listing = Self {
             preview,
-            rows,
+            rows: Vec::new(),
             list: ListState::default().with_selected(Some(0)),
             arrived,
+        };
+        listing.lay_out(folded);
+        listing
+    }
+
+    fn lay_out(&mut self, folded: &[Source]) {
+        self.rows.clear();
+        for source in GROUPS {
+            self.rows.push(Row::Group(source));
+            let units = largest_first(&self.preview.chosen, source);
+            if units.is_empty() {
+                self.rows.push(Row::Empty(source));
+            } else if !folded.contains(&source) {
+                self.rows.extend(units.into_iter().map(Row::Unit));
+            }
+        }
+    }
+
+    /// The group the current row belongs to.
+    pub fn current_group(&self) -> Source {
+        match self.current() {
+            Some(Row::Group(source) | Row::Empty(source)) => source,
+            Some(Row::Unit(index)) => self.preview.chosen[index].source,
+            None => GROUPS[0],
         }
     }
 
@@ -192,6 +215,8 @@ pub enum Stage {
     Scanning {
         since: Instant,
         doing: Option<Activity>,
+        /// Whose part is being checked.
+        group: Source,
     },
     Failed(String),
     Listing,
@@ -205,6 +230,8 @@ pub enum Stage {
         frozen: Arc<CleanPreview>,
         since: Instant,
         progress: RemovalProgress,
+        /// Whose part is being removed.
+        group: Source,
     },
     Finished {
         outcome: Result<CleanOutcome, String>,
@@ -230,6 +257,8 @@ pub struct App {
     /// References the person left out. Kept across a new scan, so checking
     /// again never puts back what someone chose to keep.
     pub left_out: HashSet<String>,
+    /// Groups shown as their summary line only. They stay in the run.
+    pub folded: Vec<Source>,
     pub status: Reading<MachineStatus>,
     pub listeners: Reading<Vec<DevelopmentListener>>,
     pub history: Reading<Vec<CleanupHistoryEntry>>,
@@ -256,9 +285,11 @@ impl App {
             stage: Stage::Scanning {
                 since: now.instant,
                 doing: None,
+                group: GROUPS[0],
             },
             listing: None,
             left_out: HashSet::new(),
+            folded: Vec::new(),
             status: Reading::NotAsked,
             listeners: Reading::NotAsked,
             history: Reading::NotAsked,
@@ -281,9 +312,26 @@ impl App {
         vec![Effect::Preview, Effect::ReadStatus]
     }
 
-    /// Whether elapsed time is on screen, so a clock has to run.
-    pub fn is_working(&self) -> bool {
-        matches!(self.stage, Stage::Scanning { .. } | Stage::Removing { .. })
+    /// How often the screen changes by itself: with the crew's steps while
+    /// they are on screen at work, with the seconds while something runs out
+    /// of sight, and otherwise never.
+    pub fn clock(&self) -> Option<Duration> {
+        match self.stage {
+            Stage::Scanning { .. } | Stage::Removing { .. } => {
+                let watched = self.pane == Pane::Clean && !self.help && self.has_room_for_crew();
+                Some(if watched {
+                    crew::STEP
+                } else {
+                    Duration::from_secs(1)
+                })
+            }
+            _ => None,
+        }
+    }
+
+    /// Whether the crew fit without taking the space of what must be read.
+    pub fn has_room_for_crew(&self) -> bool {
+        self.size.0 >= CREW_COLUMNS && self.size.1 >= CREW_ROWS
     }
 
     pub fn fits(&self) -> bool {
@@ -315,9 +363,10 @@ impl App {
             Message::Resized(columns, rows) => self.size = (columns, rows),
             Message::Tick => {}
             Message::Activity(activity) => self.activity(activity),
+            Message::Entered(source) => self.entered(source),
             Message::Previewed(result) => match result {
                 Ok(preview) => {
-                    self.listing = Some(Listing::new(*preview, now.instant));
+                    self.listing = Some(Listing::new(*preview, now.instant, &self.folded));
                     self.stage = Stage::Listing;
                 }
                 Err(error) => self.stage = Stage::Failed(error.to_string()),
@@ -342,6 +391,12 @@ impl App {
             ) => progress.started(name, index, total, frozen.chosen.len()),
             (Stage::Scanning { doing, .. }, activity) => *doing = Some(activity),
             _ => {}
+        }
+    }
+
+    fn entered(&mut self, entered: Source) {
+        if let Stage::Scanning { group, .. } | Stage::Removing { group, .. } = &mut self.stage {
+            *group = entered;
         }
     }
 
@@ -521,6 +576,7 @@ impl App {
         self.stage = Stage::Scanning {
             since: self.now.instant,
             doing: None,
+            group: GROUPS[0],
         };
         self.scroll = 0;
         vec![Effect::Preview]
@@ -545,6 +601,7 @@ impl App {
             }
             KeyCode::Char('c') => self.confirm(),
             KeyCode::Char('r') => return self.scan(),
+            KeyCode::Enter => self.fold_current(),
             _ => {}
         }
         Vec::new()
@@ -560,6 +617,26 @@ impl App {
             Some(Row::Empty(_)) | None => Vec::new(),
         };
         self.toggle(&references);
+    }
+
+    /// Folds the current group to its summary line, or opens it. That line
+    /// becomes the current row, so the person stays where they acted.
+    fn fold_current(&mut self) {
+        let Some(listing) = &mut self.listing else {
+            return;
+        };
+        let source = listing.current_group();
+        if self.folded.contains(&source) {
+            self.folded.retain(|folded| *folded != source);
+        } else if listing.units(source).next().is_some() {
+            self.folded.push(source);
+        }
+        listing.lay_out(&self.folded);
+        let group = listing
+            .rows
+            .iter()
+            .position(|row| *row == Row::Group(source));
+        listing.list.select(group);
     }
 
     /// Leaves all of `references` out, or puts all back when none is in.
@@ -642,6 +719,7 @@ impl App {
                     frozen: frozen.clone(),
                     since: self.now.instant,
                     progress: RemovalProgress::default(),
+                    group: frozen.chosen.first().map_or(GROUPS[0], |unit| unit.source),
                 };
                 vec![Effect::Remove(frozen)]
             }

@@ -3,9 +3,11 @@
 //! State is always written, never only coloured: a marker shows the current
 //! row, `[x]`/`[ ]` the selection, brackets the open pane. Colours are the
 //! terminal's own sixteen and sit on its own background, so light and dark
-//! themes both hold; `NO_COLOR` drops them and keeps bold and reverse.
+//! themes both hold; `NO_COLOR` drops them and keeps bold and reverse. Only the
+//! crew have colours of their own (`crew`).
 
 use std::path::Path;
+use std::time::Duration;
 
 use neati_core::byte_format::format_bytes;
 use ratatui::layout::{Constraint, Layout, Rect};
@@ -23,6 +25,7 @@ use crate::services::one_button_clean::ports::{CleanOutcome, CleanPreview};
 use crate::services::one_button_clean::selection::{Candidate, Source};
 use crate::services::ports::Activity;
 
+use super::crew::{self, Crew};
 use super::state::{
     largest_first, App, Listing, Pane, Reading, RemovalProgress, Row, Stage, GROUPS, MIN_COLUMNS,
     MIN_ROWS,
@@ -66,6 +69,15 @@ fn group_name(source: Source) -> &'static str {
         Source::Cache => "Dusty · caches",
         Source::Project => "Bricks · projects",
         Source::Worktree => "Twig · worktrees",
+    }
+}
+
+/// What removing a group costs the person, in one line.
+fn group_note(source: Source) -> &'static str {
+    match source {
+        Source::Cache => "Idle caches. Tools fill them again when they need them.",
+        Source::Project => "Idle build output. The next build makes it again.",
+        Source::Worktree => "Finished worktrees. Branches and commits stay.",
     }
 }
 
@@ -159,19 +171,25 @@ fn tab_line(app: &App, look: &Look) -> Line<'static> {
 /// The keys that do something right now, most needed first. A narrow window
 /// drops whole hints from the end, so none is cut in half.
 fn key_line(app: &App, columns: usize) -> Line<'static> {
+    let (count, bytes) = app.selected();
+    let clean_these = format!("c clean {}…", format_bytes(bytes));
     let hints: Vec<&str> = if app.help {
         vec!["Esc close", "↑↓ scroll"]
     } else if let Stage::Confirming { .. } = app.stage {
         vec!["y remove these", "Esc go back", "↑↓ scroll"]
     } else if app.pane == Pane::Clean {
         match app.stage {
+            Stage::Listing if count == 0 => {
+                vec!["Space select", "a all", "? help", "q quit", "r check again"]
+            }
             Stage::Listing => vec![
-                "c clean…",
+                &clean_these,
                 "Space select",
                 "? help",
                 "q quit",
+                "r rescan",
+                "Enter fold",
                 "a all",
-                "r check again",
                 "Tab pane",
             ],
             Stage::Failed(_) | Stage::Finished { .. } => {
@@ -201,7 +219,12 @@ fn key_line(app: &App, columns: usize) -> Line<'static> {
 fn clean_pane(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
     let columns = usize::from(area.width);
     match &app.stage {
-        Stage::Scanning { since, doing } => {
+        Stage::Scanning {
+            since,
+            doing,
+            group,
+        } => {
+            let elapsed = app.elapsed(*since);
             let doing = match doing {
                 Some(Activity::Scanning { location }) => clean(location),
                 Some(Activity::Measuring { project, kind }) => {
@@ -209,18 +232,19 @@ fn clean_pane(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
                 }
                 _ => String::new(),
             };
-            let lines = vec![
+            let mut lines = vec![
                 Line::styled(
-                    format!(
-                        "Checking what is ready…  {} s",
-                        app.elapsed(*since).as_secs()
-                    ),
+                    format!("Checking what is ready…  {} s", elapsed.as_secs()),
                     BOLD,
                 ),
                 Line::raw(fit(&doing, columns)),
                 Line::raw(""),
-                Line::styled("Nothing is removed while checking.", QUIET),
             ];
+            if app.has_room_for_crew() {
+                lines.extend(checking_crew(*group, crew::is_stride(elapsed), look));
+                lines.push(Line::raw(""));
+            }
+            lines.push(Line::styled("Nothing is removed while checking.", QUIET));
             frame.render_widget(Paragraph::new(lines), area);
         }
         Stage::Failed(message) => {
@@ -236,27 +260,75 @@ fn clean_pane(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
             frozen,
             since,
             progress,
+            group,
         } => {
-            let lines = removing_lines(
-                frozen,
-                progress,
-                app.elapsed(*since).as_secs(),
-                look,
-                columns,
-            );
+            let friend = app.has_room_for_crew().then(|| Crew::from(*group));
+            let lines =
+                removing_lines(frozen, progress, app.elapsed(*since), friend, look, columns);
             frame.render_widget(Paragraph::new(lines), area);
         }
         Stage::Finished { outcome } => {
-            let lines = finished_lines(outcome, look);
+            let mut lines = finished_lines(outcome, look);
+            let clean_run = matches!(outcome, Ok(outcome) if outcome.failed.is_empty());
+            if clean_run && app.has_room_for_crew() {
+                lines.push(Line::raw(""));
+                let together = GROUPS.map(|source| Crew::from(source).draw(false, look.color));
+                lines.extend(side_by_side(together, 2));
+            }
             text_pane(frame, app, area, lines);
         }
     }
 }
 
+/// The three who clean, side by side. The one whose part is running steps.
+fn checking_crew(group: Source, stride: bool, look: &Look) -> Vec<Line<'static>> {
+    const APART: usize = 4;
+    let at = GROUPS.iter().position(|source| *source == group);
+    let friends = GROUPS.map(|source| {
+        let walks = source == group && stride;
+        Crew::from(source).draw(walks, look.color)
+    });
+    let mut lines = side_by_side(friends, APART);
+    let wide = crew::COLUMNS + APART;
+    let mut names = Line::default();
+    let mut states = Line::default();
+    for (index, source) in GROUPS.into_iter().enumerate() {
+        let (who, what) = match source {
+            Source::Cache => ("Dusty", "caches"),
+            Source::Project => ("Bricks", "projects"),
+            Source::Worktree => ("Twig", "worktrees"),
+        };
+        let (state, style) = match Some(index).cmp(&at) {
+            std::cmp::Ordering::Less => ("checked", QUIET),
+            std::cmp::Ordering::Equal => ("checking…", look.accent()),
+            std::cmp::Ordering::Greater => (what, QUIET),
+        };
+        names.push_span(Span::styled(column(who, wide), style));
+        states.push_span(Span::styled(column(state, wide), style));
+    }
+    lines.extend([names, states]);
+    lines
+}
+
+fn side_by_side(
+    friends: [[Line<'static>; crew::ROWS]; GROUPS.len()],
+    apart: usize,
+) -> Vec<Line<'static>> {
+    let mut lines = vec![Line::default(); crew::ROWS];
+    for friend in friends {
+        for (line, part) in lines.iter_mut().zip(friend) {
+            line.extend(part.spans);
+            line.push_span(" ".repeat(apart));
+        }
+    }
+    lines
+}
+
 fn listing(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
     let (count, bytes) = app.selected();
+    let with_crew = app.has_room_for_crew();
     let [summary, list_area, _, detail] = Layout::vertical([
-        Constraint::Length(1),
+        Constraint::Length(if with_crew { crew::ROWS as u16 + 1 } else { 1 }),
         Constraint::Min(1),
         Constraint::Length(1),
         Constraint::Length(2),
@@ -265,6 +337,7 @@ fn listing(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
     app.page = usize::from(list_area.height);
     let columns = usize::from(area.width);
     let left_out = &app.left_out;
+    let folded = &app.folded;
     let Some(shown_list) = &mut app.listing else {
         return;
     };
@@ -276,17 +349,33 @@ fn listing(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
         format_bytes(bytes)
     );
     let review = shown_list.preview.review;
-    if review.items > 0 {
-        headline.push_str(&format!(
-            " · {} more ({}) to review in the app",
+    let more = (review.items > 0).then(|| {
+        format!(
+            "{} more ({}) to review in the app",
             review.items,
             format_bytes(review.bytes)
-        ));
-    }
-    frame.render_widget(
-        Paragraph::new(Line::styled(fit(&headline, columns), BOLD)),
-        summary,
-    );
+        )
+    });
+    let said = if with_crew {
+        // The friend who owns the current group, and what their group is.
+        let group = shown_list.current_group();
+        let room = crew::room_beside(columns);
+        crew::beside(
+            Crew::from(group).draw(false, look.color),
+            vec![
+                Line::styled(fit(&headline, room), BOLD),
+                Line::raw(fit(&more.unwrap_or_default(), room)),
+                Line::raw(""),
+                Line::styled(fit(group_note(group), room), QUIET),
+            ],
+        )
+    } else {
+        if let Some(more) = more {
+            headline.push_str(&format!(" · {more}"));
+        }
+        vec![Line::styled(fit(&headline, columns), BOLD)]
+    };
+    frame.render_widget(Paragraph::new(said), summary);
 
     let items: Vec<ListItem> = shown_list
         .rows
@@ -297,6 +386,7 @@ fn listing(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
                 *row,
                 shown_list,
                 &chosen,
+                folded,
                 look,
                 columns.saturating_sub(2),
             ))
@@ -314,6 +404,7 @@ fn row_line(
     row: Row,
     listing: &Listing,
     chosen: &dyn Fn(&Candidate) -> bool,
+    folded: &[Source],
     look: &Look,
     columns: usize,
 ) -> Line<'static> {
@@ -334,9 +425,14 @@ fn row_line(
             Line::styled(
                 fit(
                     &format!(
-                        "{mark} {title}  {} of {all} · {}",
+                        "{mark} {title}  {} of {all} · {}{}",
                         kept.len(),
-                        format_bytes(bytes)
+                        format_bytes(bytes),
+                        if folded.contains(&source) {
+                            " · folded, Enter opens"
+                        } else {
+                            ""
+                        }
                     ),
                     columns,
                 ),
@@ -513,21 +609,37 @@ fn confirmation(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
 fn removing_lines(
     frozen: &CleanPreview,
     progress: &RemovalProgress,
-    seconds: u64,
+    elapsed: Duration,
+    friend: Option<Crew>,
     look: &Look,
     columns: usize,
 ) -> Vec<Line<'static>> {
     let all = frozen.chosen.len();
     let at = (progress.passed + 1).min(all);
-    let bar = bar(progress.passed, all, columns.saturating_sub(24).min(40));
-    vec![
-        Line::styled(
-            format!(
-                "Removing {all} {}…  {seconds} s",
-                plural(all as u64, "item", "items")
-            ),
-            BOLD,
+    let long = columns.saturating_sub(24).min(40);
+    let bar = bar(progress.passed, all, long);
+    let mut lines = vec![Line::styled(
+        format!(
+            "Removing {all} {}…  {} s",
+            plural(all as u64, "item", "items"),
+            elapsed.as_secs()
         ),
+        BOLD,
+    )];
+    if let Some(friend) = friend {
+        // They stand where the bar is, and what is left lies ahead of them.
+        let path = (long + 2).saturating_sub(crew::COLUMNS);
+        let walked = (progress.passed * path).checked_div(all).unwrap_or(0);
+        let left = (all - at).min((path - walked) / 2);
+        let mut drawn = friend.draw(crew::is_stride(elapsed), look.color);
+        for line in &mut drawn {
+            line.spans.insert(0, Span::raw(" ".repeat(walked)));
+        }
+        drawn[crew::ROWS - 1].push_span(" ▪".repeat(left));
+        lines.push(Line::raw(""));
+        lines.extend(drawn);
+    }
+    lines.extend([
         Line::from(vec![
             Span::styled(bar, look.accent()),
             Span::raw(format!(" {at} of {all}")),
@@ -538,7 +650,8 @@ fn removing_lines(
         )),
         Line::raw(""),
         Line::styled(fit("A removal cannot be undone or paused.", columns), QUIET),
-    ]
+    ]);
+    lines
 }
 
 fn finished_lines(outcome: &Result<CleanOutcome, String>, look: &Look) -> Vec<Line<'static>> {
@@ -589,16 +702,14 @@ fn usage_lines(app: &App, look: &Look, columns: usize) -> Vec<Line<'static>> {
         Reading::Ready(snapshot) => snapshot,
         Reading::Failed(message) => return failed_reading("AI usage", message),
         Reading::NotAsked | Reading::Loading => {
-            return vec![
-                Line::styled("Tally · AI usage", look.accent()),
-                Line::raw("Asking your AI tools…"),
-            ]
+            return tally(app, look, Line::raw("Asking your AI tools…"))
         }
     };
-    let mut lines = vec![
-        Line::styled("Tally · AI usage", look.accent()),
+    let mut lines = tally(
+        app,
+        look,
         Line::styled(format!("Read {}", ago(snapshot.fetched_at)), QUIET),
-    ];
+    );
     let mut any = false;
     for provider in snapshot
         .providers
@@ -614,6 +725,19 @@ fn usage_lines(app: &App, look: &Look, columns: usize) -> Vec<Line<'static>> {
         lines.push(Line::raw("No supported AI tool was found on this Mac."));
     }
     lines
+}
+
+/// The pane's heading, with Tally beside it when there is room.
+fn tally(app: &App, look: &Look, state: Line<'static>) -> Vec<Line<'static>> {
+    let heading = Line::styled("Tally · AI usage", look.accent());
+    if app.has_room_for_crew() {
+        crew::beside(
+            Crew::Tally.draw(false, look.color),
+            vec![Line::raw(""), heading, state],
+        )
+    } else {
+        vec![heading, state]
+    }
 }
 
 fn provider_lines(provider: &AiProviderUsage, now: u64, columns: usize) -> Vec<Line<'static>> {
@@ -737,11 +861,12 @@ fn system_lines(app: &App, columns: usize) -> Vec<Line<'static>> {
 }
 
 fn help_lines() -> Vec<Line<'static>> {
-    const KEYS: [(&str, &str); 10] = [
+    const KEYS: [(&str, &str); 11] = [
         ("↑ ↓  k j", "move · PgUp PgDn Home End jump"),
         ("1 2 3  Tab", "Clean, Usage, System"),
         ("Space", "select this unit or group, or leave it out"),
         ("a", "select everything, or nothing"),
+        ("Enter", "fold this group to one line, or open it"),
         ("c", "ask before cleaning"),
         ("y", "remove, only while asked"),
         ("Esc  n", "go back, nothing removed"),

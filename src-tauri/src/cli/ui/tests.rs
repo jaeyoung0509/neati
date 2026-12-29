@@ -27,6 +27,7 @@ use crate::services::one_button_clean::ports::{
 use crate::services::one_button_clean::selection::{Candidate, Source};
 use crate::services::ports::{Activity, ActivityPort, PortFuture};
 
+use super::crew;
 use super::state::{App, Effect, Message, Now, Pane, Reading, Stage, READING_TIME};
 use super::text::width;
 use super::view::{draw, Look};
@@ -485,13 +486,13 @@ fn a_run_that_kept_or_stopped_says_so_and_exits_one() {
 #[test]
 fn the_read_only_panes_are_read_when_opened_and_never_by_a_clock() {
     let (mut app, now) = listing(preview());
-    assert!(!app.is_working(), "a list on screen runs no timer");
+    assert_eq!(app.clock(), None, "a list on screen runs no timer");
     assert!(app.update(Message::Tick, now).is_empty());
     assert_eq!(
         app.update(letter('2'), now),
         [Effect::ReadUsage { refresh: false }]
     );
-    assert!(!app.is_working());
+    assert_eq!(app.clock(), None);
     app.update(Message::Usage(Err("no".to_string())), now);
     app.update(letter('1'), now);
     assert!(app.update(letter('2'), now).is_empty(), "already read");
@@ -516,6 +517,73 @@ fn a_korean_keyboard_gets_a_hint_instead_of_silence() {
     assert!(app.notice.expect("a hint").contains("English keyboard"));
 }
 
+#[test]
+fn a_folded_group_is_one_line_and_still_in_the_run() {
+    let (mut app, now) = listing(preview());
+    // From a unit inside it: the group's own line becomes the current row.
+    app.update(key(KeyCode::Down), now);
+    assert!(app.update(key(KeyCode::Enter), now).is_empty());
+    assert_eq!(app.selected(), (3, (512 << 20) + (5 << 30)));
+    let drawn = screen(&mut app, 80, 24);
+    assert!(
+        drawn.contains("> [x] Dusty · caches  2 of 2 · 2.5 GB · folded, Enter opens"),
+        "{drawn}"
+    );
+    assert!(!drawn.contains("npm cache"), "{drawn}");
+
+    // Checking again keeps it folded, and the confirmation still names all.
+    app.update(letter('r'), now);
+    app.update(Message::Previewed(Ok(Box::new(preview()))), now);
+    assert!(!screen(&mut app, 80, 24).contains("npm cache"));
+    app.update(letter('c'), now);
+    assert!(screen(&mut app, 80, 24).contains("npm cache"));
+    app.update(key(KeyCode::Esc), now);
+
+    app.update(key(KeyCode::Enter), now);
+    assert!(screen(&mut app, 80, 24).contains("npm cache"));
+}
+
+#[test]
+fn the_crew_only_move_while_something_runs_and_can_be_seen() {
+    let now = Now::read();
+    let step = later(now, crew::STEP);
+    let mut app = App::new((80, 24), now);
+    app.start();
+    assert_eq!(app.clock(), Some(crew::STEP));
+    let still = screen(&mut app, 80, 24);
+    app.update(Message::Tick, step);
+    assert_ne!(screen(&mut app, 80, 24), still);
+
+    // Out of sight, only the seconds count.
+    app.update(letter('3'), now);
+    assert_eq!(app.clock(), Some(Duration::from_secs(1)));
+    app.update(letter('1'), now);
+    app.update(Message::Resized(50, 16), now);
+    assert_eq!(app.clock(), Some(Duration::from_secs(1)));
+    app.update(Message::Resized(80, 24), now);
+
+    app.update(Message::Previewed(Ok(Box::new(preview()))), now);
+    assert_eq!(app.clock(), None);
+    let still = screen(&mut app, 80, 24);
+    app.update(Message::Tick, step);
+    assert_eq!(screen(&mut app, 80, 24), still);
+}
+
+#[test]
+fn the_screen_says_whose_part_is_running() {
+    let now = Now::read();
+    let mut app = App::new((80, 24), now);
+    app.start();
+    app.update(Message::Entered(Source::Project), now);
+    let drawn = screen(&mut app, 80, 24);
+    let states = drawn
+        .lines()
+        .find(|line| line.contains("checking…"))
+        .expect("the states");
+    let at = |what| states.find(what).expect(what);
+    assert!(at("checked") < at("checking…") && at("checking…") < at("worktrees"));
+}
+
 // --- Screens ----------------------------------------------------------------------
 
 #[test]
@@ -527,7 +595,9 @@ fn the_list_shows_groups_sizes_and_the_current_path() {
     for expected in [
         "68 GB free of 228 GB",
         "[1 Clean]",
-        "3 of 3 selected · 5.5 GB · 12 more (30 GB) to review in the app",
+        "3 of 3 selected · 5.5 GB",
+        "12 more (30 GB) to review in the app",
+        "Tools fill them again when they need them.",
         "[x] Dusty · caches  2 of 2 · 2.5 GB",
         ">   [x]      2 GB  Homebrew downloads",
         "[x] Bricks · projects  1 of 1 · 3 GB",
@@ -535,7 +605,7 @@ fn the_list_shows_groups_sizes_and_the_current_path() {
         "Twig · worktrees",
         "the worktree rule is off",
         "~/brew/Homebrew downloads",
-        "c clean…",
+        "c clean 5.5 GB…",
     ] {
         assert!(drawn.contains(expected), "missing {expected:?} in\n{drawn}");
     }

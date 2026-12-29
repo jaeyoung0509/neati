@@ -85,7 +85,7 @@
         <p>{title}</p>
         <p class="mt-0.5 text-meta text-muted-foreground">
           {summary}
-          <span class="whitespace-nowrap tabular-nums {expired || expiringSoon ? 'text-foreground' : ''}">{#if expired || expiringSoon}<i class="status-mark mr-1 mb-0.5 ml-1 {mark}" aria-hidden="true"></i>{:else}· {/if}{formatCountdown(remainingSecs)}</span>
+          <span class="whitespace-nowrap tabular-nums {expired || expiringSoon ? 'text-foreground' : ''}">{#if expired || expiringSoon}<i class="status-mark mr-1 mb-0.5 ml-1 {mark}" aria-hidden="true"></i>{:else}{'· '}{/if}{formatCountdown(remainingSecs)}</span>
         </p>
       </div>
     </div>
@@ -114,7 +114,7 @@
     </div>
   {:else}
     <p class="text-meta text-muted-foreground">
-      {showExpiryTime ? `One-shot, expires at ${expiresAt} (${formatCountdown(remainingSecs)}). ${note}` : note}
+      {showExpiryTime ? `${note} Confirm by ${expiresAt}.` : note}
     </p>
     {@render footer?.()}
   {/if}

@@ -71,7 +71,7 @@
   );
   let installedAppsReason = $derived(
     platformCapabilitiesStore.feature('installed_apps')?.reason ??
-      'Installed application inventory is not supported on this platform.'
+      'neati can’t list apps on this system.'
   );
 
   // Capabilities decide whether the inventory is read at all; until they and
@@ -128,11 +128,11 @@
   function confidenceLabel(confidence: AppRelatedConfidence): string {
     switch (confidence) {
       case 'high':
-        return 'High confidence';
+        return 'Belongs to this app';
       case 'medium':
-        return 'Review';
+        return 'Might belong to it';
       case 'shared':
-        return 'Shared';
+        return 'Shared with other apps';
     }
   }
 
@@ -241,20 +241,20 @@
       tabindex="0"
     >
       {#if waitingForApps}
-        <LoadingState message="Loading applications…" />
+        <LoadingState message="Reading your apps…" />
       {:else if filteredApps.length === 0}
         {#if review.phase === 'error'}
-          <EmptyState title="The application inventory could not be read." />
+          <EmptyState title="Couldn’t read your apps." />
         {:else if review.phase === 'idle'}
-          <EmptyState title={platformCapabilitiesStore.capabilities === null ? 'Applications are read once platform capabilities load.' : installedAppsReason} />
+          <EmptyState title={platformCapabilitiesStore.capabilities === null ? 'Getting ready…' : installedAppsReason} />
         {:else if review.inventoryQuality === 'unavailable'}
-          <EmptyState title="Application discovery failed." description="Could not read application directories." />
+          <EmptyState title="Couldn’t read your apps" description="neati could not open the Applications folders." />
         {:else if query}
-          <EmptyState title={`No applications found matching “${query}”.`} actionLabel="Clear search" onAction={() => (query = '')} />
+          <EmptyState title={`No apps match “${query}”`} actionLabel="Clear search" onAction={() => (query = '')} />
         {:else if review.inventoryQuality === 'partial'}
-          <EmptyState title="No applications discovered." description="Some application locations were inaccessible." />
+          <EmptyState title="No apps found" description="Some folders could not be opened." />
         {:else}
-          <EmptyState title="No applications found." />
+          <EmptyState title="No apps found" />
         {/if}
       {:else}
         <div style={`height: ${appWindow.offsetTop}px`}></div>
@@ -293,7 +293,7 @@
       tabindex="0"
     >
       {#if review.isInspecting}
-        <LoadingState message={`Inspecting ${review.inspectingName}…`} detail="Finding the app's related data with exact bundle and name matches." />
+        <LoadingState message={`Looking at ${review.inspectingName}…`} detail="Finding the files this app keeps." />
       {:else if review.inspection}
         <div class="space-y-4">
           <div class="flex items-start gap-3">
@@ -301,7 +301,7 @@
             <div class="min-w-0 flex-1">
               <h2 class="text-title">{review.inspection.app.name}</h2>
               <p class="text-meta text-muted-foreground">
-                {observedSize(review.inspection.app.allocated_size, review.inspection.app.size_quality)} app bundle{review.inspection.app.size_quality === 'partial' ? ' (partial)' : ''}{review.inspection.app.version ? ` · Version ${review.inspection.app.version}` : ''}{review.inspection.app.modified_at ? ` · ${formatTimeAgo(review.inspection.app.modified_at)}` : ''}
+                {observedSize(review.inspection.app.allocated_size, review.inspection.app.size_quality)} app{review.inspection.app.size_quality === 'partial' ? ' (partial)' : ''}{review.inspection.app.version ? ` · Version ${review.inspection.app.version}` : ''}{review.inspection.app.modified_at ? ` · ${formatTimeAgo(review.inspection.app.modified_at)}` : ''}
               </p>
               <p class="text-meta break-all text-muted-foreground">{review.inspection.app.bundle_id ?? `No ${platformContextStore.appIdentityLabel}`}</p>
             </div>
@@ -332,27 +332,27 @@
             <InlineNotice
               variant="warning"
               title="Not everything could be checked"
-              message={review.inspection.warnings.join(' ') || 'Some protected or unreadable locations could not be inspected.'}
+              message={review.inspection.warnings.join(' ') || 'Some places could not be opened.'}
             />
           {/if}
 
           {#if !isUninstallAvailable}
-            <p class="text-meta text-muted-foreground">Application details are available for inspection only.</p>
+            <p class="text-meta text-muted-foreground">You can look, but not uninstall here.</p>
           {:else if review.plan && review.planned}
             <RemovalPlanCard
               plan={review.plan}
               compact
               title={`Uninstall ${review.planned.app.name}`}
-              summary={`This cannot be undone from Trash. App bundle plus reviewed data: ${countLabel(review.plan.item_count, 'item')} · ${planSizeLabel(review.plan)}`}
+              summary={`${countLabel(review.plan.item_count, 'item')} · ${planSizeLabel(review.plan)}, deleted permanently`}
               confirmLabel="Permanently delete app"
-              note={`neati rechecks the app and each selected ${platformContextStore.appDataLabel} item immediately before permanently deleting them. This cannot be undone from Trash.`}
+              note={`These cannot be restored from Trash. neati checks each one again right before deleting it.`}
               showExpiryTime
-              expiredMessage="Plan expired — refresh and re-inspect to create a new 5 min review window."
+              expiredMessage="This list is out of date. Look at the app again to continue."
               expiryActionId="applications-expiry-action"
-              expiryActionLabel="Refresh and re-inspect"
+              expiryActionLabel="Look again"
               onExpiryAction={() => void review.recoverExpiredPlan()}
               onDismiss={() => review.dismissPlan()}
-              expiredTitle="Plan expired — review again"
+              expiredTitle="Out of date"
               executing={review.isExecuting}
               onConfirm={() => review.execute()}
               onCancel={() => review.dismissPlan()}
@@ -374,7 +374,7 @@
               <h3 class="text-body">Related {platformContextStore.appDataLabel}</h3>
               <span class="shrink-0 text-meta tabular-nums text-muted-foreground">{review.selectedRelatedIds.length} selected</span>
             </div>
-            <p class="text-meta text-muted-foreground">Only exact bundle matches are selected for you.</p>
+            <p class="text-meta text-muted-foreground">Files that certainly belong to this app are already selected.</p>
 
             {#if review.inspection.related_items.length === 0}
               <p class="py-6 text-meta text-muted-foreground">No related data was found.</p>

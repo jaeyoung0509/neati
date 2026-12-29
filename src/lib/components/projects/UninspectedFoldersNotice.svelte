@@ -18,8 +18,8 @@
 <section class="space-y-2" role="status" data-testid="developer-artifact-uninspected-notice">
   <div class="flex flex-wrap items-center justify-between gap-3">
     <div>
-      <p><i class="status-mark mr-2 mb-0.5 text-[hsl(var(--warning-fill))]" aria-hidden="true"></i>{entries.length} folder{entries.length === 1 ? '' : 's'} could not be inspected</p>
-      <p class="text-meta text-muted-foreground">Result is partial: projects inside were not measured, so their build output and dependencies are missing here.</p>
+      <p><i class="status-mark mr-2 mb-0.5 text-[hsl(var(--warning-fill))]" aria-hidden="true"></i>{entries.length} folder{entries.length === 1 ? '' : 's'} could not be checked</p>
+      <p class="text-meta text-muted-foreground">Projects inside are missing from this list.</p>
     </div>
     <Button variant="secondary" size="sm" onclick={onScan} disabled={!canScan}>
       <LoadingActionContent busy={scanning} busyLabel="Scanning…" word="scanning">Scan again</LoadingActionContent>

@@ -35,8 +35,8 @@ describe('developer artifact review workflow', () => {
     await expect(mockStorageApi.prepareDeveloperArtifactCleanup(result.scan_id, [custom.id])).rejects.toThrow('unavailable');
     const body = render(DeveloperArtifactsView, { props: { initialResult: { ...result, items: [whole, child, custom] } } }).body;
     expect(body).toContain('generated/site');
-    expect(body).toContain('Observed output · no cleanup scope');
-    expect(body).toContain('whole folder or generated child');
+    expect(body).toContain('Shown only');
+    expect(body).toContain('choose the whole folder or one part');
     expect(body).not.toContain('checked');
   });
 
@@ -106,8 +106,7 @@ describe('developer artifact review workflow', () => {
     const rendered = render(DeveloperArtifactsView, { props: { initialResult: result } });
     expect(rendered.body).toContain('SvelteKit output');
     expect(rendered.body).toContain('Next.js output');
-    expect(rendered.body).toContain('Observed only · cleanup unavailable');
-    expect(rendered.body).toContain('Observed unit:');
+    expect(rendered.body).toContain('Shown only');
     expect(rendered.body).not.toContain('only · source stays');
   });
 
@@ -119,7 +118,7 @@ describe('developer artifact review workflow', () => {
     const forgedStatus = { ...blocked, status: 'measurement_incomplete' as const };
     const rendered = render(DeveloperArtifactsView, { props: { initialResult: { ...result, items: [forgedStatus] } } });
     expect(rendered.body).toContain('disabled');
-    expect(rendered.body).toContain('Partial measurement');
+    expect(rendered.body).toContain('Partly measured');
   });
 
   it('selects only the supported generated framework children while their parents stay observed', async () => {
@@ -134,7 +133,7 @@ describe('developer artifact review workflow', () => {
     const body = render(DeveloperArtifactsView, { props: { initialResult: result } }).body;
     expect(body).toContain('Next.js Webpack build cache'); expect(body).toContain('SvelteKit generated types');
     expect(body).toContain('parent deployment and offline output stay');
-    expect(body).toContain('Observed only · cleanup unavailable');
+    expect(body).toContain('Shown only');
   });
 
   it('rejects forged artifact IDs even when a valid ID is also selected', async () => {
@@ -172,7 +171,7 @@ describe('developer artifact review workflow', () => {
     const result = await mockStorageApi.startDeveloperArtifactScan(['workspace-myproject'], () => undefined);
     const body = render(DeveloperArtifactsView, { props: { initialResult: result } }).body;
     expect(body).toContain('Idle build output is selected for you. Source code, manifests and lockfiles are never removed.');
-    expect(body).toContain('System, credential and media folders are never scanned.');
+    expect(body).toContain('System, password and media folders are never scanned.');
   });
 
   it('aligns artifact sizes and keeps evidence behind a disclosure', async () => {
@@ -189,7 +188,7 @@ describe('developer artifact review workflow', () => {
     // Every size ends its row in one right-aligned, fixed-width-digit column.
     expect(rendered.body.match(/shrink-0 text-right tabular-nums/g)).toHaveLength(result.items.length);
     expect(rendered.body).toContain('<details');
-    expect(rendered.body).toContain('Evidence and rebuild details');
+    expect(rendered.body).toContain('Where it is and how to rebuild');
   });
 
   it('reports the gated Downloads folder as uninspected in the whole-home preview', async () => {
@@ -233,13 +232,13 @@ describe('developer artifact review workflow', () => {
     expect(rendered.body).toContain('data-testid="developer-artifact-uninspected-notice"');
     expect(rendered.body).toContain('Downloads');
     expect(rendered.body).toContain('/Users/mock/Downloads');
-    expect(rendered.body).toContain('The operating system refused access, so this folder was not inspected.');
-    expect(rendered.body).toContain('Permission refused · retry allowed');
+    expect(rendered.body).toContain('The system did not let neati look inside.');
+    expect(rendered.body).toContain('Needs permission');
     expect(rendered.body).toContain('System Settings');
     expect(rendered.body).toContain('Files and Folders');
     expect(rendered.body).toContain('Scan again');
-    expect(rendered.body).toContain('1 folder could not be inspected');
-    expect(rendered.body).toContain('Result is partial');
+    expect(rendered.body).toContain('1 folder could not be checked');
+    expect(rendered.body).toContain('missing from this list');
   });
 
   it('omits the permission guidance for an unreadable folder that a retry cannot include', () => {
@@ -266,7 +265,7 @@ describe('developer artifact review workflow', () => {
     });
 
     expect(rendered.body).toContain('data-testid="developer-artifact-uninspected-notice"');
-    expect(rendered.body).toContain('This folder could not be read, so it was not inspected.');
+    expect(rendered.body).toContain('neati could not read this folder.');
     expect(rendered.body).toContain('Unreadable');
     expect(rendered.body).not.toContain('System Settings');
     expect(rendered.body).not.toContain('Permission refused');

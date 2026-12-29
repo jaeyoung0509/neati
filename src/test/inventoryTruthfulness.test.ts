@@ -410,7 +410,7 @@ describe('Inventory Truthfulness (#196)', () => {
       });
 
       // App bundle partial note
-      expect(rendered.body).toContain('≥ 114.4 MB app bundle (partial)');
+      expect(rendered.body).toContain('≥ 114.4 MB app (partial)');
       // Ready for review banner has ≥ prefix
       expect(rendered.body).toContain('≥');
       expect(rendered.body).toContain(' selected');
@@ -445,7 +445,7 @@ describe('Inventory Truthfulness (#196)', () => {
       });
 
       expect(rendered.body).toContain('Uninstall Partial App');
-      expect(rendered.body).toContain('App bundle plus reviewed data: 1 item · ≥ 114.4 MB');
+      expect(rendered.body).toContain('1 item · ≥ 114.4 MB, deleted permanently');
     });
 
     it('renders lower bound prefix ≥ in removalResult summary card when size_is_lower_bound is true', () => {
@@ -479,7 +479,7 @@ describe('Inventory Truthfulness (#196)', () => {
           initialInventoryQuality: 'fresh',
         },
       });
-      expect(rendered.body).toContain('No applications found.');
+      expect(rendered.body).toContain('No apps found');
       expect(rendered.body).not.toContain('Some apps weren’t read');
       expect(rendered.body).not.toContain('Couldn’t look for apps');
 
@@ -493,7 +493,7 @@ describe('Inventory Truthfulness (#196)', () => {
         },
       });
       expect(rendered.body).toContain('Some apps weren’t read');
-      expect(rendered.body).toContain('Some application locations were inaccessible.');
+      expect(rendered.body).toContain('Some folders could not be opened.');
 
       // 3. Unavailable empty
       rendered = render(ApplicationsView, {
@@ -504,7 +504,7 @@ describe('Inventory Truthfulness (#196)', () => {
         },
       });
       expect(rendered.body).toContain('Couldn’t look for apps');
-      expect(rendered.body).toContain('Application discovery failed.');
+      expect(rendered.body).toContain('Couldn’t read your apps');
     });
   });
 });

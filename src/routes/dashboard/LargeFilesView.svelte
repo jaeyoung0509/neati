@@ -129,7 +129,7 @@
   </div>
 
   {#if error}<InlineNotice variant="destructive" message={error} />{/if}
-  {#if review.removal}<RemovalOutcomeCard result={review.removal} singular="item" plural="items" />{/if}
+  {#if review.removal}<RemovalOutcomeCard result={review.removal} singular="file" plural="files" />{/if}
   {#if review.result?.truncated}
     <InlineNotice variant="warning" title="More than 10,000 files matched" message="Results show the 10,000 largest files." />
   {/if}
@@ -137,17 +137,17 @@
   {#if review.plan}
     <RemovalPlanCard
       plan={review.plan}
-      title="Permanent deletion review ready"
-      summary={`These files cannot be restored from Trash. ${countLabel(review.plan.item_count, 'selected item')} · ${planSizeLabel(review.plan)} allocated`}
-      confirmLabel="Permanently delete files"
-      note="neati revalidates file identity and scope before each permanent deletion."
+      title="Delete these files permanently?"
+      summary={`${countLabel(review.plan.item_count, 'file')} · ${planSizeLabel(review.plan)}`}
+      confirmLabel="Delete permanently"
+      note="These cannot be restored from Trash. neati checks each file again right before deleting it."
       showExpiryTime
-      expiredMessage="Plan expired. Inventory is valid for 15 min — scan again to refresh."
+      expiredMessage="This list is out of date. Scan again to continue."
       expiryActionId="large-files-expiry-action"
       expiryActionLabel="Scan again"
       onExpiryAction={() => { review.dismissPlan(); scanFiles(); }}
       onDismiss={() => review.dismissPlan()}
-      expiredTitle="Plan expired — prepare again"
+      expiredTitle="Out of date"
       executing={review.isExecuting}
       onConfirm={() => review.execute()}
       onCancel={() => review.dismissPlan()}

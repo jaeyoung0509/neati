@@ -23,12 +23,12 @@ function plan(overrides: Partial<RemovalPlanPreview> = {}): RemovalPlanPreview {
 function props(overrides: Record<string, unknown> = {}) {
   return {
     plan: plan(),
-    title: 'Permanent deletion review ready',
-    summary: 'These files cannot be restored from Trash. 2 selected items · 2 MB allocated',
-    confirmLabel: 'Permanently delete files',
-    note: 'neati revalidates file identity and scope before each permanent deletion.',
+    title: 'Delete these files permanently?',
+    summary: '2 files · 2 MB',
+    confirmLabel: 'Delete permanently',
+    note: 'These cannot be restored from Trash. neati checks each file again right before deleting it.',
     showExpiryTime: true,
-    expiredMessage: 'Plan expired. Inventory is valid for 15 min — scan again to refresh.',
+    expiredMessage: 'This list is out of date. Scan again to continue.',
     expiryActionId: 'large-files-expiry-action',
     expiryActionLabel: 'Scan again',
     onExpiryAction: () => undefined,
@@ -50,12 +50,12 @@ describe('RemovalPlanCard', () => {
 
   it('shows the title, count, size, countdown and permanent-removal copy', () => {
     const body = render(RemovalPlanCard, { props: props() }).body;
-    expect(body).toContain('Permanent deletion review ready');
-    expect(body).toContain('2 selected items · 2 MB allocated');
+    expect(body).toContain('Delete these files permanently?');
+    expect(body).toContain('2 files · 2 MB');
     expect(body).toContain('cannot be restored from Trash');
     expect(body).toContain('5:00 remaining');
-    expect(body).toMatch(/One-shot, expires at .+ \(5:00 remaining\)\. neati revalidates file identity/);
-    expect(isDisabled(buttonTag(body, 'Permanently delete files'))).toBe(false);
+    expect(body).toMatch(/neati checks each file again right before deleting it\. Confirm by .+\./);
+    expect(isDisabled(buttonTag(body, 'Delete permanently'))).toBe(false);
     expect(isDisabled(buttonTag(body, 'Cancel'))).toBe(false);
   });
 
@@ -69,21 +69,21 @@ describe('RemovalPlanCard', () => {
 
   it('keeps the confirm disabled while a view-owned consent is missing', () => {
     const body = render(RemovalPlanCard, { props: props({ confirmBlocked: true }) }).body;
-    expect(isDisabled(buttonTag(body, 'Permanently delete files'))).toBe(true);
+    expect(isDisabled(buttonTag(body, 'Delete permanently'))).toBe(true);
     expect(isDisabled(buttonTag(body, 'Cancel'))).toBe(false);
   });
 
   it('offers recovery with the view-owned id once the plan expires', () => {
     const body = render(RemovalPlanCard, {
-      props: props({ plan: plan({ expires_at: Math.floor(T0 / 1000) - 1 }), expiredTitle: 'Plan expired — prepare again' }),
+      props: props({ plan: plan({ expires_at: Math.floor(T0 / 1000) - 1 }), expiredTitle: 'Out of date' }),
     }).body;
     expect(body).toContain('role="alert"');
-    expect(body).toContain('Plan expired. Inventory is valid for 15 min');
+    expect(body).toContain('This list is out of date');
     expect(body).toContain('id="large-files-expiry-action"');
     expect(body).toContain('Dismiss');
     expect(isDisabled(buttonTag(body, 'Expired'))).toBe(true);
-    expect(buttonTag(body, 'Expired')).toContain('title="Plan expired — prepare again"');
-    expect(body).not.toContain('One-shot, expires at');
+    expect(buttonTag(body, 'Expired')).toContain('title="Out of date"');
+    expect(body).not.toContain('Confirm by');
   });
 
   it('qualifies a lower-bound size and pluralises the count', () => {

@@ -87,7 +87,7 @@
       {#if item.risk === 'rebuild' && cleanable && !refusalReason}May download or build again{' · '}{/if}{item.path}{#if item.file_count > 0}{' · '}{item.file_count.toLocaleString()} files{/if}{#if item.last_modified}{' · '}modified {formatTimeAgo(item.last_modified)}{/if}
     </p>
     {#if unestimated}
-      <p class="text-meta text-muted-foreground">{cacheMetadata.provider} decides what is unused. Reclaim size is not estimated; {formatBytes(item.size.allocated ?? item.size.logical)} is the observed store size.</p>
+      <p class="text-meta text-muted-foreground">{cacheMetadata.provider} decides what is unused. It holds {formatBytes(item.size.allocated ?? item.size.logical)} now; how much goes is known only afterwards.</p>
     {/if}
     {#if revealError}<p role="alert" class="text-meta text-destructive">{revealError}</p>{/if}
   </div>

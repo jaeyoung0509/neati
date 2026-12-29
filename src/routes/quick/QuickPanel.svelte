@@ -359,7 +359,7 @@
           ? 'Last reading · paused'
           : cpu.state === 'warmup'
             ? 'Waiting for a second reading'
-            : cpu.reason ?? cpuCapability?.reason ?? 'No CPU adapter here.'
+            : cpu.reason ?? cpuCapability?.reason ?? 'CPU isn’t available here.'
         : cpu
           ? `All ${cpu.cores} cores · ${cpu.sampled_at != null ? formatTimeAgo(Math.floor(cpu.sampled_at / 1000)) : 'Reading'}`
           : cpuCapability?.reason ?? null}

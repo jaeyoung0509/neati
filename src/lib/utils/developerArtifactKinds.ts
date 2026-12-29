@@ -112,13 +112,13 @@ const SCOPE_LABELS: Record<DeveloperArtifactKind, string> = {
   clojure_cpcache: '.cpcache/',
   bloop_cache: '.bloop/',
   metals_cache: '.metals/',
-  cargo_stale_units: 'target/ · superseded units only',
+  cargo_stale_units: 'target/ · old builds only',
 };
 
 /** What removing this artifact covers, or that nothing is offered. */
 export function artifactScopeLabel(item: DeveloperArtifact): string {
   if (item.status === 'observation_only' && (item.kind === 'svelte_kit_output' || item.kind === 'next_output')) {
-    return 'Observed output · no cleanup scope';
+    return 'Shown only';
   }
   if (item.kind === 'python_venv' && item.path.endsWith('/.venv')) return '.venv/';
   return SCOPE_LABELS[item.kind];
@@ -133,13 +133,13 @@ export function ecosystemLabel(item: DeveloperArtifact): string {
 export function artifactStatusLabel(status: DeveloperArtifactStatus): string {
   switch (status) {
     case 'measurement_incomplete':
-      return 'Partial measurement';
+      return 'Partly measured';
     case 'safety_blocked':
-      return 'Blocked · safety check';
+      return 'Kept for safety';
     case 'scan_cancelled':
-      return 'Blocked · scan incomplete';
+      return 'Scan stopped early';
     case 'observation_only':
-      return 'Observed only · cleanup unavailable';
+      return 'Shown only';
     default:
       return '';
   }
@@ -158,12 +158,12 @@ export function isFrameworkOutput(kind: DeveloperArtifactKind): boolean {
 
 export function uninspectedReasonLabel(reason: DeveloperArtifactUninspectedReason): string {
   return reason === 'permission_denied'
-    ? 'The operating system refused access, so this folder was not inspected.'
-    : 'This folder could not be read, so it was not inspected.';
+    ? 'The system did not let neati look inside.'
+    : 'neati could not read this folder.';
 }
 
 export function uninspectedStatusLabel(entry: DeveloperArtifactUninspected): string {
-  return entry.retryable ? 'Permission refused · retry allowed' : 'Unreadable';
+  return entry.retryable ? 'Needs permission' : 'Unreadable';
 }
 
 /** Why a folder is suggested: its projects and recent agent work in it. */

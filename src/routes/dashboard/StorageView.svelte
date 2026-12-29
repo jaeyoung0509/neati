@@ -164,7 +164,7 @@
           {#if availability.review > 0 || summary.unestimated_count > 0}
             <div class="row">
               <p class="min-w-0 flex-1">
-                {#if availability.review > 0}{formatBytes(availability.review)} needs review{/if}{#if availability.review > 0 && summary.unestimated_count > 0} · {/if}{#if summary.unestimated_count > 0}{summary.unestimated_count} {summary.unestimated_count === 1 ? 'action' : 'actions'} without a size estimate{/if}
+                {#if availability.review > 0}{formatBytes(availability.review)} needs review{/if}{#if availability.review > 0 && summary.unestimated_count > 0}{' · '}{/if}{#if summary.unestimated_count > 0}{summary.unestimated_count} {summary.unestimated_count === 1 ? 'action' : 'actions'} without a size estimate{/if}
               </p>
               <Button variant="outline" size="sm" onclick={openItemDetails}>Review items</Button>
             </div>

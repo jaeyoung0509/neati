@@ -25,7 +25,7 @@ function scan(items: ScanItem[]): ScanResult {
 describe('Quick cleanup explanations', () => {
   it('explains reviewed items and settings exclusions without authorizing either', () => {
     expect(quickCleanupUnavailableReason(scan([item('reviewable')]))).toBe('1 item needs review in Clean');
-    expect(quickCleanupUnavailableReason(scan([item('auto_cleanable')]))).toBe('Caches excluded by cleanup settings');
+    expect(quickCleanupUnavailableReason(scan([item('auto_cleanable')]))).toBe('Caches are off in Settings');
     expect(quickCleanupUnavailableReason(scan([item('recent')]))).toBe('Remaining caches are too recent');
   });
   it('keeps reviewable and blocked observations out of automatic counts', () => {

@@ -307,8 +307,8 @@
 
     {#if !cleanupAvailable && !memoryAvailable && !awakeAvailable}
       <EmptyState
-        title="No platform adapters are available"
-        description="This platform has no implementing adapter for the inspected features, so Home reports nothing instead of an empty success."
+        title="Nothing to show on this system"
+        description="neati’s features aren’t available here yet."
       />
     {/if}
 

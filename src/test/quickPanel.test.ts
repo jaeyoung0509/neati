@@ -439,7 +439,7 @@ describe('quick cleanup state', () => {
       expect(body).toContain('Details');
       const clean = body.match(/<button[^>]*>[\s\S]*?<\/button>/g)?.find(button => />\s*(?:<!--.*?-->)*Clean(?:<!--.*?-->)*\s*<\/button>/.test(button));
       expect(clean).toContain('disabled');
-      expect(body).toContain('No eligible caches in checked locations');
+      expect(body).toContain('Nothing to clean where neati could look');
       expect(body).not.toContain('Scan Again');
       expect(body).not.toContain('Clean Safe');
     } finally {

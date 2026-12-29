@@ -35,7 +35,7 @@ describe('read-only application resource review', () => {
     // The single checkbox is an installed-owner display filter, never a
     // per-resource selection or authorization control.
     expect(body.match(/type="checkbox"/g)).toHaveLength(1);
-    expect(body).toContain('Include resources with an installed owner');
+    expect(body).toContain('Include files of installed apps');
     expect(body).not.toContain('com.microsoft.VSCode');
   });
 
@@ -53,8 +53,8 @@ describe('read-only application resource review', () => {
     expect(body).toContain('At least');
     inventory.items = [];
     const empty = render(AppLeftoverReview, { props: { initialOpen: true, initialInventory: inventory } }).body;
-    expect(empty).toContain('Unchecked locations and owners remain unknown');
-    expect(empty).not.toContain('No possible leftovers were identified');
+    expect(empty).toContain('some places could not be checked');
+    expect(empty).not.toContain('Nothing left behind in the places');
   });
 
   it('returns a domain preview fixture without sharing mutable inventory state', async () => {
@@ -72,7 +72,7 @@ describe('read-only application resource review', () => {
       const { body } = render(AppLeftoverReview, { props: { initialOpen: true, initialInventory: inventory } });
       expect(body).toContain('Couldn’t check what it leaves behind');
       expect(body).toContain('macOS adapter only');
-      expect(body).not.toContain('No possible leftovers were identified');
+      expect(body).not.toContain('Nothing left behind in the places');
     }
   });
 });

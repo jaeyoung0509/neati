@@ -102,8 +102,8 @@
   {/if}
 
   {#if review.removal}
-    <RemovalOutcomeCard result={review.removal} singular="artifact" plural="artifacts" sizeNote="free-space change not measured">
-      {#if review.relatedScopesChanged}<p class="mt-2 text-meta text-muted-foreground">Scan again to refresh related parent and child output scopes.</p>{/if}
+    <RemovalOutcomeCard result={review.removal} singular="folder" plural="folders">
+      {#if review.relatedScopesChanged}<p class="mt-2 text-meta text-muted-foreground">Scan again to update the folders around it.</p>{/if}
     </RemovalOutcomeCard>
   {/if}
 
@@ -111,10 +111,10 @@
     <RemovalPlanCard
       plan={review.plan}
       title="Ready to delete"
-      summary={`${countLabel(review.plan.item_count, 'selected artifact')} · ${planSizeLabel(review.plan)} allocated`}
+      summary={`${countLabel(review.plan.item_count, 'folder')} · ${planSizeLabel(review.plan)}`}
       confirmLabel="Delete permanently"
-      note="One-shot plan. neati rechecks workspace identity, markers, exact artifact type, symlinks, and filesystem identity before each permanent deletion."
-      expiredMessage="Plan expired. Scan again to refresh the inventory."
+      note="neati checks each folder once more right before deleting it, and keeps any that changed."
+      expiredMessage="This list is out of date. Scan again to continue."
       expiryActionId="developer-artifact-expiry-action"
       expiryActionLabel="Scan again"
       onExpiryAction={() => { review.dismissPlan(); void folders.scan(); }}
@@ -124,8 +124,8 @@
       onCancel={() => review.dismissPlan()}
     >
       <div class="space-y-2 text-meta text-muted-foreground">
-        <p>Only the exact generated folders below are deleted, permanently. Project source and project configuration stay; verified generated metadata goes with its output.</p>
-        {#if review.plannedItems.some((item) => isFrameworkOutput(item.kind))}<p>Deletion cannot be undone from Trash. Rebuild verified generated outputs with their owning tools.</p>{/if}
+        <p>Only these folders are deleted, permanently. Your source code and project settings stay.</p>
+        {#if review.plannedItems.some((item) => isFrameworkOutput(item.kind))}<p>They cannot be restored from Trash. Your tools build them again when you need them.</p>{/if}
         <PlanScopeList
           rows={review.plannedItems.map((item) => ({ id: item.id, path: item.path, size: formatBytes(item.allocated_bytes) }))}
           label="Generated folders this deletes"
@@ -134,11 +134,11 @@
       {#snippet footer()}
         {#if review.planIsPartial}
           <div class="inset-surface space-y-2 p-3.5 text-meta">
-            <p class="text-body"><i class="status-mark mr-2 mb-0.5 text-[hsl(var(--warning-fill))]" aria-hidden="true"></i>Some selected measurements are partial.</p>
-            <p class="text-muted-foreground">The generated-folder scope and project evidence were verified, but one or more entries could not be measured. The displayed size and file count may be lower than the actual contents. Nested links are not followed.</p>
+            <p class="text-body"><i class="status-mark mr-2 mb-0.5 text-[hsl(var(--warning-fill))]" aria-hidden="true"></i>Some folders are larger than shown.</p>
+            <p class="text-muted-foreground">neati confirmed these are build output, but could not measure everything inside.</p>
             <label class="flex items-start gap-2">
               <input type="checkbox" bind:checked={review.partialConfirmed} class="mt-0.5 accent-control" />
-              <span>I understand the measurements may be partial and want to permanently delete the verified generated folder(s).</span>
+              <span>Delete them anyway, including what could not be measured.</span>
             </label>
           </div>
         {/if}
@@ -150,7 +150,7 @@
     {#if sortedItems.length > 0}
       <section>
         <div class="flex flex-wrap items-center justify-between gap-3 pb-1.5 text-meta text-muted-foreground">
-          <span>{review.items.length} {review.items.length === 1 ? 'folder' : 'folders'} · {review.measuredCount} measured{review.uninspected.length > 0 ? ` · ${review.uninspected.length} uninspected` : ''}{review.result?.cancelled ? ' · scan cancelled' : ''}{review.result?.truncated ? ' · result cap reached' : ''}</span>
+          <span>{review.items.length} {review.items.length === 1 ? 'folder' : 'folders'} · {review.measuredCount} measured{review.uninspected.length > 0 ? ` · ${review.uninspected.length} not checked` : ''}{review.result?.cancelled ? ' · scan stopped early' : ''}{review.result?.truncated ? ' · more than one scan can list' : ''}</span>
           <span class="flex items-center gap-1">
             <Button variant="ghost" size="xs" onclick={() => review.selectAll()} disabled={review.busy}>Select rebuildable</Button>
             <Button variant="ghost" size="xs" onclick={() => review.deselectAll()} disabled={review.busy}>Clear</Button>
@@ -162,7 +162,7 @@
                 { value: 'size', label: 'Largest first' },
                 { value: 'activity', label: 'Most recently changed' },
                 { value: 'project', label: 'Project name' },
-                { value: 'type', label: 'Artifact type' },
+                { value: 'type', label: 'Kind' },
               ]}
             />
           </span>
@@ -187,7 +187,7 @@
 
     <details class="text-meta text-muted-foreground">
       <summary class="w-fit rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">What can be selected</summary>
-      <p class="mt-1 max-w-prose">Choose one whole folder or generated child per directory. Verified framework caches can be deleted as whole units; deployment, offline, custom and unknown output is only observed. System, credential and media folders are never scanned.</p>
+      <p class="mt-1 max-w-prose">Anything your tools can build or download again. Where a folder has parts, choose the whole folder or one part. Output neati does not recognize, or that a site may be served from, is only shown. System, password and media folders are never scanned.</p>
     </details>
 
     {#if review.selectedIds.length > 0 && !review.plan}

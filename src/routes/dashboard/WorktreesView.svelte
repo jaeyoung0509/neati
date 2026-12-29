@@ -59,7 +59,7 @@
   <span class="min-w-0 flex-1" title={item.path}>
     <span class="block truncate text-body">{item.name}</span>
     <span class="block truncate text-caption text-muted-foreground">
-      {#if worktreeAgentLabel(item.agent)}{worktreeAgentLabel(item.agent)} · {/if}{item.branch ?? `detached at ${item.head}`}{#if item.last_activity} · {formatTimeAgo(item.last_activity)}{/if}
+      {[worktreeAgentLabel(item.agent), item.branch ?? `No branch, at ${item.head}`, item.last_activity ? formatTimeAgo(item.last_activity) : null].filter(Boolean).join(' · ')}
     </span>
   </span>
 {/snippet}

@@ -26,15 +26,15 @@ export function cpuStateDescription(state: CpuSampleState, reason: string | null
   const detail = reason ? ` ${reason}` : '';
   switch (state) {
     case 'fresh':
-      return 'Share of all logical cores busy over the sampling window.';
+      return 'How busy all cores were just now.';
     case 'warmup':
-      return 'Waiting for a second reading to measure the interval.';
+      return 'Waiting for a second reading.';
     case 'stale':
-      return 'No reading since the last sample; the number shown is the last measured one.';
+      return 'This is the last reading. No new one has come in.';
     case 'unavailable':
-      return `neati has no CPU adapter for this platform.${detail}`;
+      return `neati can’t read the CPU on this system.${detail}`;
     case 'failed':
-      return `The CPU probe did not answer.${detail}`;
+      return `The CPU reading did not come back.${detail}`;
   }
 }
 

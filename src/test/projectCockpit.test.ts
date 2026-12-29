@@ -156,7 +156,7 @@ describe('Project Cockpit', () => {
     expect(rendered.body).toContain('Codex CLI');
     expect(rendered.body).toContain('Process observed');
     expect(rendered.body).toContain('Its current task and progress are unknown.');
-    expect(rendered.body).toContain('not installable plugins');
+    expect(rendered.body).toContain('not always working or using tokens');
     expect(rendered.body).not.toContain('Process Only');
     expect(rendered.body).not.toContain('role="tabpanel"');
     expect(rendered.body).not.toContain('Accounts &amp; usage');
@@ -179,23 +179,23 @@ describe('Project Cockpit', () => {
     agentActivityStore.error = 'permission denied';
     agentActivityStore.integrationsError = 'lookup failed';
     const { body } = render(ToolDetectionPanel);
-    expect(body).toContain('it may be out of date');
-    expect(body).toContain('Some detection checks were incomplete');
-    expect(body).toContain('Legacy integration status could not be refreshed');
+    expect(body).toContain('may be out of date');
+    expect(body).toContain('Some checks did not finish');
+    expect(body).toContain('Couldn’t check for settings an older neati added');
     expect(body).toContain('Codex CLI');
   });
 
   it('distinguishes loading, unavailable and empty detection results', () => {
-    expect(render(ToolDetectionPanel).body).toContain('No observation yet');
+    expect(render(ToolDetectionPanel).body).toContain('Not checked yet');
     agentActivityStore.isLoading = true;
-    expect(render(ToolDetectionPanel).body).toContain('Checking supported tools');
-    expect(render(ToolDetectionPanel).body).not.toContain('No observation yet');
+    expect(render(ToolDetectionPanel).body).toContain('Checking your tools');
+    expect(render(ToolDetectionPanel).body).not.toContain('Not checked yet');
     agentActivityStore.isLoading = false;
     agentActivityStore.error = 'denied';
-    expect(render(ToolDetectionPanel).body).toContain('No observation is available');
+    expect(render(ToolDetectionPanel).body).toContain('Couldn’t check your tools');
     agentActivityStore.error = null;
     agentActivityStore.snapshot = { ...snapshot, adapters: [] };
-    expect(render(ToolDetectionPanel).body).toContain('No supported tool detection results were returned');
+    expect(render(ToolDetectionPanel).body).toContain('No supported tools found');
   });
 
   it('keeps raw evidence optional and does not call missing detection an absent installation', () => {

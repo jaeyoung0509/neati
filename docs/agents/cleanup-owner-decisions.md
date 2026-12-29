@@ -176,11 +176,12 @@ Part of the [engineering guide](../../AGENTS.md). Read with [Cleanup safety](cle
 - Browser unit observations may use the shared scan pool, capped at four workers.
   Every unit still gets its own use verdict; planning and execution obtain fresh
   observations, including the final pre-mutation check.
-- Developer-artifact measurement groups candidates by outermost project root
-  (#540). Within a group, a candidate whose measurement ends in an exact
-  project-use probe (framework output) runs alone and in order, before the
-  rest; the others never probe use and are measured in parallel on the shared
-  scan pool. Do not let anything else of a group run beside such a probe.
+- A project scan reads the use of every project with framework output in one
+  batch (`ProjectUse`, #602) after discovery and before the first measurement,
+  so neati's own reads cannot look like use. Every candidate is then measured
+  in parallel on the shared scan pool (superseding the #540 groups). Do not
+  start a measurement before that read ends. An unknown answer is never idle,
+  and planning and execution keep their fresh single-project probe.
 - A scan runs at most `SCAN_LANES` (4) of its steps at once (#575). Lanes are
   the scan's own threads and only coordinate; tree walks stay on the shared
   pool, and a lane is never a pool worker. Accumulate outcomes in catalog order

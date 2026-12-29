@@ -2,77 +2,56 @@
 
 use super::*;
 
-pub(super) fn project_measurement_groups(mut candidates: Vec<Candidate>) -> Vec<Vec<Candidate>> {
-    // Place ancestors first so each group's first root covers every member's
-    // project-use scope. Discovery already bounds the number of candidates.
-    candidates.sort_by_key(|candidate| candidate.project_root.components().count());
-    let mut groups: Vec<Vec<Candidate>> = Vec::new();
-    for candidate in candidates {
-        if let Some(group) = groups
-            .iter_mut()
-            .find(|group| candidate.project_root.starts_with(&group[0].project_root))
-        {
-            group.push(candidate);
-        } else {
-            groups.push(vec![candidate]);
+/// Which projects with framework output a program is using.
+///
+/// Read once for all of them, before anything is measured: neati's own reads
+/// and Git children inside a project would otherwise answer as its use, which
+/// used to force these candidates into single file (#540, #602). It decides
+/// only what a scan offers; planning and removal ask again for the one project.
+pub(super) struct ProjectUse {
+    idle: HashSet<PathBuf>,
+}
+
+impl ProjectUse {
+    pub(super) fn observe(
+        environment: &PlatformEnvironment,
+        candidates: &[Candidate],
+        cancel: &AtomicBool,
+    ) -> Self {
+        let projects: Vec<PathBuf> = candidates
+            .iter()
+            .filter(|candidate| framework_generated_kind(candidate.kind).is_some())
+            .map(|candidate| candidate.project_root.clone())
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        let uses = neati_platform::temporary_storage::observe_temporary_use_batch(
+            environment,
+            &projects,
+            cancel,
+        );
+        Self {
+            idle: projects
+                .into_iter()
+                .zip(uses)
+                .filter(|(_, found)| {
+                    found.state == neati_core::domain::storage::TemporaryUsageState::NoUseDetected
+                })
+                .map(|(project, _)| project)
+                .collect(),
         }
     }
-    groups
-}
 
-/// Whether measuring this candidate ends with an exact project-use probe: an
-/// `lsof +D` of its whole project, which neati's own concurrent reads and Git
-/// children inside that project would answer as active use.
-fn probes_project_use(kind: DeveloperArtifactKind) -> bool {
-    framework_generated_kind(kind).is_some()
-}
-
-/// Measures one project group (#540). The candidates that probe project use
-/// run first, one at a time, while nothing else of their group runs, exactly
-/// as when the whole group was sequential. The rest never probe use, so they
-/// are measured in parallel on the shared scan pool instead of waiting behind
-/// each other: one large repository with nested worktrees used to keep a
-/// single worker busy for the whole scan while the others sat idle.
-pub(super) fn measure_group(
-    environment: &PlatformEnvironment,
-    group: Vec<Candidate>,
-    tx: &mpsc::Sender<MeasurementMessage>,
-    cancel: &AtomicBool,
-) {
-    schedule_group(
-        group,
-        |candidate| probes_project_use(candidate.kind),
-        cancel,
-        &|candidate| measure_candidate(environment, candidate, tx, cancel),
-    );
-}
-
-/// The order `measure_group` keeps, apart from what measuring does: members
-/// that probe use one at a time and alone, in group order, then the rest in
-/// parallel. Cancellation stops both phases before the next member.
-pub(super) fn schedule_group<T: Send>(
-    group: Vec<T>,
-    probes_use: impl Fn(&T) -> bool,
-    cancel: &AtomicBool,
-    measure: &(dyn Fn(T) + Sync),
-) {
-    let (probing, independent): (Vec<T>, Vec<T>) = group.into_iter().partition(probes_use);
-    for member in probing {
-        if cancel.load(Ordering::Relaxed) {
-            return;
-        }
-        measure(member);
+    /// Unknown use and a project that was not asked about are never idle.
+    pub(super) fn is_idle(&self, project: &Path) -> bool {
+        self.idle.contains(project)
     }
-    independent.into_par_iter().for_each(|member| {
-        if !cancel.load(Ordering::Relaxed) {
-            measure(member);
-        }
-    });
 }
 
 pub(super) fn measure_candidate(
     environment: &PlatformEnvironment,
     candidate: Candidate,
+    project_use: &ProjectUse,
     tx: &mpsc::Sender<MeasurementMessage>,
     cancel: &AtomicBool,
 ) {
@@ -96,13 +75,11 @@ pub(super) fn measure_candidate(
         cancel,
     );
     let mut candidate = candidate;
-    if probes_project_use(candidate.kind) {
-        if let Some(format) = framework_generated_kind(candidate.kind) {
-            if let Ok(metadata) =
-                neati_platform::framework_metadata::observe(&candidate.project_root, format)
-            {
-                candidate.evidence.extend(metadata.evidence);
-            }
+    if let Some(format) = framework_generated_kind(candidate.kind) {
+        if let Ok(metadata) =
+            neati_platform::framework_metadata::observe(&candidate.project_root, format)
+        {
+            candidate.evidence.extend(metadata.evidence);
         }
         let contract = verify_framework_generated_contract(
             environment,
@@ -118,18 +95,16 @@ pub(super) fn measure_candidate(
                 stats.safety_blocked = true;
             }
             candidate.evidence.push(reason);
-        } else if neati_platform::temporary_storage::observe_temporary_use(
-            environment,
-            &candidate.project_root,
-        )
-        .state
-            != neati_core::domain::storage::TemporaryUsageState::NoUseDetected
-        {
+        } else if !project_use.is_idle(&candidate.project_root) {
             stats.safety_blocked = true;
-            candidate.evidence.push("Framework project use is active or unknown; cleanup is unavailable until a complete idle observation.".into());
+            candidate
+                .evidence
+                .push("A program is using this project, or neati could not tell.".into());
         } else {
             stats.framework_verified = true;
-            candidate.evidence.push("A completed macOS use probe detected no current use. This does not establish future abandonment.".into());
+            candidate
+                .evidence
+                .push("No program is using this project.".into());
         }
     }
     let _ = tx.send(MeasurementMessage::Finished {

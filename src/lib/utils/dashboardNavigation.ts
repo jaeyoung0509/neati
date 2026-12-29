@@ -1,18 +1,28 @@
 import type { CrewName } from './crew';
 
 /**
- * Navigation model (#579, owner direction 2026-12-27; supersedes #519): Home,
- * one section for each of the four crew members, and Settings. A section names
- * the one job its member does; its routes are tabs at the top of the page, so
- * nothing waits in a menu. Route ids are unchanged, so the tray, the Quick
+ * Navigation model (#579, simplified in #606): Home, one section for each of
+ * the four crew members, and Settings. A section has at most three tabs: the
+ * places people go back and forth between. Every other view is a page `under`
+ * the tab someone would look in for it, opened from a row there and left
+ * through one Back control. Route ids are unchanged, so the tray, the Quick
  * Panel and saved deep links keep working.
  */
 export type SectionId = 'home' | 'caches' | 'projects' | 'worktrees' | 'usage' | 'settings';
 
 export interface SectionRoute {
-  /** The route a section tab opens. */
+  /** The route this tab or page opens. */
   route: string;
   label: string;
+  /** The tab this page opens from; a route without one is a tab. */
+  under?: string;
+  /**
+   * What the page is for, on its row under the tab. A page without a note has
+   * its own row in that tab's view, with a live reading.
+   */
+  note?: string;
+  /** Who works on this page, when it is not the section's own member. */
+  crew?: CrewName;
 }
 
 export interface SectionDef {
@@ -24,16 +34,23 @@ export interface SectionDef {
 }
 
 export const SECTIONS: readonly SectionDef[] = [
-  { id: 'home', label: 'Home', routes: [{ route: 'overview', label: 'Home' }] },
+  {
+    id: 'home',
+    label: 'Home',
+    routes: [
+      { route: 'overview', label: 'Home' },
+      { route: 'share', label: 'Send files', under: 'overview', crew: 'bricks' },
+    ],
+  },
   {
     id: 'caches',
     label: 'Caches',
     crew: { who: 'dusty', name: 'Dusty' },
     routes: [
       { route: 'storage', label: 'Caches' },
-      { route: 'docker', label: 'Containers' },
-      { route: 'models', label: 'Models' },
-      { route: 'temporary', label: 'Temporary' },
+      { route: 'docker', label: 'Containers', under: 'storage', note: 'Images and volumes Docker keeps' },
+      { route: 'models', label: 'Models', under: 'storage', note: 'AI models downloaded to this Mac' },
+      { route: 'temporary', label: 'Temporary folders', under: 'storage', note: 'What tools and agents left behind' },
     ],
   },
   {
@@ -44,7 +61,6 @@ export const SECTIONS: readonly SectionDef[] = [
       { route: 'applications', label: 'Apps' },
       { route: 'developer-artifacts', label: 'Projects' },
       { route: 'large-files', label: 'Large files' },
-      { route: 'share', label: 'Send files' },
     ],
   },
   {
@@ -54,7 +70,6 @@ export const SECTIONS: readonly SectionDef[] = [
     routes: [
       { route: 'worktrees', label: 'Worktrees' },
       { route: 'sessions', label: 'Sessions' },
-      { route: 'development_servers', label: 'Ports' },
     ],
   },
   {
@@ -64,27 +79,43 @@ export const SECTIONS: readonly SectionDef[] = [
     routes: [
       { route: 'projects', label: 'Usage' },
       { route: 'performance', label: 'This Mac' },
-      { route: 'disks', label: 'Disks' },
-      { route: 'awake', label: 'Keep awake' },
-      { route: 'ai_control', label: 'Controls' },
+      { route: 'workspaces', label: 'Workspaces', under: 'projects', note: 'Projects your agents worked in' },
+      { route: 'ai_control', label: 'Controls', under: 'projects', note: 'Budgets, alerts and safety checks' },
+      { route: 'cpu', label: 'CPU', under: 'performance' },
+      { route: 'memory', label: 'Memory', under: 'performance' },
+      { route: 'battery', label: 'Battery', under: 'performance' },
+      { route: 'disks', label: 'Disks', under: 'performance' },
+      { route: 'development_servers', label: 'Ports', under: 'performance', note: 'Servers still listening, and what started them' },
+      { route: 'awake', label: 'Keep awake', under: 'performance', note: 'Rules that stop this Mac from sleeping' },
     ],
   },
   { id: 'settings', label: 'Settings', routes: [{ route: 'settings', label: 'Settings' }] },
 ];
 
-/** Detail routes that live inside a section tab's view. */
-const ROUTE_TAB_OWNER: Readonly<Record<string, string>> = {
-  memory: 'performance',
-  cpu: 'performance',
-  battery: 'performance',
-  usage: 'projects',
-};
+const ROUTES: ReadonlyMap<string, SectionRoute> = new Map(
+  SECTIONS.flatMap((section) => section.routes.map((entry) => [entry.route, entry] as const)),
+);
 
-/** The section tab that shows `route`, after legacy ids are normalized. */
-export function sectionTabForRoute(route: string): string {
-  if (route === 'memory') return 'performance';
+/** The tab or page that shows `route`, after legacy ids are normalized. */
+export function routeEntry(route: string): SectionRoute | undefined {
   const normalized = normalizeDashboardTab(route);
-  return ROUTE_TAB_OWNER[normalized] ?? normalized;
+  return ROUTES.get(normalized === 'usage' ? 'projects' : normalized);
+}
+
+/** A section's tabs, in order. */
+export function sectionTabs(section: SectionDef): SectionRoute[] {
+  return section.routes.filter((entry) => !entry.under);
+}
+
+/** The pages listed on a tab as rows. */
+export function pagesListedUnder(tab: string): SectionRoute[] {
+  return [...ROUTES.values()].filter((entry) => entry.under === tab && entry.note);
+}
+
+/** The section tab that shows `route` or lists the page it opens. */
+export function sectionTabForRoute(route: string): string {
+  const entry = routeEntry(route);
+  return entry?.under ?? entry?.route ?? route;
 }
 
 export function sectionForRoute(route: string): SectionDef {
@@ -93,18 +124,17 @@ export function sectionForRoute(route: string): SectionDef {
 }
 
 /**
- * Where a section opens: the route last shown there when it is still
- * available, otherwise its first available tab.
+ * Where a section opens: the tab last used there when it is still available,
+ * otherwise its first available tab, and a page only when no tab can open.
  */
 export function sectionEntryRoute(
   section: SectionDef,
-  lastRoute: string | undefined,
+  lastTab: string | undefined,
   isAvailable: (route: string) => boolean,
 ): string | null {
-  if (lastRoute && sectionForRoute(lastRoute).id === section.id && isAvailable(lastRoute)) {
-    return lastRoute;
-  }
-  return section.routes.find((entry) => isAvailable(entry.route))?.route ?? null;
+  const tabs = sectionTabs(section);
+  if (lastTab && tabs.some((entry) => entry.route === lastTab) && isAvailable(lastTab)) return lastTab;
+  return [...tabs, ...section.routes].find((entry) => isAvailable(entry.route))?.route ?? null;
 }
 
 export type DashboardStage = 'core' | 'beta';
@@ -122,6 +152,7 @@ const BETA_ROUTES: ReadonlySet<string> = new Set([
   'docker',
   'models',
   'development_servers',
+  'workspaces',
 ]);
 
 export const BETA_NOTE = 'Beta: this view works, but its data depends on other tools and may be incomplete.';
@@ -131,33 +162,22 @@ export function dashboardStage(tab: string): DashboardStage {
 }
 
 /**
- * Normalizes a persisted dashboard tab id. `disk` predates the Disks sub-tab
- * and `memory` predates the Performance page, so both keep working for saved
- * settings and deep links.
+ * Normalizes a persisted dashboard tab id: `disk` predates Disks, so it keeps
+ * working for saved settings and deep links.
  */
 export function normalizeDashboardTab(tab: string): string {
-  if (tab === 'disk') return 'disks';
-  if (tab === 'memory') return 'performance';
-  return tab;
+  return tab === 'disk' ? 'disks' : tab;
 }
 
-/** Home first; otherwise the first route this platform can open. */
+/** Home first; otherwise the first tab this platform can open, then any page. */
 export function initialDashboardRoute(isAvailable: (route: string) => boolean): string {
-  for (const section of SECTIONS) {
-    const route = section.routes.find((entry) => isAvailable(entry.route))?.route;
-    if (route) return route;
-  }
-  return 'settings';
+  const entries = [...SECTIONS.flatMap(sectionTabs), ...ROUTES.values()];
+  return entries.find((entry) => entry.route !== 'settings' && isAvailable(entry.route))?.route ?? 'settings';
 }
 
-/** The tab label a route shows under, so loading copy uses the same name. */
+/** The name a route shows under, so loading copy uses the same one. */
 export function sectionRouteLabel(route: string): string {
-  const tab = sectionTabForRoute(route);
-  for (const section of SECTIONS) {
-    const entry = section.routes.find((candidate) => candidate.route === tab);
-    if (entry) return entry.label;
-  }
-  return tab;
+  return routeEntry(route)?.label ?? route;
 }
 
 /** The page component that renders a route in the main window. */
@@ -187,10 +207,11 @@ const VIEW_OWNER: Readonly<Record<string, DashboardView>> = {
   cpu: 'performance',
   battery: 'performance',
   usage: 'projects',
+  workspaces: 'projects',
 };
 
 /** The view that renders a shell route. Unknown ids render nothing. */
 export function dashboardViewForRoute(route: string): DashboardView | null {
   if (Object.hasOwn(VIEW_OWNER, route)) return VIEW_OWNER[route];
-  return SECTIONS.some((section) => section.routes.some((entry) => entry.route === route)) ? (route as DashboardView) : null;
+  return ROUTES.has(route) ? (route as DashboardView) : null;
 }

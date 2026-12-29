@@ -5,8 +5,9 @@ import ShareView from '../routes/dashboard/ShareView.svelte';
 import * as ipc from '../lib/utils/tauri';
 import { FileShareStore, SHARE_POLL_MS, fileShareStore } from '../lib/stores/fileShare.svelte';
 import { createFileShareMock } from '../lib/api/mocks/fileShare';
+import { qrModules, qrPath } from '../lib/utils/qr';
 import { DEFAULT_SHARE_TERMS, timeLeftLabel, warningLabel } from '../lib/utils/fileShare';
-import { sectionForRoute } from '../lib/utils/dashboardNavigation';
+import { routeEntry, sectionForRoute } from '../lib/utils/dashboardNavigation';
 import type { ActiveShare, FileShareStatus, ShareConfirmation } from '../lib/models/types';
 import { buttonTag, isDisabled } from './fixtures/markup';
 
@@ -51,10 +52,9 @@ afterEach(() => {
 });
 
 describe('Share view (#580)', () => {
-  it('is a tab of Bricks and starts on the narrower reach', () => {
-    const section = sectionForRoute('share');
-    expect(section.crew?.who).toBe('bricks');
-    expect(section.routes.at(-1)).toEqual({ route: 'share', label: 'Send files' });
+  it('is a page of Home that Bricks works on, and starts on the narrower reach', () => {
+    expect(sectionForRoute('share').id).toBe('home');
+    expect(routeEntry('share')).toMatchObject({ label: 'Send files', under: 'overview', crew: 'bricks' });
     expect(fileShareStore.terms.reach).toBe('local_network');
   });
 
@@ -111,6 +111,18 @@ describe('Share view (#580)', () => {
     expect(body).toContain('59 min left');
     expect(body).toContain('2 of 5 downloads used');
     expect(body).toContain('Stop sharing');
+  });
+
+  it('draws the link as a code while the link works', () => {
+    fileShareStore.phase = 'ready';
+    fileShareStore.status = { ...idle, active };
+    const { body } = render(ShareView);
+    expect(body).toContain('aria-label="QR code for the link"');
+    expect(body).toContain(qrPath(qrModules(LINK)!));
+    // Nothing to scan once the address in it is gone.
+    const url = 'http://192.168.0.24:5000/s/x/';
+    fileShareStore.status = { ...idle, local_address: '10.0.0.4', active: { ...active, terms: { ...active.terms, reach: 'local_network' }, url } };
+    expect(render(ShareView).body).not.toContain('data-share-code');
   });
 
   it('says why a share ended', () => {

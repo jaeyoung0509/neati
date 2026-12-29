@@ -176,7 +176,7 @@ nothing else. Agents and scripts keep using the commands above.
 
 | Pane | What it shows |
 | --- | --- |
-| Clean | The one-button Clean set, grouped as Dusty (caches), Bricks (projects) and Twig (worktrees), largest first. The current row shows its full path and reference |
+| Clean | The one-button Clean set, grouped as Dusty (caches), Bricks (projects) and Twig (worktrees), largest first. The current row shows its full path and reference; the friend who owns its group stands above the list |
 | Usage | Tally's AI tool usage, read-only. Opening it does what `neati ai` does; `r` does what `neati ai --refresh` does |
 | System | Disk, memory, development servers and past cleanups, read-only |
 
@@ -186,6 +186,7 @@ nothing else. Agents and scripts keep using the commands above.
 | `1` `2` `3`, Tab, Shift-Tab, `←` `→` | Change pane |
 | Space | Leave the current unit or group out, or put it back |
 | `a` | Select everything, or nothing |
+| Enter | Fold the current group to its summary line, or open it. A folded group stays in the run |
 | `c` | Open the confirmation |
 | `y` | In the confirmation only: remove the listed units |
 | Esc, `n`, `q` | In the confirmation: go back, nothing is removed |
@@ -209,6 +210,15 @@ Removal follows the rules of `clean`, with a person choosing on screen:
   progress may be partly removed.
 - Names from the disk are composed (NFC), and control characters and direction
   marks are replaced, so a name cannot drive the terminal or read as another.
+
+The crew (#607) are 12×8 pixel drawings in `cli/ui/crew.rs`, two pixels to a
+character, in windows of at least 60×22. They move only while a scan or a
+removal runs: the friend whose part it is steps, and during a removal they stand
+where the progress bar is with what is left ahead of them. Every such fact is
+also written. They use the 256-colour palette; with `NO_COLOR` they are drawn in
+the terminal's own colour with open eyes. While work runs and they are on
+screen, the clock is 250 ms; otherwise it is one second, and with nothing
+running there is none, so an open list draws nothing until a key is pressed.
 
 The interface needs a terminal for both input and output. In a pipe, in CI or
 with `TERM=dumb` it exits 1 and names `neati clean`, `neati status` and

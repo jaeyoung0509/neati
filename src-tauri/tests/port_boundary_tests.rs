@@ -82,7 +82,14 @@ fn the_terminal_interface_reaches_only_its_two_ports() {
     let ui = files("src/cli/ui", &[]);
     assert_eq!(
         ui.iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>(),
-        ["mod.rs", "state.rs", "terminal.rs", "text.rs", "view.rs"]
+        [
+            "crew.rs",
+            "mod.rs",
+            "state.rs",
+            "terminal.rs",
+            "text.rs",
+            "view.rs"
+        ]
     );
     let mut forbidden = CONCRETE_SERVICES.to_vec();
     forbidden.extend([

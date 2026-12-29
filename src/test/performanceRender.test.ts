@@ -187,16 +187,13 @@ describe('performance readings', () => {
     expect(unavailable).toContain('the platform withheld the battery reading');
   });
 
-  it('performance view wires tabs to one panel and seeds the tab', () => {
-    const cpuTab = render(PerformanceView).body;
-    expect(cpuTab).toContain('This Mac');
-    // One keyboard tab stop in the strip, plus the focusable panel itself.
-    expect(cpuTab.match(/tabindex="0"/g)).toHaveLength(2);
-    expect(cpuTab.match(/tabindex="-1"/g)).toHaveLength(2);
-    expect(cpuTab.match(/aria-selected="true"/g)).toHaveLength(1);
-    expect(cpuTab.match(/aria-controls=/g)).toHaveLength(3);
-    expect(cpuTab).toContain('role="tabpanel"');
-    expect(cpuTab).toContain('CPU readings');
+  it('shows every reading on one line each, then one reading in full (#606)', () => {
+    const empty = render(PerformanceView).body;
+    expect(empty).toContain('This Mac');
+    expect(empty).not.toContain('role="tab');
+    // Nothing is measured yet, so nothing is drawn as a zero.
+    expect(visibleText(empty)).not.toMatch(/\b0(%| B)/);
+    for (const route of ['memory', 'cpu', 'disks', 'battery']) expect(empty).toContain(`data-page="${route}"`);
 
     memoryStore.memory = {
       total_bytes: 16 * 1024 ** 3,
@@ -213,7 +210,17 @@ describe('performance readings', () => {
         { pid: 2, pids: [2], name: 'Protected', memory_bytes: 9 * 1024 ** 2, process_count: 1, can_terminate: false, termination_lease_id: null },
       ],
     };
-    const memoryTab = render(PerformanceView, { props: { initialTab: 'memory' } }).body;
+    const measured = render(PerformanceView).body;
+    expect(measured).toContain('This Mac has room to work');
+    expect(measured).toContain('aria-label="Memory, 10 GB of 16 GB"');
+    const closed = render(PerformanceView, { props: { closedReason: (route: string) => route === 'battery' ? 'No battery adapter' : undefined } }).body;
+    expect(closed).toContain('aria-label="Battery, No battery adapter"');
+
+    systemMetricsStore.battery = { presence: 'absent', charge_state: 'unknown', percent: null, time_remaining_seconds: null, power_source: 'ac', sampled_at: null, reason: null };
+    expect(render(PerformanceView).body).not.toContain('data-page="battery"');
+    systemMetricsStore.battery = null;
+
+    const memoryTab = render(PerformanceView, { props: { reading: 'memory' } }).body;
     expect(memoryTab).toContain('Memory pressure: Low');
     expect(memoryTab).toContain('한국어 개발 앱');
     expect(memoryTab.match(/data-process-row/g)).toHaveLength(2);
@@ -221,7 +228,7 @@ describe('performance readings', () => {
     expect(memoryTab).not.toContain('Memory looks healthy');
     expect(memoryTab.toLowerCase()).not.toContain('unknown');
 
-    const batteryTab = render(PerformanceView, { props: { initialTab: 'battery' } }).body;
+    const batteryTab = render(PerformanceView, { props: { reading: 'battery' } }).body;
     expect(batteryTab).toContain('Reading the battery…');
     expect(batteryTab).not.toContain('Memory pressure');
   });

@@ -3285,7 +3285,7 @@ export type NeatiSettings_Deserialize = {
 	 */
 	ai_tool_profiles?: AiToolProfile[],
 	/**
-	 *  Project folders the person added to Clean → Projects (#486). They are
+	 *  Project folders the person added to Apps & projects → Projects (#486). They are
 	 *  remembered across launches and re-validated whenever they are used;
 	 *  a saved folder only widens what is scanned, never what is removed.
 	 */
@@ -3340,7 +3340,7 @@ export type NeatiSettings_Serialize = {
 	 */
 	ai_tool_profiles: AiToolProfile[],
 	/**
-	 *  Project folders the person added to Clean → Projects (#486). They are
+	 *  Project folders the person added to Apps & projects → Projects (#486). They are
 	 *  remembered across launches and re-validated whenever they are used;
 	 *  a saved folder only widens what is scanned, never what is removed.
 	 */

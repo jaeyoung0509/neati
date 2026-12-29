@@ -19,8 +19,8 @@ brew install --cask jaeyoung0509/neati/neati
 | --- | --- | --- |
 | **Dusty** | Caches | What tools can download again: caches, containers, local models, temporary folders |
 | **Bricks** | Apps & projects | Uninstalling apps with their files, build output and dependencies, large files |
-| **Twig** | Worktrees | Finished Git worktrees, agent sessions, development ports |
-| **Tally** | Usage | Limits of every AI account side by side, this Mac, disks, Keep Awake |
+| **Twig** | Worktrees | Finished Git worktrees, agent sessions |
+| **Tally** | Usage | Limits of every AI account side by side, this Mac, disks, ports, Keep Awake |
 
 neati helps identify reclaimable caches created by AI tools, compilers, package
 managers, containers, and local model runtimes. Cleanup candidates are classified
@@ -88,7 +88,7 @@ What those sections cover:
 - Memory pressure, compression, swap, and per-application usage. Installed user
   apps can be quit normally or force quit after confirmation; system processes,
   terminals, and neati remain protected.
-- A dedicated Dev Servers tab that identifies current-user TCP listeners
+- A dedicated Ports page that identifies current-user TCP listeners
   such as Vite, Next.js, agent-browser, and Chrome for Testing, shows their
   project and network exposure, and can release one exact verified listener
   without terminating unrelated browsers, Node.js, or runtime processes.

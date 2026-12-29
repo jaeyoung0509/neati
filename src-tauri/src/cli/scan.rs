@@ -293,7 +293,7 @@ fn print_projects(
 ) {
     if report.folders.is_empty() {
         println!(
-            "No project folder is saved. Add one in neati (Clean → Projects), or pass --folder ~/code."
+            "No project folder is saved. Add one in neati (Apps & projects → Projects), or pass --folder ~/code."
         );
         return;
     }
@@ -412,7 +412,7 @@ impl Inventory<'_> {
         }
         if inventory.repositories == 0 {
             println!(
-                "No repository found in the saved project folders. Add one in neati (Clean → Projects), or pass --folder ~/code."
+                "No repository found in the saved project folders. Add one in neati (Apps & projects → Projects), or pass --folder ~/code."
             );
             return Ok(0);
         }
@@ -461,7 +461,7 @@ impl Inventory<'_> {
         if inventory.rule_enabled {
             println!("Your worktree rule is on: `neati clean` includes finished worktrees.");
         } else {
-            println!("Remove finished worktrees in the app (Clean → Projects), or turn on the worktree rule in Settings.");
+            println!("Remove finished worktrees in the app (Worktrees), or turn on the worktree rule in Settings.");
         }
         Ok(0)
     }

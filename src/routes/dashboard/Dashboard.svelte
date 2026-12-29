@@ -1,11 +1,12 @@
 <script lang="ts">
   import NeatiWordmark from '../../lib/components/NeatiWordmark.svelte';
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { navigationInbox } from '../../lib/utils/navigationInbox';
   import type { CategoryResult, DashboardRoute, DashboardTab, PlatformCapabilities } from '../../lib/models/types';
   import { scanStore } from '../../lib/stores/scan.svelte';
   import { projectCleanupStore } from '../../lib/stores/projectCleanup.svelte';
   import { worktreeStore } from '../../lib/stores/worktrees.svelte';
+  import { agentActivityStore } from '../../lib/stores/agentActivity.svelte';
   import { awakeStore } from '../../lib/stores/awake.svelte';
   import { settingsStore } from '../../lib/stores/settings.svelte';
   import { settingsPageStore } from '../../lib/stores/settingsPage.svelte';
@@ -22,13 +23,14 @@
   import { lazyCategoryDetailView, lazyDashboardViews } from './dashboardViews';
   import { APP_VERSION, formatVersion } from '../../lib/utils/version';
   import { formatBytes } from '../../lib/utils/format';
-  import { sectionForRoute, sectionTabForRoute, sectionEntryRoute, dashboardStage, dashboardViewForRoute, BETA_NOTE, initialDashboardRoute, normalizeDashboardTab, type SectionDef, type SectionId } from '../../lib/utils/dashboardNavigation';
+  import { routeEntry, sectionForRoute, sectionRouteLabel, sectionTabForRoute, sectionTabs, sectionEntryRoute, dashboardStage, dashboardViewForRoute, BETA_NOTE, initialDashboardRoute, normalizeDashboardTab, type SectionDef, type SectionId } from '../../lib/utils/dashboardNavigation';
   import { providePageHeaderSlot } from '../../lib/utils/pageHeaderSlot.svelte';
+  import MorePages from '../../lib/components/MorePages.svelte';
   import SegmentedTabs from '../../lib/components/SegmentedTabs.svelte';
   import { isTauri, tauriStartWindowDrag, tauriTakePendingNavigation, observeDashboardNavigation } from '../../lib/utils/tauri';
   import LoadingActionContent from '../../lib/components/LoadingActionContent.svelte';
   import Button from '../../lib/components/Button.svelte';
-  import { RotateCw } from '@lucide/svelte';
+  import { ChevronLeft, RotateCw } from '@lucide/svelte';
 
   /** Routes the shell can show: persisted routes plus the views only it opens. */
   type Tab =
@@ -41,7 +43,8 @@
     | 'worktrees'
     | 'cpu'
     | 'battery'
-    | 'sessions';
+    | 'sessions'
+    | 'workspaces';
 
   let currentTab = $state<Tab>('overview');
   let selectedCategory = $state<CategoryResult | null>(null);
@@ -65,7 +68,7 @@
 
   type DashboardCapability = keyof Omit<PlatformCapabilities, 'platform'>;
 
-  /** The route each section last showed, so returning to it resumes there. */
+  /** The tab each section last showed, so returning to it resumes there. */
   let lastRouteBySection = $state<Partial<Record<SectionId, string>>>({});
   /** The scrolling content column; a new view always starts at its top. */
   let contentColumn = $state<HTMLElement>();
@@ -79,17 +82,28 @@
   let currentView = $derived(dashboardViewForRoute(currentTab));
   let currentSection = $derived(sectionForRoute(currentTab));
   let currentSectionTab = $derived(sectionTabForRoute(currentTab));
-  // A focused detail (Memory opened on its own, a cache category) hides the
-  // section tabs so the page keeps one selector, as before.
-  let showSectionTabs = $derived(
-    currentSection.routes.length > 1 && !selectedCategory && currentTab !== 'memory'
-  );
+  let currentPage = $derived(routeEntry(currentTab));
+  /** Where the open page was opened from, when that is not its own tab. */
+  let openedFrom = $state<Tab | null>(null);
+  // A page under a tab, a cache category or a workspace shows one Back control
+  // where the tabs were, so there is never more than one row to choose from.
+  let back = $derived.by((): { label: string; leave: () => void } | null => {
+    if (selectedCategory) return { label: sectionRouteLabel(currentTab), leave: () => (selectedCategory = null) };
+    if (!currentPage?.under) return null;
+    if (currentTab === 'workspaces' && agentActivityStore.selectedProject) {
+      return { label: currentPage.label, leave: () => agentActivityStore.selectProject(null) };
+    }
+    // Never a way back to a tab this system cannot open; the tabs show instead.
+    const target = [openedFrom, currentPage.under].find((route) => route && isRouteAvailable(route));
+    return target ? { label: sectionRouteLabel(target), leave: () => leavePage(target) } : null;
+  });
+  let backButton = $state<HTMLElement>();
   const headerSlot = providePageHeaderSlot();
   $effect.pre(() => {
     headerSlot.active = true;
-    headerSlot.crew = currentSection.crew?.who;
+    headerSlot.crew = currentPage?.crew ?? currentSection.crew?.who;
   });
-  let sectionTabs = $derived(currentSection.routes.map((entry) => ({
+  let tabs = $derived(sectionTabs(currentSection).map((entry) => ({
     id: entry.route,
     label: entry.label,
     disabled: !isRouteAvailable(entry.route),
@@ -137,6 +151,7 @@
     usage: 'ai_integrations',
     sessions: 'ai_integrations',
     ai_control: 'ai_integrations',
+    workspaces: 'ai_integrations',
     awake: 'keep_awake',
     share: 'file_share',
   };
@@ -244,13 +259,29 @@
     }
     if (!isRouteAvailable(tab)) return;
     if (tab === 'settings' && currentTab !== 'settings') beforeSettings = currentTab;
-    // The former `memory` route is the Memory detail of the Performance page,
-    // so it keeps its own destination instead of collapsing into the default
-    // CPU detail.
-    if (tab !== 'memory') tab = normalizeDashboardTab(tab);
+    tab = normalizeDashboardTab(tab);
+    // A page remembers who opened it: Memory goes back to Home from Home and to
+    // This Mac from This Mac. One page opening another goes back to that page.
+    if (tab !== currentTab) openedFrom = routeEntry(tab)?.under && currentTab !== 'settings' ? currentTab : null;
     currentTab = tab as Tab;
     selectedCategory = null;
     lastRouteBySection[sectionForRoute(tab).id] = sectionTabForRoute(tab);
+  }
+
+  /** Opens a page from its row, and hands the keyboard to the way back. */
+  async function openPage(route: string) {
+    selectTab(route);
+    await tick();
+    backButton?.focus();
+  }
+
+  /** Returns to where the page was opened from, on the row that opened it. */
+  async function leavePage(target: string) {
+    const left = currentTab;
+    selectTab(target);
+    openedFrom = null;
+    await tick();
+    contentColumn?.querySelector<HTMLElement>(`[data-page="${left}"]`)?.focus({ preventScroll: true });
   }
 
   function handleWindowDrag(event: MouseEvent) {
@@ -260,6 +291,8 @@
     void tauriStartWindowDrag().catch(() => undefined);
   }
 </script>
+
+{#snippet more()}<MorePages tab={currentTab} heading={currentTab === 'storage' ? 'Not in this list' : undefined} onOpen={openPage} closedReason={routeUnavailableReason} />{/snippet}
 
 <div class="dashboard-shell relative flex h-screen w-full overflow-hidden bg-secondary font-sans text-foreground select-none">
   <aside class="liquid-sidebar flex w-53 shrink-0 flex-col" aria-label="neati">
@@ -287,9 +320,17 @@
     class="flex h-12 shrink-0 items-center gap-4 pr-3 pl-4 {overlayTitleBar ? 'titlebar-drag-region' : ''}"
     onmousedown={overlayTitleBar ? handleWindowDrag : undefined}
   >
-    {#if capabilitiesReady && !capabilitiesFailed && showSectionTabs}
+    {#if capabilitiesReady && !capabilitiesFailed && back}
+      <button
+        bind:this={backButton}
+        type="button"
+        class="no-drag group -ml-1 inline-flex h-7 shrink-0 items-center gap-1 rounded-lg pr-2 pl-1 text-body text-muted-foreground transition-colors duration-fast hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        aria-label={`Back to ${back.label}`}
+        onclick={back.leave}
+      ><ChevronLeft size={16} strokeWidth={1.6} class="transition-transform duration-fast group-hover:-translate-x-0.5" aria-hidden="true" />{back.label}</button>
+    {:else if capabilitiesReady && !capabilitiesFailed && tabs.length > 1}
       <SegmentedTabs
-        tabs={sectionTabs}
+        {tabs}
         activeTab={currentSectionTab}
         onSelect={(route) => selectTab(route)}
         ariaLabel={`${currentSection.label} views`}
@@ -345,9 +386,9 @@
                 {/snippet}
               </LazyView>
             {:else if currentView === 'overview'}
-              <OverviewView onNavigateTab={(tab) => selectTab(tab)} />
+              <OverviewView onNavigateTab={openPage} />
             {:else if currentView === 'storage'}
-              <StorageView onNavigateTab={selectTab} onSelectCategory={(category) => (selectedCategory = category)} />
+              <StorageView {more} onNavigateTab={selectTab} onSelectCategory={(category) => (selectedCategory = category)} />
             {:else if currentView === 'temporary'}
               <LazyView view={lazyDashboardViews.temporary}>
                 {#snippet children(TemporaryStorageView)}<TemporaryStorageView />{/snippet}
@@ -375,12 +416,13 @@
                 {/snippet}
               </LazyView>
             {:else if currentView === 'performance'}
-              <LazyView view={lazyDashboardViews.performance} label={currentTab === 'memory' ? 'Memory' : undefined}>
+              <LazyView view={lazyDashboardViews.performance} label={sectionRouteLabel(currentTab)}>
                 {#snippet children(PerformanceView)}
                   <PerformanceView
-                    standaloneMemory={currentTab === 'memory'}
-                    initialTab={currentTab === 'memory' ? 'memory' : currentTab === 'battery' ? 'battery' : 'cpu'}
-                    onNavigateTab={(tab) => selectTab(tab)}
+                    {more}
+                    reading={currentTab === 'cpu' || currentTab === 'memory' || currentTab === 'battery' ? currentTab : undefined}
+                    onNavigateTab={openPage}
+                    closedReason={routeUnavailableReason}
                   />
                 {/snippet}
               </LazyView>
@@ -393,8 +435,8 @@
                 {#snippet children(ModelsView)}<ModelsView />{/snippet}
               </LazyView>
             {:else if currentView === 'projects'}
-              <LazyView view={lazyDashboardViews.projects}>
-                {#snippet children(ProjectCockpitView)}<ProjectCockpitView onNavigateTab={(tab) => selectTab(tab)} />{/snippet}
+              <LazyView view={lazyDashboardViews.projects} label={sectionRouteLabel(currentTab)}>
+                {#snippet children(ProjectCockpitView)}<ProjectCockpitView {more} page={currentTab === 'workspaces' ? 'workspaces' : 'usage'} onNavigateTab={(tab) => selectTab(tab)} />{/snippet}
               </LazyView>
             {:else if currentView === 'sessions'}
               <LazyView view={lazyDashboardViews.sessions}>

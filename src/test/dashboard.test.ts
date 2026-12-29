@@ -8,7 +8,7 @@ import { platformCapabilitiesStore } from '../lib/stores/platformCapabilities.sv
 import { platformContextStore } from '../lib/stores/platformContext.svelte';
 import { goldenCapabilitiesByPlatform } from '../lib/models/platformCapabilities';
 import { mockApi } from '../lib/api/mock';
-import { SECTIONS, initialDashboardRoute, sectionEntryRoute, sectionForRoute, sectionTabForRoute } from '../lib/utils/dashboardNavigation';
+import { SECTIONS, initialDashboardRoute, pagesListedUnder, routeEntry, sectionEntryRoute, sectionForRoute, sectionTabForRoute, sectionTabs } from '../lib/utils/dashboardNavigation';
 
 beforeEach(() => {
   scanStore.lastScan = {
@@ -113,9 +113,8 @@ describe('Crew navigation', () => {
   });
 
   it('opens Memory as a focused page without another section selector', () => {
-    const rendered = render(PerformanceView, { props: { initialTab: 'memory', standaloneMemory: true } });
+    const rendered = render(PerformanceView, { props: { reading: 'memory' } });
     expect(rendered.body).toContain('Memory readings');
-    expect(rendered.body).not.toContain('aria-label="Performance sections"');
     expect(rendered.body).not.toContain('role="tablist"');
     expect(rendered.body).not.toContain('>Performance</h1>');
   });
@@ -130,25 +129,27 @@ describe('Crew navigation', () => {
     const cases: Array<[string, string, string]> = [
       ['overview', 'home', 'overview'],
       ['storage', 'caches', 'storage'],
-      ['docker', 'caches', 'docker'],
-      ['models', 'caches', 'models'],
-      ['temporary', 'caches', 'temporary'],
+      ['docker', 'caches', 'storage'],
+      ['models', 'caches', 'storage'],
+      ['temporary', 'caches', 'storage'],
+      ['share', 'home', 'overview'],
       ['developer-artifacts', 'projects', 'developer-artifacts'],
       ['large-files', 'projects', 'large-files'],
       ['applications', 'projects', 'applications'],
       ['worktrees', 'worktrees', 'worktrees'],
       ['sessions', 'worktrees', 'sessions'],
-      ['development_servers', 'worktrees', 'development_servers'],
+      ['development_servers', 'usage', 'performance'],
       ['projects', 'usage', 'projects'],
       ['usage', 'usage', 'projects'],
       ['performance', 'usage', 'performance'],
       ['memory', 'usage', 'performance'],
       ['cpu', 'usage', 'performance'],
       ['battery', 'usage', 'performance'],
-      ['disk', 'usage', 'disks'],
-      ['disks', 'usage', 'disks'],
-      ['awake', 'usage', 'awake'],
-      ['ai_control', 'usage', 'ai_control'],
+      ['disk', 'usage', 'performance'],
+      ['disks', 'usage', 'performance'],
+      ['awake', 'usage', 'performance'],
+      ['ai_control', 'usage', 'projects'],
+      ['workspaces', 'usage', 'projects'],
       ['settings', 'settings', 'settings'],
     ];
     for (const [route, section, tab] of cases) {
@@ -162,15 +163,33 @@ describe('Crew navigation', () => {
     expect(crew).toEqual(['dusty', 'bricks', 'twig', 'tally']);
     const routes = SECTIONS.flatMap((section) => section.routes.map((entry) => entry.route));
     expect(new Set(routes).size).toBe(routes.length);
-    // Every view is a visible tab, so a row must stay short enough to scan.
-    for (const section of SECTIONS) expect(section.routes.length, section.id).toBeLessThanOrEqual(5);
+    // One short row of places people go back and forth between (#606).
+    for (const section of SECTIONS) expect(sectionTabs(section).length, section.id).toBeLessThanOrEqual(3);
+  });
+
+  it('puts every other page on a row of a tab in its own section', () => {
+    // These have their own row in the tab's view, with a live reading or an action.
+    const ownRow = ['share', 'cpu', 'memory', 'battery', 'disks'];
+    for (const section of SECTIONS) {
+      const tabs = sectionTabs(section).map((entry) => entry.route);
+      for (const page of section.routes.filter((entry) => entry.under)) {
+        expect(tabs, page.route).toContain(page.under);
+        expect(pagesListedUnder(page.under!).includes(page), page.route).toBe(!ownRow.includes(page.route));
+      }
+    }
+    expect(routeEntry('usage')?.label).toBe('Usage');
+    expect(routeEntry('share')?.crew).toBe('bricks');
   });
 
   it('returns to the route a section last showed, when it is still available', () => {
     const caches = SECTIONS.find((section) => section.id === 'caches')!;
     expect(sectionEntryRoute(caches, undefined, () => true)).toBe('storage');
-    expect(sectionEntryRoute(caches, 'models', () => true)).toBe('models');
-    expect(sectionEntryRoute(caches, 'models', (route) => route !== 'models')).toBe('storage');
+    const projects = SECTIONS.find((section) => section.id === 'projects')!;
+    expect(sectionEntryRoute(projects, 'large-files', () => true)).toBe('large-files');
+    expect(sectionEntryRoute(projects, 'large-files', (route) => route !== 'large-files')).toBe('applications');
+    // A page is never where a section opens, unless nothing else can.
+    expect(sectionEntryRoute(caches, 'models', () => true)).toBe('storage');
+    expect(sectionEntryRoute(caches, undefined, (route) => route === 'models')).toBe('models');
     // A route remembered for another section is not this section's entry.
     expect(sectionEntryRoute(caches, 'awake', () => true)).toBe('storage');
     expect(sectionEntryRoute(caches, undefined, () => false)).toBeNull();

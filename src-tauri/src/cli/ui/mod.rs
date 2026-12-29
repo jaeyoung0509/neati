@@ -11,6 +11,7 @@
 //! Everything that can happen arrives on one channel, and the loop sleeps
 //! until something does. With nothing running there is no timer and no poll.
 
+mod crew;
 mod state;
 mod terminal;
 #[cfg(test)]
@@ -31,6 +32,7 @@ use ratatui::Terminal;
 
 use crate::services::insights::InsightQueries;
 use crate::services::one_button_clean::ports::{CleanRequest, CleanUseCase};
+use crate::services::one_button_clean::selection::Source;
 use crate::services::ports::{Activity, ActivityPort, Silent};
 
 use state::{App, Effect, Message, Now, Totals};
@@ -87,7 +89,7 @@ where
         terminal
             .draw(|frame| view::draw(frame, &mut app, look))
             .map_err(unreadable)?;
-        let mut next = Some(wait(messages, app.is_working())?);
+        let mut next = Some(wait(messages, app.clock())?);
         while let Some(message) = next {
             // A key is judged against what is on screen, so what it changed is
             // drawn before the next one.
@@ -103,13 +105,13 @@ where
     }
 }
 
-/// The next message. A clock runs only while elapsed time is on screen.
-fn wait(messages: &Receiver<Message>, working: bool) -> Result<Message, String> {
+/// The next message. A clock runs only while a scan or a removal does.
+fn wait(messages: &Receiver<Message>, clock: Option<Duration>) -> Result<Message, String> {
     let closed = || "The terminal input closed.".to_string();
-    if !working {
+    let Some(clock) = clock else {
         return messages.recv().map_err(|_| closed());
-    }
-    match messages.recv_timeout(Duration::from_secs(1)) {
+    };
+    match messages.recv_timeout(clock) {
         Ok(message) => Ok(message),
         Err(RecvTimeoutError::Timeout) => Ok(Message::Tick),
         Err(RecvTimeoutError::Disconnected) => Err(closed()),
@@ -210,6 +212,10 @@ impl ActivityPort for Reports {
             *last = Some(Instant::now());
         }
         let _ = self.sender.send(Message::Activity(activity));
+    }
+
+    fn entered(&self, group: Source) {
+        let _ = self.sender.send(Message::Entered(group));
     }
 }
 

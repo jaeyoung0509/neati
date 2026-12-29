@@ -44,7 +44,7 @@ describe('Sessions navigation (#508)', () => {
   it('is a Beta tab beside Worktrees, not a sidebar entry', () => {
     const section = sectionForRoute('sessions');
     expect(section.id).toBe('worktrees');
-    expect(section.routes.map((entry) => entry.label)).toEqual(['Worktrees', 'Sessions', 'Ports']);
+    expect(section.routes.map((entry) => entry.label)).toEqual(['Worktrees', 'Sessions']);
     expect(sectionTabForRoute('sessions')).toBe('sessions');
     expect(dashboardStage('sessions')).toBe('beta');
   });

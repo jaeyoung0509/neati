@@ -8,6 +8,8 @@
 use std::future::Future;
 use std::pin::Pin;
 
+use crate::services::one_button_clean::selection::Source;
+
 /// The future a port method returns: owned, `Send`, and object-safe, so ports
 /// can be held as `Arc<dyn Port>` like the platform ports are.
 pub type PortFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -33,6 +35,10 @@ pub enum Activity {
 /// blocks the work; an adapter that shows nothing ignores it.
 pub trait ActivityPort: Send + Sync {
     fn report(&self, activity: Activity);
+
+    /// A one-button run moved on to this group. Only an interface that shows
+    /// whose turn it is needs to listen.
+    fn entered(&self, _group: Source) {}
 }
 
 /// An activity port that shows nothing.

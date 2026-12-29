@@ -62,7 +62,10 @@ impl OneButtonClean {
                 .flatten()
             {
                 Some(scan) => scan,
-                None => self.caches.scan(activity.clone()).await?,
+                None => {
+                    activity.entered(Source::Cache);
+                    self.caches.scan(activity.clone()).await?
+                }
             };
             let chosen = self.caches.one_button_ids(&scan)?;
             candidates.extend(cache_candidates(&scan, &chosen));
@@ -82,7 +85,10 @@ impl OneButtonClean {
                 .flatten()
             {
                 Some(inventory) => inventory,
-                None => self.projects.scan(activity.clone()).await?,
+                None => {
+                    activity.entered(Source::Project);
+                    self.projects.scan(activity.clone()).await?
+                }
             };
             if let Some(result) = &inventory.result {
                 for item in result.items.iter().filter(|item| !item.selected_by_default) {
@@ -104,7 +110,10 @@ impl OneButtonClean {
                     .flatten()
                 {
                     Some(inventory) => inventory,
-                    None => self.worktrees.scan(activity).await?,
+                    None => {
+                        activity.entered(Source::Worktree);
+                        self.worktrees.scan(activity).await?
+                    }
                 };
                 // Finished worktrees the rule leaves out are waiting for review.
                 for item in inventory
@@ -144,6 +153,7 @@ impl OneButtonClean {
 
         let cache_ids = backend_ids(chosen, Source::Cache);
         if let (Some(scan), false) = (&preview.caches, cache_ids.is_empty()) {
+            activity.entered(Source::Cache);
             let report = self
                 .caches
                 .remove(scan.scan_id.clone(), cache_ids, activity.clone())
@@ -157,6 +167,7 @@ impl OneButtonClean {
             .as_ref()
             .and_then(|inventory| inventory.result.as_ref());
         if let (Some(result), false) = (project_scan, project_ids.is_empty()) {
+            activity.entered(Source::Project);
             let report = self
                 .projects
                 .remove(result.scan_id.clone(), project_ids, activity.clone())
@@ -166,6 +177,7 @@ impl OneButtonClean {
 
         let worktree_ids = backend_ids(chosen, Source::Worktree);
         if let (Some(inventory), false) = (&preview.worktrees, worktree_ids.is_empty()) {
+            activity.entered(Source::Worktree);
             let report = self
                 .worktrees
                 .remove(inventory.scan_id.clone(), worktree_ids, activity)

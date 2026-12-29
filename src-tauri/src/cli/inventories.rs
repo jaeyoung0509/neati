@@ -73,7 +73,7 @@ fn print_large_files(result: &LargeFileScanResult) {
             item.display_parent
         );
     }
-    println!("\nReview and remove large files in neati (Clean → Large Files).");
+    println!("\nReview and remove large files in neati (Apps & projects → Large files).");
 }
 
 pub fn apps(insights: &dyn InsightQueries, json: bool) -> Result<i32, String> {
@@ -103,7 +103,7 @@ fn print_apps(inventory: &InstalledAppInventory) {
     for reason in &inventory.incomplete_reasons {
         println!("  · {reason}");
     }
-    println!("\nUninstall apps and their leftovers in neati (Clean → Apps).");
+    println!("\nUninstall apps and their leftovers in neati (Apps & projects → Apps).");
 }
 
 pub fn docker(insights: &dyn InsightQueries, json: bool) -> Result<i32, String> {
@@ -145,5 +145,5 @@ fn print_docker(status: &DockerStatus) {
             status.volumes.len()
         );
     }
-    println!("Prune Docker data in neati (System → Docker); `--json` has every field.");
+    println!("Prune Docker data in neati (Caches → Containers); `--json` has every field.");
 }

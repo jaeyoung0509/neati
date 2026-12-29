@@ -29,6 +29,7 @@
   import LoadingActionContent from '../../lib/components/LoadingActionContent.svelte';
   import LoadingState from '../../lib/components/LoadingState.svelte';
   import PageHeader from '../../lib/components/PageHeader.svelte';
+  import ShareCode from '../../lib/components/ShareCode.svelte';
   import SegmentedChoice from '../../lib/components/SegmentedChoice.svelte';
 
   /**
@@ -147,17 +148,20 @@
         message="The link no longer works. Stop sharing, then share again to get a new one."
       />
     {/if}
-    <section class="space-y-2" aria-labelledby="share-link-title">
-      <h2 id="share-link-title" class="text-body">The link</h2>
-      <p class="inset-surface select-all break-all px-3.5 py-2.5" data-share-link>{active.url}</p>
-      <p class="max-w-prose text-meta text-muted-foreground">
-        Keep this Mac awake and neati open. Closing the lid or quitting breaks the link.
-        {#if active.terms.reach === 'public'}
-          A new public address can take a few minutes to work everywhere.
-        {:else}
-          If macOS asks whether neati may accept incoming connections, allow it, or the link will not open.
-        {/if}
-      </p>
+    <section class="flex flex-wrap items-start gap-x-5 gap-y-3" aria-labelledby="share-link-title">
+      {#if !moved}<ShareCode url={active.url} />{/if}
+      <div class="min-w-0 flex-1 basis-72 space-y-2">
+        <h2 id="share-link-title" class="text-body">{moved ? 'The link' : 'Scan it with a phone, or send the link'}</h2>
+        <p class="inset-surface select-all break-all px-3.5 py-2.5" data-share-link>{active.url}</p>
+        <p class="max-w-prose text-meta text-muted-foreground">
+          {#if active.terms.reach === 'public'}
+            A new public address can take a few minutes to work everywhere.
+          {:else}
+            A phone has to be on this network. If macOS asks whether neati may accept incoming connections, allow it, or the link will not open.
+          {/if}
+          Keep this Mac awake and neati open. Closing the lid or quitting breaks the link.
+        </p>
+      </div>
     </section>
     <ul class="rows border-y border-border" aria-label="Shared files">
       {#each active.files as file, index (index)}

@@ -32,7 +32,10 @@ Part of the [engineering guide](../../AGENTS.md). Read before changing `src-taur
   frozen `CleanPreview` and `y` executes that same value, once; `state.rs` is
   pure and holds every rule about when that may happen. It refuses without a
   terminal on stdin and stdout. Nothing polls: the loop sleeps on one channel,
-  and a one-second clock runs only during a scan or a removal. Every way out,
+  and a clock runs only during a scan or a removal: `App::clock` is 250 ms while
+  the crew (#607, `cli/ui/crew.rs`) are on screen and one second otherwise. The
+  crew move for real work only, never on a list, and whose turn it is comes from
+  `ActivityPort::entered`, not from reading a message. Every way out,
   including a panic and a signal, restores the terminal through `terminal.rs`.
   Show every state as text as well as colour, and pass every name from the disk
   through `text::clean`.

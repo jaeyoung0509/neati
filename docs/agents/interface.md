@@ -63,8 +63,10 @@ Part of the [engineering guide](../../AGENTS.md). Read before changing anything 
   direction #579, December 27, 2026, superseding #519): Dusty/Caches,
   Bricks/Apps & projects (Apps first, #604), Twig/Worktrees, Tally/Usage. The model lives in `SECTIONS`
   (`src/lib/utils/dashboardNavigation.ts`); a feature is a route in the section
-  of the member whose job it is, shown as a tab, never in a More menu or as its
-  own sidebar entry. Settings is one subject per page from
+  of the member whose job it is, never in a More menu or as its own sidebar
+  entry. A section has at most three tabs (#606): a new feature is a page
+  `under` the tab someone would look in for it, with a `note` for its row, and
+  becomes a tab only by replacing one. A page has no second tab row. Settings is one subject per page from
   `stores/settingsPage.svelte.ts`; add a setting to the page it belongs to and
   its search words to that page. Keep route ids stable so tray, Quick Panel and
   deep links keep working, and do not reintroduce sidebar order or visibility

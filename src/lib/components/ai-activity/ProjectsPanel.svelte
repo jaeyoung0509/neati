@@ -57,13 +57,7 @@
   </li>
 {/snippet}
 
-<div
-  id="ai-activity-panel-projects"
-  role="tabpanel"
-  aria-labelledby="ai-activity-tab-projects"
-  tabindex="0"
-  class="space-y-6 outline-none focus-visible:ring-1 focus-visible:ring-ring"
->
+<div class="space-y-6">
   {#if agentActivityStore.error}
     <InlineNotice variant="destructive" title="Projects could not be refreshed" message={`${snapshot ? 'The last reading is still shown. ' : ''}${agentActivityStore.error}`} />
   {/if}
@@ -84,7 +78,7 @@
       <p class="text-meta text-muted-foreground" aria-label="Project activity summary">
         {snapshot.projects.length} {snapshot.projects.length === 1 ? 'project' : 'projects'} · {agentActivityStore.activeSessionCount} {agentActivityStore.activeSessionCount === 1 ? 'session' : 'sessions'} running{agentActivityStore.attentionSessionCount > 0 ? ` · ${agentActivityStore.attentionSessionCount} waiting for you` : ''}{snapshot.quality === 'fresh' ? '' : ` · ${snapshot.quality} reading`}
       </p>
-      <div class="space-y-7" role="region" aria-label="Canonical projects">
+      <div class="space-y-7" role="region" aria-label="Workspaces">
         {#each snapshot.projects as project (project.identity.id)}
           <section>
             <button

@@ -31,7 +31,7 @@ pub fn run(edit: Edit, folder: &str, json: bool) -> Result<i32, String> {
     let home = environment.user_home();
     if let Some(pid) = running_app_pid() {
         return Err(format!(
-            "neati is open (process {pid}) and would overwrite this change. Quit neati, or change project folders in the app (Clean → Projects)."
+            "neati is open (process {pid}) and would overwrite this change. Quit neati, or change project folders in the app (Apps & projects → Projects)."
         ));
     }
     let directory = config_dir(&environment)

@@ -21,7 +21,6 @@
   import LoadingActionContent from '../../lib/components/LoadingActionContent.svelte';
   import InlineNotice from '../../lib/components/InlineNotice.svelte';
   import ScanFreshnessNotice from '../../lib/components/ScanFreshnessNotice.svelte';
-  import { ArrowLeft } from '@lucide/svelte';
   import EmptyState from '../../lib/components/EmptyState.svelte';
   import FloatBar from '../../lib/components/FloatBar.svelte';
   import PageHeader from '../../lib/components/PageHeader.svelte';
@@ -131,9 +130,6 @@
     subtitle={`${presentedCount} ${presentedCount === 1 ? 'item' : 'items'} · ${amount}`}
     working={scanStore.isCleaning}
   >
-    {#snippet actions()}
-      <Button variant="ghost" size="sm" onclick={onBack} title="Back to Clean"><ArrowLeft size={14} strokeWidth={1.6} aria-hidden="true" />Back</Button>
-    {/snippet}
   </PageHeader>
   <ScanFreshnessNotice />
 

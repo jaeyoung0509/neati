@@ -4,7 +4,6 @@ import { render } from 'svelte/server';
 import type { AgentActivitySnapshot, AgentIntegrationInfo } from '../lib/models/types';
 import { AgentActivityStore, agentActivityStore } from '../lib/stores/agentActivity.svelte';
 import { usageStore } from '../lib/stores/usage.svelte';
-import { nextAiActivityTab } from '../lib/utils/aiActivityTabs';
 import ProjectsPanel from '../lib/components/ai-activity/ProjectsPanel.svelte';
 import ToolDetectionPanel from '../lib/components/ai-activity/ToolDetectionPanel.svelte';
 import ToolDetectionDisclosure from '../lib/components/ai-activity/ToolDetectionDisclosure.svelte';
@@ -110,9 +109,8 @@ describe('Project Cockpit', () => {
     agentActivityStore.selectProject('project-one');
     // The reveal control must name the platform's own file manager.
     platformContextStore.context = await mockApi.getPlatformContext();
-    const rendered = render(ProjectCockpitView);
+    const rendered = render(ProjectCockpitView, { props: { page: 'workspaces' } });
 
-    expect(rendered.body).toContain('Back to Projects');
     expect(rendered.body).toContain('Agents working here');
     expect(rendered.body).toContain('in use');
     expect(rendered.body).toContain('5173');
@@ -122,30 +120,20 @@ describe('Project Cockpit', () => {
     expect(rendered.body).toContain('Stop');
   });
 
-  it('defaults to Usage and exposes exactly two task-focused accessible sub-tabs', () => {
+  it('is Usage or Workspaces, one page each, with no tabs inside (#606)', () => {
     agentActivityStore.snapshot = snapshot;
-    const rendered = render(ProjectCockpitView);
-
-    expect(rendered.body.match(/role="tab"/g)).toHaveLength(2);
-    expect(rendered.body).toContain('role="tablist"');
-    expect(rendered.body).toContain('aria-orientation="horizontal"');
-    expect(rendered.body).toContain('id="ai-activity-tab-usage" role="tab" aria-selected="true"');
-    expect(rendered.body).toContain('Usage');
-    // "Projects" is Clean's view; this tab lists observed workspaces (#548).
-    expect(rendered.body).toContain('Workspaces');
-    expect(rendered.body).not.toContain('Tool Adapters');
-    expect(rendered.body).not.toContain('Local only');
-    expect(rendered.body).not.toContain('Canonical projects');
-    expect(rendered.body).not.toContain('Verified projects');
-  });
-
-  it('supports automatic Arrow, Home, and End tab activation', () => {
-    expect(nextAiActivityTab('usage', 'ArrowRight')).toBe('projects');
-    expect(nextAiActivityTab('projects', 'ArrowRight')).toBe('usage');
-    expect(nextAiActivityTab('usage', 'ArrowLeft')).toBe('projects');
-    expect(nextAiActivityTab('projects', 'Home')).toBe('usage');
-    expect(nextAiActivityTab('usage', 'End')).toBe('projects');
-    expect(nextAiActivityTab('usage', 'Enter')).toBeNull();
+    const usage = render(ProjectCockpitView).body;
+    expect(usage).toContain('aria-label="Refresh usage"');
+    expect(usage).not.toContain('Workspaces');
+    const workspaces = render(ProjectCockpitView, { props: { page: 'workspaces' } }).body;
+    // "Projects" is Bricks' view; this page lists observed workspaces (#548).
+    expect(workspaces).toContain('Workspaces');
+    for (const body of [usage, workspaces]) {
+      expect(body).not.toContain('role="tab');
+      expect(body).not.toContain('Tool Adapters');
+      expect(body).not.toContain('Canonical projects');
+      expect(body).not.toContain('Verified projects');
+    }
   });
 
   it('presents detection as diagnostics, not plugins or proof of work', () => {

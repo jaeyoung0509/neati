@@ -19,9 +19,9 @@ import {
   lazyDashboardViews,
 } from '../routes/dashboard/dashboardViews';
 
-// Every route the shell can hold: the section tabs plus the detail routes the
-// tray, the Quick Panel, Overview and Settings open directly.
-const DETAIL_ROUTES = ['memory', 'cpu', 'battery', 'usage'];
+// Every route the shell can hold: the section tabs and their pages, plus the
+// older name for Usage that saved links still open.
+const DETAIL_ROUTES = ['usage'];
 const ALL_ROUTES = [...SECTIONS.flatMap((section) => section.routes.map((entry) => entry.route)), ...DETAIL_ROUTES];
 
 const noop = () => undefined;

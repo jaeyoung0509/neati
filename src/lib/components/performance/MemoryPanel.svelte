@@ -145,7 +145,7 @@
         <div class="row justify-between"><dt>Available</dt><dd class="tabular-nums text-muted-foreground"><ByteValue bytes={memory.available_bytes} /></dd></div>
         <div class="row justify-between"><dt>Free</dt><dd class="tabular-nums text-muted-foreground"><ByteValue bytes={memory.free_bytes} /></dd></div>
         <div class="row justify-between" title="Compression can reduce slower disk swap activity."><dt>Compressed</dt><dd class="tabular-nums text-muted-foreground"><ByteValue bytes={memory.compressed_bytes} /></dd></div>
-        <div class="row justify-between"><dt>Swap used</dt><dd class="tabular-nums text-muted-foreground"><ByteValue bytes={memory.swap_used_bytes} />{#if memory.swap_total_bytes > 0} of <ByteValue bytes={memory.swap_total_bytes} />{/if}</dd></div>
+        <div class="row justify-between"><dt>Swap used</dt><dd class="tabular-nums text-muted-foreground"><ByteValue bytes={memory.swap_used_bytes} />{#if memory.swap_total_bytes > 0}{' '}of <ByteValue bytes={memory.swap_total_bytes} />{/if}</dd></div>
       </dl>
     </div>
     {/if}

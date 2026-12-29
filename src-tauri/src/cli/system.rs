@@ -113,7 +113,7 @@ pub fn ports(
             listener.port, listener.server_name, listener.pid, project
         );
     }
-    println!("\nStop a server from neati (System → Ports); the CLI only lists them.");
+    println!("\nStop a server from neati (Usage → This Mac → Ports); the CLI only lists them.");
     Ok(0)
 }
 

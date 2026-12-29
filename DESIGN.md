@@ -219,17 +219,27 @@ for each crew member, and Settings at the bottom. The model is `SECTIONS` in
 
 ```text
 Home
-Dusty     Caches · Containers · Models · Temporary
-Bricks    Apps · Projects · Large files · Send files
-Twig      Worktrees · Sessions · Ports
-Tally     Usage · This Mac · Disks · Keep awake · Controls
+            Send files
+Dusty     Caches
+            Containers, Models, Temporary folders
+Bricks    Apps · Projects · Large files
+Twig      Worktrees · Sessions
+Tally     Usage · This Mac
+            Usage: Workspaces, Controls
+            This Mac: Memory, CPU, Disks, Battery, Ports, Keep awake
 Settings  Cleanup · Agents · App, as a searchable list beside its page
 ```
 
-- A section's routes are tabs at the top of the page. Nothing waits in a menu.
+- Tabs are the places people go back and forth between: at most three in a
+  section, and no second row of tabs under them (#606). Every other view is a
+  page `under` the tab someone would look in for it, listed there as a row: its
+  name and what it is for, or its live reading. Nothing waits in a menu.
+- An open page shows one Back control where the tabs were, naming the place it
+  returns to: the page that opened it, otherwise its own tab. Opening a page
+  moves the keyboard to Back; going back returns it to the row.
 - The app opens on Home. A section opens on the view it last showed, or its
-  first available one. A focused detail hides the tabs.
-- A route whose capability is missing stays as a disabled tab whose tooltip gives
+  first available one, never on a page.
+- A route whose capability is missing stays as a disabled tab or row that gives
   the reason.
 - Route ids are stable, so the tray, the Quick Panel and saved links keep
   working. Sidebar order and visibility are not customizable; saved
@@ -431,7 +441,7 @@ to close them as Caches. A place that was never checked never reads as empty. A 
   to ordinary cleanup totals. Keep exact scope and rebuild consequences in
   the evidence disclosure. Follow
   [the framework removal contract](docs/FRAMEWORK_ARTIFACT_CONTRACT.md).
-- `Temporary folders`, a tab of Caches: opening it reads the folders. Three
+- `Temporary folders`, a page of Caches: opening it reads the folders. Three
   groups, in this order: what can be deleted (largest first, nothing selected),
   what stays with its one reason, and what neati couldn't read, closed. A
   session's scratch folder shows its agent's logo and project. Items under 1 MB
@@ -460,8 +470,9 @@ to close them as Caches. A place that was never checked never reads as empty. A 
 
 ### Performance
 
-- CPU, memory, and battery summaries with local tabs and a short real history
-  when samples exist. CPU history uses a fixed trailing 2m 30s window, capped at
+- This Mac is one line per reading (memory, CPU, disk, battery): name, ticks,
+  value. Its headline is the system's own memory verdict. A line opens that
+  reading in full. The CPU page has a short real history when samples exist. CPU history uses a fixed trailing 2m 30s window, capped at
   60 real samples. The existing foreground refresh advances its right edge and
   expires old entries, including on failed/stale refreshes and reactivation; no
   chart timer or hidden-window sampling is added. Performance uses a 112 px
@@ -469,7 +480,7 @@ to close them as Caches. A place that was never checked never reads as empty. A 
   history is named rather than drawn at zero. Single samples and the latest
   point use non-scaling round strokes, never stretched circles.
 - The direct Memory destination reuses the subscriber-owned memory panel in a
-  focused page titled Memory, without a second navigation strip.
+  page titled Memory.
 - Memory pressure is shown first and is distinct from percent used; supporting
   facts are used/total and swap.
 - Battery is a small 2D outline with a proportional solid fill: percentage plus
@@ -527,7 +538,8 @@ changes only after the backend confirms it.
 
 ### Send files
 
-Bricks carries crates, so handing files over is a tab of that section (#580). The
+Bricks carries crates, so Bricks stands on this page (#580). It opens from Home,
+because sending has nothing to do with apps or projects (#606). The
 headline says what the page does until files are picked, then how many are ready,
 or how many are shared and for how long. Then one path from top to bottom: the
 picked files, who can download, how long the link lives and how often, and the

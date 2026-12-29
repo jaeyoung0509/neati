@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, type Snippet } from 'svelte';
   import { RotateCw } from '@lucide/svelte';
   import type { CategoryResult, DashboardTab } from '../../lib/models/types';
   import { CleanFlow } from '../../lib/stores/cleanFlow.svelte';
@@ -32,9 +32,11 @@
   interface Props {
     onSelectCategory: (category: CategoryResult) => void;
     onNavigateTab?: (tab: DashboardTab) => void;
+    /** The pages that open from Caches. */
+    more?: Snippet;
   }
 
-  let { onSelectCategory, onNavigateTab }: Props = $props();
+  let { onSelectCategory, onNavigateTab, more }: Props = $props();
 
   /** Rows before "Show all": what matters is the largest. */
   const FIRST_ROWS = 10;
@@ -171,6 +173,8 @@
           {/if}
         </section>
       {/if}
+
+      {@render more?.()}
 
       {#if scan && categories.length > 0}
         <section aria-labelledby={`${regionId}-kinds`}>

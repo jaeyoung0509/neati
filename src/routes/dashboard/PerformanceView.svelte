@@ -1,140 +1,73 @@
 <script lang="ts">
-  import { onMount, untrack } from 'svelte';
+  import { onMount, untrack, type Snippet } from 'svelte';
   import { systemMetricsStore } from '../../lib/stores/systemMetrics.svelte';
   import { memoryStore } from '../../lib/stores/memory.svelte';
-  import SegmentedTabs from '../../lib/components/SegmentedTabs.svelte';
   import PageHeader from '../../lib/components/PageHeader.svelte';
+  import MacReadings from '../../lib/components/performance/MacReadings.svelte';
   import CpuPanel from '../../lib/components/performance/CpuPanel.svelte';
   import MemoryPanel from '../../lib/components/performance/MemoryPanel.svelte';
   import BatteryPanel from '../../lib/components/performance/BatteryPanel.svelte';
 
-  type PerformanceTab = 'cpu' | 'memory' | 'battery';
-
   interface Props {
-    initialTab?: PerformanceTab;
-    standaloneMemory?: boolean;
-    /** The shell supplies its own tab selector; this page keeps its sections local. */
+    /** One reading in full. Without it, the page is every reading on one line each. */
+    reading?: 'cpu' | 'memory' | 'battery';
     onNavigateTab?: (route: string) => void;
+    closedReason?: (route: string) => string | undefined;
+    /** The pages that open from here, after the readings. */
+    more?: Snippet;
   }
 
-  let { initialTab = 'cpu', standaloneMemory = false, onNavigateTab }: Props = $props();
+  let { reading, onNavigateTab, closedReason, more }: Props = $props();
 
-  // The shell remounts this page per section, so the requested section is the
-  // starting value; the strip owns the choice after that.
-  let activeTab = $state<PerformanceTab>(untrack(() => initialTab));
-  const panelId = $props.id();
+  // The shell remounts this page per route, so what it polls never changes.
+  const wantsMemory = untrack(() => (!reading || reading === 'memory') && !closedReason?.('memory'));
+  const wantsSystem = untrack(() => reading !== 'memory');
 
-  const tabs = [
-    { id: 'cpu', label: 'CPU' },
-    { id: 'memory', label: 'Memory' },
-    { id: 'battery', label: 'Battery' },
-  ] as const;
-
-  const panelLabels: Record<PerformanceTab, string> = {
-    cpu: 'CPU readings',
-    memory: 'Memory readings',
-    battery: 'Battery readings',
-  };
-
-  /**
-   * One collector for the section on screen. The CPU and battery readings share
-   * the system-metrics poller, the memory section keeps its own, and both stop
-   * as soon as the tab changes or the window is hidden.
-   */
-  let systemPolling = false;
-  let memoryPolling = false;
-
-  function syncPollers(tab: PerformanceTab) {
-    const visible = document.visibilityState === 'visible';
-    const wantSystem = visible && tab !== 'memory';
-    const wantMemory = visible && tab === 'memory';
-
-    if (wantSystem !== systemPolling) {
-      systemPolling = wantSystem;
-      if (wantSystem) systemMetricsStore.startPolling(2500);
-      else systemMetricsStore.stopPolling();
+  const names = { cpu: 'CPU', memory: 'Memory', battery: 'Battery' } as const;
+  let headline = $derived.by(() => {
+    switch (memoryStore.memory?.pressure) {
+      case 'normal': return 'This Mac has room to work';
+      case 'warning': return 'Memory is getting tight';
+      case 'critical': return 'Memory is running out';
+      default: return 'This Mac';
     }
-    if (wantMemory !== memoryPolling) {
-      memoryPolling = wantMemory;
-      if (wantMemory) memoryStore.startPolling(2500);
-      else memoryStore.stopPolling();
-    }
-  }
+  });
 
+  /** Readings are taken only while someone can see them. */
   onMount(() => {
-    const onVisibilityChange = () => syncPollers(activeTab);
-    syncPollers(activeTab);
-    document.addEventListener('visibilitychange', onVisibilityChange);
-
+    let polling = false;
+    const sync = () => {
+      const visible = document.visibilityState === 'visible';
+      if (visible === polling) return;
+      polling = visible;
+      if (wantsSystem) visible ? systemMetricsStore.startPolling(2500) : systemMetricsStore.stopPolling();
+      if (wantsMemory) visible ? memoryStore.startPolling(2500) : memoryStore.stopPolling();
+    };
+    if (!reading) void memoryStore.refreshDisk();
+    sync();
+    document.addEventListener('visibilitychange', sync);
     return () => {
-      document.removeEventListener('visibilitychange', onVisibilityChange);
-      if (systemPolling) {
-        systemPolling = false;
-        systemMetricsStore.stopPolling();
-      }
-      if (memoryPolling) {
-        memoryPolling = false;
-        memoryStore.stopPolling();
-      }
+      document.removeEventListener('visibilitychange', sync);
+      if (!polling) return;
+      if (wantsSystem) systemMetricsStore.stopPolling();
+      if (wantsMemory) memoryStore.stopPolling();
     };
   });
-
-  $effect(() => {
-    syncPollers(activeTab);
-  });
-
-  function selectTab(id: string) {
-    if (id === 'memory' && onNavigateTab) {
-      onNavigateTab('memory');
-      return;
-    }
-    activeTab = id as PerformanceTab;
-  }
 </script>
 
-<div class="space-y-5">
-  <PageHeader
-    title={standaloneMemory ? 'Memory' : 'This Mac'}
-    subtitle={standaloneMemory ? undefined : 'Processor, memory and battery, read while you look.'}
-  />
-
-  {#if !standaloneMemory}
-    <SegmentedTabs
-      tabs={tabs}
-      activeTab={activeTab}
-      panelId={panelId}
-      ariaLabel="Performance sections"
-      onSelect={selectTab}
-    />
-  {/if}
-
-  {#snippet readings()}
-    {#key activeTab}
-    <div class="enter-page space-y-5">
-    {#if activeTab === 'cpu'}
-      <CpuPanel />
-    {:else if activeTab === 'memory'}
-      <MemoryPanel />
-    {:else}
-      <BatteryPanel />
-    {/if}
-    </div>
-    {/key}
-  {/snippet}
-
-  {#if standaloneMemory}
-    <section id={panelId} aria-label={panelLabels[activeTab]} class="space-y-5">
-      {@render readings()}
+{#if reading}
+  <div class="space-y-5">
+    <PageHeader title={names[reading]} />
+    <section aria-label={`${names[reading]} readings`}>
+      {#if reading === 'cpu'}<CpuPanel />
+      {:else if reading === 'memory'}<MemoryPanel />
+      {:else}<BatteryPanel />{/if}
     </section>
-  {:else}
-    <div
-      id={panelId}
-      role="tabpanel"
-      tabindex="0"
-      aria-label={panelLabels[activeTab]}
-      class="space-y-5 rounded-xl outline-none focus:outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-offset-2"
-    >
-      {@render readings()}
-    </div>
-  {/if}
-</div>
+  </div>
+{:else}
+  <div class="space-y-7">
+    <PageHeader title={headline} subtitle="Read while you look. Open a line to see what is behind it." />
+    <MacReadings onOpen={onNavigateTab} {closedReason} />
+    {@render more?.()}
+  </div>
+{/if}

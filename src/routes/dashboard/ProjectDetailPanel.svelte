@@ -1,7 +1,7 @@
 <script lang="ts">
   import InlineNotice from '../../lib/components/InlineNotice.svelte';
   import { onDestroy } from 'svelte';
-  import { ArrowLeft, FolderOpen, RotateCw, Terminal } from '@lucide/svelte';
+  import { FolderOpen, RotateCw, Terminal } from '@lucide/svelte';
   import type { ProjectContext } from '../../lib/models/types';
   import { agentActivityStore } from '../../lib/stores/agentActivity.svelte';
   import { SessionStopStore } from '../../lib/stores/sessionStop.svelte';
@@ -19,11 +19,10 @@
 
   interface Props {
     project: ProjectContext;
-    onBack: () => void;
     onNavigateTab?: (tab: string) => void;
   }
 
-  let { project, onBack, onNavigateTab }: Props = $props();
+  let { project, onNavigateTab }: Props = $props();
   let isWindows = $derived(platformCapabilitiesStore.capabilities?.platform === 'windows');
   const stops = new SessionStopStore({
     stop: (sessionId, leaseId) => agentActivityStore.stopSession(sessionId, leaseId),
@@ -52,7 +51,6 @@
 <div class="space-y-6">
   <PageHeader title={project.identity.display_name} subtitle={facts} working={project.sessions.length > 0}>
     {#snippet actions()}
-      <Button variant="ghost" size="sm" onclick={onBack} aria-label="Back to Projects"><ArrowLeft size={14} strokeWidth={1.6} aria-hidden="true" />Back</Button>
       <Button variant="ghost" size="sm" disabled={agentActivityStore.isLoading} onclick={() => agentActivityStore.refresh(true)} aria-label="Refresh project activity">
         <LoadingActionContent busy={agentActivityStore.isLoading} busyLabel="Refreshing…"><RotateCw size={14} strokeWidth={1.6} aria-hidden="true" />Refresh</LoadingActionContent>
       </Button>

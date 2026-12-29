@@ -6,7 +6,7 @@ import * as ipc from '../lib/utils/tauri';
 import { FileShareStore, SHARE_POLL_MS, fileShareStore } from '../lib/stores/fileShare.svelte';
 import { createFileShareMock } from '../lib/api/mocks/fileShare';
 import { DEFAULT_SHARE_TERMS, timeLeftLabel, warningLabel } from '../lib/utils/fileShare';
-import { sectionForRoute } from '../lib/utils/dashboardNavigation';
+import { routeEntry, sectionForRoute } from '../lib/utils/dashboardNavigation';
 import type { ActiveShare, FileShareStatus, ShareConfirmation } from '../lib/models/types';
 import { buttonTag, isDisabled } from './fixtures/markup';
 
@@ -51,10 +51,9 @@ afterEach(() => {
 });
 
 describe('Share view (#580)', () => {
-  it('is a tab of Bricks and starts on the narrower reach', () => {
-    const section = sectionForRoute('share');
-    expect(section.crew?.who).toBe('bricks');
-    expect(section.routes.at(-1)).toEqual({ route: 'share', label: 'Send files' });
+  it('is a page of Home that Bricks works on, and starts on the narrower reach', () => {
+    expect(sectionForRoute('share').id).toBe('home');
+    expect(routeEntry('share')).toMatchObject({ label: 'Send files', under: 'overview', crew: 'bricks' });
     expect(fileShareStore.terms.reach).toBe('local_network');
   });
 

@@ -14,13 +14,7 @@
   let providers = $derived(usageStore.providers);
 </script>
 
-<div
-  id="ai-activity-panel-usage"
-  role="tabpanel"
-  aria-labelledby="ai-activity-tab-usage"
-  tabindex="0"
-  class="space-y-4 outline-none focus-visible:ring-1 focus-visible:ring-ring"
->
+<div class="space-y-4">
   {#if usageStore.error}
     <InlineNotice variant="destructive" title={usageSnapshot ? 'Usage could not be refreshed' : 'Usage could not be loaded'} message={`${usageSnapshot ? 'The last reading is still shown. ' : ''}${usageStore.error}`} />
   {/if}

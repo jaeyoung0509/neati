@@ -279,7 +279,7 @@ fn print_plan(preview: &CleanPreview, home: Option<&std::path::Path>) {
     }
     if let Some(projects) = &preview.projects {
         if projects.folders.is_empty() {
-            println!("\nProject build folders are not scanned: no project folder is saved. Add one in neati (Clean → Projects) or pass --folder ~/code.");
+            println!("\nProject build folders are not scanned: no project folder is saved. Add one in neati (Apps & projects → Projects) or pass --folder ~/code.");
         }
         for refusal in &projects.refused {
             println!(

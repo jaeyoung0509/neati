@@ -71,6 +71,7 @@
   let cpuAvailable = $derived(platformCapabilitiesStore.isInspectable('cpu_metrics'));
   let batteryCapability = $derived(platformCapabilitiesStore.feature('battery_metrics'));
   let appsAvailable = $derived(platformCapabilitiesStore.isAvailable('app_uninstall'));
+  let shareAvailable = $derived(platformCapabilitiesStore.isAvailable('file_share'));
   let awakeAvailable = $derived(platformCapabilitiesStore.isAvailable('keep_awake'));
 
   // The number on the button is what the button removes: the current choice.
@@ -312,7 +313,14 @@
       </div>
     {/if}
 
-    {#if !cleanupAvailable && !memoryAvailable && !awakeAvailable}
+    {#if shareAvailable}
+      <div class="row border-t border-border">
+        <p class="min-w-0 flex-1 text-body">Send files to another device<span class="block text-caption text-muted-foreground">Over this network, or with a link</span></p>
+        <Button variant="outline" size="sm" data-page="share" onclick={() => onNavigateTab?.('share')}>Send files</Button>
+      </div>
+    {/if}
+
+    {#if !cleanupAvailable && !memoryAvailable && !awakeAvailable && !shareAvailable}
       <EmptyState
         title="Nothing to show on this system"
         description="neati’s features aren’t available here yet."

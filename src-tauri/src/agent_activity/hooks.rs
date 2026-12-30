@@ -235,11 +235,12 @@ fn add_ours(
 }
 
 /// Takes out exactly what neati added, and the containers only it filled.
+/// `shift_remove`, because `remove` moves the last key into the gap.
 fn remove_ours(config: &mut Map<String, Value>, tool: HookedTool) {
     let Some(hooks) = config.get_mut("hooks").and_then(Value::as_object_mut) else {
         return;
     };
-    let mut removed = hooks.remove(LEGACY_MARKER).is_some();
+    let mut removed = hooks.shift_remove(LEGACY_MARKER).is_some();
     hooks.retain(|_, groups| {
         let Some(groups) = groups.as_array_mut() else {
             return true;
@@ -259,7 +260,7 @@ fn remove_ours(config: &mut Map<String, Value>, tool: HookedTool) {
         !(touched && groups.is_empty())
     });
     if removed && hooks.is_empty() {
-        config.remove("hooks");
+        config.shift_remove("hooks");
     }
 }
 
@@ -400,7 +401,7 @@ pub fn remove_legacy_marker(tool_id: &str, home: &Path) -> Result<AgentIntegrati
                 Some(Value::Array(hooks)) => hooks
                     .retain(|item| item.get("id").and_then(Value::as_str) != Some(LEGACY_MARKER)),
                 Some(Value::Object(hooks)) => {
-                    hooks.remove(LEGACY_MARKER);
+                    hooks.shift_remove(LEGACY_MARKER);
                 }
                 _ => {}
             }
@@ -511,6 +512,25 @@ mod tests {
             assert!(!hooks.info().integration_active);
             assert_eq!(std::fs::read_to_string(&file).unwrap(), before);
         }
+    }
+
+    #[test]
+    fn disconnecting_keeps_the_order_of_what_was_added_after_connecting() {
+        let mine = json!({ "statusLine": "line", "model": "opus" });
+        let (home, file) = home_with(HookedTool::Claude, Some(&mine));
+        let hooks = Hooks::new(HookedTool::Claude, home.path(), []);
+        hooks.connect(Path::new(PROGRAM)).unwrap();
+
+        // Another tool writes behind neati's hooks.
+        let mut config = read(&file);
+        config["theme"] = json!("dark");
+        config["env"] = json!({});
+        std::fs::write(&file, serde_json::to_string_pretty(&config).unwrap()).unwrap();
+        hooks.disconnect().unwrap();
+
+        let left = read(&file);
+        let keys: Vec<_> = left.as_object().unwrap().keys().collect();
+        assert_eq!(keys, ["statusLine", "model", "theme", "env"]);
     }
 
     #[test]

@@ -554,12 +554,13 @@ mod tests {
     #[ignore = "code generation"]
     fn export_platform_capability_golden() {
         use crate::models::{PlatformCapabilities, PlatformKind};
-        let golden = serde_json::json!({
+        let mut golden = serde_json::json!({
             "macos": PlatformCapabilities::macos(),
             "windows": PlatformCapabilities::windows(),
             "linux": PlatformCapabilities::unsupported(PlatformKind::Linux),
             "other": PlatformCapabilities::unsupported(PlatformKind::Other),
         });
+        golden.sort_all_objects();
         let rendered =
             serde_json::to_string_pretty(&golden).expect("serialize capability golden data") + "\n";
         std::fs::write(
@@ -582,11 +583,12 @@ mod tests {
     fn export_platform_context_golden() {
         use crate::models::{PlatformContext, PlatformKind};
 
-        let golden = serde_json::json!({
+        let mut golden = serde_json::json!({
             "macos": PlatformContext::for_preview(PlatformKind::Macos),
             "windows": PlatformContext::for_preview(PlatformKind::Windows),
             "linux": PlatformContext::for_preview(PlatformKind::Linux),
         });
+        golden.sort_all_objects();
         let rendered = serde_json::to_string_pretty(&golden)
             .expect("serialize platform context golden")
             + "\n";

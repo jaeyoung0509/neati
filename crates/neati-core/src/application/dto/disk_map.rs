@@ -31,6 +31,8 @@ pub struct DiskMapItem {
     pub bytes: u64,
     pub known: Option<KnownPlace>,
     pub opens: bool,
+    /// The large things in it, two levels deep.
+    pub inside: Vec<DiskMapItem>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]

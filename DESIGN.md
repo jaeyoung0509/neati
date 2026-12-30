@@ -524,14 +524,25 @@ or delete that one conversation; delete always asks and says it is permanent.
 
 ### Disk map
 
-- Areas and the list below them show the same items; pointing at one marks the
-  other. The first level has the home folder's own folders beside the other
-  places, because one area that is nearly everything answers nothing.
-- An area is plain ink. A colour is the crew member whose page can help with
-  it (Dusty, Bricks, Twig), and nothing else may colour an area. Whatever is
-  not one item, "Smaller things" and "macOS and more", is the faintest.
-- An area shows its name and size only when they fit; its tooltip and label
-  always have both. At most 24 areas are drawn.
+- One folder is a clay ring (`DiskRing`, #618): its items inside, largest first
+  from the top, and two more levels of what is in them farther out and paler.
+  The list beside it shows the same items; pointing at one marks the other. The
+  first level has the home folder's own folders beside the other places, because
+  one piece that is nearly everything answers nothing.
+- Each of at most eight large items has its own colour (`data-hue` in
+  `src/app.css`), shared by the ring and the dot in the list. A colour here says
+  which item, nothing else. Whatever is not one item, "Smaller things" and
+  "macOS and more", is plain clay.
+- The clay is a gradient whose crest leans toward the upper left, and one
+  blurred layer below for the shadow. No filter runs on a piece, and the shadow
+  waits until the ring stands still. This is the one place outside the crew
+  that looks like clay.
+- The middle names what is pointed at, else the total, and goes back up. A
+  folder opens out of its own piece and folds back into it. Reduced motion
+  shows the new ring at once.
+- A piece too narrow to look like a pebble is left out; its bytes stay in
+  "Smaller things" or as a gap in its folder. The list is how a keyboard and a
+  screen reader use the page, and has every size.
 
 ### Containers (Docker)
 

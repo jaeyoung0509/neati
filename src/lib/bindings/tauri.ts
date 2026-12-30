@@ -263,6 +263,31 @@ export const commands = {
 	openLogsFolder: () => typedError<null, string>(__TAURI_INVOKE("open_logs_folder")),
 	listDevelopmentListeners: () => typedError<DevelopmentListener_Serialize[], string>(__TAURI_INVOKE("list_development_listeners")),
 	releaseDevelopmentListener: (id: string, mode: ReleaseMode) => typedError<ReleaseDevelopmentListenerResult_Serialize, string>(__TAURI_INVOKE("release_development_listener", { id, mode })),
+	/**  Measures what fills the disk and answers with the first level (#615). */
+	startDiskMap: (onEvent: Channel<DiskMapProgress_Deserialize>) => typedError<DiskMapFolder_Serialize, string>(__TAURI_INVOKE("start_disk_map", { onEvent })),
+	cancelDiskMap: () => __TAURI_INVOKE<void>("cancel_disk_map"),
+	/**  The last map's first level, if there is one. */
+	getDiskMap: () => __TAURI_INVOKE<{
+	/**  From the Mac down to this folder; the last one is this folder. */
+	trail: DiskMapStep[],
+	bytes: number,
+	known: KnownPlace | null,
+	items: DiskMapItem_Serialize[],
+	/**  Smaller things inside that are not listed. */
+	rest_bytes: number,
+	/**  Folders below that could not be read, so their size is not here. */
+	unread: number,
+	/**
+	 *  In use on the disk and not found by this map: macOS itself, and what
+	 *  neati may not read. Only for the whole Mac.
+	 */
+	elsewhere_bytes: number | null,
+	/**  Unix seconds. */
+	measured_at: number,
+} | null>("get_disk_map"),
+	openDiskMapFolder: (folderId: string) => typedError<DiskMapFolder_Serialize, string>(__TAURI_INVOKE("open_disk_map_folder", { folderId })),
+	/**  Shows something of the map in Finder. */
+	revealDiskMapItem: (itemId: string) => typedError<null, string>(__TAURI_INVOKE("reveal_disk_map_item", { itemId })),
 	startLargeFileScan: (request: LargeFileScanRequest_Deserialize, onEvent: Channel<LargeFileScanEvent_Deserialize>) => typedError<LargeFileScanResult_Serialize, string>(__TAURI_INVOKE("start_large_file_scan", { request, onEvent })),
 	cancelLargeFileScan: (scanId: string) => typedError<null, string>(__TAURI_INVOKE("cancel_large_file_scan", { scanId })),
 	prepareLargeFileRemoval: (scanId: string, selectedItemIds: string[]) => typedError<RemovalPlanPreview_Serialize, string>(__TAURI_INVOKE("prepare_large_file_removal", { scanId, selectedItemIds })),
@@ -2590,6 +2615,10 @@ export type DiagnosticsSnapshot = {
 	settings_corrupt_recovered: boolean,
 };
 
+export type DiskEntryKind = "folder" |
+/**  A folder Finder shows as one thing, such as an app. */
+"package" | "file";
+
 export type DiskGrowth = DiskGrowth_Serialize | DiskGrowth_Deserialize;
 
 export type DiskGrowth_Deserialize = {
@@ -2610,6 +2639,85 @@ export type DiskGrowth_Serialize = {
 	free_after: number,
 	/**  The locations that grew by a notable amount, largest first. */
 	grown: LocationGrowth_Serialize[],
+};
+
+export type DiskMapFolder = DiskMapFolder_Serialize | DiskMapFolder_Deserialize;
+
+export type DiskMapFolder_Deserialize = {
+	/**  From the Mac down to this folder; the last one is this folder. */
+	trail: DiskMapStep[],
+	bytes: number,
+	known: KnownPlace | null,
+	items: DiskMapItem_Deserialize[],
+	/**  Smaller things inside that are not listed. */
+	rest_bytes: number,
+	/**  Folders below that could not be read, so their size is not here. */
+	unread: number,
+	/**
+	 *  In use on the disk and not found by this map: macOS itself, and what
+	 *  neati may not read. Only for the whole Mac.
+	 */
+	elsewhere_bytes: number | null,
+	/**  Unix seconds. */
+	measured_at: number,
+};
+
+export type DiskMapFolder_Serialize = {
+	/**  From the Mac down to this folder; the last one is this folder. */
+	trail: DiskMapStep[],
+	bytes: number,
+	known: KnownPlace | null,
+	items: DiskMapItem_Serialize[],
+	/**  Smaller things inside that are not listed. */
+	rest_bytes: number,
+	/**  Folders below that could not be read, so their size is not here. */
+	unread: number,
+	/**
+	 *  In use on the disk and not found by this map: macOS itself, and what
+	 *  neati may not read. Only for the whole Mac.
+	 */
+	elsewhere_bytes: number | null,
+	/**  Unix seconds. */
+	measured_at: number,
+};
+
+export type DiskMapItem = DiskMapItem_Serialize | DiskMapItem_Deserialize;
+
+export type DiskMapItem_Deserialize = {
+	/**  Names it to the backend while this map is the current one. */
+	id: string,
+	name: string,
+	kind: DiskEntryKind,
+	bytes: number,
+	known: KnownPlace | null,
+	opens: boolean,
+};
+
+export type DiskMapItem_Serialize = {
+	/**  Names it to the backend while this map is the current one. */
+	id: string,
+	name: string,
+	kind: DiskEntryKind,
+	bytes: number,
+	known: KnownPlace | null,
+	opens: boolean,
+};
+
+export type DiskMapProgress = DiskMapProgress_Serialize | DiskMapProgress_Deserialize;
+
+export type DiskMapProgress_Deserialize = {
+	files: number,
+	bytes: number,
+};
+
+export type DiskMapProgress_Serialize = {
+	files: number,
+	bytes: number,
+};
+
+export type DiskMapStep = {
+	id: string,
+	name: string,
 };
 
 export type DiskVolume = DiskVolume_Serialize | DiskVolume_Deserialize;
@@ -3077,6 +3185,9 @@ export type KeptSession_Serialize = {
 	/**  The tool still has the session itself. */
 	original_present: boolean,
 };
+
+/**  A place whose contents can be said in plain words. */
+export type KnownPlace = "caches" | "tool_caches" | "trash" | "docker" | "models" | "apps" | "app_data" | "homebrew" | "rust_toolchains" | "xcode" | "agent_sessions" | "project_packages" | "device_backups" | "messages" | "mail" | "swap_files";
 
 export type LargeFileFilter = "all" | "installers";
 

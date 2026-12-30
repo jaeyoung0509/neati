@@ -21,6 +21,7 @@ pub mod developer_artifacts;
 pub mod developer_tools;
 pub mod diagnostics;
 pub mod disk_growth;
+pub mod disk_map;
 pub mod docker;
 pub mod events;
 pub mod execution_budget;
@@ -464,6 +465,11 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::open_logs_folder,
             commands::list_development_listeners,
             commands::release_development_listener,
+            storage_commands::start_disk_map,
+            storage_commands::cancel_disk_map,
+            storage_commands::get_disk_map,
+            storage_commands::open_disk_map_folder,
+            storage_commands::reveal_disk_map_item,
             storage_commands::start_large_file_scan,
             storage_commands::cancel_large_file_scan,
             storage_commands::prepare_large_file_removal,

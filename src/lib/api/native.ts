@@ -11,6 +11,8 @@ import type {
   AgentIntegrationResult,
   AgentQuickSummary,
   AgentWait,
+  DiskMapFolder,
+  DiskMapProgress,
   RustToolchain,
   ToolReport,
   UnneededTools,
@@ -540,6 +542,28 @@ export const nativeApi = {
 
   async removeRustToolchain(toolchainId: string): Promise<void> {
     await unwrap(commands.removeRustToolchain(toolchainId));
+  },
+
+  async startDiskMap(onProgress: (progress: DiskMapProgress) => void): Promise<DiskMapFolder> {
+    const channel = new Channel<DiskMapProgress>();
+    channel.onmessage = onProgress;
+    return await unwrap(commands.startDiskMap(channel));
+  },
+
+  async cancelDiskMap(): Promise<void> {
+    await commands.cancelDiskMap();
+  },
+
+  async getDiskMap(): Promise<DiskMapFolder | null> {
+    return await commands.getDiskMap();
+  },
+
+  async openDiskMapFolder(folderId: string): Promise<DiskMapFolder> {
+    return await unwrap(commands.openDiskMapFolder(folderId));
+  },
+
+  async revealDiskMapItem(itemId: string): Promise<void> {
+    await unwrap(commands.revealDiskMapItem(itemId));
   },
 
   async checkAppUpdates(): Promise<AppUpdateReport> {

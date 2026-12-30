@@ -82,6 +82,7 @@ import { createCommandLineMock } from './mocks/commandLine';
 import { createAgentAftermathMock } from './mocks/agentAftermath';
 import { createAgentSessionsMock } from './mocks/agentSessions';
 import { createAgentWaitsMock } from './mocks/agentWaits';
+import { createDiskMapMock } from './mocks/diskMap';
 import { createDeveloperToolsMock } from './mocks/developerTools';
 import { createAppUpdatesMock, createStartupItemsMock } from './mocks/apps';
 import { createFileShareMock } from './mocks/fileShare';
@@ -302,6 +303,7 @@ const agentAftermathMock = createAgentAftermathMock(
 );
 const fileShareMock = createFileShareMock();
 const agentWaits = createAgentWaitsMock();
+const diskMapMock = createDiskMapMock();
 const developerToolsMock = createDeveloperToolsMock();
 const appUpdatesMock = createAppUpdatesMock();
 const startupItemsMock = createStartupItemsMock();
@@ -2035,6 +2037,12 @@ export const mockApi = {
   removeUnneededTools: developerToolsMock.removeUnneeded,
   getRustToolchains: developerToolsMock.toolchains,
   removeRustToolchain: developerToolsMock.removeToolchain,
+
+  startDiskMap: diskMapMock.start,
+  cancelDiskMap: diskMapMock.cancel,
+  getDiskMap: diskMapMock.get,
+  openDiskMapFolder: diskMapMock.open,
+  revealDiskMapItem: diskMapMock.reveal,
 
   async checkAppUpdates(): Promise<AppUpdateReport> {
     return appUpdatesMock.check();

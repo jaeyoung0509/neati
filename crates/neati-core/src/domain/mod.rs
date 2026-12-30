@@ -15,6 +15,7 @@
 //! - [`share`] — what a link to files on this Mac may hand out, and how long
 //! - [`startup`] — what starts by itself, and what a person may do about it
 //! - [`agent_waits`] — which agents wait for the person
+//! - [`disk_map`] — what fills the disk, folder by folder
 //! - [`app_updates`] — which installed apps have a newer version
 //! - [`platform`] — what this platform can do, and what it calls things
 //! - [`risk`] — how much consequence a cleanup carries
@@ -27,6 +28,7 @@ pub mod agent_waits;
 pub mod app_updates;
 pub mod category;
 pub mod cleanup;
+pub mod disk_map;
 pub mod error;
 pub mod identity;
 pub mod lease;

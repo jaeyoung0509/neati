@@ -64,6 +64,7 @@ export const SECTIONS: readonly SectionDef[] = [
       { route: 'startup-items', label: 'Opens at login', under: 'applications', note: 'What starts by itself, and turning it off' },
       { route: 'developer-artifacts', label: 'Projects' },
       { route: 'large-files', label: 'Large files' },
+      { route: 'disk-map', label: 'Disk map', under: 'large-files', note: 'What fills this Mac, folder by folder' },
     ],
   },
   {
@@ -192,6 +193,7 @@ export type DashboardView =
   | 'temporary'
   | 'developer-artifacts'
   | 'large-files'
+  | 'disk-map'
   | 'applications'
   | 'app-updates'
   | 'developer-tools'

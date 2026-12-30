@@ -56,9 +56,15 @@ const QUICK_WINDOW_PERMISSIONS: [&str; 18] = [
 /// surface. Together with [`MUTATING_PERMISSIONS`] this is an exhaustive
 /// partition of the generated command surface, so a new command cannot enter a
 /// capability file before its authority is classified here.
-const READ_ONLY_PERMISSIONS: [&str; 76] = [
+const READ_ONLY_PERMISSIONS: [&str; 81] = [
     // Other apps on this Mac (#610, #611): lists, and opening what the backend
     // already holds. No path or address crosses.
+    // Sizes only, on request; ids of the map, never a path (#615).
+    "allow-start-disk-map",
+    "allow-cancel-disk-map",
+    "allow-get-disk-map",
+    "allow-open-disk-map-folder",
+    "allow-reveal-disk-map-item",
     "allow-check-app-updates",
     "allow-check-developer-tools",
     "allow-get-rust-toolchains",

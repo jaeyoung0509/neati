@@ -25,9 +25,11 @@
 
   interface Props {
     onReviewCategory: (category: CategoryResult) => void;
+    /** Opens the map of what fills the disk. */
+    onOpenMap: () => void;
   }
 
-  let { onReviewCategory }: Props = $props();
+  let { onReviewCategory, onOpenMap }: Props = $props();
   let volumes = $state<DiskVolume[]>([]);
   let isLoading = $state(false);
   let error = $state<string | null>(null);
@@ -96,6 +98,7 @@
     working={isLoading}
   >
     {#snippet actions()}
+      <Button variant="ghost" size="sm" onclick={onOpenMap}>What fills it</Button>
       <Button variant="ghost" size="sm" onclick={() => tauriOpenStorageSettings()}>Storage settings</Button>
       <Button variant="ghost" size="sm" disabled={isLoading} onclick={refresh}>
         <LoadingActionContent busy={isLoading} busyLabel="Reading…">

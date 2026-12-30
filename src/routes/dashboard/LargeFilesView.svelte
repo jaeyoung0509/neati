@@ -1,7 +1,7 @@
 <script lang="ts">
   import ConfirmDialog from '../../lib/components/ConfirmDialog.svelte';
   import Select from '../../lib/components/Select.svelte';
-  import { onMount } from 'svelte';
+  import { onMount, type Snippet } from 'svelte';
   import type { LargeFileFilter } from '../../lib/models/types';
   import LoadingActionContent from '../../lib/components/LoadingActionContent.svelte';
   import Button from '../../lib/components/Button.svelte';
@@ -26,6 +26,9 @@
   import { platformContextStore } from '../../lib/stores/platformContext.svelte';
   import { canReveal, revealUnavailableReason, runReveal } from '../../lib/utils/reveal';
   import { FolderOpen, X } from '@lucide/svelte';
+
+  /** The pages that open from here, shown until there are results. */
+  let { more }: { more?: Snippet } = $props();
 
   onMount(() => {
     void platformContextStore.load();
@@ -129,6 +132,7 @@
   </div>
 
   {#if error}<InlineNotice variant="destructive" message={error} />{/if}
+  {#if more && review.items.length === 0 && !review.busy}{@render more()}{/if}
   {#if review.removal}<RemovalOutcomeCard result={review.removal} singular="file" plural="files" />{/if}
   {#if review.result?.truncated}
     <InlineNotice variant="warning" title="More than 10,000 files matched" message="Results show the 10,000 largest files." />

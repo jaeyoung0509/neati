@@ -96,6 +96,8 @@ import type {
   AgentIntegrationResult,
   AgentQuickSummary,
   AgentWait,
+  DiskMapFolder,
+  DiskMapProgress,
   RustToolchain,
   ToolReport,
   UnneededTools,
@@ -544,6 +546,26 @@ export function tauriGetRustToolchains(): Promise<RustToolchain[]> {
 
 export function tauriRemoveRustToolchain(toolchainId: string): Promise<void> {
   return api.removeRustToolchain(toolchainId);
+}
+
+export function tauriStartDiskMap(onProgress: (progress: DiskMapProgress) => void): Promise<DiskMapFolder> {
+  return api.startDiskMap(onProgress);
+}
+
+export function tauriCancelDiskMap(): Promise<void> {
+  return api.cancelDiskMap();
+}
+
+export function tauriGetDiskMap(): Promise<DiskMapFolder | null> {
+  return api.getDiskMap();
+}
+
+export function tauriOpenDiskMapFolder(folderId: string): Promise<DiskMapFolder> {
+  return api.openDiskMapFolder(folderId);
+}
+
+export function tauriRevealDiskMapItem(itemId: string): Promise<void> {
+  return api.revealDiskMapItem(itemId);
 }
 
 export function tauriCheckAppUpdates(): Promise<AppUpdateReport> {

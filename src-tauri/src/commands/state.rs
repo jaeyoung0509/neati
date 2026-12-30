@@ -45,6 +45,8 @@ pub struct DesktopState {
     pub updates: Arc<UpdateService>,
     /// Newer versions of the other apps on this Mac (#610).
     pub app_updates: Arc<crate::services::app_updates::AppUpdates>,
+    /// What fills the disk (#615).
+    pub disk_map: Arc<crate::services::disk_map::DiskMapService>,
     /// Command-line tools and Rust toolchains (#614).
     pub developer_tools: Arc<crate::services::developer_tools::DeveloperTools>,
     /// What opens at login, and turning it off (#611).
@@ -77,6 +79,7 @@ impl DesktopState {
         system: Arc<SystemService>,
         updates: Arc<UpdateService>,
         app_updates: Arc<crate::services::app_updates::AppUpdates>,
+        disk_map: Arc<crate::services::disk_map::DiskMapService>,
         developer_tools: Arc<crate::services::developer_tools::DeveloperTools>,
         startup_items: Arc<crate::services::startup_items::StartupItems>,
         login_item: Arc<LoginItemService>,
@@ -94,6 +97,7 @@ impl DesktopState {
             system,
             updates,
             app_updates,
+            disk_map,
             developer_tools,
             startup_items,
             login_item,

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-reveal-disk-map-item"
+description = "Enables the reveal_disk_map_item command without any pre-configured scope."
+commands.allow = ["reveal_disk_map_item"]
+
+[[permission]]
+identifier = "deny-reveal-disk-map-item"
+description = "Denies the reveal_disk_map_item command without any pre-configured scope."
+commands.deny = ["reveal_disk_map_item"]

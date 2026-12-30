@@ -10,6 +10,7 @@ mod cleanup_quit;
 pub mod command_line;
 pub mod desktop_notifications;
 pub mod developer_tools;
+pub mod disk_map;
 mod empty_trash;
 pub mod file_share;
 mod held;

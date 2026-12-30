@@ -36,6 +36,7 @@
   type Tab =
     | DashboardRoute
     | 'large-files'
+    | 'disk-map'
     | 'applications'
     | 'app-updates'
     | 'developer-tools'
@@ -138,6 +139,7 @@
     settings: null,
     storage: 'cleanup',
     'large-files': 'cleanup',
+    'disk-map': 'cleanup',
     applications: 'cleanup',
     'app-updates': 'cleanup',
     'developer-tools': 'cleanup',
@@ -408,7 +410,11 @@
               </LazyView>
             {:else if currentView === 'large-files'}
               <LazyView view={lazyDashboardViews['large-files']}>
-                {#snippet children(LargeFilesView)}<LargeFilesView />{/snippet}
+                {#snippet children(LargeFilesView)}<LargeFilesView {more} />{/snippet}
+              </LazyView>
+            {:else if currentView === 'disk-map'}
+              <LazyView view={lazyDashboardViews['disk-map']}>
+                {#snippet children(DiskMapView)}<DiskMapView onNavigateTab={(tab) => selectTab(tab)} />{/snippet}
               </LazyView>
             {:else if currentView === 'applications'}
               <LazyView view={lazyDashboardViews.applications}>
@@ -433,7 +439,7 @@
             {:else if currentView === 'disks'}
               <LazyView view={lazyDashboardViews.disks}>
                 {#snippet children(DiskView)}
-                  <DiskView onReviewCategory={(category) => { selectTab('storage'); selectedCategory = category; }} />
+                  <DiskView onOpenMap={() => selectTab('disk-map')} onReviewCategory={(category) => { selectTab('storage'); selectedCategory = category; }} />
                 {/snippet}
               </LazyView>
             {:else if currentView === 'performance'}

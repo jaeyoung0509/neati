@@ -195,6 +195,12 @@
           "markdownDescription": "Enables the cancel_developer_artifact_scan command without any pre-configured scope."
         },
         {
+          "description": "Enables the cancel_disk_map command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-cancel-disk-map",
+          "markdownDescription": "Enables the cancel_disk_map command without any pre-configured scope."
+        },
+        {
           "description": "Enables the cancel_empty_trash command without any pre-configured scope.",
           "type": "string",
           "const": "allow-cancel-empty-trash",
@@ -477,6 +483,12 @@
           "markdownDescription": "Enables the get_disk_growth command without any pre-configured scope."
         },
         {
+          "description": "Enables the get_disk_map command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-disk-map",
+          "markdownDescription": "Enables the get_disk_map command without any pre-configured scope."
+        },
+        {
           "description": "Enables the get_disk_volumes command without any pre-configured scope.",
           "type": "string",
           "const": "allow-get-disk-volumes",
@@ -619,6 +631,12 @@
           "type": "string",
           "const": "allow-open-dashboard-window",
           "markdownDescription": "Enables the open_dashboard_window command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the open_disk_map_folder command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-open-disk-map-folder",
+          "markdownDescription": "Enables the open_disk_map_folder command without any pre-configured scope."
         },
         {
           "description": "Enables the open_full_disk_access_settings command without any pre-configured scope.",
@@ -819,6 +837,12 @@
           "markdownDescription": "Enables the resume_scan command without any pre-configured scope."
         },
         {
+          "description": "Enables the reveal_disk_map_item command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-reveal-disk-map-item",
+          "markdownDescription": "Enables the reveal_disk_map_item command without any pre-configured scope."
+        },
+        {
           "description": "Enables the reveal_large_file command without any pre-configured scope.",
           "type": "string",
           "const": "allow-reveal-large-file",
@@ -909,6 +933,12 @@
           "markdownDescription": "Enables the start_developer_artifact_scan command without any pre-configured scope."
         },
         {
+          "description": "Enables the start_disk_map command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-start-disk-map",
+          "markdownDescription": "Enables the start_disk_map command without any pre-configured scope."
+        },
+        {
           "description": "Enables the start_file_share command without any pre-configured scope.",
           "type": "string",
           "const": "allow-start-file-share",
@@ -997,6 +1027,12 @@
           "type": "string",
           "const": "deny-cancel-developer-artifact-scan",
           "markdownDescription": "Denies the cancel_developer_artifact_scan command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the cancel_disk_map command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-cancel-disk-map",
+          "markdownDescription": "Denies the cancel_disk_map command without any pre-configured scope."
         },
         {
           "description": "Denies the cancel_empty_trash command without any pre-configured scope.",
@@ -1281,6 +1317,12 @@
           "markdownDescription": "Denies the get_disk_growth command without any pre-configured scope."
         },
         {
+          "description": "Denies the get_disk_map command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-disk-map",
+          "markdownDescription": "Denies the get_disk_map command without any pre-configured scope."
+        },
+        {
           "description": "Denies the get_disk_volumes command without any pre-configured scope.",
           "type": "string",
           "const": "deny-get-disk-volumes",
@@ -1423,6 +1465,12 @@
           "type": "string",
           "const": "deny-open-dashboard-window",
           "markdownDescription": "Denies the open_dashboard_window command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the open_disk_map_folder command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-open-disk-map-folder",
+          "markdownDescription": "Denies the open_disk_map_folder command without any pre-configured scope."
         },
         {
           "description": "Denies the open_full_disk_access_settings command without any pre-configured scope.",
@@ -1623,6 +1671,12 @@
           "markdownDescription": "Denies the resume_scan command without any pre-configured scope."
         },
         {
+          "description": "Denies the reveal_disk_map_item command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-reveal-disk-map-item",
+          "markdownDescription": "Denies the reveal_disk_map_item command without any pre-configured scope."
+        },
+        {
           "description": "Denies the reveal_large_file command without any pre-configured scope.",
           "type": "string",
           "const": "deny-reveal-large-file",
@@ -1711,6 +1765,12 @@
           "type": "string",
           "const": "deny-start-developer-artifact-scan",
           "markdownDescription": "Denies the start_developer_artifact_scan command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the start_disk_map command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-start-disk-map",
+          "markdownDescription": "Denies the start_disk_map command without any pre-configured scope."
         },
         {
           "description": "Denies the start_file_share command without any pre-configured scope.",

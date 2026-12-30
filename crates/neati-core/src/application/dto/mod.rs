@@ -4,6 +4,7 @@ pub mod agent_waits;
 pub mod app_updates;
 pub mod cleanup;
 pub mod developer_tools;
+pub mod disk_map;
 pub mod file_share;
 pub mod scan;
 pub mod startup;

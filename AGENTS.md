@@ -17,6 +17,7 @@ the matching page before you start**, and only that one.
 | Agent sessions, agents that wait, leftover processes, finishing a task, the growth record | [agent aftermath](docs/agents/agent-aftermath.md) |
 | AI providers, accounts, usage or alerts | [AI usage](docs/agents/ai-usage.md) |
 | Updates of other apps, developer tools, or what opens at login | [apps on this Mac](docs/agents/apps.md) |
+| The disk map | [disk space](docs/agents/disk-space.md) |
 | Windows, tray, Quick Panel, preferences, updates, Keep Awake | [app shell](docs/agents/app-shell.md) |
 | `neati` on the command line, or its agent skill | [command line](docs/agents/cli.md) |
 | Sending files, or anything that listens on a port | [sending files](docs/agents/file-sharing.md) |

@@ -59,6 +59,8 @@ export const SECTIONS: readonly SectionDef[] = [
     crew: { who: 'bricks', name: 'Bricks' },
     routes: [
       { route: 'applications', label: 'Apps' },
+      { route: 'app-updates', label: 'Updates', under: 'applications', note: 'Which apps have a newer version' },
+      { route: 'startup-items', label: 'Opens at login', under: 'applications', note: 'What starts by itself, and turning it off' },
       { route: 'developer-artifacts', label: 'Projects' },
       { route: 'large-files', label: 'Large files' },
     ],
@@ -190,6 +192,8 @@ export type DashboardView =
   | 'developer-artifacts'
   | 'large-files'
   | 'applications'
+  | 'app-updates'
+  | 'startup-items'
   | 'share'
   | 'worktrees'
   | 'sessions'

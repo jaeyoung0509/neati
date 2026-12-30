@@ -291,6 +291,12 @@ because no other crate has to name them.
   streamed progress, file classification, and filesystem identity capture.
 - `src-tauri/src/applications`: installed-app inventory plus constrained related
   Library-data inspection.
+- `src-tauri/src/app_updates`: reading installed bundles, developer feeds and
+  Homebrew's catalogue, and the Homebrew adapter (#610). `services::AppUpdates`
+  holds the last check; the rules are in `neati_core::domain::app_updates`.
+- `src-tauri/src/startup_items`: launchd definitions, launchd's own state and
+  code-signature makers (#611). `services::StartupItems` holds the last list and
+  owns every change; the rules are in `neati_core::domain::startup`.
 - `src-tauri/src/storage_commands`: thin IPC adapters for the reviewed-storage
   workflows. The inventories, cancellation handles, workspace registry, gate,
   budgets, and plan store belong to `services::StorageService`.

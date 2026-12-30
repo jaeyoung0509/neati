@@ -41,6 +41,10 @@ pub struct DesktopState {
     pub system: Arc<SystemService>,
     /// The checked self-update an install request may act on.
     pub updates: Arc<UpdateService>,
+    /// Newer versions of the other apps on this Mac (#610).
+    pub app_updates: Arc<crate::services::app_updates::AppUpdates>,
+    /// What opens at login, and turning it off (#611).
+    pub startup_items: Arc<crate::services::startup_items::StartupItems>,
     /// Launch-at-login registration for the running copy.
     pub login_item: Arc<LoginItemService>,
     /// The destination the dashboard must open on, when the surface that asked
@@ -67,6 +71,8 @@ impl DesktopState {
         ai: Arc<AiService>,
         system: Arc<SystemService>,
         updates: Arc<UpdateService>,
+        app_updates: Arc<crate::services::app_updates::AppUpdates>,
+        startup_items: Arc<crate::services::startup_items::StartupItems>,
         login_item: Arc<LoginItemService>,
     ) -> Self {
         Self {
@@ -80,6 +86,8 @@ impl DesktopState {
             ai,
             system,
             updates,
+            app_updates,
+            startup_items,
             login_item,
             pending_navigation: Mutex::new(None),
         }

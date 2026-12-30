@@ -1,4 +1,4 @@
-import { isFocusable, restoreFocus } from './focus';
+import { isFocusable, isFocusRingShown, restoreFocus } from './focus';
 
 export interface ModalOptions {
   onCancel: () => void;
@@ -50,6 +50,9 @@ export function modalDialog(dialog: HTMLDialogElement, initialOptions: ModalOpti
   const previousFocus = document.activeElement instanceof HTMLElement
     ? document.activeElement
     : null;
+  // macOS focuses the nearest focusable area instead of a clicked button, so
+  // returning there with a ring would frame a whole list (#611).
+  const openedFromKeyboard = isFocusRingShown();
   const fallbackContainer = dialog.closest('main');
   const handleCancel = (event: Event) => {
     // The owning workflow decides whether cancellation is allowed while busy.
@@ -75,7 +78,7 @@ export function modalDialog(dialog: HTMLDialogElement, initialOptions: ModalOpti
       if (dialog.open) dialog.close();
       lastClosedAt = performance.now();
       if (options.restoreFocusOnClose?.() === false) return;
-      restoreFocus(options.returnFocusTarget?.() ?? previousFocus, fallbackContainer);
+      restoreFocus(options.returnFocusTarget?.() ?? previousFocus, fallbackContainer, openedFromKeyboard);
     },
   };
 }

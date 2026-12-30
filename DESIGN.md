@@ -464,6 +464,14 @@ to close them as Caches. A place that was never checked never reads as empty. A 
   app's is ticked; data that might be, or is shared, is listed unticked with
   the reason. A running app gets its own `Quit … first?` question, which
   deletes nothing.
+- `Updates` (#610) opens from Apps and asks nobody until its button is pressed.
+  Each row is the icon, name, `installed → newer` and one button that says where
+  the update happens: `Update`, `Open to update`, `Website` or `Copy command`.
+  Apps without an answer stay in a closed list with the reason, never under
+  `Up to date`.
+- `Opens at login` (#611) opens from Apps. Leftovers first, then what has a
+  switch, then what only System Settings can change. A row says its state and its
+  maker in words; a switch shows what macOS answered, not what was pressed.
 - Applications keeps possible leftover resources in a closed, read-only
   disclosure. Show observed size, typed ownership uncertainty and Reveal;
   protected or incomplete rows never become removal selections or Cleanup

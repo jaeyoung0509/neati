@@ -64,13 +64,28 @@ export function findStableFocusTarget(
   return null;
 }
 
+/** Whether the person can see where the keyboard is right now. */
+export function isFocusRingShown(): boolean {
+  try {
+    return document.querySelector(':focus-visible') !== null;
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * `showRing: false` puts focus back without drawing the keyboard ring, for a
+ * person who got here with the pointer. An engine that does not know the
+ * option ignores it.
+ */
 export function restoreFocus(
   preferredTarget?: HTMLElement | null,
   fallbackContainer?: HTMLElement | null,
+  showRing = true,
 ): boolean {
   const target = findStableFocusTarget(preferredTarget, fallbackContainer);
   if (target) {
-    target.focus();
+    target.focus(showRing ? undefined : ({ focusVisible: false } as FocusOptions));
     return true;
   }
   return false;

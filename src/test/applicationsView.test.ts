@@ -42,13 +42,16 @@ describe('ApplicationsView responsive layout contract', () => {
     expect(body).not.toContain('Applications unavailable');
     expect(body).toContain('Uninstallation unavailable');
   });
-  it('bounds the inventory and asks about nothing until an app is chosen', () => {
+  it('scrolls with the page and asks about nothing until an app is chosen', () => {
     const rendered = render(ApplicationsView, {
       props: {
       },
     });
 
-    expect(rendered.body).toContain('max-h-[calc(100vh-15rem)]');
+    // A list with its own scroll took focus on a click and was framed after
+    // every dialog (#611).
+    expect(rendered.body).not.toContain('tabindex="0"');
+    expect(rendered.body).not.toContain('overflow-y-auto');
     expect(rendered.body).not.toContain('<dialog');
   });
 });

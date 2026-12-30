@@ -176,6 +176,24 @@ there; it does not execute or rewrite the configuration it finds.
   id (40 hex digits, or 64 in a SHA-256 repository) is reported as no state
   instead of being echoed to the interface.
 
+## Other apps: updates and login items
+
+- **Untrusted feed addresses.** An installed app names its own update feed, so a
+  hostile bundle could name anything. neati asks only https on a named host and
+  the standard port, checks each redirect the same way, bounds time and size,
+  sends no cookie or identifier, and reads only version fields from the answer.
+  A named host is not resolved first, so one that points into the local network
+  would receive a plain GET request.
+- **No inventory leaves the Mac.** Homebrew's whole public catalogue is
+  downloaded and matched locally. A developer's feed learns that some neati asked
+  for it, as it learns from the app's own updater.
+- **No downloaded code.** neati never downloads, unpacks or runs an app update.
+- **Login items.** Turning one off changes launchd's record for this user and
+  deletes nothing. Only a leftover in the user's own LaunchAgents folder, whose
+  program is certainly gone, can be removed, one at a time and rechecked by
+  identity. The maker shown comes from the code signature and is not a verdict
+  about safety.
+
 ## Platform ceilings recorded, not fixed
 
 - **macOS Keychain ACL is bound to a code-signing identity.** For an unsigned
@@ -206,13 +224,14 @@ there; it does not execute or rewrite the configuration it finds.
   to this repository, workflow, and commit, but none of them make the binary's
   behavior trustworthy to the operating system, and none of them confer
   SmartScreen reputation.
-- **No updater and no background network activity.** neati never polls for
-  updates, so a corrected release reaches a user only when the user opens the
-  [releases page](https://github.com/jaeyoung0509/neati/releases); the
-  application exposes that URL through `PlatformContext.releases_url` and links
-  to it. A compromised or vulnerable installation can therefore persist
-  indefinitely after a fix exists, and no automatic remediation channel can be
-  attacked or relied upon.
+- **Updates wait for the person.** neati looks for its own update when asked, or
+  once per launch when that setting is on, and never on a timer, so a vulnerable
+  installation can persist until someone checks. See [UPDATER.md](UPDATER.md)
+  for how an update is verified.
+- **Homebrew is trusted to replace an app.** An update installed from neati is
+  `brew upgrade --cask` for an app Homebrew installed. Homebrew downloads,
+  checks and replaces it with this user's rights; neati adds no check of its own
+  to the new version.
 
 ## Out of scope
 

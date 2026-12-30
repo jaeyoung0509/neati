@@ -300,6 +300,20 @@ export const commands = {
 	/**  Forgets Git's records of worktrees whose folders are gone (#523). */
 	forgetMissingWorktrees: (scanId: string) => typedError<WorktreeForgetResult, string>(__TAURI_INVOKE("forget_missing_worktrees", { scanId })),
 	getInstalledApps: () => typedError<InstalledAppInventory_Serialize, string>(__TAURI_INVOKE("get_installed_apps")),
+	/**  Looks for newer versions once. Only a button press asks for this. */
+	checkAppUpdates: () => typedError<AppUpdateReport, string>(__TAURI_INVOKE("check_app_updates")),
+	/**  Lets Homebrew replace one app with the version the window showed. */
+	upgradeApp: (updateId: string, version: string) => typedError<AppUpdate, string>(__TAURI_INVOKE("upgrade_app", { updateId, version })),
+	/**  Opens the app, its website or the App Store, whichever has the update. */
+	openAppUpdate: (updateId: string) => typedError<null, string>(__TAURI_INVOKE("open_app_update", { updateId })),
+	getAppUpdateIcon: (updateId: string) => typedError<string | null, string>(__TAURI_INVOKE("get_app_update_icon", { updateId })),
+	getStartupItems: () => typedError<StartupInventory, string>(__TAURI_INVOKE("get_startup_items")),
+	setStartupItemEnabled: (itemId: string, enabled: boolean) => typedError<StartupItem, string>(__TAURI_INVOKE("set_startup_item_enabled", { itemId, enabled })),
+	/**  Permanently removes one leftover whose program is gone. */
+	removeStartupLeftover: (itemId: string) => typedError<null, string>(__TAURI_INVOKE("remove_startup_leftover", { itemId })),
+	revealStartupItem: (itemId: string) => typedError<null, string>(__TAURI_INVOKE("reveal_startup_item", { itemId })),
+	/**  Opens System Settings where macOS keeps its own list. */
+	openLoginItemsSettings: () => typedError<null, string>(__TAURI_INVOKE("open_login_items_settings")),
 	getAppLeftovers: () => typedError<AppLeftoverInventory_Serialize, string>(__TAURI_INVOKE("get_app_leftovers")),
 	getAppIcon: (appId: string) => typedError<string | null, string>(__TAURI_INVOKE("get_app_icon", { appId })),
 	previewAppQuit: (appId: string) => typedError<AppQuitPreview, string>(__TAURI_INVOKE("preview_app_quit", { appId })),
@@ -1076,6 +1090,22 @@ export type AppUninstallInspection_Serialize = {
 	related_items: AppRelatedItem_Serialize[],
 	incomplete: boolean,
 	warnings: string[],
+};
+
+export type AppUpdate = {
+	/**  Names this app to the backend until the next check. */
+	id: string,
+	name: string,
+	installed_version: string | null,
+	source: UpdateSource,
+	status: UpdateStatus,
+	step: UpdateStep,
+};
+
+export type AppUpdateReport = {
+	apps: AppUpdate[],
+	/**  Homebrew's catalogue answered. Without it many apps have no source. */
+	catalogue_read: boolean,
 };
 
 export type ApplicationIdentity = {
@@ -5149,6 +5179,78 @@ export type StaleEntryObservation_Serialize = {
 	stale_file_count: number,
 };
 
+/**  The one action that fits an item. */
+export type StartupControl =
+/**  neati can turn it off and on. */
+"switch" |
+/**  A leftover the person may remove. */
+"remove" |
+/**  Only an administrator may change it, in System Settings. */
+"system_settings" |
+/**  neati's own item, which has its own setting. */
+"neati_settings" | "none";
+
+export type StartupInventory = {
+	items: StartupItem[],
+	/**  Folders or files that could not be read. */
+	unread: number,
+	/**  launchd answered, so on and off are known. */
+	state_known: boolean,
+};
+
+export type StartupItem = {
+	/**  Names this item to the backend until the list is read again. */
+	id: string,
+	name: string,
+	/**  The company that signed the program, when it is signed. */
+	maker: string | null,
+	/**  The installed app it belongs to, when that is certain. */
+	app_name: string | null,
+	/**  launchd's own name for it, for looking it up elsewhere. */
+	label: string,
+	/**  The program it starts, for display only. */
+	program_path: string | null,
+	scope: StartupScope,
+	state: StartupState,
+	trigger: StartupTrigger,
+	program: StartupProgram,
+	control: StartupControl,
+};
+
+/**  Whether the program an item starts is still there. */
+export type StartupProgram = "present" |
+/**  Certainly gone from a disk that is certainly connected. */
+"missing" |
+/**  Not named, not readable, or on a disk that may be disconnected. */
+"unknown";
+
+/**  Where an item is registered, which decides who may change it. */
+export type StartupScope =
+/**  The person's own `~/Library/LaunchAgents`. */
+"person" |
+/**  `/Library/LaunchAgents`: runs as whoever logs in. */
+"shared" |
+/**  `/Library/LaunchDaemons`: runs for the whole Mac, logged in or not. */
+"computer" |
+/**  A helper inside an installed app, registered by that app. */
+"app";
+
+export type StartupState = "running" |
+/**  macOS holds it and starts it when its time comes. */
+"ready" |
+/**  Turned off by the person, here or with launchd. */
+"off" |
+/**
+ *  Registered but not held by macOS: usually switched off in System
+ *  Settings, which no app can read.
+ */
+"not_loaded" |
+/**  launchd did not answer. */
+"unknown";
+
+/**  When macOS starts it. */
+export type StartupTrigger = "login" | "schedule" | "when_needed";
+
 /**  What kind of structured state a path name identifies. */
 export type StructuredStateKind =
 /**  A database file (`*.sqlite`, `*.db`, `*.realm`, LevelDB tables). */
@@ -5446,6 +5548,43 @@ export type TemporaryUsageState = "in_use" | "no_use_detected" | "unable_to_dete
 export type UpdateCheck = { status: "up_to_date"; current_version: string } | { status: "available"; current_version: string; version: string; notes: string | null;
 /**  RFC 3339 publication time from the signed manifest, when present. */
 published_at: string | null } | { status: "unavailable"; reason: string } | { status: "failed"; message: string };
+
+/**  Why no answer can be given. */
+export type UpdateDoubt =
+/**  No source names this app. */
+"no_source" |
+/**  The source could not be reached or read. */
+"unreachable" |
+/**  The two versions are not counted the same way. */
+"different_numbers" |
+/**  The app states no version. */
+"no_version";
+
+/**  Who publishes an app's updates. */
+export type UpdateSource = "app_store" |
+/**  Comes with macOS. */
+"macos" |
+/**  neati itself, which has its own updater. */
+"neati" |
+/**  The feed the app's own updater reads. */
+"developer" |
+/**  Homebrew's public catalogue. */
+"homebrew" | "none";
+
+export type UpdateStatus = { kind: "available"; version: string } |
+/**  A newer version exists that this Mac's macOS cannot run. */
+{ kind: "needs_newer_macos"; version: string; macos: string } | { kind: "current" } |
+/**  Another updater looks after it, so nothing was looked up. */
+{ kind: "elsewhere" } | { kind: "unclear"; doubt: UpdateDoubt };
+
+/**  The next step for an app that has an update. */
+export type UpdateStep =
+/**  neati runs `brew upgrade --cask` for it. */
+{ kind: "homebrew" } |
+/**  The app updates itself once it is open. */
+{ kind: "open_app" } |
+/**  For the person to run: it needs an administrator or an installer. */
+{ kind: "command"; command: string } | { kind: "app_store" } | { kind: "website" } | { kind: "none" };
 
 export type UsageCollectionStatus = "fresh" | "signed_out" | "unavailable" | "timeout" | "protocol_error" | "not_installed" | "unsupported_account";
 

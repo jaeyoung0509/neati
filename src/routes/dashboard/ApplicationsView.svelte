@@ -1,6 +1,6 @@
 <script lang="ts">
   import { FolderOpen, RotateCw } from '@lucide/svelte';
-  import { onMount, untrack } from 'svelte';
+  import { onMount, untrack, type Snippet } from 'svelte';
   import type { AppUninstallInspection, InstalledApp, ObservationQuality, RemovalResult } from '../../lib/models/types';
   import AppLeftoverReview from '../../lib/components/AppLeftoverReview.svelte';
   import Button from '../../lib/components/Button.svelte';
@@ -15,6 +15,7 @@
   import Select from '../../lib/components/Select.svelte';
   import AppIcon from '../../lib/components/apps/AppIcon.svelte';
   import UninstallDialog from '../../lib/components/apps/UninstallDialog.svelte';
+  import { installedAppIcon } from '../../lib/stores/appIcons.svelte';
   import { AppUninstallStore } from '../../lib/stores/appUninstall.svelte';
   import { platformCapabilitiesStore } from '../../lib/stores/platformCapabilities.svelte';
   import { platformContextStore } from '../../lib/stores/platformContext.svelte';
@@ -23,7 +24,6 @@
   import { awaitingFirstAnswer } from '../../lib/utils/loadPhase';
   import { canReveal, revealUnavailableReason, runReveal } from '../../lib/utils/reveal';
   import { tauriShowInFileManager } from '../../lib/utils/tauri';
-  import { getVirtualWindow } from '../../lib/utils/virtualList';
 
   interface Props {
     /** A seeded inventory counts as an answer; without one the first read is pending. */
@@ -33,6 +33,8 @@
     initialIncompleteReasons?: string[];
     initialInspection?: AppUninstallInspection | null;
     initialRemovalResult?: RemovalResult | null;
+    /** The pages that open from this tab. */
+    more?: Snippet;
   }
 
   let {
@@ -42,6 +44,7 @@
     initialIncompleteReasons = [],
     initialInspection = null,
     initialRemovalResult = null,
+    more,
   }: Props = $props();
 
   // The seed starts this visit once; the store owns everything after it.
@@ -90,11 +93,6 @@
       : review.apps, sortBy);
   });
 
-  const ROW_HEIGHT = 60;
-  let scrollTop = $state(0);
-  let viewportHeight = $state(480);
-  let appWindow = $derived(getVirtualWindow(shownApps.length, ROW_HEIGHT, scrollTop, viewportHeight));
-
   let totalBytes = $derived(review.apps.reduce((sum, app) => sum + app.allocated_size, 0));
   let title = $derived(
     review.apps.length > 0
@@ -103,8 +101,9 @@
   );
 
   let asker: HTMLElement | null = null;
-  function ask(app: InstalledApp) {
-    asker = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  function ask(app: InstalledApp, button: HTMLElement) {
+    // A clicked button is not focused on macOS, so it is named here.
+    asker = button;
     revealError = null;
     void review.ask(app);
   }
@@ -181,6 +180,8 @@
     <RemovalOutcomeCard result={review.removal} singular="reviewed item" plural="reviewed items" />
   {/if}
 
+  {@render more?.()}
+
   {#if review.apps.length > 1}
     <div class="flex items-center gap-3">
       <SearchField bind:value={query} label="Search applications" class="max-w-72" />
@@ -188,15 +189,8 @@
     </div>
   {/if}
 
-  <!-- svelte-ignore a11y_no_noninteractive_tabindex (keyboard users must be able to scroll the virtualized region) -->
-  <div
-    class="max-h-[calc(100vh-15rem)] min-h-24 overflow-y-auto border-y border-border scroll-stable focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-    bind:clientHeight={viewportHeight}
-    onscroll={(event) => (scrollTop = event.currentTarget.scrollTop)}
-    role="region"
-    aria-label="Installed applications"
-    tabindex="0"
-  >
+  <!-- The page scrolls, not the list: one scrollbar and nothing to frame. -->
+  <section class="min-h-24 border-y border-border" aria-label="Installed applications">
     {#if waitingForApps}
       <LoadingState message="Reading your apps…" />
     {:else if shownApps.length === 0}
@@ -214,11 +208,10 @@
         <EmptyState title="No apps found" />
       {/if}
     {:else}
-      <div style={`height: ${appWindow.offsetTop}px`}></div>
       <ul class="rows">
-        {#each shownApps.slice(appWindow.start, appWindow.end) as app (app.id)}
+        {#each shownApps as app (app.id)}
           <li class="row h-[60px]">
-            <AppIcon {app} />
+            <AppIcon source={installedAppIcon(app)} />
             <div class="min-w-0 flex-1">
               <p class="truncate">{app.name}</p>
               <p class="truncate text-meta text-muted-foreground">{appFacts(app)}</p>
@@ -233,23 +226,22 @@
             {#if isUninstallAvailable}
               <span class="w-[92px] shrink-0">
                 {#if !app.is_system_protected}
-                  <Button variant="secondary" size="sm" class="danger w-full" disabled={review.busy} aria-label={`Uninstall ${app.name}`} onclick={() => ask(app)}>Uninstall</Button>
+                  <Button variant="secondary" size="sm" class="danger w-full" disabled={review.busy} aria-label={`Uninstall ${app.name}`} onclick={(event) => ask(app, event.currentTarget as HTMLElement)}>Uninstall</Button>
                 {/if}
               </span>
             {/if}
           </li>
         {/each}
       </ul>
-      <div style={`height: ${appWindow.offsetBottom}px`}></div>
     {/if}
-  </div>
+  </section>
 
   {#if isInstalledAppsInspectable}<AppLeftoverReview />{/if}
 </div>
 
 {#if review.quitting}
   {@const running = review.quitting.app}
-  {#snippet picture()}<AppIcon app={running} size={52} />{/snippet}
+  {#snippet picture()}<AppIcon source={installedAppIcon(running)} size={52} />{/snippet}
   <ConfirmDialog
     title={`Quit ${running.name} first?`} {picture}
     detail="It has to be closed before it can be uninstalled, so save your work. Nothing is deleted yet: neati asks again once it is closed."

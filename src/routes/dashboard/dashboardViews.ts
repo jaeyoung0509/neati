@@ -18,6 +18,8 @@ export const lazyDashboardViews = {
   ),
   'large-files': lazyComponent(sectionRouteLabel('large-files'), () => import('./LargeFilesView.svelte')),
   applications: lazyComponent(sectionRouteLabel('applications'), () => import('./ApplicationsView.svelte')),
+  'app-updates': lazyComponent(sectionRouteLabel('app-updates'), () => import('./AppUpdatesView.svelte')),
+  'startup-items': lazyComponent(sectionRouteLabel('startup-items'), () => import('./StartupItemsView.svelte')),
   share: lazyComponent(sectionRouteLabel('share'), () => import('./ShareView.svelte')),
   worktrees: lazyComponent(sectionRouteLabel('worktrees'), () => import('./WorktreesView.svelte')),
   sessions: lazyComponent(sectionRouteLabel('sessions'), () => import('./AgentSessionsView.svelte')),

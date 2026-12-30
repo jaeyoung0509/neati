@@ -13,6 +13,8 @@
 //! - [`cleanup`] — what may be deleted, and the authorization that says so
 //! - [`storage`] — the vocabulary and thresholds of the storage workflows
 //! - [`share`] — what a link to files on this Mac may hand out, and how long
+//! - [`startup`] — what starts by itself, and what a person may do about it
+//! - [`app_updates`] — which installed apps have a newer version
 //! - [`platform`] — what this platform can do, and what it calls things
 //! - [`risk`] — how much consequence a cleanup carries
 //! - [`identity`] — whether a path still names the file that was measured
@@ -20,6 +22,7 @@
 //! - [`observation`] — how far a reading may be trusted, and how long
 //! - [`lease`] — how long, and how often, something shown may be acted on
 
+pub mod app_updates;
 pub mod category;
 pub mod cleanup;
 pub mod error;
@@ -31,6 +34,7 @@ pub mod platform;
 pub mod risk;
 pub mod scan;
 pub mod share;
+pub mod startup;
 pub mod storage;
 
 pub use category::Category;

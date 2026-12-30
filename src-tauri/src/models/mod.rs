@@ -74,6 +74,7 @@ pub use worktrees::*;
 // neati domain semantics, re-exported from `neati_core`.
 // ---------------------------------------------------------------------------
 
+pub use neati_core::application::dto::app_updates::{AppUpdate, AppUpdateReport};
 pub use neati_core::application::dto::cleanup::{
     CleanEvent, CleanFailureReason, CleanItemResult, CleanResult, CleanStatus, CleanupFailure,
     CleanupFailureScope, CleanupProgressSink, PlanPreview, PlanRefusalPreview, PlanTargetPreview,
@@ -86,6 +87,7 @@ pub use neati_core::application::dto::scan::{
     CancellationProbe, NeverCancelled, PublishedScan, ResumeScanRequest, ScanDiscovery, ScanEvent,
     ScanProgressSink, ScanRequest,
 };
+pub use neati_core::application::dto::startup::{StartupInventory, StartupItem};
 pub use neati_core::application::dto::storage::{
     AppLeftoverInventory, AppLeftoverItem, AppRelatedItem, AppUninstallInspection, InstalledApp,
     InstalledAppInventory, LargeFileItem, LargeFileScanEvent, LargeFileScanRequest,
@@ -95,6 +97,7 @@ pub use neati_core::application::dto::temporary_storage::{
     TemporaryRemovalOption, TemporaryReviewPreview, TemporaryStorageEvent,
     TemporaryStorageInventory, TemporaryStorageItem, TemporaryUsageObservation,
 };
+pub use neati_core::domain::app_updates::{UpdateDoubt, UpdateSource, UpdateStatus, UpdateStep};
 pub use neati_core::domain::category::Category;
 pub use neati_core::domain::cleanup::{
     classify_structured_state, CleanStrategy, CleanerFamily, CleanupMode, CleanupOperation,
@@ -128,6 +131,9 @@ pub use neati_core::domain::scan::{
     StaleEntryObservation, UnitRelationship,
 };
 pub use neati_core::domain::share::{ShareEnd, ShareReach, ShareTerms};
+pub use neati_core::domain::startup::{
+    StartupControl, StartupProgram, StartupScope, StartupState, StartupTrigger,
+};
 pub use neati_core::domain::storage::{
     AppInstallSource, AppLeftoverClassification, AppRelatedConfidence, AppRelatedKind,
     ArtifactOwnershipEvidence, ArtifactOwnershipUncertainty, LargeFileFilter, LargeFileKind,

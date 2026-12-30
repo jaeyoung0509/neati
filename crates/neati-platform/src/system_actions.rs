@@ -59,6 +59,52 @@ pub fn open_in_terminal(script: &Path) -> Result<(), String> {
     }
 }
 
+/// Starts an installed app, or brings it forward.
+pub fn open_app(bundle: &Path) -> Result<(), String> {
+    open_with_launch_services(bundle.as_os_str(), "The app")
+}
+
+/// Opens an address the backend chose in the person's browser.
+pub fn open_website(url: &str) -> Result<(), String> {
+    if !url.starts_with("https://") {
+        return Err("Only a secure web address can be opened.".to_string());
+    }
+    open_with_launch_services(url.as_ref(), "The website")
+}
+
+/// The App Store's own list of updates.
+pub fn open_app_store_updates() -> Result<(), String> {
+    open_with_launch_services("macappstore://showUpdatesPage".as_ref(), "The App Store")
+}
+
+/// System Settings → General → Login Items & Extensions.
+pub fn open_login_items_settings() -> Result<(), String> {
+    open_with_launch_services(
+        "x-apple.systempreferences:com.apple.LoginItems-Settings.extension".as_ref(),
+        "System Settings",
+    )
+}
+
+fn open_with_launch_services(target: &std::ffi::OsStr, what: &str) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        let status = Command::new("/usr/bin/open")
+            .arg(target)
+            .status()
+            .map_err(|error| format!("{what} could not be opened: {error}"))?;
+        if status.success() {
+            Ok(())
+        } else {
+            Err(format!("{what} could not be opened."))
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = target;
+        Err(format!("{what} can be opened only on macOS."))
+    }
+}
+
 /// Assembles the Windows Explorer `/select` command-line argument.
 ///
 /// # The invariant this helper owns

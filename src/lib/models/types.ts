@@ -245,6 +245,13 @@ export type {
   AgentSkillTarget,
   CommandLineStatus,
 } from '../bindings/tauri';
+// Other apps on this Mac (#610, #611): names and states; ids name them back.
+export type {
+  AppUpdate,
+  AppUpdateReport,
+  StartupInventory,
+  StartupItem,
+} from '../bindings/tauri';
 // Sending files (#580): names and counts, never a path.
 export type { ShareEnd, ShareFileWarning, ShareReach, ShareTerms } from '../bindings/tauri';
 // Agent sessions (#508, #509): the window only ever receives these shapes.

@@ -504,7 +504,8 @@ impl OwnerScopedProvider for HomebrewCleanupProvider {
     }
 }
 
-fn trusted_brew(path: &Path) -> Result<PathBuf, String> {
+/// The real Homebrew behind `path`, or a refusal for any other program.
+pub(crate) fn trusted_brew(path: &Path) -> Result<PathBuf, String> {
     let trusted = [
         Path::new("/opt/homebrew/bin/brew"),
         Path::new("/usr/local/bin/brew"),

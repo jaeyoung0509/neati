@@ -23,10 +23,10 @@ use crate::collection::SingleFlight;
 use crate::execution_budget::ExecutionBudgets;
 use crate::metrics::MemorySampler;
 use crate::models::{
-    AgentActivitySnapshot, AgentActivityStatus, AgentIntegrationInfo, AgentIntegrationResult,
-    AgentQuickSessionRow, AgentQuickSummary, AiControlCenterSnapshot, AiControlPreferences,
-    AiProviderUsage, AiUsageSnapshot, CapabilityAccess, ControlCenterQuickSummary,
-    IngestedAgentEvent, NeatiSettings, PlatformFeature, RecommendationPreview, SafetySnapshot,
+    AgentActivitySnapshot, AgentActivityStatus, AgentQuickSessionRow, AgentQuickSummary,
+    AiControlCenterSnapshot, AiControlPreferences, AiProviderUsage, AiUsageSnapshot,
+    CapabilityAccess, ControlCenterQuickSummary, NeatiSettings, PlatformFeature,
+    RecommendationPreview, SafetySnapshot,
 };
 use crate::power::KeepAwakeManager;
 use crate::runtime_metrics::RuntimeMetrics;
@@ -40,12 +40,6 @@ use neati_platform::{unix_timestamp, PlatformCapabilitiesProvider, PlatformEnvir
 
 /// Resolves a user root against the environment the process was described by,
 /// never the host's.
-fn user_home(environment: &PlatformEnvironment) -> Result<std::path::PathBuf, String> {
-    environment
-        .user_home()
-        .ok_or_else(|| "User home directory is not available".to_string())
-}
-
 /// The Control Center state is a disposable observation, so a poisoned lock is
 /// recovered and overwritten rather than wedging every AI surface.
 fn lock_control(state: &Arc<Mutex<AiControlCenterState>>) -> MutexGuard<'_, AiControlCenterState> {
@@ -327,66 +321,6 @@ impl AiService {
         .await
     }
 
-    pub async fn agent_integrations(&self) -> Result<Vec<AgentIntegrationInfo>, String> {
-        self.require(PlatformFeature::AiIntegrations, CapabilityAccess::Inspect)?;
-        let environment = self.environment.clone();
-        crate::blocking::run_blocking(
-            move || {
-                let home = user_home(&environment)?;
-                const TOOLS: &[&str] = &[
-                    "antigravity",
-                    "claude",
-                    "cursor",
-                    "grok",
-                    "copilot",
-                    "gemini",
-                    "codex",
-                    "opencode",
-                ];
-                Ok(TOOLS
-                    .iter()
-                    .map(|tool| crate::agent_activity::hooks::get_integration_info(tool, &home))
-                    .collect())
-            },
-            "Agent integration worker panicked",
-        )
-        .await
-    }
-
-    pub async fn setup_agent_integration(
-        &self,
-        tool_id: &str,
-    ) -> Result<AgentIntegrationResult, String> {
-        self.require(PlatformFeature::AiIntegrations, CapabilityAccess::Mutate)?;
-        let environment = self.environment.clone();
-        let tool_id = tool_id.to_string();
-        crate::blocking::run_blocking(
-            move || {
-                let home = user_home(&environment)?;
-                crate::agent_activity::hooks::install_integration(&tool_id, &home)
-            },
-            "Agent integration setup worker panicked",
-        )
-        .await
-    }
-
-    pub async fn remove_agent_integration(
-        &self,
-        tool_id: &str,
-    ) -> Result<AgentIntegrationResult, String> {
-        self.require(PlatformFeature::AiIntegrations, CapabilityAccess::Mutate)?;
-        let environment = self.environment.clone();
-        let tool_id = tool_id.to_string();
-        crate::blocking::run_blocking(
-            move || {
-                let home = user_home(&environment)?;
-                crate::agent_activity::hooks::uninstall_integration(&tool_id, &home)
-            },
-            "Agent integration removal worker panicked",
-        )
-        .await
-    }
-
     /// The compact activity summary the menu-bar panel renders.
     ///
     /// The aggregation is a domain rule (which statuses count as active, how
@@ -471,19 +405,6 @@ impl AiService {
             attention_count,
             sessions: rows,
         }))
-    }
-
-    /// Ingests a hook-delivered event and invalidates the cached view.
-    pub fn ingest_agent_event(&self, event: IngestedAgentEvent) -> Result<(), String> {
-        let event =
-            crate::agent_activity::events::validate_ingested_event(event, unix_timestamp())?;
-        let store = crate::agent_activity::global_store();
-        let mut guard = store
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        guard.record_event(event);
-        crate::ai_snapshots::invalidate_snapshot(&self.activity_cache, &self.activity_generation);
-        Ok(())
     }
 
     /// Builds (or reuses) the AI Control Center snapshot.
@@ -1259,24 +1180,6 @@ mod tests {
             awake,
             storage,
         )
-    }
-
-    #[test]
-    fn agent_integrations_require_service_capability_authorization() {
-        let service = service_with_capabilities(crate::models::PlatformCapabilities::unsupported(
-            crate::models::PlatformKind::Linux,
-        ));
-
-        let inspect = tauri::async_runtime::block_on(service.agent_integrations())
-            .expect_err("inspection requires AI Integrations");
-        let setup = tauri::async_runtime::block_on(service.setup_agent_integration("codex"))
-            .expect_err("setup requires AI Integrations");
-        let removal = tauri::async_runtime::block_on(service.remove_agent_integration("codex"))
-            .expect_err("removal requires AI Integrations");
-
-        for error in [inspect, setup, removal] {
-            assert!(error.contains("AiIntegrations"), "{error}");
-        }
     }
 
     #[test]

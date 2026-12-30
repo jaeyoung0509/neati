@@ -74,14 +74,25 @@ pub use worktrees::*;
 // neati domain semantics, re-exported from `neati_core`.
 // ---------------------------------------------------------------------------
 
+pub use neati_core::application::dto::agent_waits::AgentWait;
 pub use neati_core::application::dto::app_updates::{AppUpdate, AppUpdateReport};
 pub use neati_core::application::dto::cleanup::{
     CleanEvent, CleanFailureReason, CleanItemResult, CleanResult, CleanStatus, CleanupFailure,
     CleanupFailureScope, CleanupProgressSink, PlanPreview, PlanRefusalPreview, PlanTargetPreview,
 };
+pub use neati_core::application::dto::developer_tools::{
+    RustToolchain, ToolReport, ToolUpdate, ToolchainUse, UnneededTool, UnneededTools,
+};
+pub use neati_core::application::dto::disk_map::{
+    DiskMapFolder, DiskMapItem, DiskMapProgress, DiskMapStep,
+};
 pub use neati_core::application::dto::file_share::{
     ActiveShare, FileShareStatus, ShareConfirmation, ShareFile, ShareFileWarning, ShareRefusedFile,
     ShareSelection, SharedFileProgress,
+};
+pub use neati_core::application::dto::identical_files::{
+    IdenticalCopy, IdenticalGroup, IdenticalReport, IdenticalSearchProgress, KeptCopy, KeptReason,
+    SharedOutcome,
 };
 pub use neati_core::application::dto::scan::{
     CancellationProbe, NeverCancelled, PublishedScan, ResumeScanRequest, ScanDiscovery, ScanEvent,

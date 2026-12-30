@@ -204,7 +204,7 @@ pub fn desktop_state_with_catalog(
         SystemService::new(
             environment.clone(),
             container_host,
-            platform_capabilities,
+            platform_capabilities.clone(),
             operation_gate.clone(),
             budgets.clone(),
             memory_sampler,
@@ -235,6 +235,32 @@ pub fn desktop_state_with_catalog(
         )),
         Arc::new(crate::services::app_updates::NativeAppHost),
     ));
+    #[cfg(target_os = "macos")]
+    let identical_files = Arc::new(crate::services::identical_files::IdenticalFiles::new(
+        environment.clone(),
+        settings.clone(),
+        Arc::new(neati_platform::open_files::NativeOpenFileProbe),
+        operation_gate.clone(),
+        budgets.clone(),
+    ));
+    #[cfg(not(target_os = "macos"))]
+    let identical_files = Arc::new(crate::services::identical_files::IdenticalFiles);
+    let disk_map = Arc::new(crate::services::disk_map::DiskMapService::new(
+        environment.clone(),
+        Arc::new(neati_platform::NativeSystemActions::new()),
+        operation_gate.clone(),
+        budgets.clone(),
+    ));
+    let developer_tools = Arc::new(crate::services::developer_tools::DeveloperTools::new(
+        environment.clone(),
+        settings.clone(),
+        Arc::new(crate::developer_tools::homebrew::NativeFormulae::new(
+            environment.clone(),
+        )),
+        Arc::new(crate::developer_tools::rustup::NativeRustup::new(
+            environment.clone(),
+        )),
+    ));
     let startup_items = Arc::new(crate::services::startup_items::StartupItems::new(
         environment.clone(),
         Arc::new(crate::startup_items::launchd::NativeLaunchControl::new(
@@ -242,6 +268,13 @@ pub fn desktop_state_with_catalog(
         )),
         Arc::new(crate::startup_items::signer::NativeProgramSigner),
         removal_backend.clone(),
+    ));
+
+    let agent_waits = Arc::new(crate::services::agent_waits::AgentWaits::new(
+        environment.clone(),
+        platform_capabilities,
+        settings.clone(),
+        std::env::current_exe().ok(),
     ));
 
     let environment_for_worktrees = environment.clone();
@@ -262,9 +295,13 @@ pub fn desktop_state_with_catalog(
             budgets_for_worktrees,
         )),
         ai_service,
+        agent_waits,
         system_service,
         Arc::new(UpdateService::new()),
         app_updates,
+        identical_files,
+        disk_map,
+        developer_tools,
         startup_items,
         login_item,
     )

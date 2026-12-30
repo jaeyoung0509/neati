@@ -3,7 +3,7 @@
 use neati_core::domain::app_updates::cask::is_plain_token;
 use neati_platform::PlatformEnvironment;
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
 use std::time::Duration;
@@ -27,18 +27,47 @@ impl NativeHomebrew {
         Self { environment }
     }
 
-    #[cfg(target_os = "macos")]
     fn executable(&self) -> Option<PathBuf> {
-        let found = crate::tooling::resolve_with("brew", &self.environment)?;
-        crate::cleaner::trusted_brew(&found).ok()
+        executable(&self.environment)
     }
+}
 
-    /// Casks exist only on macOS.
-    #[cfg(not(target_os = "macos"))]
-    fn executable(&self) -> Option<PathBuf> {
-        let _ = &self.environment;
-        None
+#[cfg(target_os = "macos")]
+pub(crate) fn executable(environment: &PlatformEnvironment) -> Option<PathBuf> {
+    let found = crate::tooling::resolve_with("brew", environment)?;
+    crate::cleaner::trusted_brew(&found).ok()
+}
+
+/// neati works with Homebrew only on macOS.
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn executable(_environment: &PlatformEnvironment) -> Option<PathBuf> {
+    None
+}
+
+/// Where this Homebrew keeps what it installed.
+pub(crate) fn prefix(brew: &Path) -> &'static Path {
+    Path::new(if brew.starts_with("/opt/homebrew") {
+        "/opt/homebrew"
+    } else {
+        "/usr/local"
+    })
+}
+
+/// Homebrew with nobody at a terminal: no colours, hints, questions or
+/// passwords.
+pub(crate) fn quiet_command(brew: &Path) -> Command {
+    let mut command = Command::new(brew);
+    for (name, value) in [
+        ("HOMEBREW_NO_COLOR", "1"),
+        ("HOMEBREW_NO_ENV_HINTS", "1"),
+        ("HOMEBREW_NO_ASK", "1"),
+        ("NO_COLOR", "1"),
+        ("SUDO_ASKPASS", "/usr/bin/false"),
+    ] {
+        command.env(name, value);
     }
+    command.stdin(std::process::Stdio::null());
+    command
 }
 
 impl Homebrew for NativeHomebrew {
@@ -47,12 +76,7 @@ impl Homebrew for NativeHomebrew {
         let Some(brew) = self.executable() else {
             return HashSet::new();
         };
-        let prefix = if brew.starts_with("/opt/homebrew") {
-            "/opt/homebrew/Caskroom"
-        } else {
-            "/usr/local/Caskroom"
-        };
-        std::fs::read_dir(prefix)
+        std::fs::read_dir(prefix(&brew).join("Caskroom"))
             .into_iter()
             .flatten()
             .flatten()
@@ -68,23 +92,13 @@ impl Homebrew for NativeHomebrew {
         let brew = self
             .executable()
             .ok_or("Homebrew was not found on this Mac.")?;
-        let mut command = Command::new(brew);
-        command.args(["upgrade", "--cask", "--greedy", token]);
-        for (name, value) in [
-            ("HOMEBREW_NO_COLOR", "1"),
-            ("HOMEBREW_NO_ENV_HINTS", "1"),
-            ("HOMEBREW_NO_ASK", "1"),
+        let mut command = quiet_command(&brew);
+        command
+            .args(["upgrade", "--cask", "--greedy", token])
             // Only this app changes: no clean-up of others, and an app that
             // was opened meanwhile is not closed.
-            ("HOMEBREW_NO_INSTALL_CLEANUP", "1"),
-            ("HOMEBREW_NO_UPGRADE_QUIT_CASKS", "1"),
-            ("NO_COLOR", "1"),
-            // There is no terminal to type a password into.
-            ("SUDO_ASKPASS", "/usr/bin/false"),
-        ] {
-            command.env(name, value);
-        }
-        command.stdin(std::process::Stdio::null());
+            .env("HOMEBREW_NO_INSTALL_CLEANUP", "1")
+            .env("HOMEBREW_NO_UPGRADE_QUIT_CASKS", "1");
         let output = neati_platform::subprocess::run_with_timeout(command, UPGRADE_TIMEOUT)
             .map_err(|_| "Homebrew did not finish. Try again later.".to_string())?;
         if output.status.success() {
@@ -115,6 +129,11 @@ fn explain(text: &str, token: &str) -> String {
             "This one needs an administrator. In Terminal, run: brew upgrade --cask {token}"
         );
     }
+    stopped(text)
+}
+
+/// Homebrew's own first error, short and without paths.
+pub(crate) fn stopped(text: &str) -> String {
     let reason = text
         .lines()
         .find_map(|line| line.trim().strip_prefix("Error: "))

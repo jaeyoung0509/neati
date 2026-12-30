@@ -1,6 +1,7 @@
 pub mod agent_activity;
 pub mod agent_leftovers;
 pub mod agent_sessions;
+pub mod agent_waits;
 pub mod ai_control_center;
 pub mod ai_providers;
 pub mod ai_snapshots;
@@ -17,14 +18,18 @@ pub mod commands;
 pub mod composition;
 pub mod dev_ports;
 pub mod developer_artifacts;
+pub mod developer_tools;
 pub mod diagnostics;
 pub mod disk_growth;
+pub mod disk_map;
 pub mod docker;
 pub mod events;
 pub mod execution_budget;
 pub mod file_share;
 pub mod git;
 pub mod hash;
+#[cfg(target_os = "macos")]
+pub mod identical_files;
 // The wire rule for a `u64` that crosses IPC is a property of the contract,
 // not of the desktop adapter, so it is defined in `neati_core` and re-exported
 // here: `#[serde(with = "crate::ipc_numeric::u64")]` keeps working in both
@@ -180,6 +185,16 @@ pub fn run() {
                 app.state::<DesktopState>()
                     .cleanup
                     .keep_growth_in(directory.join(disk_growth::RECORD_FILE_NAME));
+            }
+            // Agents that wait (#613): their hooks write to a private socket
+            // that only the app listens to.
+            if let Ok(directory) = app.path().app_config_dir() {
+                app.state::<DesktopState>().agent_waits.listen(
+                    &directory.join(agent_waits::SOCKET_FILE_NAME),
+                    Arc::new(events::agent_waits::TauriWaitAnnouncer::new(
+                        app.handle().clone(),
+                    )),
+                );
             }
             // Usage alerts (#536): read the usage neati already collected, on
             // a timer only the app runs. A check never collects usage itself.
@@ -369,7 +384,8 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::setup_agent_integration,
             commands::remove_agent_integration,
             commands::get_agent_quick_summary,
-            commands::post_agent_event,
+            commands::get_agent_waits,
+            commands::show_agent_wait,
             commands::open_project_in_terminal,
             commands::get_ai_control_center,
             commands::get_ai_runtime_health,
@@ -451,6 +467,14 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::open_logs_folder,
             commands::list_development_listeners,
             commands::release_development_listener,
+            storage_commands::find_identical_files,
+            storage_commands::cancel_identical_files,
+            storage_commands::share_identical_files,
+            storage_commands::start_disk_map,
+            storage_commands::cancel_disk_map,
+            storage_commands::get_disk_map,
+            storage_commands::open_disk_map_folder,
+            storage_commands::reveal_disk_map_item,
             storage_commands::start_large_file_scan,
             storage_commands::cancel_large_file_scan,
             storage_commands::prepare_large_file_removal,
@@ -469,6 +493,11 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             storage_commands::forget_missing_worktrees,
             storage_commands::get_installed_apps,
             commands::check_app_updates,
+            commands::check_developer_tools,
+            commands::upgrade_developer_tool,
+            commands::remove_unneeded_tools,
+            commands::get_rust_toolchains,
+            commands::remove_rust_toolchain,
             commands::upgrade_app,
             commands::open_app_update,
             commands::get_app_update_icon,
@@ -525,12 +554,13 @@ mod tests {
     #[ignore = "code generation"]
     fn export_platform_capability_golden() {
         use crate::models::{PlatformCapabilities, PlatformKind};
-        let golden = serde_json::json!({
+        let mut golden = serde_json::json!({
             "macos": PlatformCapabilities::macos(),
             "windows": PlatformCapabilities::windows(),
             "linux": PlatformCapabilities::unsupported(PlatformKind::Linux),
             "other": PlatformCapabilities::unsupported(PlatformKind::Other),
         });
+        golden.sort_all_objects();
         let rendered =
             serde_json::to_string_pretty(&golden).expect("serialize capability golden data") + "\n";
         std::fs::write(
@@ -553,11 +583,12 @@ mod tests {
     fn export_platform_context_golden() {
         use crate::models::{PlatformContext, PlatformKind};
 
-        let golden = serde_json::json!({
+        let mut golden = serde_json::json!({
             "macos": PlatformContext::for_preview(PlatformKind::Macos),
             "windows": PlatformContext::for_preview(PlatformKind::Windows),
             "linux": PlatformContext::for_preview(PlatformKind::Linux),
         });
+        golden.sort_all_objects();
         let rendered = serde_json::to_string_pretty(&golden)
             .expect("serialize platform context golden")
             + "\n";

@@ -1,11 +1,18 @@
 <script lang="ts">
   import type { AgentNotificationPreferences } from '../../models/types';
   import { settingsStore } from '../../stores/settings.svelte';
-  import Badge from '../Badge.svelte';
+  import { onMount } from 'svelte';
+  import { agentWaitsStore } from '../../stores/agentWaits.svelte';
+  import AgentConnectDialog from '../agents/AgentConnectDialog.svelte';
+  import Button from '../Button.svelte';
+  import InlineNotice from '../InlineNotice.svelte';
+  import ToolLogo from '../ToolLogo.svelte';
   import Card from '../Card.svelte';
   import Switch from '../Switch.svelte';
 
   let settings = $derived(settingsStore.settings);
+
+  onMount(() => void agentWaitsStore.loadTools());
 
   function handleNotificationToggle(key: keyof AgentNotificationPreferences) {
     const current = settings.agent_notifications ?? {
@@ -41,6 +48,8 @@
 
 </script>
 
+<AgentConnectDialog />
+
 <!-- Agent Activity Notifications -->
 <div class="space-y-3">
   <div class="flex items-center justify-between">
@@ -50,6 +59,24 @@
     
   </div>
   <Card class="px-4 py-0 divide-y divide-border">
+    {#each agentWaitsStore.connectable as tool (tool.tool_id)}
+      <div class="flex items-center gap-3 text-meta py-3.5">
+        <ToolLogo names={[tool.tool_id, tool.display_name]} size={22} />
+        <div class="min-w-0 flex-1">
+          <div class="text-body text-foreground">{tool.display_name}</div>
+          <div class="truncate text-meta text-muted-foreground">
+            {#if !tool.integration_active}Cannot tell neati that it waits{:else if tool.tool_id === 'codex'}Connected. Type /hooks in Codex once to trust it.{:else}Connected{/if}
+          </div>
+        </div>
+        {#if tool.integration_active}
+          <Button variant="ghost" size="sm" disabled={agentWaitsStore.connecting} onclick={() => void agentWaitsStore.disconnect(tool)} aria-label={`Disconnect ${tool.display_name}`}>Disconnect</Button>
+        {:else}
+          <Button variant="outline" size="sm" disabled={agentWaitsStore.connecting} onclick={() => agentWaitsStore.ask([tool])} aria-label={`Connect ${tool.display_name}`}>Connect…</Button>
+        {/if}
+      </div>
+    {/each}
+    {#if agentWaitsStore.error}<InlineNotice plain variant="warning" message={agentWaitsStore.error} />{/if}
+
     <!-- Master toggle -->
     <div class="flex items-center justify-between text-meta py-3.5">
       <div>
@@ -68,7 +95,7 @@
       <div class="flex items-center justify-between text-meta py-3.5">
         <div>
           <div class="text-body text-foreground">Finished a turn</div>
-          <div class="text-meta text-muted-foreground">The agent has answered.</div>
+          <div class="text-meta text-muted-foreground">After working for half a minute or longer.</div>
         </div>
         <Switch
           checked={settings.agent_notifications?.notify_on_turn_completed ?? true}

@@ -195,10 +195,22 @@
           "markdownDescription": "Enables the cancel_developer_artifact_scan command without any pre-configured scope."
         },
         {
+          "description": "Enables the cancel_disk_map command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-cancel-disk-map",
+          "markdownDescription": "Enables the cancel_disk_map command without any pre-configured scope."
+        },
+        {
           "description": "Enables the cancel_empty_trash command without any pre-configured scope.",
           "type": "string",
           "const": "allow-cancel-empty-trash",
           "markdownDescription": "Enables the cancel_empty_trash command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the cancel_identical_files command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-cancel-identical-files",
+          "markdownDescription": "Enables the cancel_identical_files command without any pre-configured scope."
         },
         {
           "description": "Enables the cancel_large_file_scan command without any pre-configured scope.",
@@ -235,6 +247,12 @@
           "type": "string",
           "const": "allow-check-app-updates",
           "markdownDescription": "Enables the check_app_updates command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the check_developer_tools command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-check-developer-tools",
+          "markdownDescription": "Enables the check_developer_tools command without any pre-configured scope."
         },
         {
           "description": "Enables the check_for_update command without any pre-configured scope.",
@@ -339,6 +357,12 @@
           "markdownDescription": "Enables the export_session_bundle command without any pre-configured scope."
         },
         {
+          "description": "Enables the find_identical_files command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-find-identical-files",
+          "markdownDescription": "Enables the find_identical_files command without any pre-configured scope."
+        },
+        {
           "description": "Enables the finish_task command without any pre-configured scope.",
           "type": "string",
           "const": "allow-finish-task",
@@ -367,6 +391,12 @@
           "type": "string",
           "const": "allow-get-agent-sessions",
           "markdownDescription": "Enables the get_agent_sessions command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_agent_waits command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-agent-waits",
+          "markdownDescription": "Enables the get_agent_waits command without any pre-configured scope."
         },
         {
           "description": "Enables the get_ai_control_center command without any pre-configured scope.",
@@ -465,6 +495,12 @@
           "markdownDescription": "Enables the get_disk_growth command without any pre-configured scope."
         },
         {
+          "description": "Enables the get_disk_map command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-disk-map",
+          "markdownDescription": "Enables the get_disk_map command without any pre-configured scope."
+        },
+        {
           "description": "Enables the get_disk_volumes command without any pre-configured scope.",
           "type": "string",
           "const": "allow-get-disk-volumes",
@@ -529,6 +565,12 @@
           "type": "string",
           "const": "allow-get-project-context",
           "markdownDescription": "Enables the get_project_context command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_rust_toolchains command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-rust-toolchains",
+          "markdownDescription": "Enables the get_rust_toolchains command without any pre-configured scope."
         },
         {
           "description": "Enables the get_settings command without any pre-configured scope.",
@@ -603,6 +645,12 @@
           "markdownDescription": "Enables the open_dashboard_window command without any pre-configured scope."
         },
         {
+          "description": "Enables the open_disk_map_folder command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-open-disk-map-folder",
+          "markdownDescription": "Enables the open_disk_map_folder command without any pre-configured scope."
+        },
+        {
           "description": "Enables the open_full_disk_access_settings command without any pre-configured scope.",
           "type": "string",
           "const": "allow-open-full-disk-access-settings",
@@ -661,12 +709,6 @@
           "type": "string",
           "const": "allow-pick-session-project-folder",
           "markdownDescription": "Enables the pick_session_project_folder command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the post_agent_event command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-post-agent-event",
-          "markdownDescription": "Enables the post_agent_event command without any pre-configured scope."
         },
         {
           "description": "Enables the prepare_agent_session_delete command without any pre-configured scope.",
@@ -771,10 +813,22 @@
           "markdownDescription": "Enables the remove_agent_integration command without any pre-configured scope."
         },
         {
+          "description": "Enables the remove_rust_toolchain command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-remove-rust-toolchain",
+          "markdownDescription": "Enables the remove_rust_toolchain command without any pre-configured scope."
+        },
+        {
           "description": "Enables the remove_startup_leftover command without any pre-configured scope.",
           "type": "string",
           "const": "allow-remove-startup-leftover",
           "markdownDescription": "Enables the remove_startup_leftover command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the remove_unneeded_tools command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-remove-unneeded-tools",
+          "markdownDescription": "Enables the remove_unneeded_tools command without any pre-configured scope."
         },
         {
           "description": "Enables the request_stop_agent_session command without any pre-configured scope.",
@@ -793,6 +847,12 @@
           "type": "string",
           "const": "allow-resume-scan",
           "markdownDescription": "Enables the resume_scan command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the reveal_disk_map_item command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-reveal-disk-map-item",
+          "markdownDescription": "Enables the reveal_disk_map_item command without any pre-configured scope."
         },
         {
           "description": "Enables the reveal_large_file command without any pre-configured scope.",
@@ -867,6 +927,18 @@
           "markdownDescription": "Enables the setup_agent_integration command without any pre-configured scope."
         },
         {
+          "description": "Enables the share_identical_files command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-share-identical-files",
+          "markdownDescription": "Enables the share_identical_files command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the show_agent_wait command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-show-agent-wait",
+          "markdownDescription": "Enables the show_agent_wait command without any pre-configured scope."
+        },
+        {
           "description": "Enables the show_in_file_manager command without any pre-configured scope.",
           "type": "string",
           "const": "allow-show-in-file-manager",
@@ -877,6 +949,12 @@
           "type": "string",
           "const": "allow-start-developer-artifact-scan",
           "markdownDescription": "Enables the start_developer_artifact_scan command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the start_disk_map command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-start-disk-map",
+          "markdownDescription": "Enables the start_disk_map command without any pre-configured scope."
         },
         {
           "description": "Enables the start_file_share command without any pre-configured scope.",
@@ -945,6 +1023,12 @@
           "markdownDescription": "Enables the upgrade_app command without any pre-configured scope."
         },
         {
+          "description": "Enables the upgrade_developer_tool command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-upgrade-developer-tool",
+          "markdownDescription": "Enables the upgrade_developer_tool command without any pre-configured scope."
+        },
+        {
           "description": "Denies the add_suggested_developer_workspace command without any pre-configured scope.",
           "type": "string",
           "const": "deny-add-suggested-developer-workspace",
@@ -963,10 +1047,22 @@
           "markdownDescription": "Denies the cancel_developer_artifact_scan command without any pre-configured scope."
         },
         {
+          "description": "Denies the cancel_disk_map command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-cancel-disk-map",
+          "markdownDescription": "Denies the cancel_disk_map command without any pre-configured scope."
+        },
+        {
           "description": "Denies the cancel_empty_trash command without any pre-configured scope.",
           "type": "string",
           "const": "deny-cancel-empty-trash",
           "markdownDescription": "Denies the cancel_empty_trash command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the cancel_identical_files command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-cancel-identical-files",
+          "markdownDescription": "Denies the cancel_identical_files command without any pre-configured scope."
         },
         {
           "description": "Denies the cancel_large_file_scan command without any pre-configured scope.",
@@ -1003,6 +1099,12 @@
           "type": "string",
           "const": "deny-check-app-updates",
           "markdownDescription": "Denies the check_app_updates command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the check_developer_tools command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-check-developer-tools",
+          "markdownDescription": "Denies the check_developer_tools command without any pre-configured scope."
         },
         {
           "description": "Denies the check_for_update command without any pre-configured scope.",
@@ -1107,6 +1209,12 @@
           "markdownDescription": "Denies the export_session_bundle command without any pre-configured scope."
         },
         {
+          "description": "Denies the find_identical_files command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-find-identical-files",
+          "markdownDescription": "Denies the find_identical_files command without any pre-configured scope."
+        },
+        {
           "description": "Denies the finish_task command without any pre-configured scope.",
           "type": "string",
           "const": "deny-finish-task",
@@ -1135,6 +1243,12 @@
           "type": "string",
           "const": "deny-get-agent-sessions",
           "markdownDescription": "Denies the get_agent_sessions command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_agent_waits command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-agent-waits",
+          "markdownDescription": "Denies the get_agent_waits command without any pre-configured scope."
         },
         {
           "description": "Denies the get_ai_control_center command without any pre-configured scope.",
@@ -1233,6 +1347,12 @@
           "markdownDescription": "Denies the get_disk_growth command without any pre-configured scope."
         },
         {
+          "description": "Denies the get_disk_map command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-disk-map",
+          "markdownDescription": "Denies the get_disk_map command without any pre-configured scope."
+        },
+        {
           "description": "Denies the get_disk_volumes command without any pre-configured scope.",
           "type": "string",
           "const": "deny-get-disk-volumes",
@@ -1297,6 +1417,12 @@
           "type": "string",
           "const": "deny-get-project-context",
           "markdownDescription": "Denies the get_project_context command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_rust_toolchains command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-rust-toolchains",
+          "markdownDescription": "Denies the get_rust_toolchains command without any pre-configured scope."
         },
         {
           "description": "Denies the get_settings command without any pre-configured scope.",
@@ -1371,6 +1497,12 @@
           "markdownDescription": "Denies the open_dashboard_window command without any pre-configured scope."
         },
         {
+          "description": "Denies the open_disk_map_folder command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-open-disk-map-folder",
+          "markdownDescription": "Denies the open_disk_map_folder command without any pre-configured scope."
+        },
+        {
           "description": "Denies the open_full_disk_access_settings command without any pre-configured scope.",
           "type": "string",
           "const": "deny-open-full-disk-access-settings",
@@ -1429,12 +1561,6 @@
           "type": "string",
           "const": "deny-pick-session-project-folder",
           "markdownDescription": "Denies the pick_session_project_folder command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the post_agent_event command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-post-agent-event",
-          "markdownDescription": "Denies the post_agent_event command without any pre-configured scope."
         },
         {
           "description": "Denies the prepare_agent_session_delete command without any pre-configured scope.",
@@ -1539,10 +1665,22 @@
           "markdownDescription": "Denies the remove_agent_integration command without any pre-configured scope."
         },
         {
+          "description": "Denies the remove_rust_toolchain command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-remove-rust-toolchain",
+          "markdownDescription": "Denies the remove_rust_toolchain command without any pre-configured scope."
+        },
+        {
           "description": "Denies the remove_startup_leftover command without any pre-configured scope.",
           "type": "string",
           "const": "deny-remove-startup-leftover",
           "markdownDescription": "Denies the remove_startup_leftover command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the remove_unneeded_tools command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-remove-unneeded-tools",
+          "markdownDescription": "Denies the remove_unneeded_tools command without any pre-configured scope."
         },
         {
           "description": "Denies the request_stop_agent_session command without any pre-configured scope.",
@@ -1561,6 +1699,12 @@
           "type": "string",
           "const": "deny-resume-scan",
           "markdownDescription": "Denies the resume_scan command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the reveal_disk_map_item command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-reveal-disk-map-item",
+          "markdownDescription": "Denies the reveal_disk_map_item command without any pre-configured scope."
         },
         {
           "description": "Denies the reveal_large_file command without any pre-configured scope.",
@@ -1635,6 +1779,18 @@
           "markdownDescription": "Denies the setup_agent_integration command without any pre-configured scope."
         },
         {
+          "description": "Denies the share_identical_files command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-share-identical-files",
+          "markdownDescription": "Denies the share_identical_files command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the show_agent_wait command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-show-agent-wait",
+          "markdownDescription": "Denies the show_agent_wait command without any pre-configured scope."
+        },
+        {
           "description": "Denies the show_in_file_manager command without any pre-configured scope.",
           "type": "string",
           "const": "deny-show-in-file-manager",
@@ -1645,6 +1801,12 @@
           "type": "string",
           "const": "deny-start-developer-artifact-scan",
           "markdownDescription": "Denies the start_developer_artifact_scan command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the start_disk_map command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-start-disk-map",
+          "markdownDescription": "Denies the start_disk_map command without any pre-configured scope."
         },
         {
           "description": "Denies the start_file_share command without any pre-configured scope.",
@@ -1711,6 +1873,12 @@
           "type": "string",
           "const": "deny-upgrade-app",
           "markdownDescription": "Denies the upgrade_app command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the upgrade_developer_tool command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-upgrade-developer-tool",
+          "markdownDescription": "Denies the upgrade_developer_tool command without any pre-configured scope."
         },
         {
           "description": "Default core plugins set.\n#### This default permission set includes:\n\n- `core:path:default`\n- `core:event:default`\n- `core:window:default`\n- `core:webview:default`\n- `core:app:default`\n- `core:image:default`\n- `core:resources:default`\n- `core:menu:default`\n- `core:tray:default`",

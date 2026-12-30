@@ -38,11 +38,19 @@ pub struct DesktopState {
     /// Finished Git worktrees (#505).
     pub worktrees: Arc<crate::services::WorktreeService>,
     pub ai: Arc<AiService>,
+    /// Agents that wait for the person, and connecting them (#613).
+    pub agent_waits: Arc<crate::services::agent_waits::AgentWaits>,
     pub system: Arc<SystemService>,
     /// The checked self-update an install request may act on.
     pub updates: Arc<UpdateService>,
     /// Newer versions of the other apps on this Mac (#610).
     pub app_updates: Arc<crate::services::app_updates::AppUpdates>,
+    /// Identical files that share one copy (#616).
+    pub identical_files: Arc<crate::services::identical_files::IdenticalFiles>,
+    /// What fills the disk (#615).
+    pub disk_map: Arc<crate::services::disk_map::DiskMapService>,
+    /// Command-line tools and Rust toolchains (#614).
+    pub developer_tools: Arc<crate::services::developer_tools::DeveloperTools>,
     /// What opens at login, and turning it off (#611).
     pub startup_items: Arc<crate::services::startup_items::StartupItems>,
     /// Launch-at-login registration for the running copy.
@@ -69,9 +77,13 @@ impl DesktopState {
         storage: Arc<StorageService>,
         worktrees: Arc<crate::services::WorktreeService>,
         ai: Arc<AiService>,
+        agent_waits: Arc<crate::services::agent_waits::AgentWaits>,
         system: Arc<SystemService>,
         updates: Arc<UpdateService>,
         app_updates: Arc<crate::services::app_updates::AppUpdates>,
+        identical_files: Arc<crate::services::identical_files::IdenticalFiles>,
+        disk_map: Arc<crate::services::disk_map::DiskMapService>,
+        developer_tools: Arc<crate::services::developer_tools::DeveloperTools>,
         startup_items: Arc<crate::services::startup_items::StartupItems>,
         login_item: Arc<LoginItemService>,
     ) -> Self {
@@ -84,9 +96,13 @@ impl DesktopState {
             storage,
             worktrees,
             ai,
+            agent_waits,
             system,
             updates,
             app_updates,
+            identical_files,
+            disk_map,
+            developer_tools,
             startup_items,
             login_item,
             pending_navigation: Mutex::new(None),

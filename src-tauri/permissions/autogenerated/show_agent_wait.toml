@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-show-agent-wait"
+description = "Enables the show_agent_wait command without any pre-configured scope."
+commands.allow = ["show_agent_wait"]
+
+[[permission]]
+identifier = "deny-show-agent-wait"
+description = "Denies the show_agent_wait command without any pre-configured scope."
+commands.deny = ["show_agent_wait"]

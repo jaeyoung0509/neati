@@ -95,7 +95,15 @@ import type {
   AgentIntegrationInfo,
   AgentIntegrationResult,
   AgentQuickSummary,
-  IngestedAgentEvent,
+  AgentWait,
+  IdenticalReport,
+  IdenticalSearchProgress,
+  SharedOutcome,
+  DiskMapFolder,
+  DiskMapProgress,
+  RustToolchain,
+  ToolReport,
+  UnneededTools,
 } from '../models/types';
 
 export { isTauri, refusalForPreview };
@@ -152,8 +160,18 @@ export function tauriGetAgentQuickSummary(): Promise<AgentQuickSummary | null> {
   return api.getAgentQuickSummary();
 }
 
-export function tauriPostAgentEvent(event: IngestedAgentEvent): Promise<void> {
-  return api.postAgentEvent(event);
+export function tauriGetAgentWaits(): Promise<AgentWait[]> {
+  return api.getAgentWaits();
+}
+
+export function tauriShowAgentWait(waitId: string): Promise<void> {
+  return api.showAgentWait(waitId);
+}
+
+export async function observeAgentWaits(onChange: () => void): Promise<() => void> {
+  if (!isTauri()) return () => {};
+  const { listen } = await import('@tauri-apps/api/event');
+  return listen('agent-waits-changed', onChange);
 }
 
 export function tauriOpenProjectInTerminal(projectId: string): Promise<void> {
@@ -513,6 +531,58 @@ export function tauriCancelSessionOperation(): Promise<void> {
 }
 
 /** Looks for newer versions of other apps once (#610). */
+export function tauriCheckDeveloperTools(): Promise<ToolReport> {
+  return api.checkDeveloperTools();
+}
+
+export function tauriUpgradeDeveloperTool(toolId: string): Promise<string> {
+  return api.upgradeDeveloperTool(toolId);
+}
+
+export function tauriRemoveUnneededTools(listId: string): Promise<UnneededTools | null> {
+  return api.removeUnneededTools(listId);
+}
+
+export function tauriGetRustToolchains(): Promise<RustToolchain[]> {
+  return api.getRustToolchains();
+}
+
+export function tauriRemoveRustToolchain(toolchainId: string): Promise<void> {
+  return api.removeRustToolchain(toolchainId);
+}
+
+export function tauriFindIdenticalFiles(onProgress: (progress: IdenticalSearchProgress) => void): Promise<IdenticalReport> {
+  return api.findIdenticalFiles(onProgress);
+}
+
+export function tauriCancelIdenticalFiles(): Promise<void> {
+  return api.cancelIdenticalFiles();
+}
+
+export function tauriShareIdenticalFiles(groupId: string): Promise<SharedOutcome> {
+  return api.shareIdenticalFiles(groupId);
+}
+
+export function tauriStartDiskMap(onProgress: (progress: DiskMapProgress) => void): Promise<DiskMapFolder> {
+  return api.startDiskMap(onProgress);
+}
+
+export function tauriCancelDiskMap(): Promise<void> {
+  return api.cancelDiskMap();
+}
+
+export function tauriGetDiskMap(): Promise<DiskMapFolder | null> {
+  return api.getDiskMap();
+}
+
+export function tauriOpenDiskMapFolder(folderId: string): Promise<DiskMapFolder> {
+  return api.openDiskMapFolder(folderId);
+}
+
+export function tauriRevealDiskMapItem(itemId: string): Promise<void> {
+  return api.revealDiskMapItem(itemId);
+}
+
 export function tauriCheckAppUpdates(): Promise<AppUpdateReport> {
   return api.checkAppUpdates();
 }

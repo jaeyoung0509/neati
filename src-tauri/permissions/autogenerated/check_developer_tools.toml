@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-check-developer-tools"
+description = "Enables the check_developer_tools command without any pre-configured scope."
+commands.allow = ["check_developer_tools"]
+
+[[permission]]
+identifier = "deny-check-developer-tools"
+description = "Denies the check_developer_tools command without any pre-configured scope."
+commands.deny = ["check_developer_tools"]

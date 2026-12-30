@@ -66,6 +66,20 @@ pub struct LoginItem {
     executable: PathBuf,
 }
 
+/// Whether this program is the main executable of an app bundle that stays
+/// where it is: not a build-tree binary and not a translocated copy. Only such
+/// a path may be written anywhere that outlives this run.
+pub fn is_installed_app(executable: &Path) -> bool {
+    let path = executable.to_string_lossy();
+    executable.is_absolute()
+        && !path.contains("/AppTranslocation/")
+        && path.contains(".app/Contents/MacOS/")
+        && executable
+            .ancestors()
+            .nth(3)
+            .is_some_and(|bundle| bundle.extension().is_some_and(|ext| ext == "app"))
+}
+
 impl LoginItem {
     /// `agents_dir` is `~/Library/LaunchAgents`; `executable` is the running
     /// binary inside the application bundle.
@@ -96,14 +110,7 @@ impl LoginItem {
                     .to_string(),
             );
         }
-        let in_bundle = self
-            .executable
-            .parent()
-            .and_then(Path::parent)
-            .and_then(Path::parent)
-            .is_some_and(|bundle| bundle.extension().is_some_and(|ext| ext == "app"))
-            && path.contains(".app/Contents/MacOS/");
-        if !in_bundle {
+        if !is_installed_app(&self.executable) {
             return Some(
                 "Start at login is available only in the installed neati app.".to_string(),
             );

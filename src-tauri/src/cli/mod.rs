@@ -10,6 +10,7 @@
 //! Layout: `args` (grammar) → `context` (CLI composition root) → one module
 //! per command family (presentation and approval) → ports.
 
+mod agent_event;
 mod ai;
 pub mod args;
 mod clean;
@@ -95,6 +96,10 @@ EXIT CODES:
 
 /// Runs a CLI command when `args` name one. `None` means start the app.
 pub fn run(args: &[String]) -> Option<i32> {
+    // An agent's hook, not a person: no word of it is in the usage text.
+    if args.first().map(String::as_str) == Some(crate::agent_activity::hooks::EVENT_COMMAND) {
+        return Some(agent_event::run(&args[1..]));
+    }
     let invocation = match args::parse(args) {
         Parsed::NotCli => return None,
         Parsed::Usage(message) => {

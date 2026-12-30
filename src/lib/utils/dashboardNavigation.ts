@@ -60,9 +60,12 @@ export const SECTIONS: readonly SectionDef[] = [
     routes: [
       { route: 'applications', label: 'Apps' },
       { route: 'app-updates', label: 'Updates', under: 'applications', note: 'Which apps have a newer version' },
+      { route: 'developer-tools', label: 'Developer tools', under: 'applications', note: 'Command-line tools and Rust versions' },
       { route: 'startup-items', label: 'Opens at login', under: 'applications', note: 'What starts by itself, and turning it off' },
       { route: 'developer-artifacts', label: 'Projects' },
       { route: 'large-files', label: 'Large files' },
+      { route: 'disk-map', label: 'Disk map', under: 'large-files', note: 'What fills this Mac, folder by folder' },
+      { route: 'identical-files', label: 'Identical files', under: 'large-files', note: 'Copies that can share one place on the disk' },
     ],
   },
   {
@@ -191,8 +194,11 @@ export type DashboardView =
   | 'temporary'
   | 'developer-artifacts'
   | 'large-files'
+  | 'disk-map'
+  | 'identical-files'
   | 'applications'
   | 'app-updates'
+  | 'developer-tools'
   | 'startup-items'
   | 'share'
   | 'worktrees'

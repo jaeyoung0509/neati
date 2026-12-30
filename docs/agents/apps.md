@@ -1,6 +1,7 @@
-# Apps on this Mac: updates and what opens at login
+# Apps on this Mac: updates, developer tools and what opens at login
 
-Part of the [engineering guide](../../AGENTS.md). Read before changing `app_updates`, `startup_items`, their services or their pages. Uninstalling is in [cleanup safety](cleanup-safety.md).
+Part of the [engineering guide](../../AGENTS.md). Read before changing `app_updates`,
+`developer_tools`, `startup_items`, their services or their pages. Uninstalling is in [cleanup safety](cleanup-safety.md).
 
 ## Updates of other apps (#610)
 
@@ -30,6 +31,29 @@ Owner direction, December 29, 2026: people should see every app that has an upda
   its website or the App Store, or copies a command. neati never downloads or
   replaces an app itself.
 - App Store, macOS and neati's own updates are not looked up.
+
+## Developer tools (#614)
+
+Owner direction, December 30, 2026.
+
+- Homebrew is asked only when the person presses the button. When its list
+  cannot be refreshed, the page says the answer is from the older list.
+- Tools the person installed (`installed_on_request`) come first; what they
+  brought along is folded. Pinned tools are counted and never changed.
+- An update is `brew upgrade --formula <name>`, one tool at a time, after a
+  question that names every tool and both versions. The answer is the version
+  `opt/<name>` points at afterwards, not Homebrew's exit code. The environment
+  keeps Homebrew from a full cleanup or an autoremove on the side.
+- Parts nothing needs come from `brew autoremove --dry-run`. A line neati does
+  not understand is an error, never an empty list. `brew autoremove` runs only
+  while that list is exactly the one that was confirmed.
+- rustup runs from `/`, so no project can make it download a toolchain. The
+  default, one a folder is set to, one a project's `rust-toolchain` file names
+  and a linked one are never removable, and this is judged again right before
+  `rustup toolchain uninstall`. Say that no saved project asks for a toolchain;
+  never say it is unused.
+- neati never deletes a file of Homebrew's or rustup's itself. Tests use fakes;
+  none may run a real `brew upgrade`, `brew autoremove` or `rustup` change.
 
 ## What opens at login (#611)
 

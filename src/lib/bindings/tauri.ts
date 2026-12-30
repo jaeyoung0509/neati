@@ -17,7 +17,8 @@ export const commands = {
 	attention_count: number,
 	sessions: AgentQuickSessionRow_Serialize[],
 } | null, string>(__TAURI_INVOKE("get_agent_quick_summary")),
-	postAgentEvent: (event: IngestedAgentEvent_Deserialize) => typedError<null, string>(__TAURI_INVOKE("post_agent_event", { event })),
+	getAgentWaits: () => typedError<AgentWait_Serialize[], string>(__TAURI_INVOKE("get_agent_waits")),
+	showAgentWait: (waitId: string) => typedError<null, string>(__TAURI_INVOKE("show_agent_wait", { waitId })),
 	openProjectInTerminal: (projectId: string) => typedError<null, string>(__TAURI_INVOKE("open_project_in_terminal", { projectId })),
 	getAiControlCenter: (force: boolean | null) => typedError<AiControlCenterSnapshot_Serialize, string>(__TAURI_INVOKE("get_ai_control_center", { force })),
 	getAiRuntimeHealth: () => __TAURI_INVOKE<BackgroundLoopHealth_Serialize>("get_ai_runtime_health"),
@@ -262,6 +263,36 @@ export const commands = {
 	openLogsFolder: () => typedError<null, string>(__TAURI_INVOKE("open_logs_folder")),
 	listDevelopmentListeners: () => typedError<DevelopmentListener_Serialize[], string>(__TAURI_INVOKE("list_development_listeners")),
 	releaseDevelopmentListener: (id: string, mode: ReleaseMode) => typedError<ReleaseDevelopmentListenerResult_Serialize, string>(__TAURI_INVOKE("release_development_listener", { id, mode })),
+	/**  Looks for files with the same content that each take their own space (#616). */
+	findIdenticalFiles: (onEvent: Channel<IdenticalSearchProgress_Deserialize>) => typedError<IdenticalReport_Serialize, string>(__TAURI_INVOKE("find_identical_files", { onEvent })),
+	cancelIdenticalFiles: () => __TAURI_INVOKE<void>("cancel_identical_files"),
+	/**  Lets the files of one group share a single copy. None is deleted or moved. */
+	shareIdenticalFiles: (groupId: string) => typedError<SharedOutcome_Serialize, string>(__TAURI_INVOKE("share_identical_files", { groupId })),
+	/**  Measures what fills the disk and answers with the first level (#615). */
+	startDiskMap: (onEvent: Channel<DiskMapProgress_Deserialize>) => typedError<DiskMapFolder_Serialize, string>(__TAURI_INVOKE("start_disk_map", { onEvent })),
+	cancelDiskMap: () => __TAURI_INVOKE<void>("cancel_disk_map"),
+	/**  The last map's first level, if there is one. */
+	getDiskMap: () => __TAURI_INVOKE<{
+	/**  From the Mac down to this folder; the last one is this folder. */
+	trail: DiskMapStep[],
+	bytes: number,
+	known: KnownPlace | null,
+	items: DiskMapItem_Serialize[],
+	/**  Smaller things inside that are not listed. */
+	rest_bytes: number,
+	/**  Folders below that could not be read, so their size is not here. */
+	unread: number,
+	/**
+	 *  In use on the disk and not found by this map: macOS itself, and what
+	 *  neati may not read. Only for the whole Mac.
+	 */
+	elsewhere_bytes: number | null,
+	/**  Unix seconds. */
+	measured_at: number,
+} | null>("get_disk_map"),
+	openDiskMapFolder: (folderId: string) => typedError<DiskMapFolder_Serialize, string>(__TAURI_INVOKE("open_disk_map_folder", { folderId })),
+	/**  Shows something of the map in Finder. */
+	revealDiskMapItem: (itemId: string) => typedError<null, string>(__TAURI_INVOKE("reveal_disk_map_item", { itemId })),
 	startLargeFileScan: (request: LargeFileScanRequest_Deserialize, onEvent: Channel<LargeFileScanEvent_Deserialize>) => typedError<LargeFileScanResult_Serialize, string>(__TAURI_INVOKE("start_large_file_scan", { request, onEvent })),
 	cancelLargeFileScan: (scanId: string) => typedError<null, string>(__TAURI_INVOKE("cancel_large_file_scan", { scanId })),
 	prepareLargeFileRemoval: (scanId: string, selectedItemIds: string[]) => typedError<RemovalPlanPreview_Serialize, string>(__TAURI_INVOKE("prepare_large_file_removal", { scanId, selectedItemIds })),
@@ -302,6 +333,23 @@ export const commands = {
 	getInstalledApps: () => typedError<InstalledAppInventory_Serialize, string>(__TAURI_INVOKE("get_installed_apps")),
 	/**  Looks for newer versions once. Only a button press asks for this. */
 	checkAppUpdates: () => typedError<AppUpdateReport, string>(__TAURI_INVOKE("check_app_updates")),
+	/**  Asks Homebrew for newer versions once. Only a button press asks for this. */
+	checkDeveloperTools: () => typedError<ToolReport_Serialize, string>(__TAURI_INVOKE("check_developer_tools")),
+	/**  Updates one command-line tool and answers with its version then. */
+	upgradeDeveloperTool: (toolId: string) => typedError<string, string>(__TAURI_INVOKE("upgrade_developer_tool", { toolId })),
+	/**
+	 *  Removes exactly the unneeded tools the window showed, and answers with what
+	 *  is unneeded then.
+	 */
+	removeUnneededTools: (listId: string) => typedError<{
+	/**  Names exactly this list to the backend, once. */
+	id: string,
+	tools: UnneededTool_Serialize[],
+} | null, string>(__TAURI_INVOKE("remove_unneeded_tools", { listId })),
+	/**  The Rust toolchains on this Mac. Nothing leaves it. */
+	getRustToolchains: () => typedError<RustToolchain_Serialize[], string>(__TAURI_INVOKE("get_rust_toolchains")),
+	/**  Lets rustup remove one toolchain nothing asks for. */
+	removeRustToolchain: (toolchainId: string) => typedError<null, string>(__TAURI_INVOKE("remove_rust_toolchain", { toolchainId })),
 	/**  Lets Homebrew replace one app with the version the window showed. */
 	upgradeApp: (updateId: string, version: string) => typedError<AppUpdate, string>(__TAURI_INVOKE("upgrade_app", { updateId, version })),
 	/**  Opens the app, its website or the App Store, whichever has the update. */
@@ -496,8 +544,6 @@ export type AgentLeftover_Serialize = {
 	process_count: number,
 	hold: LeftoverHold | null,
 };
-
-export type AgentLifecycleEvent = "session_start" | "working" | "waiting_for_user" | "idle" | "turn_complete" | "session_end";
 
 export type AgentNotificationPreferences = {
 	enabled?: boolean,
@@ -767,6 +813,30 @@ export type AgentSkillTarget =
 "claude" |
 /**  `~/.codex/skills` */
 "codex";
+
+export type AgentWait = AgentWait_Serialize | AgentWait_Deserialize;
+
+export type AgentWait_Deserialize = {
+	/**  Names this wait to the backend while it lasts. */
+	id: string,
+	tool_id: string,
+	tool_name: string,
+	/**  The project folder's name, and the worktree's when it is one. */
+	project: string,
+	kind: WaitKind,
+	since: number,
+};
+
+export type AgentWait_Serialize = {
+	/**  Names this wait to the backend while it lasts. */
+	id: string,
+	tool_id: string,
+	tool_name: string,
+	/**  The project folder's name, and the worktree's when it is one. */
+	project: string,
+	kind: WaitKind,
+	since: number,
+};
 
 /**
  *  Usage of one extra account: a profile folder the person confirmed for a
@@ -2550,6 +2620,10 @@ export type DiagnosticsSnapshot = {
 	settings_corrupt_recovered: boolean,
 };
 
+export type DiskEntryKind = "folder" |
+/**  A folder Finder shows as one thing, such as an app. */
+"package" | "file";
+
 export type DiskGrowth = DiskGrowth_Serialize | DiskGrowth_Deserialize;
 
 export type DiskGrowth_Deserialize = {
@@ -2570,6 +2644,85 @@ export type DiskGrowth_Serialize = {
 	free_after: number,
 	/**  The locations that grew by a notable amount, largest first. */
 	grown: LocationGrowth_Serialize[],
+};
+
+export type DiskMapFolder = DiskMapFolder_Serialize | DiskMapFolder_Deserialize;
+
+export type DiskMapFolder_Deserialize = {
+	/**  From the Mac down to this folder; the last one is this folder. */
+	trail: DiskMapStep[],
+	bytes: number,
+	known: KnownPlace | null,
+	items: DiskMapItem_Deserialize[],
+	/**  Smaller things inside that are not listed. */
+	rest_bytes: number,
+	/**  Folders below that could not be read, so their size is not here. */
+	unread: number,
+	/**
+	 *  In use on the disk and not found by this map: macOS itself, and what
+	 *  neati may not read. Only for the whole Mac.
+	 */
+	elsewhere_bytes: number | null,
+	/**  Unix seconds. */
+	measured_at: number,
+};
+
+export type DiskMapFolder_Serialize = {
+	/**  From the Mac down to this folder; the last one is this folder. */
+	trail: DiskMapStep[],
+	bytes: number,
+	known: KnownPlace | null,
+	items: DiskMapItem_Serialize[],
+	/**  Smaller things inside that are not listed. */
+	rest_bytes: number,
+	/**  Folders below that could not be read, so their size is not here. */
+	unread: number,
+	/**
+	 *  In use on the disk and not found by this map: macOS itself, and what
+	 *  neati may not read. Only for the whole Mac.
+	 */
+	elsewhere_bytes: number | null,
+	/**  Unix seconds. */
+	measured_at: number,
+};
+
+export type DiskMapItem = DiskMapItem_Serialize | DiskMapItem_Deserialize;
+
+export type DiskMapItem_Deserialize = {
+	/**  Names it to the backend while this map is the current one. */
+	id: string,
+	name: string,
+	kind: DiskEntryKind,
+	bytes: number,
+	known: KnownPlace | null,
+	opens: boolean,
+};
+
+export type DiskMapItem_Serialize = {
+	/**  Names it to the backend while this map is the current one. */
+	id: string,
+	name: string,
+	kind: DiskEntryKind,
+	bytes: number,
+	known: KnownPlace | null,
+	opens: boolean,
+};
+
+export type DiskMapProgress = DiskMapProgress_Serialize | DiskMapProgress_Deserialize;
+
+export type DiskMapProgress_Deserialize = {
+	files: number,
+	bytes: number,
+};
+
+export type DiskMapProgress_Serialize = {
+	files: number,
+	bytes: number,
+};
+
+export type DiskMapStep = {
+	id: string,
+	name: string,
 };
 
 export type DiskVolume = DiskVolume_Serialize | DiskVolume_Deserialize;
@@ -2910,32 +3063,64 @@ export type GitChangeSummary_Serialize = {
 	status_message: string,
 };
 
+export type IdenticalCopy = {
+	name: string,
+	/**  The folder it is in, to be read by a person. */
+	folder: string,
+};
+
+export type IdenticalGroup = IdenticalGroup_Serialize | IdenticalGroup_Deserialize;
+
+export type IdenticalGroup_Deserialize = {
+	/**  Names it to the backend until the next search. */
+	id: string,
+	/**  The size of one of them. */
+	bytes: number,
+	/**  What sharing one copy gives back. */
+	saves: number,
+	copies: IdenticalCopy[],
+};
+
+export type IdenticalGroup_Serialize = {
+	/**  Names it to the backend until the next search. */
+	id: string,
+	/**  The size of one of them. */
+	bytes: number,
+	/**  What sharing one copy gives back. */
+	saves: number,
+	copies: IdenticalCopy[],
+};
+
+export type IdenticalReport = IdenticalReport_Serialize | IdenticalReport_Deserialize;
+
+export type IdenticalReport_Deserialize = {
+	groups: IdenticalGroup_Deserialize[],
+	files: number,
+};
+
+export type IdenticalReport_Serialize = {
+	groups: IdenticalGroup_Serialize[],
+	files: number,
+};
+
+export type IdenticalSearchProgress = IdenticalSearchProgress_Serialize | IdenticalSearchProgress_Deserialize;
+
+export type IdenticalSearchProgress_Deserialize = {
+	files: number,
+	/**  Content read to compare it. */
+	bytes: number,
+};
+
+export type IdenticalSearchProgress_Serialize = {
+	files: number,
+	/**  Content read to compare it. */
+	bytes: number,
+};
+
 /**  A rule that includes a kind once its project has been inactive long enough. */
 export type IdleRule = {
 	enabled?: boolean,
 	idle_days?: number,
-};
-
-export type IngestedAgentEvent = IngestedAgentEvent_Serialize | IngestedAgentEvent_Deserialize;
-
-export type IngestedAgentEvent_Deserialize = {
-	tool_id: string,
-	vendor_session_id: string,
-	cwd: string | null,
-	lifecycle: AgentLifecycleEvent,
-	timestamp: number,
-	turn_id: string | null,
-	attention_reason: AttentionReason | null,
-};
-
-export type IngestedAgentEvent_Serialize = {
-	tool_id: string,
-	vendor_session_id: string,
-	cwd: string | null,
-	lifecycle: AgentLifecycleEvent,
-	timestamp: number,
-	turn_id: string | null,
-	attention_reason: AttentionReason | null,
 };
 
 export type InstalledApp = InstalledApp_Serialize | InstalledApp_Deserialize;
@@ -3022,12 +3207,19 @@ export type IpcOptionalU64_Deserialize = number | null;
  */
 export type IpcOptionalU64_Serialize = number | null;
 
+export type KeptCopy = {
+	copy: IdenticalCopy,
+	reason: KeptReason,
+};
+
 /**  How a kept copy compares with the session's file now (#588). */
 export type KeptCopyState =
 /**  The file has not changed since it was copied. */
 "current" |
 /**  The session went on after the newest copy. */
 "older";
+
+export type KeptReason = "changed" | "open" | "different" | "special" | "refused";
 
 /**  A copy of one session in neati's own folder (#588). */
 export type KeptSession = KeptSession_Serialize | KeptSession_Deserialize;
@@ -3059,6 +3251,9 @@ export type KeptSession_Serialize = {
 	/**  The tool still has the session itself. */
 	original_present: boolean,
 };
+
+/**  A place whose contents can be said in plain words. */
+export type KnownPlace = "caches" | "tool_caches" | "trash" | "docker" | "models" | "apps" | "app_data" | "homebrew" | "rust_toolchains" | "xcode" | "agent_sessions" | "project_packages" | "device_backups" | "messages" | "mail" | "swap_files";
 
 export type LargeFileFilter = "all" | "installers";
 
@@ -3304,6 +3499,8 @@ export type NeatiSettings_Deserialize = {
 	 *  so an upgraded install sees the guide once.
 	 */
 	onboarding_completed?: boolean,
+	/**  The person said no to hearing from their agents on Home (#613). */
+	agent_offer_closed?: boolean,
 	/**
 	 *  Read the signed release manifest once when neati opens. Off by default:
 	 *  neati makes no network request for updates unless the person opts in.
@@ -3359,6 +3556,8 @@ export type NeatiSettings_Serialize = {
 	 *  so an upgraded install sees the guide once.
 	 */
 	onboarding_completed: boolean,
+	/**  The person said no to hearing from their agents on Home (#613). */
+	agent_offer_closed: boolean,
 	/**
 	 *  Read the signed release manifest once when neati opens. Off by default:
 	 *  neati makes no network request for updates unless the person opts in.
@@ -4182,6 +4381,22 @@ export type RiskSummary_Serialize = {
 };
 
 export type RiskTier = "safe" | "rebuild" | "manual";
+
+export type RustToolchain = RustToolchain_Serialize | RustToolchain_Deserialize;
+
+export type RustToolchain_Deserialize = {
+	id: string,
+	name: string,
+	bytes: number,
+	used_by: ToolchainUse,
+};
+
+export type RustToolchain_Serialize = {
+	id: string,
+	name: string,
+	bytes: number,
+	used_by: ToolchainUse,
+};
 
 export type SafetyFinding = SafetyFinding_Serialize | SafetyFinding_Deserialize;
 
@@ -5130,6 +5345,24 @@ export type SharedFileProgress_Serialize = {
 	changed: boolean,
 };
 
+export type SharedOutcome = SharedOutcome_Serialize | SharedOutcome_Deserialize;
+
+export type SharedOutcome_Deserialize = {
+	/**  Files that now share one copy with another. */
+	shared: number,
+	saved: number,
+	/**  Files that stayed as they were. */
+	kept: KeptCopy[],
+};
+
+export type SharedOutcome_Serialize = {
+	/**  Files that now share one copy with another. */
+	shared: number,
+	saved: number,
+	/**  Files that stayed as they were. */
+	kept: KeptCopy[],
+};
+
 export type SnapshotQuality = "fresh" | "stale" | "partial" | "unavailable";
 
 /**
@@ -5537,6 +5770,81 @@ export type TemporaryUsageObservation_Serialize = {
 
 export type TemporaryUsageState = "in_use" | "no_use_detected" | "unable_to_determine";
 
+export type ToolReport = ToolReport_Serialize | ToolReport_Deserialize;
+
+export type ToolReport_Deserialize = {
+	/**  False when Homebrew is not on this Mac; the rest is empty then. */
+	homebrew: boolean,
+	/**  Homebrew's list of versions was brought up to date for this answer. */
+	refreshed: boolean,
+	updates: ToolUpdate[],
+	/**  Outdated tools the person pinned to their version. */
+	pinned: number,
+	unneeded: UnneededTools_Deserialize | null,
+};
+
+export type ToolReport_Serialize = {
+	/**  False when Homebrew is not on this Mac; the rest is empty then. */
+	homebrew: boolean,
+	/**  Homebrew's list of versions was brought up to date for this answer. */
+	refreshed: boolean,
+	updates: ToolUpdate[],
+	/**  Outdated tools the person pinned to their version. */
+	pinned: number,
+	unneeded: UnneededTools_Serialize | null,
+};
+
+/**  A Homebrew tool with a newer version. */
+export type ToolUpdate = {
+	/**  Names this tool to the backend until the next check. */
+	id: string,
+	name: string,
+	installed: string,
+	newer: string,
+	/**  The person installed it; otherwise another tool brought it along. */
+	asked_for: boolean,
+};
+
+/**  Why a toolchain stays, or that it may go. */
+export type ToolchainUse =
+/**  What `cargo` and `rustc` use when nothing else is asked for. */
+{ kind: "default" } |
+/**  A folder is set to it, or a project's own file names it. */
+{ kind: "project"; name: string } |
+/**  Another program's Rust, linked here. rustup does not own it. */
+{ kind: "linked" } |
+/**  Nothing neati could see asks for it. */
+{ kind: "free" };
+
+export type UnneededTool = UnneededTool_Serialize | UnneededTool_Deserialize;
+
+export type UnneededTool_Deserialize = {
+	name: string,
+	bytes: number,
+};
+
+export type UnneededTool_Serialize = {
+	name: string,
+	bytes: number,
+};
+
+/**  Tools other tools brought along and nothing needs any more. */
+export type UnneededTools = UnneededTools_Serialize | UnneededTools_Deserialize;
+
+/**  Tools other tools brought along and nothing needs any more. */
+export type UnneededTools_Deserialize = {
+	/**  Names exactly this list to the backend, once. */
+	id: string,
+	tools: UnneededTool_Deserialize[],
+};
+
+/**  Tools other tools brought along and nothing needs any more. */
+export type UnneededTools_Serialize = {
+	/**  Names exactly this list to the backend, once. */
+	id: string,
+	tools: UnneededTool_Serialize[],
+};
+
 /**
  *  The outcome of one user-initiated (or opted-in launch) update check.
  *
@@ -5627,6 +5935,14 @@ export type UsageWindow_Serialize = {
 	used_percent: number | null,
 	resets_at: number | null,
 };
+
+export type WaitKind =
+/**  It may not go on without a permission. */
+"approval" |
+/**  It asked a question. */
+"input" |
+/**  It finished and answered. */
+"answered";
 
 /**  The coding agent whose worktree folder this is, when the path says so. */
 export type WorktreeAgent = "codex" | "claude_code";

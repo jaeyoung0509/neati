@@ -10,7 +10,15 @@ import type {
   AgentIntegrationInfo,
   AgentIntegrationResult,
   AgentQuickSummary,
-  IngestedAgentEvent,
+  AgentWait,
+  IdenticalReport,
+  IdenticalSearchProgress,
+  SharedOutcome,
+  DiskMapFolder,
+  DiskMapProgress,
+  RustToolchain,
+  ToolReport,
+  UnneededTools,
   AwakeBehavior,
   AwakeState,
   BatteryMetrics,
@@ -166,8 +174,12 @@ export const nativeApi = {
     return await unwrap(commands.getAgentQuickSummary());
   },
 
-  async postAgentEvent(event: IngestedAgentEvent): Promise<void> {
-    await unwrap(commands.postAgentEvent(event));
+  async getAgentWaits(): Promise<AgentWait[]> {
+    return await unwrap(commands.getAgentWaits());
+  },
+
+  async showAgentWait(waitId: string): Promise<void> {
+    await unwrap(commands.showAgentWait(waitId));
   },
 
   async openProjectInTerminal(projectId: string): Promise<void> {
@@ -513,6 +525,62 @@ export const nativeApi = {
 
   async cancelSessionOperation(): Promise<void> {
     await commands.cancelSessionOperation();
+  },
+
+  async checkDeveloperTools(): Promise<ToolReport> {
+    return await unwrap(commands.checkDeveloperTools());
+  },
+
+  async upgradeDeveloperTool(toolId: string): Promise<string> {
+    return await unwrap(commands.upgradeDeveloperTool(toolId));
+  },
+
+  async removeUnneededTools(listId: string): Promise<UnneededTools | null> {
+    return await unwrap(commands.removeUnneededTools(listId));
+  },
+
+  async getRustToolchains(): Promise<RustToolchain[]> {
+    return await unwrap(commands.getRustToolchains());
+  },
+
+  async removeRustToolchain(toolchainId: string): Promise<void> {
+    await unwrap(commands.removeRustToolchain(toolchainId));
+  },
+
+  async findIdenticalFiles(onProgress: (progress: IdenticalSearchProgress) => void): Promise<IdenticalReport> {
+    const channel = new Channel<IdenticalSearchProgress>();
+    channel.onmessage = onProgress;
+    return await unwrap(commands.findIdenticalFiles(channel));
+  },
+
+  async cancelIdenticalFiles(): Promise<void> {
+    await commands.cancelIdenticalFiles();
+  },
+
+  async shareIdenticalFiles(groupId: string): Promise<SharedOutcome> {
+    return await unwrap(commands.shareIdenticalFiles(groupId));
+  },
+
+  async startDiskMap(onProgress: (progress: DiskMapProgress) => void): Promise<DiskMapFolder> {
+    const channel = new Channel<DiskMapProgress>();
+    channel.onmessage = onProgress;
+    return await unwrap(commands.startDiskMap(channel));
+  },
+
+  async cancelDiskMap(): Promise<void> {
+    await commands.cancelDiskMap();
+  },
+
+  async getDiskMap(): Promise<DiskMapFolder | null> {
+    return await commands.getDiskMap();
+  },
+
+  async openDiskMapFolder(folderId: string): Promise<DiskMapFolder> {
+    return await unwrap(commands.openDiskMapFolder(folderId));
+  },
+
+  async revealDiskMapItem(itemId: string): Promise<void> {
+    await unwrap(commands.revealDiskMapItem(itemId));
   },
 
   async checkAppUpdates(): Promise<AppUpdateReport> {

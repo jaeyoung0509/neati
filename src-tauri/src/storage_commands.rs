@@ -13,12 +13,16 @@ use tauri::ipc::Channel;
 use tauri::State;
 
 use crate::commands::DesktopState;
-use crate::events::storage::{TauriDeveloperArtifactProgress, TauriLargeFileScanProgress};
+use crate::events::storage::{
+    TauriDeveloperArtifactProgress, TauriDiskMapProgress, TauriIdenticalSearchProgress,
+    TauriLargeFileScanProgress,
+};
 use crate::models::{
     AppLeftoverInventory, AppUninstallInspection, DeveloperArtifactScanEvent,
     DeveloperArtifactScanResult, DeveloperWorkspace, DeveloperWorkspaceRestore,
-    DeveloperWorkspaceSuggestion, InstalledAppInventory, LargeFileScanEvent, LargeFileScanRequest,
-    LargeFileScanResult, RemovalPlanPreview, RemovalResult,
+    DeveloperWorkspaceSuggestion, DiskMapFolder, DiskMapProgress, IdenticalReport,
+    IdenticalSearchProgress, InstalledAppInventory, LargeFileScanEvent, LargeFileScanRequest,
+    LargeFileScanResult, RemovalPlanPreview, RemovalResult, SharedOutcome,
 };
 use crate::services::progress::{DeveloperArtifactScanSink, LargeFileScanSink};
 
@@ -309,4 +313,80 @@ pub async fn forget_missing_worktrees(
     state: State<'_, DesktopState>,
 ) -> Result<crate::models::WorktreeForgetResult, String> {
     state.worktrees.forget_missing(&scan_id).await
+}
+
+/// Measures what fills the disk and answers with the first level (#615).
+#[tauri::command]
+#[specta::specta]
+pub async fn start_disk_map(
+    on_event: Channel<DiskMapProgress>,
+    state: State<'_, DesktopState>,
+) -> Result<DiskMapFolder, String> {
+    state
+        .disk_map
+        .measure(Arc::new(TauriDiskMapProgress::new(on_event)))
+        .await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn cancel_disk_map(state: State<'_, DesktopState>) {
+    state.disk_map.cancel();
+}
+
+/// The last map's first level, if there is one.
+#[tauri::command]
+#[specta::specta]
+pub fn get_disk_map(state: State<'_, DesktopState>) -> Option<DiskMapFolder> {
+    state.disk_map.current()
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn open_disk_map_folder(
+    folder_id: String,
+    state: State<'_, DesktopState>,
+) -> Result<DiskMapFolder, String> {
+    state.disk_map.open(&folder_id)
+}
+
+/// Shows something of the map in Finder.
+#[tauri::command]
+#[specta::specta]
+pub fn reveal_disk_map_item(item_id: String, state: State<'_, DesktopState>) -> Result<(), String> {
+    state.disk_map.reveal(&item_id)
+}
+
+/// Looks for files with the same content that each take their own space (#616).
+#[tauri::command]
+#[specta::specta]
+pub async fn find_identical_files(
+    on_event: Channel<IdenticalSearchProgress>,
+    state: State<'_, DesktopState>,
+) -> Result<IdenticalReport, String> {
+    state
+        .identical_files
+        .find(Arc::new(TauriIdenticalSearchProgress::new(on_event)))
+        .await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn cancel_identical_files(state: State<'_, DesktopState>) {
+    state.identical_files.cancel();
+}
+
+/// Lets the files of one group share a single copy. None is deleted or moved.
+#[tauri::command]
+#[specta::specta]
+pub async fn share_identical_files(
+    group_id: String,
+    state: State<'_, DesktopState>,
+) -> Result<SharedOutcome, String> {
+    let files = state.identical_files.clone();
+    crate::blocking::run_blocking(
+        move || files.share(&group_id),
+        "Identical files worker panicked",
+    )
+    .await
 }

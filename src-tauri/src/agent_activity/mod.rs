@@ -1,6 +1,5 @@
 pub mod adapters;
 pub mod correlation;
-pub mod events;
 pub mod hooks;
 pub mod notifications;
 pub mod projects;
@@ -11,7 +10,7 @@ use crate::models::{
     AgentActivitySnapshot, AgentActivityStatus, AgentEvidence, AgentSession, SnapshotQuality,
 };
 use adapters::health_with_integrations;
-use projects::{opaque_id, project_root, ProjectPass};
+use projects::{opaque_id, ProjectPass};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -156,7 +155,6 @@ fn registry_from_records_with_inactivity_threshold(
     inactivity_threshold_seconds: u64,
     environment: &neati_platform::PlatformEnvironment,
 ) -> AgentActivityRegistry {
-    store.prune_active_events(observed_at);
     let previous_snapshot = store.last_successful_snapshot.clone();
     let mut discovered_projects = HashMap::new();
     let mut project_roots = HashMap::new();
@@ -181,37 +179,6 @@ fn registry_from_records_with_inactivity_threshold(
             Some((record, adapter))
         })
         .collect::<Vec<_>>();
-
-    // A vendor event is trustworthy only when it identifies exactly one observed
-    // process. Tool-only matching would incorrectly copy one session's state to
-    // every concurrent process from the same CLI.
-    let mut matched_events = HashMap::new();
-    for event in store.active_events.values() {
-        let candidates = eligible_records
-            .iter()
-            .filter(|(record, adapter)| {
-                if adapter.id != event.tool_id {
-                    return false;
-                }
-                match event.cwd.as_deref() {
-                    Some(event_cwd) => record.cwd.as_deref().is_some_and(|cwd| {
-                        same_project_or_directory(cwd, std::path::Path::new(event_cwd))
-                    }),
-                    None => true,
-                }
-            })
-            .collect::<Vec<_>>();
-        if candidates.len() == 1 {
-            let (record, adapter) = candidates[0];
-            let session_id = session_id(adapter.id, record.pid, record.started_at);
-            let replace = matched_events.get(&session_id).is_none_or(
-                |current: &crate::models::IngestedAgentEvent| event.timestamp > current.timestamp,
-            );
-            if replace {
-                matched_events.insert(session_id, event.clone());
-            }
-        }
-    }
 
     project_pass.read_ahead(
         eligible_records
@@ -244,42 +211,19 @@ fn registry_from_records_with_inactivity_threshold(
 
         let elapsed = observed_at.saturating_sub(record.started_at);
 
-        let matching_event = matched_events.get(&session_id);
-
-        let (status, evidence, attention_reason, detail) = if let Some(event) = matching_event {
-            let status = match event.lifecycle {
-                crate::models::AgentLifecycleEvent::SessionStart => AgentActivityStatus::Starting,
-                crate::models::AgentLifecycleEvent::Working => AgentActivityStatus::Working,
-                crate::models::AgentLifecycleEvent::WaitingForUser => {
-                    AgentActivityStatus::WaitingForUser
-                }
-                crate::models::AgentLifecycleEvent::Idle => AgentActivityStatus::Idle,
-                crate::models::AgentLifecycleEvent::TurnComplete => {
-                    AgentActivityStatus::WaitingForUser
-                }
-                crate::models::AgentLifecycleEvent::SessionEnd => AgentActivityStatus::Exited,
-            };
+        let last_activity_at =
+            store.observe_process_activity(&session_id, record.cpu_percent, observed_at);
+        let inactive_for = observed_at.saturating_sub(last_activity_at);
+        let (status, detail) = if inactive_for >= inactivity_threshold_seconds {
             (
-                status,
-                AgentEvidence::VendorEvent,
-                event.attention_reason,
-                "Vendor event confirmed".to_string(),
+                AgentActivityStatus::PossiblyInactive,
+                format!("No activity observed for {} minutes", inactive_for / 60),
             )
         } else {
-            let last_activity_at =
-                store.observe_process_activity(&session_id, record.cpu_percent, observed_at);
-            let inactive_for = observed_at.saturating_sub(last_activity_at);
-            let status = if inactive_for >= inactivity_threshold_seconds {
-                AgentActivityStatus::PossiblyInactive
-            } else {
-                AgentActivityStatus::Working
-            };
-            let detail = if status == AgentActivityStatus::PossiblyInactive {
-                format!("No activity observed for {} minutes", inactive_for / 60)
-            } else {
-                "Process observed · detailed status unavailable".to_string()
-            };
-            (status, AgentEvidence::ProcessObserved, None, detail)
+            (
+                AgentActivityStatus::Working,
+                "Process observed · detailed status unavailable".to_string(),
+            )
         };
 
         // Resolve candidate project for this cwd
@@ -297,8 +241,8 @@ fn registry_from_records_with_inactivity_threshold(
             tool_id: adapter.id.to_string(),
             tool_name: adapter.display_name.to_string(),
             status,
-            attention_reason,
-            evidence,
+            attention_reason: None,
+            evidence: AgentEvidence::ProcessObserved,
             observed_at,
             started_at: record.started_at,
             elapsed_seconds: elapsed,
@@ -407,21 +351,6 @@ fn session_id(tool_id: &str, pid: u32, started_at: u64) -> String {
         "session",
         &PathBuf::from(format!("{tool_id}:{pid}:{started_at}")),
     )
-}
-
-fn same_project_or_directory(left: &std::path::Path, right: &std::path::Path) -> bool {
-    let left = left.canonicalize().ok();
-    let right = right.canonicalize().ok();
-    match (left, right) {
-        (Some(left), Some(right)) if left == right => true,
-        (Some(left), Some(right)) => {
-            let host = neati_platform::PlatformEnvironment::native();
-            let left_project = project_root(&left, &host);
-            let right_project = project_root(&right, &host);
-            left_project.is_some() && left_project == right_project
-        }
-        _ => false,
-    }
 }
 
 #[cfg(test)]
@@ -658,59 +587,6 @@ mod tests {
         }
         leased_processes.sort_unstable();
         assert_eq!(leased_processes, vec![10, 11]);
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn vendor_event_is_assigned_only_to_the_unique_matching_process() {
-        let temp = tempfile::tempdir().unwrap();
-        let first = temp.path().join("first");
-        let second = temp.path().join("second");
-        for repo in [&first, &second] {
-            std::fs::create_dir_all(repo.join(".git")).unwrap();
-            std::fs::write(repo.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
-        }
-        let mut store = store::AgentActivityStore::new();
-        store.record_event(crate::models::IngestedAgentEvent {
-            tool_id: "claude".into(),
-            vendor_session_id: "vendor-1".into(),
-            cwd: Some(first.display().to_string()),
-            lifecycle: crate::models::AgentLifecycleEvent::WaitingForUser,
-            timestamp: 100,
-            turn_id: Some("turn-1".into()),
-            attention_reason: Some(crate::models::AttentionReason::Input),
-        });
-
-        let registry = registry_from_records(
-            vec![
-                record_with_pid(41, "/usr/bin/claude", 10, Some(first), 1.0),
-                record_with_pid(42, "/usr/bin/claude", 11, Some(second), 1.0),
-            ],
-            crate::process_owner::ProcessOwner::Unix(501),
-            100,
-            &mut store,
-            &test_environment(),
-        );
-        let sessions = registry
-            .snapshot
-            .projects
-            .iter()
-            .flat_map(|project| &project.sessions)
-            .collect::<Vec<_>>();
-        assert_eq!(
-            sessions
-                .iter()
-                .filter(|session| session.evidence == AgentEvidence::VendorEvent)
-                .count(),
-            1
-        );
-        assert_eq!(
-            sessions
-                .iter()
-                .filter(|session| session.status == AgentActivityStatus::WaitingForUser)
-                .count(),
-            1
-        );
     }
 
     #[cfg(unix)]

@@ -522,6 +522,17 @@ Mac, a `Choose folder…` action offers a remap. Both dialogs offer Stop while
 they run. A row can also keep a copy
 or delete that one conversation; delete always asks and says it is permanent.
 
+### Disk map
+
+- Areas and the list below them show the same items; pointing at one marks the
+  other. The first level has the home folder's own folders beside the other
+  places, because one area that is nearly everything answers nothing.
+- An area is plain ink. A colour is the crew member whose page can help with
+  it (Dusty, Bricks, Twig), and nothing else may colour an area. Whatever is
+  not one item, "Smaller things" and "macOS and more", is the faintest.
+- An area shows its name and size only when they fit; its tooltip and label
+  always have both. At most 24 areas are drawn.
+
 ### Containers (Docker)
 
 Missing runtime, stopped daemon, and load failure are different states.

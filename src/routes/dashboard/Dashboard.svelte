@@ -36,8 +36,11 @@
   type Tab =
     | DashboardRoute
     | 'large-files'
+    | 'disk-map'
+    | 'identical-files'
     | 'applications'
     | 'app-updates'
+    | 'developer-tools'
     | 'startup-items'
     | 'developer-artifacts'
     | 'disks'
@@ -137,8 +140,11 @@
     settings: null,
     storage: 'cleanup',
     'large-files': 'cleanup',
+    'disk-map': 'cleanup',
+    'identical-files': 'cleanup',
     applications: 'cleanup',
     'app-updates': 'cleanup',
+    'developer-tools': 'cleanup',
     'startup-items': 'cleanup',
     'developer-artifacts': 'developer_artifacts',
     disks: 'cleanup',
@@ -161,7 +167,7 @@
   };
 
   /** Pages about the installed apps, which need that list to be readable. */
-  const APP_ROUTES: ReadonlySet<string> = new Set(['applications', 'app-updates', 'startup-items']);
+  const APP_ROUTES: ReadonlySet<string> = new Set(['applications', 'app-updates', 'developer-tools', 'startup-items']);
 
   /** Whether a destination can run on this platform right now. */
   function isRouteAvailable(route: string): boolean {
@@ -406,7 +412,15 @@
               </LazyView>
             {:else if currentView === 'large-files'}
               <LazyView view={lazyDashboardViews['large-files']}>
-                {#snippet children(LargeFilesView)}<LargeFilesView />{/snippet}
+                {#snippet children(LargeFilesView)}<LargeFilesView {more} />{/snippet}
+              </LazyView>
+            {:else if currentView === 'identical-files'}
+              <LazyView view={lazyDashboardViews['identical-files']}>
+                {#snippet children(IdenticalFilesView)}<IdenticalFilesView />{/snippet}
+              </LazyView>
+            {:else if currentView === 'disk-map'}
+              <LazyView view={lazyDashboardViews['disk-map']}>
+                {#snippet children(DiskMapView)}<DiskMapView onNavigateTab={(tab) => selectTab(tab)} />{/snippet}
               </LazyView>
             {:else if currentView === 'applications'}
               <LazyView view={lazyDashboardViews.applications}>
@@ -415,6 +429,10 @@
             {:else if currentView === 'app-updates'}
               <LazyView view={lazyDashboardViews['app-updates']}>
                 {#snippet children(AppUpdatesView)}<AppUpdatesView />{/snippet}
+              </LazyView>
+            {:else if currentView === 'developer-tools'}
+              <LazyView view={lazyDashboardViews['developer-tools']}>
+                {#snippet children(DeveloperToolsView)}<DeveloperToolsView />{/snippet}
               </LazyView>
             {:else if currentView === 'startup-items'}
               <LazyView view={lazyDashboardViews['startup-items']}>
@@ -427,7 +445,7 @@
             {:else if currentView === 'disks'}
               <LazyView view={lazyDashboardViews.disks}>
                 {#snippet children(DiskView)}
-                  <DiskView onReviewCategory={(category) => { selectTab('storage'); selectedCategory = category; }} />
+                  <DiskView onOpenMap={() => selectTab('disk-map')} onReviewCategory={(category) => { selectTab('storage'); selectedCategory = category; }} />
                 {/snippet}
               </LazyView>
             {:else if currentView === 'performance'}

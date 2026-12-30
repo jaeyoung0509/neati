@@ -1,6 +1,7 @@
 pub mod account_launch;
 pub mod agent_leftovers;
 pub mod agent_sessions;
+pub mod agent_waits;
 mod ai_service;
 mod app_quit;
 pub mod app_updates;
@@ -8,9 +9,16 @@ pub mod cancellation;
 mod cleanup_quit;
 pub mod command_line;
 pub mod desktop_notifications;
+pub mod developer_tools;
+pub mod disk_map;
 mod empty_trash;
 pub mod file_share;
 mod held;
+#[cfg(target_os = "macos")]
+pub mod identical_files;
+#[cfg(not(target_os = "macos"))]
+#[path = "identical_files_unavailable.rs"]
+pub mod identical_files;
 pub mod insights;
 mod login_item_service;
 pub mod one_button_clean;
@@ -26,6 +34,7 @@ mod system_service;
 pub mod task_finish;
 mod temporary_storage;
 mod update_service;
+mod watch;
 mod worktree_service;
 
 pub use ai_service::AiService;

@@ -1,13 +1,9 @@
 use super::notifications::NotificationFilter;
 use super::termination::StopLeaseStore;
-use crate::models::{
-    AgentActivitySnapshot, AgentActivityStatus, AgentLifecycleEvent, AgentSession,
-    IngestedAgentEvent,
-};
+use crate::models::{AgentActivitySnapshot, AgentActivityStatus, AgentSession};
 use std::collections::HashMap;
 
 pub const EXITED_SESSION_RETENTION_SECS: u64 = 60;
-pub const ACTIVE_EVENT_RETENTION_SECS: u64 = 60 * 60;
 
 #[derive(Debug, Clone)]
 pub struct ProcessActivityObservation {
@@ -16,7 +12,6 @@ pub struct ProcessActivityObservation {
 
 #[derive(Debug, Default)]
 pub struct AgentActivityStore {
-    pub active_events: HashMap<(String, String), IngestedAgentEvent>, // (tool_id, vendor_session_id)
     pub exited_sessions: HashMap<String, (AgentSession, u64)>, // session_id -> (session, exited_at)
     pub process_activity: HashMap<String, ProcessActivityObservation>,
     pub stop_leases: StopLeaseStore,
@@ -27,20 +22,6 @@ pub struct AgentActivityStore {
 impl AgentActivityStore {
     pub fn new() -> Self {
         Self::default()
-    }
-
-    pub fn record_event(&mut self, event: IngestedAgentEvent) {
-        let key = (event.tool_id.clone(), event.vendor_session_id.clone());
-        if event.lifecycle == AgentLifecycleEvent::SessionEnd {
-            self.active_events.remove(&key);
-        } else {
-            self.active_events.insert(key, event);
-        }
-    }
-
-    pub fn prune_active_events(&mut self, now: u64) {
-        self.active_events
-            .retain(|_, event| now.saturating_sub(event.timestamp) < ACTIVE_EVENT_RETENTION_SECS);
     }
 
     pub fn observe_process_activity(

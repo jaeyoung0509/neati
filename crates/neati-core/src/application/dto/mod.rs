@@ -1,8 +1,12 @@
 //! Serializable projections, grouped by the workflow that produces them.
 
+pub mod agent_waits;
 pub mod app_updates;
 pub mod cleanup;
+pub mod developer_tools;
+pub mod disk_map;
 pub mod file_share;
+pub mod identical_files;
 pub mod scan;
 pub mod startup;
 pub mod storage;

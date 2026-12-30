@@ -8,6 +8,7 @@ describe('serializeSettingsSnapshot', () => {
   const sampleSettings: NeatiSettings = {
     launch_at_login: false,
     onboarding_completed: true,
+    agent_offer_closed: false,
     check_updates_on_launch: false,
     ai_tool_profiles: [],
     project_folders: [],
@@ -152,6 +153,7 @@ describe('SettingsStore persistence and lifecycle', () => {
     mockGetSettings = vi.fn().mockResolvedValue({
       launch_at_login: false,
       onboarding_completed: true,
+      agent_offer_closed: false,
       check_updates_on_launch: false,
       ai_tool_profiles: [],
     project_folders: [],
@@ -453,6 +455,7 @@ describe('quick panel AI provider toggling and order preservation', () => {
     const mockGet = vi.fn().mockResolvedValue({
       launch_at_login: false,
       onboarding_completed: true,
+      agent_offer_closed: false,
       check_updates_on_launch: false,
       ai_tool_profiles: [],
     project_folders: [],

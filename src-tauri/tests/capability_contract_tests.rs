@@ -27,10 +27,14 @@ use std::path::{Path, PathBuf};
 /// a permission added to `capabilities/quick.json` has to be added here too —
 /// that edit is the review, and it is the only way past
 /// [`quick_window_grants_only_reviewed_read_mostly_permissions`].
-const QUICK_WINDOW_PERMISSIONS: [&str; 16] = [
+const QUICK_WINDOW_PERMISSIONS: [&str; 18] = [
     "allow-get-ai-usage",
     "allow-get-ai-provider-descriptors",
     "allow-get-agent-quick-summary",
+    // Which agents wait, and bringing forward the app one runs in, by an id
+    // the backend holds (#613).
+    "allow-get-agent-waits",
+    "allow-show-agent-wait",
     "allow-start-scan",
     "allow-get-last-scan",
     // One-button Clean through the use case (#500): a backend-held preview,
@@ -52,10 +56,20 @@ const QUICK_WINDOW_PERMISSIONS: [&str; 16] = [
 /// surface. Together with [`MUTATING_PERMISSIONS`] this is an exhaustive
 /// partition of the generated command surface, so a new command cannot enter a
 /// capability file before its authority is classified here.
-const READ_ONLY_PERMISSIONS: [&str; 72] = [
+const READ_ONLY_PERMISSIONS: [&str; 83] = [
     // Other apps on this Mac (#610, #611): lists, and opening what the backend
     // already holds. No path or address crosses.
+    // Sizes only, on request; ids of the map, never a path (#615).
+    "allow-find-identical-files",
+    "allow-cancel-identical-files",
+    "allow-start-disk-map",
+    "allow-cancel-disk-map",
+    "allow-get-disk-map",
+    "allow-open-disk-map-folder",
+    "allow-reveal-disk-map-item",
     "allow-check-app-updates",
+    "allow-check-developer-tools",
+    "allow-get-rust-toolchains",
     "allow-get-app-update-icon",
     "allow-open-app-update",
     "allow-get-startup-items",
@@ -74,6 +88,8 @@ const READ_ONLY_PERMISSIONS: [&str; 72] = [
     "allow-cancel-scan",
     "allow-get-agent-integrations",
     "allow-get-agent-quick-summary",
+    "allow-get-agent-waits",
+    "allow-show-agent-wait",
     "allow-get-ai-control-center",
     "allow-get-ai-control-git-diff",
     "allow-get-ai-runtime-health",
@@ -153,8 +169,14 @@ const READ_ONLY_PERMISSIONS: [&str; 72] = [
 /// permission that a rename retires is caught by
 /// [`mutation_guards_name_permissions_the_build_generates`], so the list cannot
 /// rot into an empty set of comparisons.
-const MUTATING_PERMISSIONS: [&str; 56] = [
+const MUTATING_PERMISSIONS: [&str; 59] = [
     "allow-upgrade-app",
+    // Replaces a file with a clone of an identical one, for a group the backend holds (#616).
+    "allow-share-identical-files",
+    // `brew` and `rustup` with fixed arguments, for an id the backend holds (#614).
+    "allow-upgrade-developer-tool",
+    "allow-remove-unneeded-tools",
+    "allow-remove-rust-toolchain",
     "allow-set-startup-item-enabled",
     "allow-remove-startup-leftover",
     "allow-keep-agent-sessions",
@@ -192,7 +214,6 @@ const MUTATING_PERMISSIONS: [&str; 56] = [
     "allow-prune-docker-target",
     "allow-register-developer-home-workspace",
     "allow-open-project-in-terminal",
-    "allow-post-agent-event",
     "allow-release-development-listener",
     "allow-remove-agent-integration",
     "allow-request-stop-agent-session",

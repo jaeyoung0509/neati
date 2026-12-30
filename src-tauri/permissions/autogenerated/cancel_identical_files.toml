@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-cancel-identical-files"
+description = "Enables the cancel_identical_files command without any pre-configured scope."
+commands.allow = ["cancel_identical_files"]
+
+[[permission]]
+identifier = "deny-cancel-identical-files"
+description = "Denies the cancel_identical_files command without any pre-configured scope."
+commands.deny = ["cancel_identical_files"]

@@ -22,6 +22,9 @@
   import { memoryPressureLabel } from '../../lib/utils/systemReadings';
   import { usageHeadline } from '../../lib/utils/usageAccounts';
   import { observeWhileVisible } from '../../lib/utils/visiblePolling';
+  import AgentConnectDialog from '../../lib/components/agents/AgentConnectDialog.svelte';
+  import AgentConnectOffer from '../../lib/components/agents/AgentConnectOffer.svelte';
+  import AgentWaits from '../../lib/components/agents/AgentWaits.svelte';
   import AnimatedValue from '../../lib/components/AnimatedValue.svelte';
   import Button from '../../lib/components/Button.svelte';
   import CrewHead from '../../lib/components/CrewHead.svelte';
@@ -72,6 +75,7 @@
   let batteryCapability = $derived(platformCapabilitiesStore.feature('battery_metrics'));
   let appsAvailable = $derived(platformCapabilitiesStore.isAvailable('app_uninstall'));
   let shareAvailable = $derived(platformCapabilitiesStore.isAvailable('file_share'));
+  let agentsAvailable = $derived(platformCapabilitiesStore.isAvailable('ai_integrations'));
   let awakeAvailable = $derived(platformCapabilitiesStore.isAvailable('keep_awake'));
 
   // The number on the button is what the button removes: the current choice.
@@ -158,9 +162,7 @@
     }
     if (memoryAvailable) void memoryStore.refresh();
     // A timed session counts down and ends while Home is open (#549).
-    const stopAwake = awakeAvailable
-      ? observeWhileVisible(() => { now = Date.now(); void awakeStore.refresh(); }, 30_000)
-      : undefined;
+    const stopAwake = observeWhileVisible(() => { now = Date.now(); if (awakeAvailable) void awakeStore.refresh(); }, 30_000);
 
     const startMetrics = () => {
       if (polling) return;
@@ -188,7 +190,7 @@
       document.removeEventListener('visibilitychange', onVisibilityChange);
       stopMetrics();
       stopFreshness?.();
-      stopAwake?.();
+      stopAwake();
       flow.dispose();
     };
   });
@@ -236,6 +238,8 @@
       <ProjectCleanReceipt outcome={flow.projectOutcome} />
     {/if}
 
+    {#if agentsAvailable && !working}<AgentWaits {now} />{/if}
+
     <section class="rows rise border-y border-border" aria-label="What your crew found">
       {#each lines as line (line.who)}
         <button
@@ -253,9 +257,10 @@
       {/each}
     </section>
 
-    {#if !working && (projectFoldersUnscanned || heldBytes > 0 || appsAvailable)}
+    {#if !working && (projectFoldersUnscanned || heldBytes > 0 || appsAvailable || agentsAvailable)}
       <section class="rows text-body" aria-label="More room">
         {#if projectFoldersUnscanned}<ProjectFolderOffer onChoose={() => onNavigateTab?.('developer-artifacts')} />{/if}
+        {#if agentsAvailable}<AgentConnectOffer />{/if}
         {#if heldBytes > 0}<HeldByAppsRow {flow} bytes={heldBytes} />{/if}
         {#if appsAvailable}
           <div class="row">
@@ -360,6 +365,7 @@
   </div>
 </div>
 
+<AgentConnectDialog />
 <CleanFlowDialogs {flow} {regionId} returnFocusId="home-scan-button" />
 
 <style>

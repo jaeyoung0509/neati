@@ -9,6 +9,7 @@ export class SettingsStore {
   settings = $state<NeatiSettings>({
     launch_at_login: false,
     onboarding_completed: true,
+    agent_offer_closed: false,
     check_updates_on_launch: false,
     ai_tool_profiles: [],
     project_folders: [],

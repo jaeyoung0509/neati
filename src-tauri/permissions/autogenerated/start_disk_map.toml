@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-start-disk-map"
+description = "Enables the start_disk_map command without any pre-configured scope."
+commands.allow = ["start_disk_map"]
+
+[[permission]]
+identifier = "deny-start-disk-map"
+description = "Denies the start_disk_map command without any pre-configured scope."
+commands.deny = ["start_disk_map"]

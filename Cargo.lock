@@ -2548,7 +2548,7 @@ dependencies = [
 
 [[package]]
 name = "neati-core"
-version = "0.3.165"
+version = "0.3.166"
 dependencies = [
  "crc32fast",
  "serde",
@@ -2560,7 +2560,7 @@ dependencies = [
 
 [[package]]
 name = "neati-desktop"
-version = "0.3.165"
+version = "0.3.166"
 dependencies = [
  "base64 0.23.1",
  "flate2",
@@ -2604,7 +2604,7 @@ dependencies = [
 
 [[package]]
 name = "neati-platform"
-version = "0.3.165"
+version = "0.3.166"
 dependencies = [
  "libc",
  "neati-core",
@@ -4022,6 +4022,8 @@ version = "1.0.157"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
 dependencies = [
+ "foldhash",
+ "indexmap 2.14.0",
  "itoa",
  "memchr",
  "serde",

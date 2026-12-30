@@ -5,7 +5,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
-use std::os::unix::fs::FileExt;
+use std::os::unix::fs::{FileExt, MetadataExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
@@ -114,7 +114,10 @@ impl Search {
                 continue;
             }
             looked += 1;
-            if let Some(state) = sharable(&found).filter(|state| state.bytes >= SMALLEST) {
+            // A file with holes takes less than its size, which would promise
+            // too much.
+            let whole = found.blocks() * 512 >= found.len();
+            if let Some(state) = sharable(&found).filter(|state| whole && state.bytes >= SMALLEST) {
                 files.push(Found {
                     path: entry.path(),
                     state,
@@ -275,6 +278,16 @@ mod tests {
         write(&root.join("b/small"), 1, 1000);
         for skipped in [".git/film", "Tool.app/film", "cache/film"] {
             write(&root.join(skipped), 1, SIZE);
+        }
+        for sparse in ["a/sparse", "b/sparse"] {
+            let file = fs::File::create(root.join(sparse)).unwrap();
+            let long: u64 = 256 * 1024 * 1024;
+            for at in [0, long / 2 - 4096, long - 8192] {
+                file.write_all_at(&[7; 8192], at).unwrap();
+            }
+            file.sync_all().unwrap();
+            let found = file.metadata().unwrap();
+            assert!(found.blocks() * 512 < found.len(), "it has holes");
         }
         fs::write(root.join("cache/CACHEDIR.TAG"), "Signature").unwrap();
         std::os::unix::fs::symlink(root.join("a/film"), root.join("link")).unwrap();

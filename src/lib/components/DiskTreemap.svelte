@@ -50,7 +50,7 @@
         onclick={area.item?.opens ? () => onOpen(area.item!) : undefined}
       >
         {#if named}<span class="block max-w-full truncate text-meta">{area.name}</span>{/if}
-        {#if sized}<span class="block max-w-full truncate text-meta tabular-nums opacity-65">{formatBytes(area.bytes)}</span>{/if}
+        {#if sized}<span class="block max-w-full truncate text-meta tabular-nums opacity-80">{formatBytes(area.bytes)}</span>{/if}
       </svelte:element>
     </div>
   {/each}

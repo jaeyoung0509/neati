@@ -19,11 +19,12 @@
       : files.sharing ? 'Storing copies once'
       : !files.report ? 'Keep every copy, store it once'
       : groups.length > 0 ? `${formatBytes(saves)} stored more than once`
-      : stayed > 0 ? 'Some files stayed as they were'
+      : files.summary && files.summary.saved > 0 && groups.length === 0 ? `${formatBytes(files.summary.saved)} saved`
+      : stayed > 0 && groups.length === 0 ? 'These files stayed as they were'
       : 'Nothing is stored twice',
   );
   let subtitle = $derived(
-    files.busy ? undefined
+    files.busy || (files.summary && groups.length === 0) ? undefined
       : files.report && groups.length === 0 ? `In ${files.report.files.toLocaleString()} files of yours.`
       : 'Identical files can share one place on the disk. No file is deleted or moved.',
   );
@@ -64,7 +65,7 @@
     {@const summary = files.summary}
     <InlineNotice
       variant={stayed > 0 ? 'warning' : 'success'}
-      title={summary.shared > 0 ? `${summary.shared} ${summary.shared === 1 ? 'file shares' : 'files share'} a copy now, which saves ${formatBytes(summary.saved)}` : 'Nothing was changed'}
+      title={summary.shared > 0 ? `${summary.shared} ${summary.shared === 1 ? 'file shares' : 'files share'} a copy now, ${summary.saved > 0 ? `which saves ${formatBytes(summary.saved)}` : 'but others still hold the space'}` : 'Nothing was changed'}
       message={summary.shared > 0 ? 'Every file is still where it was. Time Machine snapshots can hold the space a little longer.' : 'Every file is as it was.'}
       onDismiss={() => (files.summary = null)}
     />

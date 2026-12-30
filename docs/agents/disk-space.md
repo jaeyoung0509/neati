@@ -49,7 +49,8 @@ of being deleted.
   as open.
 - The search covers Downloads, Desktop, Documents, Movies and the saved project
   folders, at files of 1 MiB and more. It leaves out `.git`, `Library`,
-  packages, folders with a `CACHEDIR.TAG` and folders of a cloud drive.
+  packages, folders with a `CACHEDIR.TAG`, folders of a cloud drive and files
+  with holes, whose size says more than they take.
 - Copies whose first, middle and last blocks are the same place already share
   their space and are never offered. The saving counts only a set of files that
   moved completely.

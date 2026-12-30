@@ -18,6 +18,7 @@ export const lazyDashboardViews = {
   ),
   'large-files': lazyComponent(sectionRouteLabel('large-files'), () => import('./LargeFilesView.svelte')),
   'disk-map': lazyComponent(sectionRouteLabel('disk-map'), () => import('./DiskMapView.svelte')),
+  'identical-files': lazyComponent(sectionRouteLabel('identical-files'), () => import('./IdenticalFilesView.svelte')),
   applications: lazyComponent(sectionRouteLabel('applications'), () => import('./ApplicationsView.svelte')),
   'developer-tools': lazyComponent(sectionRouteLabel('developer-tools'), () => import('./DeveloperToolsView.svelte')),
   'app-updates': lazyComponent(sectionRouteLabel('app-updates'), () => import('./AppUpdatesView.svelte')),

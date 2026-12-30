@@ -14,14 +14,15 @@ use tauri::State;
 
 use crate::commands::DesktopState;
 use crate::events::storage::{
-    TauriDeveloperArtifactProgress, TauriDiskMapProgress, TauriLargeFileScanProgress,
+    TauriDeveloperArtifactProgress, TauriDiskMapProgress, TauriIdenticalSearchProgress,
+    TauriLargeFileScanProgress,
 };
 use crate::models::{
     AppLeftoverInventory, AppUninstallInspection, DeveloperArtifactScanEvent,
     DeveloperArtifactScanResult, DeveloperWorkspace, DeveloperWorkspaceRestore,
-    DeveloperWorkspaceSuggestion, DiskMapFolder, DiskMapProgress, InstalledAppInventory,
-    LargeFileScanEvent, LargeFileScanRequest, LargeFileScanResult, RemovalPlanPreview,
-    RemovalResult,
+    DeveloperWorkspaceSuggestion, DiskMapFolder, DiskMapProgress, IdenticalReport,
+    IdenticalSearchProgress, InstalledAppInventory, LargeFileScanEvent, LargeFileScanRequest,
+    LargeFileScanResult, RemovalPlanPreview, RemovalResult, SharedOutcome,
 };
 use crate::services::progress::{DeveloperArtifactScanSink, LargeFileScanSink};
 
@@ -354,4 +355,38 @@ pub fn open_disk_map_folder(
 #[specta::specta]
 pub fn reveal_disk_map_item(item_id: String, state: State<'_, DesktopState>) -> Result<(), String> {
     state.disk_map.reveal(&item_id)
+}
+
+/// Looks for files with the same content that each take their own space (#616).
+#[tauri::command]
+#[specta::specta]
+pub async fn find_identical_files(
+    on_event: Channel<IdenticalSearchProgress>,
+    state: State<'_, DesktopState>,
+) -> Result<IdenticalReport, String> {
+    state
+        .identical_files
+        .find(Arc::new(TauriIdenticalSearchProgress::new(on_event)))
+        .await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn cancel_identical_files(state: State<'_, DesktopState>) {
+    state.identical_files.cancel();
+}
+
+/// Lets the files of one group share a single copy. None is deleted or moved.
+#[tauri::command]
+#[specta::specta]
+pub async fn share_identical_files(
+    group_id: String,
+    state: State<'_, DesktopState>,
+) -> Result<SharedOutcome, String> {
+    let files = state.identical_files.clone();
+    crate::blocking::run_blocking(
+        move || files.share(&group_id),
+        "Identical files worker panicked",
+    )
+    .await
 }

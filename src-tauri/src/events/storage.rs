@@ -3,9 +3,13 @@
 use tauri::ipc::Channel;
 
 use crate::models::TemporaryStorageEvent;
-use crate::models::{DeveloperArtifactScanEvent, DiskMapProgress, LargeFileScanEvent};
+use crate::models::{
+    DeveloperArtifactScanEvent, DiskMapProgress, IdenticalSearchProgress, LargeFileScanEvent,
+};
 use crate::services::progress::TemporaryStorageSink;
-use crate::services::progress::{DeveloperArtifactScanSink, DiskMapSink, LargeFileScanSink};
+use crate::services::progress::{
+    DeveloperArtifactScanSink, DiskMapSink, IdenticalSearchSink, LargeFileScanSink,
+};
 
 pub struct TauriTemporaryStorageProgress {
     channel: Channel<TemporaryStorageEvent>,
@@ -18,6 +22,22 @@ impl TauriTemporaryStorageProgress {
 impl TemporaryStorageSink for TauriTemporaryStorageProgress {
     fn emit(&self, event: TemporaryStorageEvent) {
         let _ = self.channel.send(event);
+    }
+}
+
+pub struct TauriIdenticalSearchProgress {
+    channel: Channel<IdenticalSearchProgress>,
+}
+
+impl TauriIdenticalSearchProgress {
+    pub fn new(channel: Channel<IdenticalSearchProgress>) -> Self {
+        Self { channel }
+    }
+}
+
+impl IdenticalSearchSink for TauriIdenticalSearchProgress {
+    fn emit(&self, progress: IdenticalSearchProgress) {
+        let _ = self.channel.send(progress);
     }
 }
 

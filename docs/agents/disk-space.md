@@ -1,6 +1,7 @@
-# Disk space: the disk map
+# Disk space: the disk map and identical files
 
-Part of the [engineering guide](../../AGENTS.md). Read before changing `disk_map`, its service or its page.
+Part of the [engineering guide](../../AGENTS.md). Read before changing `disk_map`, `identical_files`,
+`neati_platform::shared_blocks`, their services or their pages.
 
 ## Disk map (#615)
 
@@ -27,3 +28,30 @@ without another app.
   known by its path below the home folder; `node_modules` is the only one known
   by name. Its words and its page are in `src/lib/utils/diskMap.ts`.
 - The window holds ids of the current map. A path is never sent or accepted.
+
+## Identical files (#616)
+
+Owner direction, December 30, 2026: copies share one place on the disk instead
+of being deleted.
+
+- This is not a removal. Every file keeps its name, folder, dates, permissions,
+  tags and content; only its blocks become a clone of another file's. It runs
+  only after a question that names each group.
+- `shared_blocks::share` is the only way to do it, and its order is the safety:
+  clone first, compare that fixed snapshot byte by byte, copy and verify the
+  metadata, check that the file is not open, swap in one step, then check the
+  old file again under its new name. A write or an open file at any point puts
+  the old file back. If the second swap fails, both files stay.
+- Never act on a hash alone. A hash only finds candidates.
+- Refused: a file with several names, one with any flag except hidden or
+  no-dump (compressed, locked, versioned, only in the cloud), one on another
+  volume, and whatever changed since the search. Unknown open-file state counts
+  as open.
+- The search covers Downloads, Desktop, Documents, Movies and the saved project
+  folders, at files of 1 MiB and more. It leaves out `.git`, `Library`,
+  packages, folders with a `CACHEDIR.TAG` and folders of a cloud drive.
+- Copies whose first, middle and last blocks are the same place already share
+  their space and are never offered. The saving counts only a set of files that
+  moved completely.
+- Tests use temporary files on the real file system. None may touch a person's
+  folders.

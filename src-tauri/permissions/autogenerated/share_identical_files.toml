@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-share-identical-files"
+description = "Enables the share_identical_files command without any pre-configured scope."
+commands.allow = ["share_identical_files"]
+
+[[permission]]
+identifier = "deny-share-identical-files"
+description = "Denies the share_identical_files command without any pre-configured scope."
+commands.deny = ["share_identical_files"]

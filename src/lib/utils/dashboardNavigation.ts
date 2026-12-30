@@ -65,6 +65,7 @@ export const SECTIONS: readonly SectionDef[] = [
       { route: 'developer-artifacts', label: 'Projects' },
       { route: 'large-files', label: 'Large files' },
       { route: 'disk-map', label: 'Disk map', under: 'large-files', note: 'What fills this Mac, folder by folder' },
+      { route: 'identical-files', label: 'Identical files', under: 'large-files', note: 'Copies that can share one place on the disk' },
     ],
   },
   {
@@ -194,6 +195,7 @@ export type DashboardView =
   | 'developer-artifacts'
   | 'large-files'
   | 'disk-map'
+  | 'identical-files'
   | 'applications'
   | 'app-updates'
   | 'developer-tools'

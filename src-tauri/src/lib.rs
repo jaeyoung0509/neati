@@ -28,6 +28,8 @@ pub mod execution_budget;
 pub mod file_share;
 pub mod git;
 pub mod hash;
+#[cfg(target_os = "macos")]
+pub mod identical_files;
 // The wire rule for a `u64` that crosses IPC is a property of the contract,
 // not of the desktop adapter, so it is defined in `neati_core` and re-exported
 // here: `#[serde(with = "crate::ipc_numeric::u64")]` keeps working in both
@@ -465,6 +467,9 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::open_logs_folder,
             commands::list_development_listeners,
             commands::release_development_listener,
+            storage_commands::find_identical_files,
+            storage_commands::cancel_identical_files,
+            storage_commands::share_identical_files,
             storage_commands::start_disk_map,
             storage_commands::cancel_disk_map,
             storage_commands::get_disk_map,

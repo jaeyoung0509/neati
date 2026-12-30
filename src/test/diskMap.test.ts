@@ -30,7 +30,7 @@ beforeEach(() => {
 
 describe('Disk map (#615)', () => {
   it('is a page under Large files and measures only when asked', () => {
-    expect(pagesListedUnder('large-files').map((page) => page.route)).toEqual(['disk-map']);
+    expect(pagesListedUnder('large-files').map((page) => page.route)).toEqual(['disk-map', 'identical-files']);
     const { body } = render(DiskMapView, { props: { onNavigateTab: () => {} } });
     expect(body).toContain('What fills this Mac?');
     expect(body).toContain('Looking changes nothing');

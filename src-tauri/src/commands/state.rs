@@ -45,6 +45,8 @@ pub struct DesktopState {
     pub updates: Arc<UpdateService>,
     /// Newer versions of the other apps on this Mac (#610).
     pub app_updates: Arc<crate::services::app_updates::AppUpdates>,
+    /// Identical files that share one copy (#616).
+    pub identical_files: Arc<crate::services::identical_files::IdenticalFiles>,
     /// What fills the disk (#615).
     pub disk_map: Arc<crate::services::disk_map::DiskMapService>,
     /// Command-line tools and Rust toolchains (#614).
@@ -79,6 +81,7 @@ impl DesktopState {
         system: Arc<SystemService>,
         updates: Arc<UpdateService>,
         app_updates: Arc<crate::services::app_updates::AppUpdates>,
+        identical_files: Arc<crate::services::identical_files::IdenticalFiles>,
         disk_map: Arc<crate::services::disk_map::DiskMapService>,
         developer_tools: Arc<crate::services::developer_tools::DeveloperTools>,
         startup_items: Arc<crate::services::startup_items::StartupItems>,
@@ -97,6 +100,7 @@ impl DesktopState {
             system,
             updates,
             app_updates,
+            identical_files,
             disk_map,
             developer_tools,
             startup_items,

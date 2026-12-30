@@ -96,6 +96,9 @@ import type {
   AgentIntegrationResult,
   AgentQuickSummary,
   AgentWait,
+  IdenticalReport,
+  IdenticalSearchProgress,
+  SharedOutcome,
   DiskMapFolder,
   DiskMapProgress,
   RustToolchain,
@@ -546,6 +549,18 @@ export function tauriGetRustToolchains(): Promise<RustToolchain[]> {
 
 export function tauriRemoveRustToolchain(toolchainId: string): Promise<void> {
   return api.removeRustToolchain(toolchainId);
+}
+
+export function tauriFindIdenticalFiles(onProgress: (progress: IdenticalSearchProgress) => void): Promise<IdenticalReport> {
+  return api.findIdenticalFiles(onProgress);
+}
+
+export function tauriCancelIdenticalFiles(): Promise<void> {
+  return api.cancelIdenticalFiles();
+}
+
+export function tauriShareIdenticalFiles(groupId: string): Promise<SharedOutcome> {
+  return api.shareIdenticalFiles(groupId);
 }
 
 export function tauriStartDiskMap(onProgress: (progress: DiskMapProgress) => void): Promise<DiskMapFolder> {

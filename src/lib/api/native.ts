@@ -11,6 +11,9 @@ import type {
   AgentIntegrationResult,
   AgentQuickSummary,
   AgentWait,
+  IdenticalReport,
+  IdenticalSearchProgress,
+  SharedOutcome,
   DiskMapFolder,
   DiskMapProgress,
   RustToolchain,
@@ -542,6 +545,20 @@ export const nativeApi = {
 
   async removeRustToolchain(toolchainId: string): Promise<void> {
     await unwrap(commands.removeRustToolchain(toolchainId));
+  },
+
+  async findIdenticalFiles(onProgress: (progress: IdenticalSearchProgress) => void): Promise<IdenticalReport> {
+    const channel = new Channel<IdenticalSearchProgress>();
+    channel.onmessage = onProgress;
+    return await unwrap(commands.findIdenticalFiles(channel));
+  },
+
+  async cancelIdenticalFiles(): Promise<void> {
+    await commands.cancelIdenticalFiles();
+  },
+
+  async shareIdenticalFiles(groupId: string): Promise<SharedOutcome> {
+    return await unwrap(commands.shareIdenticalFiles(groupId));
   },
 
   async startDiskMap(onProgress: (progress: DiskMapProgress) => void): Promise<DiskMapFolder> {

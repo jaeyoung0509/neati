@@ -207,6 +207,12 @@
           "markdownDescription": "Enables the cancel_empty_trash command without any pre-configured scope."
         },
         {
+          "description": "Enables the cancel_identical_files command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-cancel-identical-files",
+          "markdownDescription": "Enables the cancel_identical_files command without any pre-configured scope."
+        },
+        {
           "description": "Enables the cancel_large_file_scan command without any pre-configured scope.",
           "type": "string",
           "const": "allow-cancel-large-file-scan",
@@ -349,6 +355,12 @@
           "type": "string",
           "const": "allow-export-session-bundle",
           "markdownDescription": "Enables the export_session_bundle command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the find_identical_files command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-find-identical-files",
+          "markdownDescription": "Enables the find_identical_files command without any pre-configured scope."
         },
         {
           "description": "Enables the finish_task command without any pre-configured scope.",
@@ -915,6 +927,12 @@
           "markdownDescription": "Enables the setup_agent_integration command without any pre-configured scope."
         },
         {
+          "description": "Enables the share_identical_files command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-share-identical-files",
+          "markdownDescription": "Enables the share_identical_files command without any pre-configured scope."
+        },
+        {
           "description": "Enables the show_agent_wait command without any pre-configured scope.",
           "type": "string",
           "const": "allow-show-agent-wait",
@@ -1039,6 +1057,12 @@
           "type": "string",
           "const": "deny-cancel-empty-trash",
           "markdownDescription": "Denies the cancel_empty_trash command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the cancel_identical_files command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-cancel-identical-files",
+          "markdownDescription": "Denies the cancel_identical_files command without any pre-configured scope."
         },
         {
           "description": "Denies the cancel_large_file_scan command without any pre-configured scope.",
@@ -1183,6 +1207,12 @@
           "type": "string",
           "const": "deny-export-session-bundle",
           "markdownDescription": "Denies the export_session_bundle command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the find_identical_files command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-find-identical-files",
+          "markdownDescription": "Denies the find_identical_files command without any pre-configured scope."
         },
         {
           "description": "Denies the finish_task command without any pre-configured scope.",
@@ -1747,6 +1777,12 @@
           "type": "string",
           "const": "deny-setup-agent-integration",
           "markdownDescription": "Denies the setup_agent_integration command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the share_identical_files command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-share-identical-files",
+          "markdownDescription": "Denies the share_identical_files command without any pre-configured scope."
         },
         {
           "description": "Denies the show_agent_wait command without any pre-configured scope.",

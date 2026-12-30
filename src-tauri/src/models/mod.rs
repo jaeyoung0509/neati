@@ -90,6 +90,10 @@ pub use neati_core::application::dto::file_share::{
     ActiveShare, FileShareStatus, ShareConfirmation, ShareFile, ShareFileWarning, ShareRefusedFile,
     ShareSelection, SharedFileProgress,
 };
+pub use neati_core::application::dto::identical_files::{
+    IdenticalCopy, IdenticalGroup, IdenticalReport, IdenticalSearchProgress, KeptCopy, KeptReason,
+    SharedOutcome,
+};
 pub use neati_core::application::dto::scan::{
     CancellationProbe, NeverCancelled, PublishedScan, ResumeScanRequest, ScanDiscovery, ScanEvent,
     ScanProgressSink, ScanRequest,

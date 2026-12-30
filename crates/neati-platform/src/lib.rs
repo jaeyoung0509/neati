@@ -51,6 +51,8 @@ pub mod paths;
 pub mod process;
 pub mod recycle_bin;
 pub mod selector;
+#[cfg(target_os = "macos")]
+pub mod shared_blocks;
 pub mod subprocess;
 pub mod system_actions;
 pub mod temporary_storage;

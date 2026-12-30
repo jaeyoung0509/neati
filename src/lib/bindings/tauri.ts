@@ -263,6 +263,11 @@ export const commands = {
 	openLogsFolder: () => typedError<null, string>(__TAURI_INVOKE("open_logs_folder")),
 	listDevelopmentListeners: () => typedError<DevelopmentListener_Serialize[], string>(__TAURI_INVOKE("list_development_listeners")),
 	releaseDevelopmentListener: (id: string, mode: ReleaseMode) => typedError<ReleaseDevelopmentListenerResult_Serialize, string>(__TAURI_INVOKE("release_development_listener", { id, mode })),
+	/**  Looks for files with the same content that each take their own space (#616). */
+	findIdenticalFiles: (onEvent: Channel<IdenticalSearchProgress_Deserialize>) => typedError<IdenticalReport_Serialize, string>(__TAURI_INVOKE("find_identical_files", { onEvent })),
+	cancelIdenticalFiles: () => __TAURI_INVOKE<void>("cancel_identical_files"),
+	/**  Lets the files of one group share a single copy. None is deleted or moved. */
+	shareIdenticalFiles: (groupId: string) => typedError<SharedOutcome_Serialize, string>(__TAURI_INVOKE("share_identical_files", { groupId })),
 	/**  Measures what fills the disk and answers with the first level (#615). */
 	startDiskMap: (onEvent: Channel<DiskMapProgress_Deserialize>) => typedError<DiskMapFolder_Serialize, string>(__TAURI_INVOKE("start_disk_map", { onEvent })),
 	cancelDiskMap: () => __TAURI_INVOKE<void>("cancel_disk_map"),
@@ -3058,6 +3063,60 @@ export type GitChangeSummary_Serialize = {
 	status_message: string,
 };
 
+export type IdenticalCopy = {
+	name: string,
+	/**  The folder it is in, to be read by a person. */
+	folder: string,
+};
+
+export type IdenticalGroup = IdenticalGroup_Serialize | IdenticalGroup_Deserialize;
+
+export type IdenticalGroup_Deserialize = {
+	/**  Names it to the backend until the next search. */
+	id: string,
+	/**  The size of one of them. */
+	bytes: number,
+	/**  What sharing one copy gives back. */
+	saves: number,
+	copies: IdenticalCopy[],
+};
+
+export type IdenticalGroup_Serialize = {
+	/**  Names it to the backend until the next search. */
+	id: string,
+	/**  The size of one of them. */
+	bytes: number,
+	/**  What sharing one copy gives back. */
+	saves: number,
+	copies: IdenticalCopy[],
+};
+
+export type IdenticalReport = IdenticalReport_Serialize | IdenticalReport_Deserialize;
+
+export type IdenticalReport_Deserialize = {
+	groups: IdenticalGroup_Deserialize[],
+	files: number,
+};
+
+export type IdenticalReport_Serialize = {
+	groups: IdenticalGroup_Serialize[],
+	files: number,
+};
+
+export type IdenticalSearchProgress = IdenticalSearchProgress_Serialize | IdenticalSearchProgress_Deserialize;
+
+export type IdenticalSearchProgress_Deserialize = {
+	files: number,
+	/**  Content read to compare it. */
+	bytes: number,
+};
+
+export type IdenticalSearchProgress_Serialize = {
+	files: number,
+	/**  Content read to compare it. */
+	bytes: number,
+};
+
 /**  A rule that includes a kind once its project has been inactive long enough. */
 export type IdleRule = {
 	enabled?: boolean,
@@ -3148,12 +3207,19 @@ export type IpcOptionalU64_Deserialize = number | null;
  */
 export type IpcOptionalU64_Serialize = number | null;
 
+export type KeptCopy = {
+	copy: IdenticalCopy,
+	reason: KeptReason,
+};
+
 /**  How a kept copy compares with the session's file now (#588). */
 export type KeptCopyState =
 /**  The file has not changed since it was copied. */
 "current" |
 /**  The session went on after the newest copy. */
 "older";
+
+export type KeptReason = "changed" | "open" | "different" | "special" | "refused";
 
 /**  A copy of one session in neati's own folder (#588). */
 export type KeptSession = KeptSession_Serialize | KeptSession_Deserialize;
@@ -5277,6 +5343,24 @@ export type SharedFileProgress_Serialize = {
 	completed: number,
 	/**  The file on disk changed, so it is no longer handed out. */
 	changed: boolean,
+};
+
+export type SharedOutcome = SharedOutcome_Serialize | SharedOutcome_Deserialize;
+
+export type SharedOutcome_Deserialize = {
+	/**  Files that now share one copy with another. */
+	shared: number,
+	saved: number,
+	/**  Files that stayed as they were. */
+	kept: KeptCopy[],
+};
+
+export type SharedOutcome_Serialize = {
+	/**  Files that now share one copy with another. */
+	shared: number,
+	saved: number,
+	/**  Files that stayed as they were. */
+	kept: KeptCopy[],
 };
 
 export type SnapshotQuality = "fresh" | "stale" | "partial" | "unavailable";

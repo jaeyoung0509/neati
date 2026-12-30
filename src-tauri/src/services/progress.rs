@@ -8,7 +8,8 @@
 //! knows the transport is a Tauri `Channel`.
 
 use crate::models::{
-    AiProviderUsage, DeveloperArtifactScanEvent, DiskMapProgress, LargeFileScanEvent,
+    AiProviderUsage, DeveloperArtifactScanEvent, DiskMapProgress, IdenticalSearchProgress,
+    LargeFileScanEvent,
 };
 use neati_core::application::dto::temporary_storage::TemporaryStorageEvent;
 
@@ -18,6 +19,15 @@ pub trait TemporaryStorageSink: Send + Sync {
 impl<F: Fn(TemporaryStorageEvent) + Send + Sync> TemporaryStorageSink for F {
     fn emit(&self, event: TemporaryStorageEvent) {
         self(event);
+    }
+}
+
+pub trait IdenticalSearchSink: Send + Sync {
+    fn emit(&self, progress: IdenticalSearchProgress);
+}
+impl<F: Fn(IdenticalSearchProgress) + Send + Sync> IdenticalSearchSink for F {
+    fn emit(&self, progress: IdenticalSearchProgress) {
+        self(progress);
     }
 }
 

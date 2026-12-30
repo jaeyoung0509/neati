@@ -82,6 +82,7 @@ import { createCommandLineMock } from './mocks/commandLine';
 import { createAgentAftermathMock } from './mocks/agentAftermath';
 import { createAgentSessionsMock } from './mocks/agentSessions';
 import { createAgentWaitsMock } from './mocks/agentWaits';
+import { createIdenticalFilesMock } from './mocks/identicalFiles';
 import { createDiskMapMock } from './mocks/diskMap';
 import { createDeveloperToolsMock } from './mocks/developerTools';
 import { createAppUpdatesMock, createStartupItemsMock } from './mocks/apps';
@@ -303,6 +304,7 @@ const agentAftermathMock = createAgentAftermathMock(
 );
 const fileShareMock = createFileShareMock();
 const agentWaits = createAgentWaitsMock();
+const identicalFilesMock = createIdenticalFilesMock();
 const diskMapMock = createDiskMapMock();
 const developerToolsMock = createDeveloperToolsMock();
 const appUpdatesMock = createAppUpdatesMock();
@@ -2038,6 +2040,9 @@ export const mockApi = {
   getRustToolchains: developerToolsMock.toolchains,
   removeRustToolchain: developerToolsMock.removeToolchain,
 
+  findIdenticalFiles: identicalFilesMock.find,
+  cancelIdenticalFiles: identicalFilesMock.cancel,
+  shareIdenticalFiles: identicalFilesMock.share,
   startDiskMap: diskMapMock.start,
   cancelDiskMap: diskMapMock.cancel,
   getDiskMap: diskMapMock.get,

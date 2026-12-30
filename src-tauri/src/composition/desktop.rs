@@ -235,6 +235,16 @@ pub fn desktop_state_with_catalog(
         )),
         Arc::new(crate::services::app_updates::NativeAppHost),
     ));
+    #[cfg(target_os = "macos")]
+    let identical_files = Arc::new(crate::services::identical_files::IdenticalFiles::new(
+        environment.clone(),
+        settings.clone(),
+        Arc::new(neati_platform::open_files::NativeOpenFileProbe),
+        operation_gate.clone(),
+        budgets.clone(),
+    ));
+    #[cfg(not(target_os = "macos"))]
+    let identical_files = Arc::new(crate::services::identical_files::IdenticalFiles);
     let disk_map = Arc::new(crate::services::disk_map::DiskMapService::new(
         environment.clone(),
         Arc::new(neati_platform::NativeSystemActions::new()),
@@ -289,6 +299,7 @@ pub fn desktop_state_with_catalog(
         system_service,
         Arc::new(UpdateService::new()),
         app_updates,
+        identical_files,
         disk_map,
         developer_tools,
         startup_items,

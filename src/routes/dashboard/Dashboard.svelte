@@ -37,6 +37,7 @@
     | DashboardRoute
     | 'large-files'
     | 'disk-map'
+    | 'identical-files'
     | 'applications'
     | 'app-updates'
     | 'developer-tools'
@@ -140,6 +141,7 @@
     storage: 'cleanup',
     'large-files': 'cleanup',
     'disk-map': 'cleanup',
+    'identical-files': 'cleanup',
     applications: 'cleanup',
     'app-updates': 'cleanup',
     'developer-tools': 'cleanup',
@@ -411,6 +413,10 @@
             {:else if currentView === 'large-files'}
               <LazyView view={lazyDashboardViews['large-files']}>
                 {#snippet children(LargeFilesView)}<LargeFilesView {more} />{/snippet}
+              </LazyView>
+            {:else if currentView === 'identical-files'}
+              <LazyView view={lazyDashboardViews['identical-files']}>
+                {#snippet children(IdenticalFilesView)}<IdenticalFilesView />{/snippet}
               </LazyView>
             {:else if currentView === 'disk-map'}
               <LazyView view={lazyDashboardViews['disk-map']}>

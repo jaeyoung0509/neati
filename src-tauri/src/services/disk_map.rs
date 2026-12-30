@@ -153,22 +153,13 @@ impl Drop for Running {
 
 /// Reports how far the walk is while `work` runs.
 fn watched<T>(walk: &Walk, progress: &dyn DiskMapSink, work: impl FnOnce() -> T) -> T {
-    let (done, finished) = std::sync::mpsc::channel::<()>();
-    std::thread::scope(|scope| {
-        scope.spawn(move || {
-            while finished.recv_timeout(PROGRESS_EVERY)
-                == Err(std::sync::mpsc::RecvTimeoutError::Timeout)
-            {
-                progress.emit(DiskMapProgress {
-                    files: walk.files.load(Ordering::Relaxed),
-                    bytes: walk.bytes.load(Ordering::Relaxed),
-                });
-            }
+    let report = || {
+        progress.emit(DiskMapProgress {
+            files: walk.files.load(Ordering::Relaxed),
+            bytes: walk.bytes.load(Ordering::Relaxed),
         });
-        // Dropped also when `work` panics, which ends the thread above.
-        let _done = done;
-        work()
-    })
+    };
+    super::watch::while_running(PROGRESS_EVERY, report, work)
 }
 
 fn build(walk: &Walk, starts: Vec<Start>, used: Option<u64>) -> Result<Held, String> {

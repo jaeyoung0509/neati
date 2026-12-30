@@ -56,10 +56,12 @@ const QUICK_WINDOW_PERMISSIONS: [&str; 18] = [
 /// surface. Together with [`MUTATING_PERMISSIONS`] this is an exhaustive
 /// partition of the generated command surface, so a new command cannot enter a
 /// capability file before its authority is classified here.
-const READ_ONLY_PERMISSIONS: [&str; 81] = [
+const READ_ONLY_PERMISSIONS: [&str; 83] = [
     // Other apps on this Mac (#610, #611): lists, and opening what the backend
     // already holds. No path or address crosses.
     // Sizes only, on request; ids of the map, never a path (#615).
+    "allow-find-identical-files",
+    "allow-cancel-identical-files",
     "allow-start-disk-map",
     "allow-cancel-disk-map",
     "allow-get-disk-map",
@@ -167,8 +169,10 @@ const READ_ONLY_PERMISSIONS: [&str; 81] = [
 /// permission that a rename retires is caught by
 /// [`mutation_guards_name_permissions_the_build_generates`], so the list cannot
 /// rot into an empty set of comparisons.
-const MUTATING_PERMISSIONS: [&str; 58] = [
+const MUTATING_PERMISSIONS: [&str; 59] = [
     "allow-upgrade-app",
+    // Replaces a file with a clone of an identical one, for a group the backend holds (#616).
+    "allow-share-identical-files",
     // `brew` and `rustup` with fixed arguments, for an id the backend holds (#614).
     "allow-upgrade-developer-tool",
     "allow-remove-unneeded-tools",

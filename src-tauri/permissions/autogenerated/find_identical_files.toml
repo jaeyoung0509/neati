@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-find-identical-files"
+description = "Enables the find_identical_files command without any pre-configured scope."
+commands.allow = ["find_identical_files"]
+
+[[permission]]
+identifier = "deny-find-identical-files"
+description = "Denies the find_identical_files command without any pre-configured scope."
+commands.deny = ["find_identical_files"]

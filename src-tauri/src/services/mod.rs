@@ -14,6 +14,11 @@ pub mod disk_map;
 mod empty_trash;
 pub mod file_share;
 mod held;
+#[cfg(target_os = "macos")]
+pub mod identical_files;
+#[cfg(not(target_os = "macos"))]
+#[path = "identical_files_unavailable.rs"]
+pub mod identical_files;
 pub mod insights;
 mod login_item_service;
 pub mod one_button_clean;
@@ -29,6 +34,7 @@ mod system_service;
 pub mod task_finish;
 mod temporary_storage;
 mod update_service;
+mod watch;
 mod worktree_service;
 
 pub use ai_service::AiService;

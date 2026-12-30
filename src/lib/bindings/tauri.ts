@@ -303,6 +303,23 @@ export const commands = {
 	getInstalledApps: () => typedError<InstalledAppInventory_Serialize, string>(__TAURI_INVOKE("get_installed_apps")),
 	/**  Looks for newer versions once. Only a button press asks for this. */
 	checkAppUpdates: () => typedError<AppUpdateReport, string>(__TAURI_INVOKE("check_app_updates")),
+	/**  Asks Homebrew for newer versions once. Only a button press asks for this. */
+	checkDeveloperTools: () => typedError<ToolReport_Serialize, string>(__TAURI_INVOKE("check_developer_tools")),
+	/**  Updates one command-line tool and answers with its version then. */
+	upgradeDeveloperTool: (toolId: string) => typedError<string, string>(__TAURI_INVOKE("upgrade_developer_tool", { toolId })),
+	/**
+	 *  Removes exactly the unneeded tools the window showed, and answers with what
+	 *  is unneeded then.
+	 */
+	removeUnneededTools: (listId: string) => typedError<{
+	/**  Names exactly this list to the backend, once. */
+	id: string,
+	tools: UnneededTool_Serialize[],
+} | null, string>(__TAURI_INVOKE("remove_unneeded_tools", { listId })),
+	/**  The Rust toolchains on this Mac. Nothing leaves it. */
+	getRustToolchains: () => typedError<RustToolchain_Serialize[], string>(__TAURI_INVOKE("get_rust_toolchains")),
+	/**  Lets rustup remove one toolchain nothing asks for. */
+	removeRustToolchain: (toolchainId: string) => typedError<null, string>(__TAURI_INVOKE("remove_rust_toolchain", { toolchainId })),
 	/**  Lets Homebrew replace one app with the version the window showed. */
 	upgradeApp: (updateId: string, version: string) => typedError<AppUpdate, string>(__TAURI_INVOKE("upgrade_app", { updateId, version })),
 	/**  Opens the app, its website or the App Store, whichever has the update. */
@@ -4188,6 +4205,22 @@ export type RiskSummary_Serialize = {
 
 export type RiskTier = "safe" | "rebuild" | "manual";
 
+export type RustToolchain = RustToolchain_Serialize | RustToolchain_Deserialize;
+
+export type RustToolchain_Deserialize = {
+	id: string,
+	name: string,
+	bytes: number,
+	used_by: ToolchainUse,
+};
+
+export type RustToolchain_Serialize = {
+	id: string,
+	name: string,
+	bytes: number,
+	used_by: ToolchainUse,
+};
+
 export type SafetyFinding = SafetyFinding_Serialize | SafetyFinding_Deserialize;
 
 export type SafetyFindingKind = "secrets_exposure" | "tool_permissions" | "mcp_servers" | "protected_paths" | "git_changes";
@@ -5541,6 +5574,81 @@ export type TemporaryUsageObservation_Serialize = {
 };
 
 export type TemporaryUsageState = "in_use" | "no_use_detected" | "unable_to_determine";
+
+export type ToolReport = ToolReport_Serialize | ToolReport_Deserialize;
+
+export type ToolReport_Deserialize = {
+	/**  False when Homebrew is not on this Mac; the rest is empty then. */
+	homebrew: boolean,
+	/**  Homebrew's list of versions was brought up to date for this answer. */
+	refreshed: boolean,
+	updates: ToolUpdate[],
+	/**  Outdated tools the person pinned to their version. */
+	pinned: number,
+	unneeded: UnneededTools_Deserialize | null,
+};
+
+export type ToolReport_Serialize = {
+	/**  False when Homebrew is not on this Mac; the rest is empty then. */
+	homebrew: boolean,
+	/**  Homebrew's list of versions was brought up to date for this answer. */
+	refreshed: boolean,
+	updates: ToolUpdate[],
+	/**  Outdated tools the person pinned to their version. */
+	pinned: number,
+	unneeded: UnneededTools_Serialize | null,
+};
+
+/**  A Homebrew tool with a newer version. */
+export type ToolUpdate = {
+	/**  Names this tool to the backend until the next check. */
+	id: string,
+	name: string,
+	installed: string,
+	newer: string,
+	/**  The person installed it; otherwise another tool brought it along. */
+	asked_for: boolean,
+};
+
+/**  Why a toolchain stays, or that it may go. */
+export type ToolchainUse =
+/**  What `cargo` and `rustc` use when nothing else is asked for. */
+{ kind: "default" } |
+/**  A folder is set to it, or a project's own file names it. */
+{ kind: "project"; name: string } |
+/**  Another program's Rust, linked here. rustup does not own it. */
+{ kind: "linked" } |
+/**  Nothing neati could see asks for it. */
+{ kind: "free" };
+
+export type UnneededTool = UnneededTool_Serialize | UnneededTool_Deserialize;
+
+export type UnneededTool_Deserialize = {
+	name: string,
+	bytes: number,
+};
+
+export type UnneededTool_Serialize = {
+	name: string,
+	bytes: number,
+};
+
+/**  Tools other tools brought along and nothing needs any more. */
+export type UnneededTools = UnneededTools_Serialize | UnneededTools_Deserialize;
+
+/**  Tools other tools brought along and nothing needs any more. */
+export type UnneededTools_Deserialize = {
+	/**  Names exactly this list to the backend, once. */
+	id: string,
+	tools: UnneededTool_Deserialize[],
+};
+
+/**  Tools other tools brought along and nothing needs any more. */
+export type UnneededTools_Serialize = {
+	/**  Names exactly this list to the backend, once. */
+	id: string,
+	tools: UnneededTool_Serialize[],
+};
 
 /**
  *  The outcome of one user-initiated (or opted-in launch) update check.

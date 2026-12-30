@@ -235,6 +235,16 @@ pub fn desktop_state_with_catalog(
         )),
         Arc::new(crate::services::app_updates::NativeAppHost),
     ));
+    let developer_tools = Arc::new(crate::services::developer_tools::DeveloperTools::new(
+        environment.clone(),
+        settings.clone(),
+        Arc::new(crate::developer_tools::homebrew::NativeFormulae::new(
+            environment.clone(),
+        )),
+        Arc::new(crate::developer_tools::rustup::NativeRustup::new(
+            environment.clone(),
+        )),
+    ));
     let startup_items = Arc::new(crate::services::startup_items::StartupItems::new(
         environment.clone(),
         Arc::new(crate::startup_items::launchd::NativeLaunchControl::new(
@@ -273,6 +283,7 @@ pub fn desktop_state_with_catalog(
         system_service,
         Arc::new(UpdateService::new()),
         app_updates,
+        developer_tools,
         startup_items,
         login_item,
     )

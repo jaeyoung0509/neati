@@ -9,6 +9,7 @@ pub mod cancellation;
 mod cleanup_quit;
 pub mod command_line;
 pub mod desktop_notifications;
+pub mod developer_tools;
 mod empty_trash;
 pub mod file_share;
 mod held;

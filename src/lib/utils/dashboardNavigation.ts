@@ -60,6 +60,7 @@ export const SECTIONS: readonly SectionDef[] = [
     routes: [
       { route: 'applications', label: 'Apps' },
       { route: 'app-updates', label: 'Updates', under: 'applications', note: 'Which apps have a newer version' },
+      { route: 'developer-tools', label: 'Developer tools', under: 'applications', note: 'Command-line tools and Rust versions' },
       { route: 'startup-items', label: 'Opens at login', under: 'applications', note: 'What starts by itself, and turning it off' },
       { route: 'developer-artifacts', label: 'Projects' },
       { route: 'large-files', label: 'Large files' },
@@ -193,6 +194,7 @@ export type DashboardView =
   | 'large-files'
   | 'applications'
   | 'app-updates'
+  | 'developer-tools'
   | 'startup-items'
   | 'share'
   | 'worktrees'

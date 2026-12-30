@@ -11,6 +11,9 @@ import type {
   AgentIntegrationResult,
   AgentQuickSummary,
   AgentWait,
+  RustToolchain,
+  ToolReport,
+  UnneededTools,
   AwakeBehavior,
   AwakeState,
   BatteryMetrics,
@@ -517,6 +520,26 @@ export const nativeApi = {
 
   async cancelSessionOperation(): Promise<void> {
     await commands.cancelSessionOperation();
+  },
+
+  async checkDeveloperTools(): Promise<ToolReport> {
+    return await unwrap(commands.checkDeveloperTools());
+  },
+
+  async upgradeDeveloperTool(toolId: string): Promise<string> {
+    return await unwrap(commands.upgradeDeveloperTool(toolId));
+  },
+
+  async removeUnneededTools(listId: string): Promise<UnneededTools | null> {
+    return await unwrap(commands.removeUnneededTools(listId));
+  },
+
+  async getRustToolchains(): Promise<RustToolchain[]> {
+    return await unwrap(commands.getRustToolchains());
+  },
+
+  async removeRustToolchain(toolchainId: string): Promise<void> {
+    await unwrap(commands.removeRustToolchain(toolchainId));
   },
 
   async checkAppUpdates(): Promise<AppUpdateReport> {

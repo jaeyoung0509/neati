@@ -96,6 +96,9 @@ import type {
   AgentIntegrationResult,
   AgentQuickSummary,
   AgentWait,
+  RustToolchain,
+  ToolReport,
+  UnneededTools,
 } from '../models/types';
 
 export { isTauri, refusalForPreview };
@@ -523,6 +526,26 @@ export function tauriCancelSessionOperation(): Promise<void> {
 }
 
 /** Looks for newer versions of other apps once (#610). */
+export function tauriCheckDeveloperTools(): Promise<ToolReport> {
+  return api.checkDeveloperTools();
+}
+
+export function tauriUpgradeDeveloperTool(toolId: string): Promise<string> {
+  return api.upgradeDeveloperTool(toolId);
+}
+
+export function tauriRemoveUnneededTools(listId: string): Promise<UnneededTools | null> {
+  return api.removeUnneededTools(listId);
+}
+
+export function tauriGetRustToolchains(): Promise<RustToolchain[]> {
+  return api.getRustToolchains();
+}
+
+export function tauriRemoveRustToolchain(toolchainId: string): Promise<void> {
+  return api.removeRustToolchain(toolchainId);
+}
+
 export function tauriCheckAppUpdates(): Promise<AppUpdateReport> {
   return api.checkAppUpdates();
 }

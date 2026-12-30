@@ -45,6 +45,8 @@ pub struct DesktopState {
     pub updates: Arc<UpdateService>,
     /// Newer versions of the other apps on this Mac (#610).
     pub app_updates: Arc<crate::services::app_updates::AppUpdates>,
+    /// Command-line tools and Rust toolchains (#614).
+    pub developer_tools: Arc<crate::services::developer_tools::DeveloperTools>,
     /// What opens at login, and turning it off (#611).
     pub startup_items: Arc<crate::services::startup_items::StartupItems>,
     /// Launch-at-login registration for the running copy.
@@ -75,6 +77,7 @@ impl DesktopState {
         system: Arc<SystemService>,
         updates: Arc<UpdateService>,
         app_updates: Arc<crate::services::app_updates::AppUpdates>,
+        developer_tools: Arc<crate::services::developer_tools::DeveloperTools>,
         startup_items: Arc<crate::services::startup_items::StartupItems>,
         login_item: Arc<LoginItemService>,
     ) -> Self {
@@ -91,6 +94,7 @@ impl DesktopState {
             system,
             updates,
             app_updates,
+            developer_tools,
             startup_items,
             login_item,
             pending_navigation: Mutex::new(None),

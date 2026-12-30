@@ -18,6 +18,7 @@ pub mod commands;
 pub mod composition;
 pub mod dev_ports;
 pub mod developer_artifacts;
+pub mod developer_tools;
 pub mod diagnostics;
 pub mod disk_growth;
 pub mod docker;
@@ -481,6 +482,11 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             storage_commands::forget_missing_worktrees,
             storage_commands::get_installed_apps,
             commands::check_app_updates,
+            commands::check_developer_tools,
+            commands::upgrade_developer_tool,
+            commands::remove_unneeded_tools,
+            commands::get_rust_toolchains,
+            commands::remove_rust_toolchain,
             commands::upgrade_app,
             commands::open_app_update,
             commands::get_app_update_icon,

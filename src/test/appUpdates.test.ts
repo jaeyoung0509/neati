@@ -26,7 +26,7 @@ describe('app updates (#610)', () => {
   it('is a page of Apps and asks nobody until the button is pressed', () => {
     const check = vi.spyOn(ipc, 'tauriCheckAppUpdates');
     expect(routeEntry('app-updates')?.under).toBe('applications');
-    expect(pagesListedUnder('applications').map((page) => page.route)).toEqual(['app-updates', 'startup-items']);
+    expect(pagesListedUnder('applications').map((page) => page.route)).toEqual(['app-updates', 'developer-tools', 'startup-items']);
     const { body } = render(AppUpdatesView);
     expect(text(body)).toContain('Check for updates');
     expect(text(body)).toContain('stays on this Mac');

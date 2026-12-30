@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-remove-rust-toolchain"
+description = "Enables the remove_rust_toolchain command without any pre-configured scope."
+commands.allow = ["remove_rust_toolchain"]
+
+[[permission]]
+identifier = "deny-remove-rust-toolchain"
+description = "Denies the remove_rust_toolchain command without any pre-configured scope."
+commands.deny = ["remove_rust_toolchain"]

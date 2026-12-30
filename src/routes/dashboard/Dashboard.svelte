@@ -38,6 +38,7 @@
     | 'large-files'
     | 'applications'
     | 'app-updates'
+    | 'developer-tools'
     | 'startup-items'
     | 'developer-artifacts'
     | 'disks'
@@ -139,6 +140,7 @@
     'large-files': 'cleanup',
     applications: 'cleanup',
     'app-updates': 'cleanup',
+    'developer-tools': 'cleanup',
     'startup-items': 'cleanup',
     'developer-artifacts': 'developer_artifacts',
     disks: 'cleanup',
@@ -161,7 +163,7 @@
   };
 
   /** Pages about the installed apps, which need that list to be readable. */
-  const APP_ROUTES: ReadonlySet<string> = new Set(['applications', 'app-updates', 'startup-items']);
+  const APP_ROUTES: ReadonlySet<string> = new Set(['applications', 'app-updates', 'developer-tools', 'startup-items']);
 
   /** Whether a destination can run on this platform right now. */
   function isRouteAvailable(route: string): boolean {
@@ -415,6 +417,10 @@
             {:else if currentView === 'app-updates'}
               <LazyView view={lazyDashboardViews['app-updates']}>
                 {#snippet children(AppUpdatesView)}<AppUpdatesView />{/snippet}
+              </LazyView>
+            {:else if currentView === 'developer-tools'}
+              <LazyView view={lazyDashboardViews['developer-tools']}>
+                {#snippet children(DeveloperToolsView)}<DeveloperToolsView />{/snippet}
               </LazyView>
             {:else if currentView === 'startup-items'}
               <LazyView view={lazyDashboardViews['startup-items']}>

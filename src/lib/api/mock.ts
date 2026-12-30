@@ -82,6 +82,7 @@ import { createCommandLineMock } from './mocks/commandLine';
 import { createAgentAftermathMock } from './mocks/agentAftermath';
 import { createAgentSessionsMock } from './mocks/agentSessions';
 import { createAgentWaitsMock } from './mocks/agentWaits';
+import { createDeveloperToolsMock } from './mocks/developerTools';
 import { createAppUpdatesMock, createStartupItemsMock } from './mocks/apps';
 import { createFileShareMock } from './mocks/fileShare';
 import { previewPlatform } from './mocks/previewPlatform';
@@ -301,6 +302,7 @@ const agentAftermathMock = createAgentAftermathMock(
 );
 const fileShareMock = createFileShareMock();
 const agentWaits = createAgentWaitsMock();
+const developerToolsMock = createDeveloperToolsMock();
 const appUpdatesMock = createAppUpdatesMock();
 const startupItemsMock = createStartupItemsMock();
 // The ready caches are the mock scan's; the module itself holds no rule.
@@ -2027,6 +2029,12 @@ export const mockApi = {
   },
 
   async cancelSessionOperation(): Promise<void> {},
+
+  checkDeveloperTools: developerToolsMock.check,
+  upgradeDeveloperTool: developerToolsMock.upgrade,
+  removeUnneededTools: developerToolsMock.removeUnneeded,
+  getRustToolchains: developerToolsMock.toolchains,
+  removeRustToolchain: developerToolsMock.removeToolchain,
 
   async checkAppUpdates(): Promise<AppUpdateReport> {
     return appUpdatesMock.check();

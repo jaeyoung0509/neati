@@ -80,6 +80,9 @@ pub use neati_core::application::dto::cleanup::{
     CleanEvent, CleanFailureReason, CleanItemResult, CleanResult, CleanStatus, CleanupFailure,
     CleanupFailureScope, CleanupProgressSink, PlanPreview, PlanRefusalPreview, PlanTargetPreview,
 };
+pub use neati_core::application::dto::developer_tools::{
+    RustToolchain, ToolReport, ToolUpdate, ToolchainUse, UnneededTool, UnneededTools,
+};
 pub use neati_core::application::dto::file_share::{
     ActiveShare, FileShareStatus, ShareConfirmation, ShareFile, ShareFileWarning, ShareRefusedFile,
     ShareSelection, SharedFileProgress,

@@ -1,10 +1,14 @@
-//! Other apps on this Mac: their updates (#610) and what opens at login (#611).
+//! Other apps on this Mac: their updates (#610), what opens at login (#611) and
+//! developer tools (#614).
 
 use tauri::State;
 
 use super::state::DesktopState;
 use crate::blocking::run_blocking;
-use crate::models::{AppUpdate, AppUpdateReport, StartupInventory, StartupItem};
+use crate::models::{
+    AppUpdate, AppUpdateReport, RustToolchain, StartupInventory, StartupItem, ToolReport,
+    UnneededTools,
+};
 use crate::services::{app_updates, startup_items};
 
 /// Looks for newer versions once. Only a button press asks for this.
@@ -118,6 +122,74 @@ pub async fn open_login_items_settings() -> Result<(), String> {
     run_blocking(
         neati_platform::system_actions::open_login_items_settings,
         "System Settings worker panicked",
+    )
+    .await
+}
+
+/// Asks Homebrew for newer versions once. Only a button press asks for this.
+#[tauri::command]
+#[specta::specta]
+pub async fn check_developer_tools(state: State<'_, DesktopState>) -> Result<ToolReport, String> {
+    let tools = state.developer_tools.clone();
+    run_blocking(move || tools.check(), "Developer tools worker panicked").await
+}
+
+/// Updates one command-line tool and answers with its version then.
+#[tauri::command]
+#[specta::specta]
+pub async fn upgrade_developer_tool(
+    tool_id: String,
+    state: State<'_, DesktopState>,
+) -> Result<String, String> {
+    let tools = state.developer_tools.clone();
+    run_blocking(
+        move || tools.upgrade(&tool_id),
+        "Developer tools worker panicked",
+    )
+    .await
+}
+
+/// Removes exactly the unneeded tools the window showed, and answers with what
+/// is unneeded then.
+#[tauri::command]
+#[specta::specta]
+pub async fn remove_unneeded_tools(
+    list_id: String,
+    state: State<'_, DesktopState>,
+) -> Result<Option<UnneededTools>, String> {
+    let tools = state.developer_tools.clone();
+    run_blocking(
+        move || tools.remove_unneeded(&list_id),
+        "Developer tools worker panicked",
+    )
+    .await
+}
+
+/// The Rust toolchains on this Mac. Nothing leaves it.
+#[tauri::command]
+#[specta::specta]
+pub async fn get_rust_toolchains(
+    state: State<'_, DesktopState>,
+) -> Result<Vec<RustToolchain>, String> {
+    let tools = state.developer_tools.clone();
+    run_blocking(
+        move || tools.toolchains(),
+        "Developer tools worker panicked",
+    )
+    .await
+}
+
+/// Lets rustup remove one toolchain nothing asks for.
+#[tauri::command]
+#[specta::specta]
+pub async fn remove_rust_toolchain(
+    toolchain_id: String,
+    state: State<'_, DesktopState>,
+) -> Result<(), String> {
+    let tools = state.developer_tools.clone();
+    run_blocking(
+        move || tools.remove_toolchain(&toolchain_id),
+        "Developer tools worker panicked",
     )
     .await
 }

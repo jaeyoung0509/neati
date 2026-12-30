@@ -237,6 +237,12 @@
           "markdownDescription": "Enables the check_app_updates command without any pre-configured scope."
         },
         {
+          "description": "Enables the check_developer_tools command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-check-developer-tools",
+          "markdownDescription": "Enables the check_developer_tools command without any pre-configured scope."
+        },
+        {
           "description": "Enables the check_for_update command without any pre-configured scope.",
           "type": "string",
           "const": "allow-check-for-update",
@@ -537,6 +543,12 @@
           "markdownDescription": "Enables the get_project_context command without any pre-configured scope."
         },
         {
+          "description": "Enables the get_rust_toolchains command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-rust-toolchains",
+          "markdownDescription": "Enables the get_rust_toolchains command without any pre-configured scope."
+        },
+        {
           "description": "Enables the get_settings command without any pre-configured scope.",
           "type": "string",
           "const": "allow-get-settings",
@@ -771,10 +783,22 @@
           "markdownDescription": "Enables the remove_agent_integration command without any pre-configured scope."
         },
         {
+          "description": "Enables the remove_rust_toolchain command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-remove-rust-toolchain",
+          "markdownDescription": "Enables the remove_rust_toolchain command without any pre-configured scope."
+        },
+        {
           "description": "Enables the remove_startup_leftover command without any pre-configured scope.",
           "type": "string",
           "const": "allow-remove-startup-leftover",
           "markdownDescription": "Enables the remove_startup_leftover command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the remove_unneeded_tools command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-remove-unneeded-tools",
+          "markdownDescription": "Enables the remove_unneeded_tools command without any pre-configured scope."
         },
         {
           "description": "Enables the request_stop_agent_session command without any pre-configured scope.",
@@ -951,6 +975,12 @@
           "markdownDescription": "Enables the upgrade_app command without any pre-configured scope."
         },
         {
+          "description": "Enables the upgrade_developer_tool command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-upgrade-developer-tool",
+          "markdownDescription": "Enables the upgrade_developer_tool command without any pre-configured scope."
+        },
+        {
           "description": "Denies the add_suggested_developer_workspace command without any pre-configured scope.",
           "type": "string",
           "const": "deny-add-suggested-developer-workspace",
@@ -1009,6 +1039,12 @@
           "type": "string",
           "const": "deny-check-app-updates",
           "markdownDescription": "Denies the check_app_updates command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the check_developer_tools command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-check-developer-tools",
+          "markdownDescription": "Denies the check_developer_tools command without any pre-configured scope."
         },
         {
           "description": "Denies the check_for_update command without any pre-configured scope.",
@@ -1311,6 +1347,12 @@
           "markdownDescription": "Denies the get_project_context command without any pre-configured scope."
         },
         {
+          "description": "Denies the get_rust_toolchains command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-rust-toolchains",
+          "markdownDescription": "Denies the get_rust_toolchains command without any pre-configured scope."
+        },
+        {
           "description": "Denies the get_settings command without any pre-configured scope.",
           "type": "string",
           "const": "deny-get-settings",
@@ -1545,10 +1587,22 @@
           "markdownDescription": "Denies the remove_agent_integration command without any pre-configured scope."
         },
         {
+          "description": "Denies the remove_rust_toolchain command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-remove-rust-toolchain",
+          "markdownDescription": "Denies the remove_rust_toolchain command without any pre-configured scope."
+        },
+        {
           "description": "Denies the remove_startup_leftover command without any pre-configured scope.",
           "type": "string",
           "const": "deny-remove-startup-leftover",
           "markdownDescription": "Denies the remove_startup_leftover command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the remove_unneeded_tools command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-remove-unneeded-tools",
+          "markdownDescription": "Denies the remove_unneeded_tools command without any pre-configured scope."
         },
         {
           "description": "Denies the request_stop_agent_session command without any pre-configured scope.",
@@ -1723,6 +1777,12 @@
           "type": "string",
           "const": "deny-upgrade-app",
           "markdownDescription": "Denies the upgrade_app command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the upgrade_developer_tool command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-upgrade-developer-tool",
+          "markdownDescription": "Denies the upgrade_developer_tool command without any pre-configured scope."
         },
         {
           "description": "Default core plugins set.\n#### This default permission set includes:\n\n- `core:path:default`\n- `core:event:default`\n- `core:window:default`\n- `core:webview:default`\n- `core:app:default`\n- `core:image:default`\n- `core:resources:default`\n- `core:menu:default`\n- `core:tray:default`",

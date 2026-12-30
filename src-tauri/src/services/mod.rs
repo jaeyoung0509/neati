@@ -1,6 +1,7 @@
 pub mod account_launch;
 pub mod agent_leftovers;
 pub mod agent_sessions;
+pub mod agent_waits;
 mod ai_service;
 mod app_quit;
 pub mod app_updates;

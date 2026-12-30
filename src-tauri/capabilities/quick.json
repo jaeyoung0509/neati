@@ -12,6 +12,8 @@
     "allow-get-ai-usage",
     "allow-get-ai-provider-descriptors",
     "allow-get-agent-quick-summary",
+    "allow-get-agent-waits",
+    "allow-show-agent-wait",
     "allow-start-scan",
     "allow-get-last-scan",
     "allow-preview-one-button-clean",

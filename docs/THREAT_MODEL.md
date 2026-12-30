@@ -194,6 +194,23 @@ there; it does not execute or rewrite the configuration it finds.
   identity. The maker shown comes from the code signature and is not a verdict
   about safety.
 
+## Hearing from agents (#613)
+
+Connecting an agent adds one command to that agent's own settings. The agent
+runs it with JSON that can hold a prompt or an answer, and it passes on only the
+event, a session id, a folder, a transcript path and a process id.
+
+- **The socket.** It is in neati's own folder with owner-only access, and on
+  macOS the peer's user is checked too. It has no answer and starts nothing. A
+  program already running as the person can send a false message: the result is
+  a wrong line on Home or a wrong notification, never an action. Messages are
+  bounded and checked again on arrival.
+- **The settings file.** It is read, changed in memory and replaced atomically
+  only if it did not change meanwhile. The command holds neati's own path, which
+  may not contain a quote, and nothing from the file or the agent.
+- **A missing neati.** The command does nothing and succeeds, so removing neati
+  never stops an agent.
+
 ## Platform ceilings recorded, not fixed
 
 - **macOS Keychain ACL is bound to a code-signing identity.** For an unsigned

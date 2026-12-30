@@ -369,6 +369,12 @@
           "markdownDescription": "Enables the get_agent_sessions command without any pre-configured scope."
         },
         {
+          "description": "Enables the get_agent_waits command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-agent-waits",
+          "markdownDescription": "Enables the get_agent_waits command without any pre-configured scope."
+        },
+        {
           "description": "Enables the get_ai_control_center command without any pre-configured scope.",
           "type": "string",
           "const": "allow-get-ai-control-center",
@@ -663,12 +669,6 @@
           "markdownDescription": "Enables the pick_session_project_folder command without any pre-configured scope."
         },
         {
-          "description": "Enables the post_agent_event command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-post-agent-event",
-          "markdownDescription": "Enables the post_agent_event command without any pre-configured scope."
-        },
-        {
           "description": "Enables the prepare_agent_session_delete command without any pre-configured scope.",
           "type": "string",
           "const": "allow-prepare-agent-session-delete",
@@ -865,6 +865,12 @@
           "type": "string",
           "const": "allow-setup-agent-integration",
           "markdownDescription": "Enables the setup_agent_integration command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the show_agent_wait command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-show-agent-wait",
+          "markdownDescription": "Enables the show_agent_wait command without any pre-configured scope."
         },
         {
           "description": "Enables the show_in_file_manager command without any pre-configured scope.",
@@ -1135,6 +1141,12 @@
           "type": "string",
           "const": "deny-get-agent-sessions",
           "markdownDescription": "Denies the get_agent_sessions command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_agent_waits command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-agent-waits",
+          "markdownDescription": "Denies the get_agent_waits command without any pre-configured scope."
         },
         {
           "description": "Denies the get_ai_control_center command without any pre-configured scope.",
@@ -1431,12 +1443,6 @@
           "markdownDescription": "Denies the pick_session_project_folder command without any pre-configured scope."
         },
         {
-          "description": "Denies the post_agent_event command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-post-agent-event",
-          "markdownDescription": "Denies the post_agent_event command without any pre-configured scope."
-        },
-        {
           "description": "Denies the prepare_agent_session_delete command without any pre-configured scope.",
           "type": "string",
           "const": "deny-prepare-agent-session-delete",
@@ -1633,6 +1639,12 @@
           "type": "string",
           "const": "deny-setup-agent-integration",
           "markdownDescription": "Denies the setup_agent_integration command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the show_agent_wait command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-show-agent-wait",
+          "markdownDescription": "Denies the show_agent_wait command without any pre-configured scope."
         },
         {
           "description": "Denies the show_in_file_manager command without any pre-configured scope.",

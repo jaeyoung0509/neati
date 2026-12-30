@@ -74,6 +74,7 @@ pub use worktrees::*;
 // neati domain semantics, re-exported from `neati_core`.
 // ---------------------------------------------------------------------------
 
+pub use neati_core::application::dto::agent_waits::AgentWait;
 pub use neati_core::application::dto::app_updates::{AppUpdate, AppUpdateReport};
 pub use neati_core::application::dto::cleanup::{
     CleanEvent, CleanFailureReason, CleanItemResult, CleanResult, CleanStatus, CleanupFailure,

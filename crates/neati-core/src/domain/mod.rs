@@ -14,6 +14,7 @@
 //! - [`storage`] — the vocabulary and thresholds of the storage workflows
 //! - [`share`] — what a link to files on this Mac may hand out, and how long
 //! - [`startup`] — what starts by itself, and what a person may do about it
+//! - [`agent_waits`] — which agents wait for the person
 //! - [`app_updates`] — which installed apps have a newer version
 //! - [`platform`] — what this platform can do, and what it calls things
 //! - [`risk`] — how much consequence a cleanup carries
@@ -22,6 +23,7 @@
 //! - [`observation`] — how far a reading may be trusted, and how long
 //! - [`lease`] — how long, and how often, something shown may be acted on
 
+pub mod agent_waits;
 pub mod app_updates;
 pub mod category;
 pub mod cleanup;

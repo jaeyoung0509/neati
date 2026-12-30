@@ -78,7 +78,7 @@ impl crate::usage_alerts::Notifier for TauriUsageAlertNotifier {
 /// Shows one notification when the person has allowed them; otherwise says
 /// nothing, because the setting that asked for it already asked for the
 /// permission.
-fn show_if_permitted(app: &AppHandle, source: &str, title: &str, body: &str) {
+pub(super) fn show_if_permitted(app: &AppHandle, source: &str, title: &str, body: &str) {
     use tauri_plugin_notification::{NotificationExt, PermissionState};
     let notification = app.notification();
     if notification.permission_state().ok() != Some(PermissionState::Granted) {

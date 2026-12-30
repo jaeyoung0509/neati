@@ -1,5 +1,6 @@
 //! Serializable projections, grouped by the workflow that produces them.
 
+pub mod agent_waits;
 pub mod app_updates;
 pub mod cleanup;
 pub mod file_share;

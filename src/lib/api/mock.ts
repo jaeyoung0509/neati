@@ -45,10 +45,7 @@ import type {
   CleanResult,
   CpuMetrics,
   DashboardRoute,
-  AgentIntegrationInfo,
-  AgentIntegrationResult,
   AgentQuickSummary,
-  IngestedAgentEvent,
   DiagnosticsSnapshot,
   EnvironmentReport,
   DiskGrowth,
@@ -84,6 +81,7 @@ import { createOneButtonCleanMock } from './mocks/oneButtonClean';
 import { createCommandLineMock } from './mocks/commandLine';
 import { createAgentAftermathMock } from './mocks/agentAftermath';
 import { createAgentSessionsMock } from './mocks/agentSessions';
+import { createAgentWaitsMock } from './mocks/agentWaits';
 import { createAppUpdatesMock, createStartupItemsMock } from './mocks/apps';
 import { createFileShareMock } from './mocks/fileShare';
 import { previewPlatform } from './mocks/previewPlatform';
@@ -302,6 +300,7 @@ const agentAftermathMock = createAgentAftermathMock(
   async () => (await agentSessionsMock.inventory()).projects.flatMap((project) => project.sessions),
 );
 const fileShareMock = createFileShareMock();
+const agentWaits = createAgentWaitsMock();
 const appUpdatesMock = createAppUpdatesMock();
 const startupItemsMock = createStartupItemsMock();
 // The ready caches are the mock scan's; the module itself holds no rule.
@@ -525,26 +524,11 @@ export const mockApi = {
     // Mock successful stop
   },
 
-  async getAgentIntegrations(): Promise<AgentIntegrationInfo[]> {
-    return [
-      { tool_id: 'antigravity', display_name: 'Antigravity', supported: true, installed: true, integration_active: true, config_path: '~/.gemini/antigravity/hooks.json', description: 'Legacy neati marker detected; removal only.' },
-      { tool_id: 'claude', display_name: 'Claude Code', supported: true, installed: true, integration_active: false, config_path: '~/.claude/settings.json', description: 'Process-only observation; no verified bridge.' },
-      { tool_id: 'cursor', display_name: 'Cursor Agent CLI', supported: true, installed: false, integration_active: false, config_path: '~/.cursor/hooks.json', description: 'Process-only observation; no verified bridge.' },
-      { tool_id: 'grok', display_name: 'Grok Build', supported: true, installed: false, integration_active: false, config_path: '~/.grok/hooks.json', description: 'Process-only observation; no verified bridge.' },
-      { tool_id: 'copilot', display_name: 'GitHub Copilot CLI', supported: true, installed: false, integration_active: false, config_path: '~/.copilot/hooks.json', description: 'Process-only observation; no verified bridge.' },
-      { tool_id: 'gemini', display_name: 'Gemini CLI (legacy / enterprise)', supported: false, installed: false, integration_active: false, config_path: null, description: 'Process-only observation.' },
-      { tool_id: 'codex', display_name: 'Codex CLI', supported: false, installed: false, integration_active: false, config_path: null, description: 'Process-only observation.' },
-      { tool_id: 'opencode', display_name: 'OpenCode', supported: false, installed: false, integration_active: false, config_path: null, description: 'Process-only observation.' },
-    ];
-  },
-
-  async setupAgentIntegration(toolId: string): Promise<AgentIntegrationResult> {
-    throw new Error(`Integration for ${toolId} requires a verified event bridge.`);
-  },
-
-  async removeAgentIntegration(toolId: string): Promise<AgentIntegrationResult> {
-    return { tool_id: toolId, success: true, message: `Integration for ${toolId} removed.` };
-  },
+  getAgentIntegrations: agentWaits.integrations,
+  setupAgentIntegration: agentWaits.connect,
+  removeAgentIntegration: agentWaits.disconnect,
+  getAgentWaits: agentWaits.list,
+  showAgentWait: agentWaits.show,
 
   async getAgentQuickSummary(): Promise<AgentQuickSummary | null> {
     return {
@@ -569,10 +553,6 @@ export const mockApi = {
         },
       ],
     };
-  },
-
-  async postAgentEvent(_event: IngestedAgentEvent): Promise<void> {
-    // Mock event receipt
   },
 
   async openProjectInTerminal(_projectId: string): Promise<void> {
@@ -1796,6 +1776,7 @@ export const mockApi = {
     return {
       launch_at_login: false,
       onboarding_completed: true,
+      agent_offer_closed: false,
       check_updates_on_launch: false,
       ai_tool_profiles: [],
       project_folders: [],

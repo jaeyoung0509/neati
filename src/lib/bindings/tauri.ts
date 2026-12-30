@@ -17,7 +17,8 @@ export const commands = {
 	attention_count: number,
 	sessions: AgentQuickSessionRow_Serialize[],
 } | null, string>(__TAURI_INVOKE("get_agent_quick_summary")),
-	postAgentEvent: (event: IngestedAgentEvent_Deserialize) => typedError<null, string>(__TAURI_INVOKE("post_agent_event", { event })),
+	getAgentWaits: () => typedError<AgentWait_Serialize[], string>(__TAURI_INVOKE("get_agent_waits")),
+	showAgentWait: (waitId: string) => typedError<null, string>(__TAURI_INVOKE("show_agent_wait", { waitId })),
 	openProjectInTerminal: (projectId: string) => typedError<null, string>(__TAURI_INVOKE("open_project_in_terminal", { projectId })),
 	getAiControlCenter: (force: boolean | null) => typedError<AiControlCenterSnapshot_Serialize, string>(__TAURI_INVOKE("get_ai_control_center", { force })),
 	getAiRuntimeHealth: () => __TAURI_INVOKE<BackgroundLoopHealth_Serialize>("get_ai_runtime_health"),
@@ -497,8 +498,6 @@ export type AgentLeftover_Serialize = {
 	hold: LeftoverHold | null,
 };
 
-export type AgentLifecycleEvent = "session_start" | "working" | "waiting_for_user" | "idle" | "turn_complete" | "session_end";
-
 export type AgentNotificationPreferences = {
 	enabled?: boolean,
 	notify_on_turn_completed?: boolean,
@@ -767,6 +766,30 @@ export type AgentSkillTarget =
 "claude" |
 /**  `~/.codex/skills` */
 "codex";
+
+export type AgentWait = AgentWait_Serialize | AgentWait_Deserialize;
+
+export type AgentWait_Deserialize = {
+	/**  Names this wait to the backend while it lasts. */
+	id: string,
+	tool_id: string,
+	tool_name: string,
+	/**  The project folder's name, and the worktree's when it is one. */
+	project: string,
+	kind: WaitKind,
+	since: number,
+};
+
+export type AgentWait_Serialize = {
+	/**  Names this wait to the backend while it lasts. */
+	id: string,
+	tool_id: string,
+	tool_name: string,
+	/**  The project folder's name, and the worktree's when it is one. */
+	project: string,
+	kind: WaitKind,
+	since: number,
+};
 
 /**
  *  Usage of one extra account: a profile folder the person confirmed for a
@@ -2916,28 +2939,6 @@ export type IdleRule = {
 	idle_days?: number,
 };
 
-export type IngestedAgentEvent = IngestedAgentEvent_Serialize | IngestedAgentEvent_Deserialize;
-
-export type IngestedAgentEvent_Deserialize = {
-	tool_id: string,
-	vendor_session_id: string,
-	cwd: string | null,
-	lifecycle: AgentLifecycleEvent,
-	timestamp: number,
-	turn_id: string | null,
-	attention_reason: AttentionReason | null,
-};
-
-export type IngestedAgentEvent_Serialize = {
-	tool_id: string,
-	vendor_session_id: string,
-	cwd: string | null,
-	lifecycle: AgentLifecycleEvent,
-	timestamp: number,
-	turn_id: string | null,
-	attention_reason: AttentionReason | null,
-};
-
 export type InstalledApp = InstalledApp_Serialize | InstalledApp_Deserialize;
 
 export type InstalledAppInventory = InstalledAppInventory_Serialize | InstalledAppInventory_Deserialize;
@@ -3304,6 +3305,8 @@ export type NeatiSettings_Deserialize = {
 	 *  so an upgraded install sees the guide once.
 	 */
 	onboarding_completed?: boolean,
+	/**  The person said no to hearing from their agents on Home (#613). */
+	agent_offer_closed?: boolean,
 	/**
 	 *  Read the signed release manifest once when neati opens. Off by default:
 	 *  neati makes no network request for updates unless the person opts in.
@@ -3359,6 +3362,8 @@ export type NeatiSettings_Serialize = {
 	 *  so an upgraded install sees the guide once.
 	 */
 	onboarding_completed: boolean,
+	/**  The person said no to hearing from their agents on Home (#613). */
+	agent_offer_closed: boolean,
 	/**
 	 *  Read the signed release manifest once when neati opens. Off by default:
 	 *  neati makes no network request for updates unless the person opts in.
@@ -5627,6 +5632,14 @@ export type UsageWindow_Serialize = {
 	used_percent: number | null,
 	resets_at: number | null,
 };
+
+export type WaitKind =
+/**  It may not go on without a permission. */
+"approval" |
+/**  It asked a question. */
+"input" |
+/**  It finished and answered. */
+"answered";
 
 /**  The coding agent whose worktree folder this is, when the path says so. */
 export type WorktreeAgent = "codex" | "claude_code";

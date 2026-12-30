@@ -7,6 +7,7 @@
 //! notification plugin, which is what keeps the framework out of every service
 //! and lets a service be exercised without a Tauri runtime.
 
+pub mod agent_waits;
 pub mod ai;
 pub mod cleanup;
 pub mod navigation;

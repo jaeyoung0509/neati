@@ -13,12 +13,13 @@ use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
 
 use super::state::DesktopState;
+use crate::blocking::run_blocking;
 use crate::events::ai::TauriProviderUsageProgress;
 use crate::events::notifications::TauriNotifications;
 use crate::models::{
     AgentActivitySnapshot, AgentIntegrationInfo, AgentIntegrationResult, AgentQuickSummary,
-    AiControlCenterSnapshot, AiControlPreferences, AiProviderUsage, AiUsageSnapshot,
-    IngestedAgentEvent, RecommendationPreview,
+    AgentWait, AiControlCenterSnapshot, AiControlPreferences, AiProviderUsage, AiUsageSnapshot,
+    RecommendationPreview,
 };
 use crate::services::progress::ProviderUsageSink;
 
@@ -85,7 +86,12 @@ pub async fn request_stop_agent_session(
 pub async fn get_agent_integrations(
     state: State<'_, DesktopState>,
 ) -> Result<Vec<AgentIntegrationInfo>, String> {
-    state.ai.agent_integrations().await
+    let waits = state.agent_waits.clone();
+    run_blocking(
+        move || waits.integrations(),
+        "Agent integration worker panicked",
+    )
+    .await
 }
 
 #[tauri::command]
@@ -94,7 +100,12 @@ pub async fn setup_agent_integration(
     tool_id: String,
     state: State<'_, DesktopState>,
 ) -> Result<AgentIntegrationResult, String> {
-    state.ai.setup_agent_integration(&tool_id).await
+    let waits = state.agent_waits.clone();
+    run_blocking(
+        move || waits.connect(&tool_id),
+        "Agent integration worker panicked",
+    )
+    .await
 }
 
 #[tauri::command]
@@ -103,7 +114,12 @@ pub async fn remove_agent_integration(
     tool_id: String,
     state: State<'_, DesktopState>,
 ) -> Result<AgentIntegrationResult, String> {
-    state.ai.remove_agent_integration(&tool_id).await
+    let waits = state.agent_waits.clone();
+    run_blocking(
+        move || waits.disconnect(&tool_id),
+        "Agent integration worker panicked",
+    )
+    .await
 }
 
 #[tauri::command]
@@ -116,11 +132,19 @@ pub async fn get_agent_quick_summary(
 
 #[tauri::command]
 #[specta::specta]
-pub fn post_agent_event(
-    event: IngestedAgentEvent,
+pub async fn get_agent_waits(state: State<'_, DesktopState>) -> Result<Vec<AgentWait>, String> {
+    let waits = state.agent_waits.clone();
+    run_blocking(move || Ok(waits.current()), "Agent wait worker panicked").await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn show_agent_wait(
+    wait_id: String,
     state: State<'_, DesktopState>,
 ) -> Result<(), String> {
-    state.ai.ingest_agent_event(event)
+    let waits = state.agent_waits.clone();
+    run_blocking(move || waits.show(&wait_id), "Agent wait worker panicked").await
 }
 
 #[tauri::command]

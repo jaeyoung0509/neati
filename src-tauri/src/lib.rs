@@ -1,6 +1,7 @@
 pub mod agent_activity;
 pub mod agent_leftovers;
 pub mod agent_sessions;
+pub mod agent_waits;
 pub mod ai_control_center;
 pub mod ai_providers;
 pub mod ai_snapshots;
@@ -180,6 +181,16 @@ pub fn run() {
                 app.state::<DesktopState>()
                     .cleanup
                     .keep_growth_in(directory.join(disk_growth::RECORD_FILE_NAME));
+            }
+            // Agents that wait (#613): their hooks write to a private socket
+            // that only the app listens to.
+            if let Ok(directory) = app.path().app_config_dir() {
+                app.state::<DesktopState>().agent_waits.listen(
+                    &directory.join(agent_waits::SOCKET_FILE_NAME),
+                    Arc::new(events::agent_waits::TauriWaitAnnouncer::new(
+                        app.handle().clone(),
+                    )),
+                );
             }
             // Usage alerts (#536): read the usage neati already collected, on
             // a timer only the app runs. A check never collects usage itself.
@@ -369,7 +380,8 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::setup_agent_integration,
             commands::remove_agent_integration,
             commands::get_agent_quick_summary,
-            commands::post_agent_event,
+            commands::get_agent_waits,
+            commands::show_agent_wait,
             commands::open_project_in_terminal,
             commands::get_ai_control_center,
             commands::get_ai_runtime_health,

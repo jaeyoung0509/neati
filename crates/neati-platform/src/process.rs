@@ -16,6 +16,23 @@ pub enum TerminationMode {
     Force,
 }
 
+/// Whether no process has this id any more. Anything uncertain is "no".
+#[cfg(unix)]
+pub fn is_gone(pid: u32) -> bool {
+    let Ok(pid) = i32::try_from(pid) else {
+        return false;
+    };
+    // SAFETY: signal 0 only asks whether the process exists.
+    pid > 0
+        && unsafe { libc::kill(pid, 0) } == -1
+        && std::io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH)
+}
+
+#[cfg(not(unix))]
+pub fn is_gone(_pid: u32) -> bool {
+    false
+}
+
 /// Outcome of a graceful stop request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GracefulStopOutcome {

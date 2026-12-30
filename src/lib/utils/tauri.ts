@@ -95,7 +95,7 @@ import type {
   AgentIntegrationInfo,
   AgentIntegrationResult,
   AgentQuickSummary,
-  IngestedAgentEvent,
+  AgentWait,
 } from '../models/types';
 
 export { isTauri, refusalForPreview };
@@ -152,8 +152,18 @@ export function tauriGetAgentQuickSummary(): Promise<AgentQuickSummary | null> {
   return api.getAgentQuickSummary();
 }
 
-export function tauriPostAgentEvent(event: IngestedAgentEvent): Promise<void> {
-  return api.postAgentEvent(event);
+export function tauriGetAgentWaits(): Promise<AgentWait[]> {
+  return api.getAgentWaits();
+}
+
+export function tauriShowAgentWait(waitId: string): Promise<void> {
+  return api.showAgentWait(waitId);
+}
+
+export async function observeAgentWaits(onChange: () => void): Promise<() => void> {
+  if (!isTauri()) return () => {};
+  const { listen } = await import('@tauri-apps/api/event');
+  return listen('agent-waits-changed', onChange);
 }
 
 export function tauriOpenProjectInTerminal(projectId: string): Promise<void> {

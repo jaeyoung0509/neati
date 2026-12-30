@@ -28,6 +28,7 @@
     loadCurrentPanelWindow,
     type PanelWindow,
   } from '../../lib/utils/quickPanelWindow';
+  import AgentWaits from '../../lib/components/agents/AgentWaits.svelte';
   import QuickAiActivity from './QuickAiActivity.svelte';
   import QuickCleanup from './QuickCleanup.svelte';
   import {
@@ -426,6 +427,7 @@
       </div>
     {/if}
   {:else if section === 'agent_activity'}
+    {#if panelActive && aiAvailable}<AgentWaits compact now={usageNow} />{/if}
     <QuickAiActivity active={panelActive} now={usageNow} summary={agentSummary} onOpen={() => handleOpenRoute('projects')} />
   {:else if section === 'awake'}
     <section class="quick-data-row flex items-center gap-2.5" aria-label="Keep Awake">

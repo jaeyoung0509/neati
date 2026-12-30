@@ -204,7 +204,7 @@ pub fn desktop_state_with_catalog(
         SystemService::new(
             environment.clone(),
             container_host,
-            platform_capabilities,
+            platform_capabilities.clone(),
             operation_gate.clone(),
             budgets.clone(),
             memory_sampler,
@@ -244,6 +244,13 @@ pub fn desktop_state_with_catalog(
         removal_backend.clone(),
     ));
 
+    let agent_waits = Arc::new(crate::services::agent_waits::AgentWaits::new(
+        environment.clone(),
+        platform_capabilities,
+        settings.clone(),
+        std::env::current_exe().ok(),
+    ));
+
     let environment_for_worktrees = environment.clone();
     let settings_for_worktrees = settings.clone();
     let operation_gate_for_worktrees = operation_gate.clone();
@@ -262,6 +269,7 @@ pub fn desktop_state_with_catalog(
             budgets_for_worktrees,
         )),
         ai_service,
+        agent_waits,
         system_service,
         Arc::new(UpdateService::new()),
         app_updates,

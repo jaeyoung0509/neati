@@ -44,6 +44,7 @@ pub mod file_ops;
 pub mod file_share;
 pub mod framework_metadata;
 pub mod input_idle;
+pub mod local_events;
 pub mod login_item;
 pub mod path_algebra;
 pub mod paths;

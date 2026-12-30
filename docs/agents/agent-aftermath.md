@@ -37,6 +37,31 @@ Part of the [engineering guide](../../AGENTS.md). Read before changing sessions,
   `cleanupPeriodDays`, and drops the rest of the settings file at once. An
   unreadable setting gives no date. Codex documents none, so nothing is said.
 
+## Agents that wait for the person (#613)
+
+- Only an agent's own hook says that it waits. neati never infers it from CPU
+  use, a transcript or a window, and it reads no message.
+- `agent_activity::hooks` adds the hook, and only after the person confirmed a
+  dialog that names the file. It writes to `~/.claude/settings.json` and
+  `~/.codex/hooks.json` (and those of added accounts), keeps every other key,
+  its order and the permissions, and takes out exactly what it added. A file
+  that is not plain JSON is left alone and never quoted in an error.
+- Only an installed app registers its path (`login_item::is_installed_app`).
+- The hook starts `Neati agent-event <tool> <pid>`. That command prints nothing
+  and always exits 0: output would join the prompt, and a failure can block the
+  agent. Of the hook's JSON it reads the event, session id, folder, transcript
+  path and notification type. Prompt, answer and message text never leave it;
+  `the_prompt_and_the_answer_never_leave_the_command` keeps that so.
+- It reaches the app through one Unix socket in neati's own folder (owner only,
+  no port). Anything the app reads there is checked again: another program of
+  this person may write to it.
+- `neati_core::domain::agent_waits` decides who waits. The list lives in memory
+  only. A question ends with the next prompt, later activity in the transcript
+  (its modification time, never its content) or the end of the process.
+- Hook only the events the list needs. `PreToolUse` and `PostToolUse` would
+  start a process for every tool call.
+- **Open** brings forward the app the agent runs in, found from its parents.
+
 ## Finishing a task (#591)
 
 - `TaskFinish` only composes the leftover, session and worktree ports, each with

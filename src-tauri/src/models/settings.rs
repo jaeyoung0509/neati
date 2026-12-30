@@ -178,6 +178,8 @@ pub struct NeatiSettings {
     /// The first-run guide was finished or dismissed. Missing in older files,
     /// so an upgraded install sees the guide once.
     pub onboarding_completed: bool,
+    /// The person said no to hearing from their agents on Home (#613).
+    pub agent_offer_closed: bool,
     /// Read the signed release manifest once when neati opens. Off by default:
     /// neati makes no network request for updates unless the person opts in.
     pub check_updates_on_launch: bool,
@@ -232,6 +234,7 @@ impl Default for NeatiSettings {
         Self {
             launch_at_login: false,
             onboarding_completed: false,
+            agent_offer_closed: false,
             check_updates_on_launch: false,
             ai_tool_profiles: Vec::new(),
             project_folders: Vec::new(),

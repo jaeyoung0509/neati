@@ -204,27 +204,3 @@ pub struct AgentQuickSummary {
     pub attention_count: u32,
     pub sessions: Vec<AgentQuickSessionRow>,
 }
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
-#[serde(rename_all = "snake_case")]
-pub enum AgentLifecycleEvent {
-    SessionStart,
-    Working,
-    WaitingForUser,
-    Idle,
-    TurnComplete,
-    SessionEnd,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
-pub struct IngestedAgentEvent {
-    pub tool_id: String,
-    pub vendor_session_id: String,
-    pub cwd: Option<String>,
-    pub lifecycle: AgentLifecycleEvent,
-    #[serde(with = "crate::ipc_numeric::u64")]
-    #[specta(type = u64)]
-    pub timestamp: u64,
-    pub turn_id: Option<String>,
-    pub attention_reason: Option<AttentionReason>,
-}

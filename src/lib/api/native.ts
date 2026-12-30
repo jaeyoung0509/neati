@@ -10,7 +10,7 @@ import type {
   AgentIntegrationInfo,
   AgentIntegrationResult,
   AgentQuickSummary,
-  IngestedAgentEvent,
+  AgentWait,
   AwakeBehavior,
   AwakeState,
   BatteryMetrics,
@@ -166,8 +166,12 @@ export const nativeApi = {
     return await unwrap(commands.getAgentQuickSummary());
   },
 
-  async postAgentEvent(event: IngestedAgentEvent): Promise<void> {
-    await unwrap(commands.postAgentEvent(event));
+  async getAgentWaits(): Promise<AgentWait[]> {
+    return await unwrap(commands.getAgentWaits());
+  },
+
+  async showAgentWait(waitId: string): Promise<void> {
+    await unwrap(commands.showAgentWait(waitId));
   },
 
   async openProjectInTerminal(projectId: string): Promise<void> {

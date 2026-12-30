@@ -38,6 +38,8 @@ pub struct DesktopState {
     /// Finished Git worktrees (#505).
     pub worktrees: Arc<crate::services::WorktreeService>,
     pub ai: Arc<AiService>,
+    /// Agents that wait for the person, and connecting them (#613).
+    pub agent_waits: Arc<crate::services::agent_waits::AgentWaits>,
     pub system: Arc<SystemService>,
     /// The checked self-update an install request may act on.
     pub updates: Arc<UpdateService>,
@@ -69,6 +71,7 @@ impl DesktopState {
         storage: Arc<StorageService>,
         worktrees: Arc<crate::services::WorktreeService>,
         ai: Arc<AiService>,
+        agent_waits: Arc<crate::services::agent_waits::AgentWaits>,
         system: Arc<SystemService>,
         updates: Arc<UpdateService>,
         app_updates: Arc<crate::services::app_updates::AppUpdates>,
@@ -84,6 +87,7 @@ impl DesktopState {
             storage,
             worktrees,
             ai,
+            agent_waits,
             system,
             updates,
             app_updates,

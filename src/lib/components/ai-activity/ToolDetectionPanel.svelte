@@ -109,7 +109,7 @@
                 {#if integration?.integration_active && integration.config_path}<p>Config: {integration.config_path}</p>{/if}
               </div>
             </details>
-            {#if integration?.integration_active}
+            {#if integration?.integration_active && !integration.supported}
               <Button variant="outline" size="sm" disabled={removing !== null || loading || agentActivityStore.integrationsError !== null} onclick={() => removeLegacyMarker(adapter.tool_id)} title={`Remove what an older neati added to ${adapter.display_name}`}>
                 {removing === adapter.tool_id ? 'Removing…' : 'Remove old setting'}
               </Button>

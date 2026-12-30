@@ -16,10 +16,6 @@ function sources(dir: string): string[] {
  * A command nobody calls is authority without a purpose, and two of the ones
  * this found could delete (#551).
  */
-const WITHOUT_A_CALLER: Record<string, string> = {
-  tauriPostAgentEvent: 'the only way in for hook events; kept until the owner decides that feature (#551)',
-};
-
 describe('every IPC wrapper has a caller in the app', () => {
   it('finds one outside the tests for each wrapper in utils/tauri.ts', () => {
     const files = sources(SRC).filter((path) => !path.endsWith(join('utils', 'tauri.ts')));
@@ -29,7 +25,7 @@ describe('every IPC wrapper has a caller in the app', () => {
 
     expect(wrappers.length).toBeGreaterThan(50);
     const unused = wrappers.filter((name) => !new RegExp(`\\b${name}\\b`).test(code));
-    expect(unused).toEqual(Object.keys(WITHOUT_A_CALLER));
+    expect(unused).toEqual([]);
   });
 
   it('finds a bridge call behind every generated command', () => {

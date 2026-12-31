@@ -7,6 +7,7 @@
 //! sessions into neati's own folder. No command deletes a session file; that is
 //! a confirmed action in the app.
 
+use super::text::{clean, say};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -114,21 +115,21 @@ fn print_inventory(inventory: &AgentSessionInventory, home: Option<&Path>) {
         })
         .collect();
     if totals.is_empty() {
-        println!("No Claude Code or Codex session folders were found.");
+        say!("No Claude Code or Codex session folders were found.");
         return;
     }
-    println!("{}", totals.join("   "));
+    say!("{}", totals.join("   "));
     for project in &inventory.projects {
         let location = project
             .cwd
             .as_deref()
             .map(|cwd| display_path(cwd, home))
-            .unwrap_or_else(|| project.display_name.clone());
+            .unwrap_or_else(|| clean(&project.display_name));
         let state = match project.folder {
             ProjectFolderState::Missing => "  (folder gone)",
             ProjectFolderState::Present | ProjectFolderState::Unknown => "",
         };
-        println!(
+        say!(
             "\n{location}{state} · {} · {}",
             project.sessions.len(),
             format_bytes(project.total_bytes)
@@ -138,9 +139,9 @@ fn print_inventory(inventory: &AgentSessionInventory, home: Option<&Path>) {
         }
     }
     for reason in &inventory.incomplete_reasons {
-        println!("  · {reason}");
+        say!("  · {reason}");
     }
-    println!("\nExport with `neati sessions export --out FILE --only KEY,…`.");
+    say!("\nExport with `neati sessions export --out FILE --only KEY,…`.");
 }
 
 fn print_session(session: &AgentSessionSummary) {
@@ -148,13 +149,13 @@ fn print_session(session: &AgentSessionSummary) {
         .last_activity_at
         .map(utc)
         .unwrap_or_else(|| "unknown date     ".to_string());
-    println!(
+    say!(
         "  {:<6} {}  {:>9}  {}  {}",
         session.tool.slug(),
         when,
         format_bytes(session.size_bytes),
-        session.key,
-        session.title.as_deref().unwrap_or("(no prompt found)")
+        clean(&session.key),
+        clean(session.title.as_deref().unwrap_or("(no prompt found)"))
     );
 }
 
@@ -173,7 +174,7 @@ struct ExportResult<'a> {
 
 fn print_findings(findings: &[SecretFinding]) {
     for finding in findings {
-        println!("  {:>4} × {}", finding.count, finding.kind.label());
+        say!("  {:>4} × {}", finding.count, finding.kind.label());
     }
 }
 
@@ -211,9 +212,9 @@ pub fn export(
                 },
             )?;
         } else {
-            println!("Likely secrets were found in the chosen sessions:");
+            say!("Likely secrets were found in the chosen sessions:");
             print_findings(&prepared.findings);
-            println!(
+            say!(
                 "Nothing was written. Remove them, choose other sessions, or pass --allow-secrets."
             );
         }
@@ -245,7 +246,7 @@ pub fn export(
         )?;
         return Ok(0);
     }
-    println!(
+    say!(
         "Wrote {} {} ({} files, {}) to {} · {}",
         outcome.sessions,
         if outcome.sessions == 1 {
@@ -259,7 +260,7 @@ pub fn export(
         format_bytes(outcome.archive_bytes)
     );
     if !findings.is_empty() {
-        println!("It includes likely secrets, as allowed:");
+        say!("It includes likely secrets, as allowed:");
         print_findings(&outcome.findings);
     }
     Ok(0)
@@ -291,14 +292,14 @@ pub fn keep(
             },
         )?;
     } else {
-        println!(
+        say!(
             "Kept {} · {} already kept · {}",
             outcome.kept,
             outcome.already_kept,
             format_bytes(outcome.bytes)
         );
         for failure in &outcome.failed {
-            println!("  {}: {}", failure.key, failure.message);
+            say!("  {}: {}", failure.key, failure.message);
         }
     }
     Ok(i32::from(!outcome.failed.is_empty()))
@@ -349,6 +350,13 @@ pub fn import(
         .filter(|project| project.folder == ProjectFolderState::Missing)
         .map(|project| project.original_cwd.clone())
         .collect();
+    let mut elsewhere: Vec<String> = review
+        .entries
+        .iter()
+        .filter_map(|entry| entry.other_folder.clone())
+        .collect();
+    elsewhere.sort();
+    elsewhere.dedup();
     progress.update("Importing sessions…");
     let outcome = tauri::async_runtime::block_on(library.import(
         review,
@@ -372,7 +380,7 @@ pub fn import(
         )?;
         return Ok(0);
     }
-    println!(
+    say!(
         "Verified {name} (neati {version}). Wrote {} files for {} {}.",
         outcome.written_files,
         outcome.sessions,
@@ -383,19 +391,25 @@ pub fn import(
         }
     );
     if outcome.rewritten_files > 0 {
-        println!(
+        say!(
             "Rewrote the project folder in {} files.",
             outcome.rewritten_files
         );
     }
     if !outcome.kept_existing.is_empty() {
-        println!(
+        say!(
             "Kept {} existing files; neati never replaces one:",
             outcome.kept_existing.len()
         );
         for path in outcome.kept_existing.iter().take(20) {
-            println!("  {path}");
+            say!("  {}", clean(path));
         }
+    }
+    for folder in elsewhere {
+        say!(
+            "Note: some sessions went to {}, which is not the project they record.",
+            clean(&folder)
+        );
     }
     let unmapped: Vec<&String> = missing
         .iter()
@@ -406,9 +420,10 @@ pub fn import(
         })
         .collect();
     for cwd in unmapped {
-        println!(
+        let cwd = clean(cwd);
+        say!(
             "Note: {cwd} is not on this Mac; its sessions keep that folder. \
-             --remap {cwd}=NEW moves sessions on import."
+             --remap OLD=NEW moves its sessions on import."
         );
     }
     Ok(0)

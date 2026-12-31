@@ -25,12 +25,14 @@ pub mod skill;
 mod system;
 #[cfg(test)]
 mod tests;
+mod text;
 mod ui;
 
 use std::sync::Arc;
 
 use args::{Command, Parsed};
 use context::CliContext;
+use text::say;
 
 const USAGE: &str = "\
 neati — free developer disk space on your Mac
@@ -103,7 +105,7 @@ pub fn run(args: &[String]) -> Option<i32> {
     let invocation = match args::parse(args) {
         Parsed::NotCli => return None,
         Parsed::Usage(message) => {
-            eprintln!("neati: {message}");
+            text::report(&message);
             return Some(2);
         }
         Parsed::Run(invocation) => invocation,
@@ -113,7 +115,7 @@ pub fn run(args: &[String]) -> Option<i32> {
     let name = command_name(&invocation.command);
     let outcome = match &invocation.command {
         Command::Help => {
-            println!("{USAGE}");
+            say!("{USAGE}");
             Ok(0)
         }
         Command::Version => {
@@ -124,7 +126,7 @@ pub fn run(args: &[String]) -> Option<i32> {
                 )
                 .map(|()| 0)
             } else {
-                println!("neati {}", env!("CARGO_PKG_VERSION"));
+                say!("neati {}", env!("CARGO_PKG_VERSION"));
                 Ok(0)
             }
         }

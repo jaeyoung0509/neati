@@ -5,6 +5,7 @@
 //! and the outcome look as text or `neati.cli/1` JSON. Membership, narrowing
 //! and removal belong to `CleanUseCase`.
 
+use super::text::{clean, say};
 use std::io::IsTerminal;
 use std::sync::Arc;
 
@@ -88,7 +89,7 @@ impl CleanRun<'_> {
             if self.json {
                 print_json("clean", CleanJson::new(&preview, None))?;
             } else if !preview.chosen.is_empty() {
-                println!(
+                say!(
                     "\nNothing was removed.{}",
                     if interactive {
                         ""
@@ -246,31 +247,31 @@ struct FailureJson<'a> {
 
 fn print_plan(preview: &CleanPreview, home: Option<&std::path::Path>) {
     if preview.chosen.is_empty() {
-        println!("Nothing is ready to clean.");
+        say!("Nothing is ready to clean.");
     } else {
-        println!(
+        say!(
             "Ready to clean: {} in {} {}",
             format_bytes(preview.total_bytes),
             preview.chosen.len(),
             plural(preview.chosen.len() as u64, "item", "items")
         );
-        println!("These are permanently removed; they are rebuilt or re-downloaded when needed.\n");
+        say!("These are permanently removed; they are rebuilt or re-downloaded when needed.\n");
         for candidate in &preview.chosen {
-            println!(
+            say!(
                 "  {:>9}  {} · {}",
                 format_bytes(candidate.bytes),
-                candidate.name,
+                clean(&candidate.name),
                 candidate.kind
             );
-            println!(
+            say!(
                 "             {}  [{}]",
                 display_path(&candidate.path, home),
-                candidate.reference
+                clean(&candidate.reference)
             );
         }
     }
     if preview.review.items > 0 {
-        println!(
+        say!(
             "\n{} more {} ({}) need review in the app and are not removed here.",
             preview.review.items,
             plural(preview.review.items, "item", "items"),
@@ -279,10 +280,10 @@ fn print_plan(preview: &CleanPreview, home: Option<&std::path::Path>) {
     }
     if let Some(projects) = &preview.projects {
         if projects.folders.is_empty() {
-            println!("\nProject build folders are not scanned: no project folder is saved. Add one in neati (Apps & projects → Projects) or pass --folder ~/code.");
+            say!("\nProject build folders are not scanned: no project folder is saved. Add one in neati (Apps & projects → Projects) or pass --folder ~/code.");
         }
         for refusal in &projects.refused {
-            println!(
+            say!(
                 "\nProject folder {} was not scanned: {}",
                 display_path(&refusal.path, home),
                 refusal.reason
@@ -292,19 +293,21 @@ fn print_plan(preview: &CleanPreview, home: Option<&std::path::Path>) {
 }
 
 fn print_outcome(outcome: &CleanOutcome) {
-    println!(
+    say!(
         "\nRemoved {} {}, {} reclaimed.",
         outcome.removed,
         plural(outcome.removed, "item", "items"),
         format_bytes(outcome.reclaimed_bytes)
     );
     if outcome.skipped > 0 {
-        println!("{} already gone or changed, left alone.", outcome.skipped);
+        say!("{} already gone or changed, left alone.", outcome.skipped);
     }
     for failure in &outcome.failed {
-        println!(
+        say!(
             "Not removed: {} [{}] — {}",
-            failure.name, failure.reference, failure.message
+            clean(&failure.name),
+            clean(&failure.reference),
+            clean(&failure.message)
         );
     }
 }

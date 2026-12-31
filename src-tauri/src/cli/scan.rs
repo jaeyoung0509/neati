@@ -3,6 +3,7 @@
 //! Both are a preview of the one-button use case, restricted to one source,
 //! rendered with the inventory the set was chosen from. They never execute.
 
+use super::text::{clean, say};
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -14,7 +15,7 @@ use crate::services::one_button_clean::ports::{
     CleanPreview, CleanRequest, CleanUseCase, ProjectInventory,
 };
 use crate::services::one_button_clean::selection::{
-    artifact_reference, category_label, kind_label,
+    artifact_reference, cache_reference, category_label, kind_label,
 };
 
 use super::clean::{plural, RefusalJson};
@@ -58,16 +59,17 @@ impl Inventory<'_> {
             .categories
             .iter()
             .flat_map(|category| category.items.iter())
-            .filter(|item| all || ready.contains(item.id.as_str()))
-            .map(|item| ScanEntry {
-                reference: item.id.clone(),
+            .map(|item| (cache_reference(&item.id), item))
+            .filter(|(reference, _)| all || ready.contains(reference.as_str()))
+            .map(|(reference, item)| ScanEntry {
+                ready: ready.contains(reference.as_str()),
+                reference,
                 name: item.name.clone(),
                 category: category_label(item.category),
                 path: item.path.clone(),
                 observed_bytes: item.observed_bytes(),
                 cleanable_bytes: item.cleanable_bytes(),
                 eligibility: item.disposition.eligibility,
-                ready: ready.contains(item.id.as_str()),
                 reason: item.disposition.reason.clone(),
             })
             .collect();
@@ -232,7 +234,7 @@ fn gap_lines(gaps: &[ScanGap]) -> Vec<String> {
 }
 
 fn print_caches(report: &ScanJson, gaps: &[ScanGap], all: bool, home: Option<&std::path::Path>) {
-    println!(
+    say!(
         "Caches: {} found, {} ready to clean in {} {}.",
         format_bytes(report.observed_bytes),
         format_bytes(report.ready_bytes),
@@ -240,23 +242,23 @@ fn print_caches(report: &ScanJson, gaps: &[ScanGap], all: bool, home: Option<&st
         plural(report.ready_items as u64, "item", "items")
     );
     if report.reviewable_items > 0 {
-        println!(
+        say!(
             "{} more ({}) need review in the app.",
             report.reviewable_items,
             format_bytes(report.reviewable_bytes)
         );
     }
     if !report.complete {
-        println!("Partial scan: some locations could not be fully inspected.");
+        say!("Partial scan: some locations could not be fully inspected.");
         for line in gap_lines(gaps) {
-            println!("  · {line}");
+            say!("  · {line}");
         }
     }
     if !report.items.is_empty() {
-        println!();
+        say!();
     }
     for item in &report.items {
-        println!(
+        say!(
             "  {:>9}  {:<10} {} · {}",
             format_bytes(item.observed_bytes),
             if item.ready {
@@ -264,24 +266,22 @@ fn print_caches(report: &ScanJson, gaps: &[ScanGap], all: bool, home: Option<&st
             } else {
                 eligibility_label(item.eligibility)
             },
-            item.name,
+            clean(&item.name),
             item.category
         );
-        println!(
+        say!(
             "                        {}  [{}]",
             display_path(&item.path, home),
             item.reference
         );
         if all && !item.ready {
             if let Some(reason) = &item.reason {
-                println!("                        {reason}");
+                say!("                        {reason}");
             }
         }
     }
     if !all {
-        println!(
-            "\n`neati scan --all` lists every location found, with the reason it is not ready."
-        );
+        say!("\n`neati scan --all` lists every location found, with the reason it is not ready.");
     }
 }
 
@@ -292,12 +292,12 @@ fn print_projects(
     home: Option<&std::path::Path>,
 ) {
     if report.folders.is_empty() {
-        println!(
+        say!(
             "No project folder is saved. Add one in neati (Apps & projects → Projects), or pass --folder ~/code."
         );
         return;
     }
-    println!(
+    say!(
         "Project folders: {}",
         report
             .folders
@@ -307,40 +307,40 @@ fn print_projects(
             .join(", ")
     );
     for refusal in &inventory.refused {
-        println!(
+        say!(
             "  not scanned: {} — {}",
             display_path(&refusal.path, home),
             refusal.reason
         );
     }
-    println!(
+    say!(
         "Ready to clean under your rules: {} in {} {}.\n",
         format_bytes(report.ready_bytes),
         report.ready_items,
         plural(report.ready_items as u64, "folder", "folders")
     );
     for item in &report.items {
-        println!(
+        say!(
             "  {:>9}  {:<8} {} · {}",
             format_bytes(item.bytes),
             if item.ready { "ready" } else { "review" },
-            item.project,
+            clean(&item.project),
             item.kind
         );
-        println!(
+        say!(
             "                      {}  [{}]",
             display_path(&item.path, home),
             item.reference
         );
         if all && !item.ready {
-            println!(
+            say!(
                 "                      {}",
                 inclusion_reason(item.clean_inclusion)
             );
         }
     }
     if !all {
-        println!("\n`neati projects --all` also lists dependency folders and other output that needs review in the app, with the reason.");
+        say!("\n`neati projects --all` also lists dependency folders and other output that needs review in the app, with the reason.");
     }
 }
 
@@ -411,7 +411,7 @@ impl Inventory<'_> {
             return Ok(0);
         }
         if inventory.repositories == 0 {
-            println!(
+            say!(
                 "No repository found in the saved project folders. Add one in neati (Apps & projects → Projects), or pass --folder ~/code."
             );
             return Ok(0);
@@ -421,7 +421,7 @@ impl Inventory<'_> {
             .iter()
             .filter(|item| item.is_removable())
             .collect();
-        println!(
+        say!(
             "{} {} in {} {}; {} finished ({}).",
             inventory.items.len(),
             plural(inventory.items.len() as u64, "worktree", "worktrees"),
@@ -435,33 +435,39 @@ impl Inventory<'_> {
             format_bytes(finished.iter().map(|item| item.allocated_bytes).sum()),
         );
         for reason in &inventory.refused {
-            println!("  not read: {reason}");
+            say!("  not read: {reason}");
         }
         if !inventory.items.is_empty() {
-            println!();
+            say!();
         }
         for item in &inventory.items {
-            println!(
+            say!(
                 "  {:>9}  {:<17} {} · {}",
                 format_bytes(item.allocated_bytes),
                 worktree_state_label(item.state),
-                item.name,
-                item.branch.as_deref().unwrap_or("detached"),
+                clean(&item.name),
+                clean(item.branch.as_deref().unwrap_or("detached")),
             );
-            println!(
+            say!(
                 "                               {}  [{}]",
                 display_path(&item.path, self.home),
                 item.id
             );
+            if !item.ignored_files.is_empty() {
+                say!(
+                    "                               only here, and Git ignores it: {}",
+                    clean(&item.ignored_files.join(", "))
+                );
+            }
         }
-        println!(
+        say!(
             "\nFinished means no uncommitted or untracked change, a reachable commit, nothing using it, and no work for {} days.",
             inventory.idle_days
         );
         if inventory.rule_enabled {
-            println!("Your worktree rule is on: `neati clean` includes finished worktrees.");
+            say!("Your worktree rule is on: `neati clean` includes finished worktrees.");
         } else {
-            println!("Remove finished worktrees in the app (Worktrees), or turn on the worktree rule in Settings.");
+            say!("Remove finished worktrees in the app (Worktrees), or turn on the worktree rule in Settings.");
         }
         Ok(0)
     }

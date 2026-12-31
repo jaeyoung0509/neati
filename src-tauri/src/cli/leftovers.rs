@@ -5,6 +5,7 @@
 //! an agent, a pipe or `--json` never stops anything. `--only` chooses
 //! among the leftovers of this run and never reaches another process.
 
+use super::text::say;
 use std::io::IsTerminal;
 
 use neati_core::byte_format::format_bytes;
@@ -103,17 +104,17 @@ pub fn list(leftovers: &dyn LeftoverProcesses, json: bool) -> Result<i32, String
     }
     let (stoppable, held): (Vec<_>, Vec<_>) = found.iter().partition(|item| item.id.is_some());
     if stoppable.is_empty() {
-        println!("No finished Claude Code session left a process that neati can stop.");
+        say!("No finished Claude Code session left a process that neati can stop.");
     } else {
-        println!("Left running by Claude Code sessions that ended:");
+        say!("Left running by Claude Code sessions that ended:");
         print_rows(&stoppable);
     }
     if !held.is_empty() {
-        println!("\nNot offered for stopping:");
+        say!("\nNot offered for stopping:");
         print_rows(&held);
     }
     if !stoppable.is_empty() {
-        println!("\n`neati leftovers stop` asks about each one; --only PID chooses.");
+        say!("\n`neati leftovers stop` asks about each one; --only PID chooses.");
     }
     Ok(0)
 }
@@ -130,20 +131,20 @@ pub fn stop(
     let found = tauri::async_runtime::block_on(leftovers.list())?;
     let chosen = choose(&found, only)?;
     if chosen.is_empty() {
-        println!("There is no leftover to stop.");
+        say!("There is no leftover to stop.");
         return Ok(0);
     }
     let mut done = true;
     for item in chosen {
         let Some(id) = item.id.clone() else { continue };
         if !approval.ask(item)? {
-            println!("  pid {:<7} left running", item.pid);
+            say!("  pid {:<7} left running", item.pid);
             continue;
         }
         for report in tauri::async_runtime::block_on(leftovers.stop(vec![id]))? {
             let (stopped, text) = describe(&report);
             done &= stopped;
-            println!("  pid {:<7} {text}", report.pid);
+            say!("  pid {:<7} {text}", report.pid);
         }
     }
     Ok(if done { 0 } else { 1 })
@@ -187,7 +188,7 @@ fn describe(report: &StopReport) -> (bool, String) {
 
 fn print_rows(rows: &[&Leftover]) {
     for item in rows {
-        println!("{}", row(item));
+        say!("{}", row(item));
     }
 }
 

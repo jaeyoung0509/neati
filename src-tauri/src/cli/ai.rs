@@ -3,6 +3,7 @@
 //! Provider secrets stay where the app keeps them; the snapshot carries
 //! percentages, token counts and status text, never a credential.
 
+use super::text::say;
 use std::sync::Arc;
 
 use serde::Serialize;
@@ -37,7 +38,7 @@ pub fn ai(
         return Ok(0);
     }
     for line in lines(&snapshot) {
-        println!("{line}");
+        say!("{line}");
     }
     Ok(0)
 }

@@ -5,6 +5,7 @@
 //! folder list is validated by the same rule the app's settings save applies,
 //! and every other setting is written back exactly as it was read.
 
+use super::text::say;
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
@@ -54,7 +55,7 @@ pub fn run(edit: Edit, folder: &str, json: bool) -> Result<i32, String> {
         )?;
     } else {
         let shown = display_path(&absolute.to_string_lossy(), home.as_deref());
-        println!(
+        say!(
             "{}",
             match (edit, changed) {
                 (Edit::Add, true) =>

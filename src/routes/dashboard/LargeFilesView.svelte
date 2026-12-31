@@ -180,7 +180,7 @@
                 <p class="truncate text-meta text-muted-foreground" title={item.display_parent}>{largeFileKindLabel(item.kind)} · {item.display_parent}{item.modified_at ? ` · ${formatTimeAgo(item.modified_at)}` : ''}</p>
               </div>
               <span class="shrink-0 text-right tabular-nums" title={item.logical_size !== item.allocated_size ? `${formatBytes(item.logical_size)} logical` : undefined}>{formatBytes(item.allocated_size)}</span>
-              <span class="row-tools mr-0">
+              <span class="row-tools">
                 <RevealButton name={item.name} reveal={() => tauriRevealLargeFile(item.id)} onerror={(message) => (revealError = message)} />
               </span>
             </li>

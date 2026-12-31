@@ -25,6 +25,10 @@ Part of the [engineering guide](../../AGENTS.md). Read before changing anything 
   keep copy in a presentation helper where several views share it. Extract a
   shared helper only after confirming the callers have the same semantics, and
   keep deliberately different limits or platform contracts separate.
+- Showing something in the file manager is `RevealButton`, reading a page
+  again is `RefreshButton`, a tick is `Checkbox`, and a count with its noun is
+  `countLabel` (`src/lib/utils/format.ts`). A store action that a button starts
+  catches its own failure into the page's `error`.
 - Turn a thrown value into text only with `describeError`
   (`src/lib/utils/errors.ts`, #553); it returns the bare message. Every wrapper
   in `src/lib/utils/tauri.ts` and every command needs a caller, or it is

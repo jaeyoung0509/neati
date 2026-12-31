@@ -18,6 +18,9 @@ Part of the [engineering guide](../../AGENTS.md). Read before adding or moving R
   process/machine introspection in `metrics`, `power`, `dev_ports`,
   `process_owner`, and `diagnostics`. Moving one of those into
   `neati-platform` is its own change, not a boundary cleanup.
+- A check that asks which programs run reads `process_list` and states the
+  detail it needs. `sysinfo`'s plain refresh leaves command lines out, and one
+  reading never tells CPU use: a rate needs two (`AgentActivityStore::cpu_percents`).
 - `neati-core` must not depend on `tauri`, `tauri-build`, `tauri-plugin-*`,
   `windows-sys`, `security-framework`, or `rfd`, directly or transitively, and
   `neati-platform` must never reach `tauri`. Neither crate may depend on

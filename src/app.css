@@ -608,6 +608,8 @@ html.native-material-window #app {
 
 /* What can be done to a row waits quietly until the row is pointed at. */
 .row-tools { display: inline-flex; flex: none; align-items: center; gap: 2px; margin-right: -8px; }
+/* A list with its own scroll bar would scroll sideways for those pixels. */
+.scroll-stable .row-tools { margin-right: 0; }
 .row-tools button { color: hsl(var(--muted-foreground)); }
 .row:is(:hover, :focus-within) .row-tools button { color: hsl(var(--foreground)); }
 button.danger:is(:hover, :focus-visible):not(:disabled) { color: hsl(var(--destructive)) !important; background: hsl(var(--destructive) / 0.08); }

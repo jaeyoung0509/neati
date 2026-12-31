@@ -1,12 +1,10 @@
 <script lang="ts">
+  import RefreshButton from '../../lib/components/RefreshButton.svelte';
   import { settingsPageStore } from '../../lib/stores/settingsPage.svelte';
   import { onMount, untrack, type Snippet } from 'svelte';
-  import { RotateCw } from '@lucide/svelte';
   import { agentActivityStore } from '../../lib/stores/agentActivity.svelte';
   import { usageHeadline } from '../../lib/utils/usageAccounts';
   import { usageStore } from '../../lib/stores/usage.svelte';
-  import LoadingActionContent from '../../lib/components/LoadingActionContent.svelte';
-  import Button from '../../lib/components/Button.svelte';
   import PageHeader from '../../lib/components/PageHeader.svelte';
   import ProjectsPanel from '../../lib/components/ai-activity/ProjectsPanel.svelte';
   import UsagePanel from '../../lib/components/ai-activity/UsagePanel.svelte';
@@ -45,19 +43,7 @@
       subtitle={page === 'usage' ? headline.detail : 'Projects your coding agents worked in on this Mac.'}
     >
       {#snippet actions()}
-        <Button
-          variant="ghost"
-          size="sm"
-          motion="paint"
-          disabled={loading}
-          aria-label={`Refresh ${page}`}
-          title={`Refresh ${page}`}
-          onclick={refresh}
-        >
-          <LoadingActionContent busy={loading} busyLabel="Refreshing…">
-            <RotateCw size={14} strokeWidth={1.6} aria-hidden="true" />Refresh
-          </LoadingActionContent>
-        </Button>
+        <RefreshButton busy={loading} onclick={refresh} ariaLabel={`Refresh ${page}`} />
       {/snippet}
     </PageHeader>
 

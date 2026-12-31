@@ -86,11 +86,6 @@
     {:else if finished > 0}<p>{onlyHere > 0 ? `${countLabel(onlyHere, 'has files', 'have files')} that Git ignores and that go with the folder.` : 'Everything in them is saved to Git.'} Branches and commits stay.</p>
     {:else}<p>One is finished when its work is on a branch, nothing uses it, and nobody has touched it for {idleDays} days.</p>{/if}
   {/snippet}
-  {#snippet actions()}
-    {#if !store.inventory && !busy && !projectCleanupStore.hasSavedFolders}
-      <ProjectFolderOffer onChoose={() => onNavigateTab?.('developer-artifacts')} />
-    {/if}
-  {/snippet}
   {#snippet tools()}
     <Button variant="ghost" size="sm" motion="paint" onclick={() => void store.scan()} disabled={busy}>
       <LoadingActionContent busy={store.phase === 'scanning'} busyLabel="Checking…">
@@ -101,6 +96,9 @@
 </CrewHead>
 
 <div class="space-y-6">
+  {#if !store.inventory && !busy && !projectCleanupStore.hasSavedFolders}
+    <ProjectFolderOffer onChoose={() => onNavigateTab?.('developer-artifacts')} />
+  {/if}
   {#if store.error}
     <InlineNotice variant="destructive" message={store.error} />
   {/if}

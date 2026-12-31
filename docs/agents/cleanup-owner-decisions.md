@@ -40,8 +40,9 @@ Part of the [engineering guide](../../AGENTS.md). Read with [Cleanup safety](cle
   outside artifact folders, Git's `index`/`HEAD` times and the time written
   in the last `logs/HEAD` entry (never the reflog's mtime, which `git gc`
   rewrites) — plus a
-  running process whose working directory is inside the project. Unknown
-  activity is never inactivity. Every artifact reports a typed
+  running process whose working directory is inside the project. A folder
+  that cannot be read, or more entries than the budget, makes the activity
+  unknown. Unknown activity is never inactivity. Every artifact reports a typed
   `CleanInclusion` reason. A new rule that adds a kind of removal defaults off,
   and changing a default to on is an owner decision.
 

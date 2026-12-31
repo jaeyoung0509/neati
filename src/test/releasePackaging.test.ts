@@ -398,16 +398,17 @@ describe('release packaging contracts', () => {
     expect(smoke).toContain('codesign --verify --deep --strict');
   });
 
-  it('uses Node 24-based artifact actions in CI and release workflows', () => {
-    const workflows = ['.github/workflows/ci.yml', '.github/workflows/release.yml']
-      .map((workflow) => readFileSync(join(repositoryRoot, workflow), 'utf8'))
-      .join('\n');
+  it('pins every action to a commit, with Node 24-based artifact actions', () => {
+    const uses = ['.github/workflows/ci.yml', '.github/workflows/release.yml']
+      .flatMap((workflow) => readFileSync(join(repositoryRoot, workflow), 'utf8').split('\n'))
+      .filter((line) => /^\s*(- )?uses:/.test(line));
 
-    expect(workflows).toContain('pnpm/action-setup@v6');
-    expect(workflows).toContain('actions/upload-artifact@v7');
-    expect(workflows).toContain('actions/download-artifact@v8');
-    expect(workflows).not.toMatch(/pnpm\/action-setup@v4/);
-    expect(workflows).not.toMatch(/actions\/upload-artifact@v4/);
-    expect(workflows).not.toMatch(/actions\/download-artifact@v5/);
+    expect(uses.length).toBeGreaterThan(10);
+    // A tag can be moved to other code; a commit cannot.
+    for (const line of uses) expect(line).toMatch(/@[0-9a-f]{40} # \S+/);
+    const pinned = uses.join('\n');
+    expect(pinned).toMatch(/pnpm\/action-setup@\S+ # v6/);
+    expect(pinned).toMatch(/actions\/upload-artifact@\S+ # v7/);
+    expect(pinned).toMatch(/actions\/download-artifact@\S+ # v8/);
   });
 });

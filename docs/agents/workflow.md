@@ -72,6 +72,9 @@ Part of the [engineering guide](../../AGENTS.md). Read before branching, bumping
   commands because PowerShell command forwarding strips nested quotes. The
   machine-wide NSIS variant is built from `.github/tauri.nsis-permachine.json`,
   which also disables the frontend rebuild.
+- Actions are pinned to a commit with the version beside it, checkouts do not
+  keep a token, and Dependabot proposes updates. A new action follows the same
+  form; never use a moving tag.
 - Release jobs fan out from one verified frontend artifact and fan in to one
   GitHub Release publisher. Only that publisher receives `contents: write`.
   Keep public artifact names stable and compute WinGet hashes from the final

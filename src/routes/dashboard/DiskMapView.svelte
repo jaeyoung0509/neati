@@ -3,19 +3,20 @@
   import type { DiskMapItem } from '../../lib/models/types';
   import AnimatedValue from '../../lib/components/AnimatedValue.svelte';
   import Button from '../../lib/components/Button.svelte';
-  import DiskTreemap from '../../lib/components/DiskTreemap.svelte';
+  import DiskRing from '../../lib/components/DiskRing.svelte';
   import InlineNotice from '../../lib/components/InlineNotice.svelte';
   import PageHeader from '../../lib/components/PageHeader.svelte';
   import StorageAccessSetup from '../../lib/components/StorageAccessSetup.svelte';
   import { diskMapStore as map } from '../../lib/stores/diskMap.svelte';
   import { platformContextStore } from '../../lib/stores/platformContext.svelte';
-  import { placeNote } from '../../lib/utils/diskMap';
+  import { insideNote, placeNote } from '../../lib/utils/diskMap';
+  import { ringPieces } from '../../lib/utils/diskRing';
   import { formatBytes, formatTimeAgo } from '../../lib/utils/format';
   import { canReveal, revealUnavailableReason, runReveal } from '../../lib/utils/reveal';
   import { tauriRevealDiskMapItem } from '../../lib/utils/tauri';
-  import { ChevronRight, File, Folder, FolderOpen, Package, RotateCw } from '@lucide/svelte';
+  import { ChevronRight, FolderOpen, RotateCw } from '@lucide/svelte';
 
-  /** What fills this Mac, folder by folder (#615). It only shows. */
+  /** What fills this Mac, folder by folder (#615, #618). It only shows. */
   let { onNavigateTab }: { onNavigateTab: (tab: string) => void } = $props();
 
   onMount(() => {
@@ -23,7 +24,9 @@
     void map.load();
   });
 
+  /** The piece the pointer is on, in the ring or in the list. */
   let marked = $state<string | null>(null);
+  let asked = $state(false);
   let folder = $derived(map.folder);
   let here = $derived(folder ? folder.trail[folder.trail.length - 1] : null);
   let atTop = $derived(folder?.trail.length === 1);
@@ -31,19 +34,27 @@
   let title = $derived(
     map.measuring ? 'Measuring this Mac'
       : !folder || !here ? 'What fills this Mac?'
-      : atTop ? `${formatBytes(folder.bytes + (folder.elsewhere_bytes ?? 0))} in use`
-      : `${formatBytes(folder.bytes)} in ${here.name}`,
+      : atTop ? 'What fills this Mac'
+      : here.name,
   );
   let subtitle = $derived(
     map.measuring ? undefined
       : !folder ? 'Every folder by its size, and what the big ones are. Looking changes nothing.'
-      : atTop ? 'A coloured area has a page here that can help with it.' : note?.what,
+      : atTop ? 'Press a piece to look inside it.' : note?.what,
   );
-  const icons = { folder: Folder, package: Package, file: File };
+  let pieces = $derived(folder ? ringPieces(folder) : []);
+  let branch = $derived(pieces.find((piece) => piece.id === marked)?.branch ?? null);
+  /** The ring's own pieces first; the small ones wait until asked for. */
+  let large = $derived(pieces.filter((piece) => piece.level === 0));
+  let small = $derived(folder ? folder.items.slice(large.filter((piece) => piece.item).length) : []);
 
-  function open(item: DiskMapItem) {
+  /** Where nothing is large, the small things are the answer. */
+  let everything = $derived(asked || !large.some((piece) => piece.item));
+
+  function open(id: string) {
     marked = null;
-    void map.open(item.id);
+    asked = false;
+    void map.open(id);
   }
   function reveal(item: DiskMapItem) {
     map.error = null;
@@ -51,8 +62,41 @@
   }
 </script>
 
-<div class="space-y-6">
-  <PageHeader {title} {subtitle} working={map.measuring}>
+{#snippet row(item: DiskMapItem, hue: number | null)}
+  {@const about = placeNote(item.known)}
+  {@const line = about?.what ?? insideNote(item)}
+  <li class="row relative min-h-[48px] rounded-md {branch === item.id ? 'bg-secondary' : ''}" onmouseenter={() => (marked = item.id)} onmouseleave={() => (marked = null)}>
+    <span class="dot" data-hue={hue ?? 'plain'} aria-hidden="true"></span>
+    <div class="min-w-0 flex-1">
+      {#if item.opens}
+        <button type="button" class="block max-w-full truncate rounded-sm text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onclick={() => open(item.id)}>{item.name}</button>
+      {:else}<p class="truncate" title={item.name}>{item.name}</p>{/if}
+      {#if line}<p class="truncate text-meta text-muted-foreground" title={line}>{line}</p>{/if}
+    </div>
+    <span class="row-tools tools">
+      {#if about?.page}
+        {@const page = about.page}
+        <Button variant="outline" size="xs" aria-label={`Open ${page.label} for ${item.name}`} onclick={() => onNavigateTab(page.route)}>{page.label}</Button>
+      {/if}
+      <Button variant="ghost" size="icon" disabled={!canReveal()} aria-label={`Show ${item.name} in file manager`} title={canReveal() ? platformContextStore.revealLabel : revealUnavailableReason()} onclick={() => reveal(item)}>
+        <FolderOpen size={15} strokeWidth={1.6} aria-hidden="true" />
+      </Button>
+    </span>
+    <span class="w-[4.5rem] shrink-0 text-right tabular-nums">{formatBytes(item.bytes)}</span>
+  </li>
+{/snippet}
+
+{#snippet above()}
+  <nav class="-ml-1.5 flex flex-wrap items-center" aria-label="Folders above">
+    {#each folder?.trail.slice(0, -1) ?? [] as step, index (step.id)}
+      {#if index > 0}<ChevronRight size={13} strokeWidth={1.6} aria-hidden="true" />{/if}
+      <button type="button" class="rounded-sm px-1.5 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onclick={() => open(step.id)}>{step.name}</button>
+    {/each}
+  </nav>
+{/snippet}
+
+<div class="page-wide space-y-5">
+  <PageHeader {title} {subtitle} badge={folder && !atTop && !map.measuring ? above : undefined} working={map.measuring}>
     {#snippet actions()}
       {#if map.measuring}
         <Button variant="secondary" size="sm" disabled={map.stopping} onclick={() => void map.stop()}>{map.stopping ? 'Stopping…' : 'Stop'}</Button>
@@ -72,48 +116,32 @@
       {#if map.progress}<AnimatedValue value={formatBytes(map.progress.bytes)} /> in {map.progress.files.toLocaleString()} files so far{:else}Starting…{/if}
     </p>
   {:else if folder && here}
-    {#if !atTop}
-      <nav class="-ml-2 flex flex-wrap items-center text-meta" aria-label="Folders above">
-        {#each folder.trail as step, index (step.id)}
-          {#if index > 0}<ChevronRight size={13} strokeWidth={1.6} class="text-muted-foreground" aria-hidden="true" />{/if}
-          {#if index < folder.trail.length - 1}
-            <Button variant="ghost" size="xs" class="text-muted-foreground" onclick={() => void map.open(step.id)}>{step.name}</Button>
-          {:else}<span class="px-2" aria-current="page">{step.name}</span>{/if}
-        {/each}
-      </nav>
-    {/if}
-    {#if note?.page}
-      {@const page = note.page}
-      <Button variant="secondary" size="sm" onclick={() => onNavigateTab(page.route)}>Open {page.label}</Button>
-    {/if}
-
     {#if folder.items.length > 0}
-      <DiskTreemap {folder} bind:marked onOpen={open} />
-      <ul class="rows border-y border-border" aria-label={`Largest in ${here.name}`}>
-        {#each folder.items as item (item.id)}
-          {@const about = placeNote(item.known)}
-          {@const Icon = icons[item.kind]}
-          <li class="row group min-h-[52px] rounded-md {marked === item.id ? 'bg-secondary' : ''}" onmouseenter={() => (marked = item.id)} onmouseleave={() => (marked = null)}>
-            <Icon size={17} strokeWidth={1.5} class="shrink-0 text-muted-foreground" aria-hidden="true" />
-            <div class="min-w-0 flex-1">
-              {#if item.opens}
-                <button type="button" class="block max-w-full truncate rounded-sm text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onclick={() => open(item)}>{item.name}</button>
-              {:else}<p class="truncate" title={item.name}>{item.name}</p>{/if}
-              {#if about}<p class="truncate text-meta text-muted-foreground">{about.what}</p>{/if}
-            </div>
-            {#if about?.page}
-              {@const page = about.page}
-              <Button variant="outline" size="xs" aria-label={`Open ${page.label} for ${item.name}`} onclick={() => onNavigateTab(page.route)}>{page.label}</Button>
-            {/if}
-            <span class="w-20 shrink-0 text-right tabular-nums">{formatBytes(item.bytes)}</span>
-            <span class="row-tools mr-0">
-              <Button variant="ghost" size="icon" disabled={!canReveal()} aria-label={`Show ${item.name} in file manager`} title={canReveal() ? platformContextStore.revealLabel : revealUnavailableReason()} onclick={() => reveal(item)}>
-                <FolderOpen size={15} strokeWidth={1.6} aria-hidden="true" />
-              </Button>
-            </span>
-          </li>
-        {/each}
-      </ul>
+      <div class="map">
+        <div class="picture"><DiskRing {folder} {pieces} bind:marked onOpen={(item) => open(item.id)} onBack={open} /></div>
+        <div class="list">
+          <ul class="rows" aria-label={`Largest in ${here.name}`}>
+            {#each large as piece (piece.id)}
+              {#if piece.item}{@render row(piece.item, piece.hue)}
+              {:else}
+                <li class="row min-h-[48px] rounded-md {branch === piece.id ? 'bg-secondary' : ''}" onmouseenter={() => (marked = piece.id)} onmouseleave={() => (marked = null)}>
+                  <span class="dot" data-hue="plain" aria-hidden="true"></span>
+                  <span class="min-w-0 flex-1 truncate text-muted-foreground">{piece.name}</span>
+                  {#if piece.id === 'smaller' && small.length > 0 && small.length < folder.items.length}
+                    <Button variant="ghost" size="xs" aria-expanded={everything} onclick={() => (asked = !asked)}>{everything ? 'Show less' : 'Show'}</Button>
+                  {/if}
+                  <span class="shrink-0 text-right tabular-nums text-muted-foreground">{formatBytes(piece.bytes)}</span>
+                </li>
+                {#if piece.id === 'smaller' && everything}{#each small as item (item.id)}{@render row(item, null)}{/each}{/if}
+              {/if}
+            {/each}
+          </ul>
+          {#if note?.page}
+            {@const page = note.page}
+            <Button variant="secondary" size="sm" class="ml-2.5 mt-4" onclick={() => onNavigateTab(page.route)}>Open {page.label}</Button>
+          {/if}
+        </div>
+      </div>
     {:else}
       <p class="border-y border-border py-8 text-center text-meta text-muted-foreground">Only small files in here.</p>
     {/if}
@@ -130,3 +158,20 @@
     {/if}
   {/if}
 </div>
+
+<style>
+  .map { display: grid; gap: 28px; align-items: start; }
+  .list { min-width: 0; margin-inline: -10px; }
+  .list :global(.row) { padding-inline: 10px; }
+  .picture { width: min(100%, 24rem); margin-inline: auto; }
+  /* What can be done with a row lies over its text while the row is pointed at. */
+  .tools { position: absolute; right: 6rem; padding-left: 10px; margin: 0; opacity: 0; background: hsl(var(--secondary)); }
+  .row:is(:hover, :focus-within) .tools { opacity: 1; }
+  .row:focus-within { background: hsl(var(--secondary)); }
+  .dot { width: 11px; height: 11px; flex: none; border-radius: 4.5px; background: var(--hue); }
+  @container (min-width: 34rem) {
+    .map { grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); gap: clamp(24px, 5cqw, 52px); }
+    /* The list can be long; the picture stays beside it. */
+    .picture { width: 100%; position: sticky; top: 12px; }
+  }
+</style>

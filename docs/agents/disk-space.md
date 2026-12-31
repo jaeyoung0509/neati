@@ -27,6 +27,9 @@ without another app.
 - `neati_core::domain::disk_map` owns the tree and the known places. A place is
   known by its path below the home folder; `node_modules` is the only one known
   by name. Its words and its page are in `src/lib/utils/diskMap.ts`.
+- A view carries the large things two levels inside its items for the ring
+  (#618): at least a 150th of the folder, at most 60 per folder. The ring draws
+  them; `src/lib/utils/diskRing.ts` owns the geometry.
 - The window holds ids of the current map. A path is never sent or accepted.
 
 ## Identical files (#616)

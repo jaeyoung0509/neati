@@ -2696,6 +2696,8 @@ export type DiskMapItem_Deserialize = {
 	bytes: number,
 	known: KnownPlace | null,
 	opens: boolean,
+	/**  The large things in it, two levels deep. */
+	inside: DiskMapItem_Deserialize[],
 };
 
 export type DiskMapItem_Serialize = {
@@ -2706,6 +2708,8 @@ export type DiskMapItem_Serialize = {
 	bytes: number,
 	known: KnownPlace | null,
 	opens: boolean,
+	/**  The large things in it, two levels deep. */
+	inside: DiskMapItem_Serialize[],
 };
 
 export type DiskMapProgress = DiskMapProgress_Serialize | DiskMapProgress_Deserialize;

@@ -9,7 +9,7 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use neati_core::domain::disk_map::{DiskMap, KnownPlace, Place};
+use neati_core::domain::disk_map::{DiskMap, Item, KnownPlace, Place};
 use neati_platform::{PlatformEnvironment, SystemActionProvider};
 use uuid::Uuid;
 
@@ -210,23 +210,24 @@ fn view(held: &Held, index: usize) -> Option<DiskMapFolder> {
             .collect(),
         bytes: view.bytes,
         known: view.known,
-        items: view
-            .items
-            .iter()
-            .map(|item| DiskMapItem {
-                id: id(item.index),
-                name: item.name.to_string(),
-                kind: item.kind,
-                bytes: item.bytes,
-                known: item.known,
-                opens: item.opens,
-            })
-            .collect(),
+        items: view.items.iter().map(|item| shown(held, item)).collect(),
         rest_bytes: view.rest_bytes,
         unread: view.unread,
         elsewhere_bytes: (index == 0).then_some(held.elsewhere_bytes),
         measured_at: held.measured_at,
     })
+}
+
+fn shown(held: &Held, item: &Item<'_>) -> DiskMapItem {
+    DiskMapItem {
+        id: format!("{}:{}", held.id, item.index),
+        name: item.name.to_string(),
+        kind: item.kind,
+        bytes: item.bytes,
+        known: item.known,
+        opens: item.opens,
+        inside: item.inside.iter().map(|item| shown(held, item)).collect(),
+    }
 }
 
 /// The home folder, and what programs keep outside it.

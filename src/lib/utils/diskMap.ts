@@ -1,6 +1,4 @@
-import type { KnownPlace } from '../models/types';
-import type { CrewName } from './crew';
-import { sectionForRoute } from './dashboardNavigation';
+import type { DiskMapItem, KnownPlace } from '../models/types';
 
 export interface PlaceNote {
   /** What it is, in a few plain words. */
@@ -36,8 +34,7 @@ export function placeNote(place: KnownPlace | null): PlaceNote | null {
   return place ? NOTES[place] : null;
 }
 
-/** Whose page can do something about a place. */
-export function crewFor(place: KnownPlace | null): CrewName | undefined {
-  const page = placeNote(place)?.page;
-  return page && sectionForRoute(page.route).crew?.who;
+/** What is mostly in a folder nothing is known about. */
+export function insideNote(item: DiskMapItem): string | null {
+  return item.inside.slice(0, 2).map((child) => child.name).join(', ') || null;
 }

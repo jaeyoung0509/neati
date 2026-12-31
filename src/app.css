@@ -204,6 +204,9 @@ input[type='checkbox'].accent-control:focus-visible { outline: 2px solid hsl(var
     --glass-muted: 225 16% 25%;
     --glass-edge: 0 0% 100%;
     --glass-opacity: 0.78;
+    --clay-light: 34%;
+    --clay-dark: #5a3d3a 13%;
+    --clay-shadow: hsl(20 25% 25% / 0.2);
 
     /* Purposeful Motion Tokens (Performance-conscious & WCAG AA reduced motion compliant) */
     --duration-instant: 100ms;
@@ -249,6 +252,9 @@ input[type='checkbox'].accent-control:focus-visible { outline: 2px solid hsl(var
     --glass-muted: 220 14% 84%;
     --glass-edge: 220 20% 78%;
     --glass-opacity: 0.86;
+    --clay-light: 16%;
+    --clay-dark: #120c0e 26%;
+    --clay-shadow: hsl(20 20% 2% / 0.55);
   }
 }
 
@@ -431,6 +437,19 @@ html.native-material-window #app {
 
 .dashboard-shell { isolation: isolate; }
 
+/* The disk map's clay (#618): one colour per large folder, shared by the ring
+   and its list. The last is for what is not one thing of the person's. */
+[data-hue='0'] { --hue: #a99fea; }
+[data-hue='1'] { --hue: #82b6f0; }
+[data-hue='2'] { --hue: #f2a9bb; }
+[data-hue='3'] { --hue: #f09a70; }
+[data-hue='4'] { --hue: #92d28c; }
+[data-hue='5'] { --hue: #f4d077; }
+[data-hue='6'] { --hue: #7fcfc4; }
+[data-hue='7'] { --hue: #d9a7dc; }
+[data-hue='plain'] { --hue: #dcdad4; }
+.dark [data-hue='plain'] { --hue: #55534f; }
+
 /* The content column: one measure, centred, with the inset stated once. */
 .page-inset {
   --page-inset: 20px;
@@ -438,6 +457,8 @@ html.native-material-window #app {
   margin-inline: auto;
   padding: 0 var(--page-inset) 28px;
 }
+/* A picture beside its list needs more room than a column of text. */
+.page-inset:has(.page-wide) { max-width: 62rem; }
 @container (min-width: 44rem) { .page-inset { --page-inset: 32px; } }
 
 /* The glass sidebar. AppKit draws the material; this only tints it. */

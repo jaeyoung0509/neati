@@ -9,6 +9,11 @@ use serde::{Deserialize, Serialize};
 
 /// The most one folder shows. The rest is one number.
 const MOST_ITEMS: usize = 60;
+/// How many levels inside its items a view also carries.
+const LEVELS_INSIDE: usize = 2;
+/// What is less than this part of the folder is too small to point at, so it
+/// is not carried from inside an item. It also bounds how much a view holds.
+const LEAST_PART_INSIDE: u64 = 150;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "snake_case")]
@@ -123,6 +128,8 @@ pub struct Item<'a> {
     pub known: Option<KnownPlace>,
     /// There is something inside to look at.
     pub opens: bool,
+    /// The large things in it, for the levels a view carries.
+    pub inside: Vec<Item<'a>>,
 }
 
 #[derive(Debug)]
@@ -238,20 +245,11 @@ impl DiskMap {
 
     pub fn view(&self, index: usize) -> Option<FolderView<'_>> {
         let node = self.nodes.get(index)?;
-        let shown = node.children.start..node.children.end.min(node.children.start + MOST_ITEMS);
-        let items: Vec<Item<'_>> = shown
-            .map(|index| {
-                let child = &self.nodes[index];
-                Item {
-                    index,
-                    name: &child.name,
-                    kind: child.kind,
-                    bytes: child.bytes,
-                    known: child.known,
-                    opens: child.kind == DiskEntryKind::Folder && !child.children.is_empty(),
-                }
-            })
-            .collect();
+        let items = self.items(
+            node,
+            node.bytes.div_ceil(LEAST_PART_INSIDE).max(1),
+            LEVELS_INSIDE,
+        );
         let mut trail = vec![(index, node.name.as_str())];
         let mut above = index;
         while above != 0 {
@@ -269,6 +267,31 @@ impl DiskMap {
                 .saturating_sub(items.iter().map(|item| item.bytes).sum()),
             items,
         })
+    }
+
+    fn items(&self, node: &Node, least_inside: u64, levels: usize) -> Vec<Item<'_>> {
+        node.children
+            .clone()
+            .take(MOST_ITEMS)
+            .map(|index| {
+                let child = &self.nodes[index];
+                let opens = child.kind == DiskEntryKind::Folder && !child.children.is_empty();
+                let mut inside = Vec::new();
+                if opens && levels > 0 && child.bytes >= least_inside {
+                    inside = self.items(child, least_inside, levels - 1);
+                    inside.retain(|item| item.bytes >= least_inside);
+                }
+                Item {
+                    index,
+                    name: &child.name,
+                    kind: child.kind,
+                    bytes: child.bytes,
+                    known: child.known,
+                    opens,
+                    inside,
+                }
+            })
+            .collect()
     }
 
     /// The number of the place it is in, and the names from there to it.
@@ -402,6 +425,29 @@ mod tests {
             ]
         );
         assert_eq!(map.view(0).unwrap().unread, 1);
+    }
+
+    #[test]
+    fn an_item_carries_the_large_things_two_levels_inside_it() {
+        let deep = folder("deep", 0, vec![file("deepest", 600)]);
+        let shop = folder("shop", 0, vec![deep, file("speck", 1)]);
+        let map = DiskMap::new(
+            "This Mac".into(),
+            vec![Place {
+                is_home: true,
+                known: None,
+                measured: folder("me", 0, vec![folder("code", 0, vec![shop])]),
+            }],
+        );
+        let view = map.view(0).unwrap();
+        let shop = &view.items[0].inside[0];
+        assert_eq!((view.items[0].name, shop.name), ("code", "shop"));
+        // The speck is not worth pointing at, and the third level is not carried.
+        let inside: Vec<_> = shop.inside.iter().map(|item| item.name).collect();
+        assert_eq!(inside, ["deep"]);
+        assert!(shop.inside[0].opens && shop.inside[0].inside.is_empty());
+        // It is an item of the map like any other: it can be opened.
+        assert_eq!(map.view(shop.inside[0].index).unwrap().bytes, 600);
     }
 
     #[test]

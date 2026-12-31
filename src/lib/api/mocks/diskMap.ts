@@ -1,4 +1,4 @@
-import type { DiskMapFolder, DiskMapProgress, DiskEntryKind, KnownPlace } from '../../models/types';
+import type { DiskMapFolder, DiskMapItem, DiskMapProgress, DiskEntryKind, KnownPlace } from '../../models/types';
 
 interface Fixture {
   name: string;
@@ -12,16 +12,16 @@ const MAC: Fixture = {
   name: 'This Mac', gb: 9, inside: [
       { name: 'Library', gb: 3, inside: [
         { name: 'Containers', gb: 4, known: 'app_data', inside: [{ name: 'com.docker.docker', gb: 38, known: 'docker', inside: [{ name: 'Docker.raw', gb: 38, kind: 'file' }] }] },
-        { name: 'Caches', gb: 9.7, known: 'caches' },
-        { name: 'Developer', gb: 14, known: 'xcode' },
-        { name: 'Application Support', gb: 12, known: 'app_data' },
+        { name: 'Caches', gb: 2.1, known: 'caches', inside: [{ name: 'Google', gb: 4.4 }, { name: 'pnpm', gb: 3.2 }] },
+        { name: 'Developer', gb: 1.2, known: 'xcode', inside: [{ name: 'CoreSimulator', gb: 8.4 }, { name: 'Xcode', gb: 4.4 }] },
+        { name: 'Application Support', gb: 3.1, known: 'app_data', inside: [{ name: 'Slack', gb: 4.6 }, { name: 'Code', gb: 4.3 }] },
         { name: 'Messages', gb: 6.2, known: 'messages' },
       ] },
       { name: 'code', gb: 2, inside: [
         { name: 'storefront', gb: 0.6, inside: [{ name: 'node_modules', gb: 3.1, known: 'project_packages' }, { name: 'design', gb: 1.2 }] },
         { name: 'neati', gb: 1, inside: [{ name: 'target', gb: 18 }] },
       ] },
-      { name: '.ollama', gb: 16, known: 'models' },
+      { name: '.ollama', gb: 0.4, known: 'models', inside: [{ name: 'models', gb: 0, inside: [{ name: 'qwen3', gb: 9.2, kind: 'file' }, { name: 'llama3.2', gb: 6.4, kind: 'file' }] }] },
       { name: 'Movies', gb: 4, inside: [{ name: 'Trip.fcpbundle', gb: 11, kind: 'package' }, { name: 'talk.mov', gb: 5.4, kind: 'file' }] },
       { name: '.rustup', gb: 4.3, known: 'rust_toolchains' },
       { name: '.cargo', gb: 3.6, known: 'tool_caches' },
@@ -40,6 +40,9 @@ const total = (row: Fixture): number => row.gb + (row.inside ?? []).reduce((sum,
 export function createDiskMapMock() {
   let measured = false;
   let cancelled = false;
+  const items = (at: Fixture, id: string, levels: number): DiskMapItem[] => (at.inside ?? [])
+    .map((child, index) => ({ id: `${id}/${index}`, name: child.name, kind: child.kind ?? ('folder' as const), bytes: total(child) * GB, known: child.known ?? null, opens: !!child.inside, inside: levels > 0 ? items(child, `${id}/${index}`, levels - 1) : [] }))
+    .sort((left, right) => right.bytes - left.bytes);
   const folder = (id: string): DiskMapFolder => {
     const trail = [{ id: 'mac', name: MAC.name }];
     let at = MAC;
@@ -53,9 +56,7 @@ export function createDiskMapMock() {
       trail,
       bytes: total(at) * GB,
       known: at.known ?? null,
-      items: (at.inside ?? [])
-        .map((child, index) => ({ id: `${id}/${index}`, name: child.name, kind: child.kind ?? ('folder' as const), bytes: total(child) * GB, known: child.known ?? null, opens: !!child.inside }))
-        .sort((left, right) => right.bytes - left.bytes),
+      items: items(at, id, 2),
       rest_bytes: at.gb * GB,
       unread: id === 'mac' ? 3 : 0,
       elsewhere_bytes: id === 'mac' ? 24 * GB : null,

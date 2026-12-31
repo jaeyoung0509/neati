@@ -3,6 +3,7 @@
   import { RotateCw } from '@lucide/svelte';
   import type { CategoryResult, DashboardTab } from '../../lib/models/types';
   import { CleanFlow } from '../../lib/stores/cleanFlow.svelte';
+  import { cleanReportStore } from '../../lib/stores/cleanReport.svelte';
   import { platformContextStore } from '../../lib/stores/platformContext.svelte';
   import { scanStore } from '../../lib/stores/scan.svelte';
   import { cleanableBytes, cleanupAvailability, isActionable, isBulkSelectable, summarizeCategory } from '../../lib/utils/cleanup';
@@ -24,6 +25,7 @@
   import StorageScanProgress from '../../lib/components/StorageScanProgress.svelte';
   import CacheRow from '../../lib/components/clean/CacheRow.svelte';
   import CleanFlowDialogs from '../../lib/components/clean/CleanFlowDialogs.svelte';
+  import CleanReport from '../../lib/components/clean/CleanReport.svelte';
   import CleanRunStatus from '../../lib/components/clean/CleanRunStatus.svelte';
   import HeldByAppsRow from '../../lib/components/clean/HeldByAppsRow.svelte';
   import CleanScene from '../../lib/components/clean/CleanScene.svelte';
@@ -57,6 +59,9 @@
   );
   let working = $derived(scanStore.isCleaning || scanStore.isRefreshingAfterClean);
   let settled = $derived(!scanStore.isScanning && !working);
+  // A finished clean keeps the headline it counted up to (#628).
+  let report = $derived(settled ? cleanReportStore.view : null);
+  let cleaned = $derived(working ? scanStore.cleanProgress.clearedBytes : report?.removedBytes ?? null);
   let measured = $derived(!!scan && presentation.hasMeasuredResults);
   let canQuit = $derived(platformContextStore.context?.platform === 'macos');
 
@@ -87,13 +92,16 @@
 <div id={regionId} role="region" aria-label="Caches" tabindex="-1" class="outline-none">
   <CrewHead crew={['dusty']} working={scanStore.isScanning} scene={working ? scene : undefined}>
     {#snippet title()}
-      {#if working}<AnimatedValue value={formatBytes(scanStore.cleanProgress.clearedBytes)} /> cleaned up
+      {#if cleaned !== null}<AnimatedValue value={formatBytes(cleaned)} /> cleaned up
+      {:else if report?.headline}{report.headline}
       {:else if headline}{headline}
       {:else}<AnimatedValue intro value={formatBytes(availability.ready)} /> of old caches{/if}
     {/snippet}
     {#snippet detail()}
       {#if working}<CleanRunStatus />
       {:else if scanStore.isScanning}<p>Nothing is deleted while neati looks.</p>
+      {:else if report && (report.removedBytes !== null || report.headline)}
+        <p>{report.sentence}{#if presentation.current && availability.ready > 0}{' '}<span class="tabular-nums">{formatBytes(availability.ready)}</span> is still ready to clean.{/if}</p>
       {:else if !measured || presentation.kind === 'retained'}<p>{presentation.description}</p>
       {:else if !presentation.current}<p>{scanStore.discovery.status === 'exhausted' ? 'These results are out of date. Scan again before cleaning.' : presentation.description}</p>
       {:else}<p>Your tools download these again when they need them.</p>{/if}
@@ -125,6 +133,8 @@
     {#if scanStore.error}
       <InlineNotice variant="destructive" message={scanStore.error} />
     {/if}
+
+    {#if report}<CleanReport />{/if}
 
     {#if settled}
       {#if scan && ((scanStore.freshness !== 'fresh' && scanStore.freshness !== 'failed') || scanStore.discovery.status !== 'exhausted')}
@@ -224,4 +234,4 @@
   </div>
 </div>
 
-<CleanFlowDialogs {flow} {regionId} returnFocusId="storage-scan-button" />
+<CleanFlowDialogs {flow} {regionId} />

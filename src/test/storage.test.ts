@@ -8,12 +8,11 @@ import QuickPanel from '../routes/quick/QuickPanel.svelte';
 import CategoryCard from '../lib/components/CategoryCard.svelte';
 import CategoryDetailView from '../routes/dashboard/CategoryDetailView.svelte';
 import ItemRow from '../lib/components/ItemRow.svelte';
-import CleanResultModal from '../lib/components/CleanResultModal.svelte';
 import { scanStore } from '../lib/stores/scan.svelte';
 import { platformCapabilitiesStore } from '../lib/stores/platformCapabilities.svelte';
 import { goldenCapabilitiesByPlatform } from '../lib/models/platformCapabilities';
 import { settingsStore } from '../lib/stores/settings.svelte';
-import type { CategoryResult, CleanResult, ScanItem } from '../lib/models/types';
+import type { CategoryResult, ScanItem } from '../lib/models/types';
 import { retainedScanFixture } from './fixtures/retainedScan';
 
 /** The visible text of server-rendered HTML: a reading's unit sits in its own span (#541). */
@@ -184,7 +183,7 @@ describe('Storage scan summary', () => {
     const details = document.querySelector('[data-storage-scan-details]');
     expect(details?.hasAttribute('open')).toBe(false);
     if (status === 'stopped') expect(details?.textContent).toContain('Scan was cancelled.');
-    const detail = render(CategoryDetailView, { props: { categoryResult: publication.result.categories[0], onBack: vi.fn() } }).body;
+    const detail = render(CategoryDetailView, { props: { categoryResult: publication.result.categories[0] } }).body;
     expect(detail).toContain('376 KB found so far');
     expect(detail).not.toContain('can be cleaned');
 
@@ -634,7 +633,7 @@ describe('StorageView CTA and responsive toolbar layout', () => {
     scanStore.updateFreshness();
 
     const rendered = render(CategoryDetailView, {
-      props: { categoryResult: category, onBack: vi.fn(), onNavigateTab: vi.fn() },
+      props: { categoryResult: category, onNavigateTab: vi.fn() },
     });
 
     expect(rendered.body).toContain('Scan stopped before it finished');
@@ -644,7 +643,7 @@ describe('StorageView CTA and responsive toolbar layout', () => {
     // A partial scan that ran to the end keeps its own copy.
     scanStore.lastScan = { ...stopped, cancelled: false };
     const partial = render(CategoryDetailView, {
-      props: { categoryResult: category, onBack: vi.fn(), onNavigateTab: vi.fn() },
+      props: { categoryResult: category, onNavigateTab: vi.fn() },
     });
     expect(partial.body).toContain('neati couldn’t read every location');
     expect(partial.body).not.toContain('Scan stopped before it finished');
@@ -735,43 +734,6 @@ describe('StorageView CTA and responsive toolbar layout', () => {
     expect(rendered.body).toContain('tabindex="-1"');
     expect(rendered.body).toContain('outline-none');
     expect(rendered.body).toMatch(/role="region"[^>]*tabindex="-1"[^>]*class="outline-none"/);
-  });
-
-  it('renders CleanResultModal with accessible dialog semantics and deterministic done button', () => {
-    const mockResult: CleanResult = {
-      plan_id: 'plan-done',
-      started_at: 1000,
-      finished_at: 1005,
-      total_reclaimed_bytes: 1024 * 1024 * 50,
-      total_failed_bytes: 0,
-      partial_count: 0,
-      failed_count: 0,
-      actual_disk_free_delta: 1024 * 1024 * 50,
-      items: [
-        {
-          item_id: 'item-1',
-          name: 'Xcode DerivedData',
-          path: '/Users/test/Library/Developer/Xcode/DerivedData',
-          bytes_reclaimed: 1024 * 1024 * 50,
-          success: true,
-          status: 'success',
-          failure_reason: null,
-          error_message: null,
-        },
-      ],
-    };
-
-    const rendered = render(CleanResultModal, {
-      props: { result: mockResult, onClose: vi.fn() },
-    });
-
-    expect(rendered.body).toContain('<dialog');
-    expect(rendered.body).toContain('aria-modal="true"');
-    expect(rendered.body).toContain('aria-labelledby=');
-    expect(rendered.body).toContain('aria-describedby=');
-    expect(rendered.body).toContain('All tidy');
-    expect(rendered.body).toContain('50 MB');
-    expect(rendered.body).toContain('-done-button');
   });
 
   it('keeps Storage scan feedback off transform and opacity compositor animations', () => {
@@ -867,7 +829,7 @@ describe('detected versus reclaimable storage copy', () => {
     scanStore.syncSelectionFromScan(scanStore.lastScan);
 
     const rendered = render(CategoryDetailView, {
-      props: { categoryResult: category, onBack: vi.fn(), onNavigateTab: vi.fn() },
+      props: { categoryResult: category, onNavigateTab: vi.fn() },
     });
 
     expect(rendered.body).toContain('1 item');
@@ -963,7 +925,7 @@ describe('StorageView scan remediation', () => {
 describe('risk classification versus current eligibility', () => {
   function renderCategory(category: CategoryResult) {
     return render(CategoryDetailView, {
-      props: { categoryResult: category, onBack: vi.fn(), onNavigateTab: vi.fn() },
+      props: { categoryResult: category, onNavigateTab: vi.fn() },
     });
   }
 

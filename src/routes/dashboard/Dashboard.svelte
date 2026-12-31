@@ -184,10 +184,11 @@
 
 <div class="dashboard-shell relative flex h-screen w-full overflow-hidden bg-secondary font-sans text-foreground select-none">
   <aside class="liquid-sidebar flex w-53 shrink-0 flex-col" aria-label="neati">
-    <!-- The window's own buttons sit here; the rest of the band drags it. -->
+    <!-- The window's own buttons sit here, on the wordmark's line; macOS hides
+         its own title, so the name is said once. The rest of the band drags it. -->
     <div
       role="presentation"
-      class="flex shrink-0 items-center px-5 {overlayTitleBar ? 'titlebar-drag-region h-13 justify-end' : 'h-13'}"
+      class="flex h-13 shrink-0 px-5 {overlayTitleBar ? 'titlebar-drag-region items-start justify-end pt-1' : 'items-center'}"
       onmousedown={overlayTitleBar ? handleWindowDrag : undefined}
     ><NeatiWordmark /></div>
     <Sidebar
@@ -268,7 +269,6 @@
                 {#snippet children(CategoryDetailView)}
                   <CategoryDetailView
                     categoryResult={scanStore.lastScan?.categories.find((category) => category.category === selectedCategory?.category) ?? { ...selectedCategory!, items: [], total_bytes: 0, safe_bytes: 0, rebuild_bytes: 0, manual_bytes: 0 }}
-                    onBack={() => (nav.category = null)}
                     onNavigateTab={(tab) => selectTab(tab)}
                   />
                 {/snippet}

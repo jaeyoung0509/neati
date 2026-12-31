@@ -1,29 +1,30 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import type { CleanFlow } from '../../stores/cleanFlow.svelte';
-  import { scanStore } from '../../stores/scan.svelte';
-  import CleanResultModal from '../CleanResultModal.svelte';
+  import { cleanReportStore } from '../../stores/cleanReport.svelte';
   import CleanupQuitDialog from '../CleanupQuitDialog.svelte';
   import CleanupReviewDialog from '../CleanupReviewDialog.svelte';
 
-  /** Every dialog one Clean can open. */
+  /** Every question one Clean can ask. Its result is on the page (#628). */
   interface Props {
     flow: CleanFlow;
     /** The page region that keeps focus while the run works. */
     regionId: string;
-    /** Receives focus when the result closes. */
-    returnFocusId?: string;
-    /** Called when the person closes the result. */
-    onResultClose?: () => void;
   }
 
-  let { flow, regionId, returnFocusId, onResultClose }: Props = $props();
+  let { flow, regionId }: Props = $props();
 
   const focusRegion = () => document.getElementById(regionId)?.focus({ preventScroll: true });
 
-  function closeResult() {
-    flow.showResult = false;
-    onResultClose?.();
-  }
+  // The button that started a run leaves the page with it, and the run and its
+  // result are at the top. Nothing scrolls or moves focus when it ends.
+  $effect(() => {
+    if (!flow.isRunning) return;
+    void tick().then(() => {
+      focusRegion();
+      document.getElementById(regionId)?.closest('main')?.scrollTo({ top: 0 });
+    });
+  });
 
   function confirm() {
     // The trigger becomes disabled during cleanup. Focus the page region while
@@ -34,6 +35,9 @@
   }
 </script>
 
+<!-- Always here, so a result that arrives later is announced once. -->
+<p class="sr-only" role="status">{cleanReportStore.view?.announcement ?? ''}</p>
+
 {#if flow.review}
   <CleanupReviewDialog
     plan={flow.review.plan}
@@ -42,15 +46,6 @@
     disabled={flow.reviewExpired}
     onCancel={() => flow.cancelReview()}
     onConfirm={confirm}
-  />
-{/if}
-
-{#if flow.showResult && scanStore.lastCleanResult}
-  <CleanResultModal
-    result={scanStore.lastCleanResult}
-    projects={flow.projectOutcome}
-    onClose={closeResult}
-    returnFocusTargetId={returnFocusId}
   />
 {/if}
 

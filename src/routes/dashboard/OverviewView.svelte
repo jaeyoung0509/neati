@@ -19,7 +19,7 @@
   import type { CrewName } from '../../lib/utils/crew';
   import { growthHeadline } from '../../lib/utils/diskGrowth';
   import { countLabel, formatBytes } from '../../lib/utils/format';
-  import { memoryPressureLabel } from '../../lib/utils/systemReadings';
+  import { heatHeadline } from '../../lib/utils/systemReadings';
   import { usageHeadline } from '../../lib/utils/usageAccounts';
   import { observeWhileVisible } from '../../lib/utils/visiblePolling';
   import AgentConnectDialog from '../../lib/components/agents/AgentConnectDialog.svelte';
@@ -34,12 +34,12 @@
   import InlineNotice from '../../lib/components/InlineNotice.svelte';
   import LoadingActionContent from '../../lib/components/LoadingActionContent.svelte';
   import ProjectCleanReceipt from '../../lib/components/ProjectCleanReceipt.svelte';
-  import TickGauge from '../../lib/components/TickGauge.svelte';
   import CleanFlowDialogs from '../../lib/components/clean/CleanFlowDialogs.svelte';
   import CleanRunStatus from '../../lib/components/clean/CleanRunStatus.svelte';
   import CleanScene from '../../lib/components/clean/CleanScene.svelte';
   import HeldByAppsRow from '../../lib/components/clean/HeldByAppsRow.svelte';
   import ProjectFolderChoice from '../../lib/components/clean/ProjectFolderChoice.svelte';
+  import HomeReadings from '../../lib/components/performance/HomeReadings.svelte';
   import ProjectFolderOffer from '../../lib/components/projects/ProjectFolderOffer.svelte';
 
   /**
@@ -63,8 +63,7 @@
   );
   let scan = $derived(scanStore.lastScan);
   let disk = $derived(memoryStore.disk);
-  let memory = $derived(memoryStore.memory);
-  let cpu = $derived(systemMetricsStore.cpu);
+  let hot = $derived(heatHeadline(systemMetricsStore.cpu?.heat, memoryStore.memory));
   let awake = $derived(awakeStore.state);
   let now = $state(Date.now());
   let awakeRemaining = $derived(awakeSessionRemaining(awake, now));
@@ -140,8 +139,6 @@
 
   let pointed = $state<CrewName | null>(null);
 
-  let memoryPercent = $derived(memory && memory.total_bytes > 0 ? (memory.used_bytes / memory.total_bytes) * 100 : null);
-
   /**
    * Home composes the existing stores. It never mounts a full route to
    * collect data, and it releases the shared CPU/battery poller as soon as the
@@ -189,7 +186,9 @@
       {#if working}<CleanRunStatus />
       {:else if foundDetail}<p>{foundDetail}</p>
       {:else}<p>Your crew found <span class="tabular-nums text-foreground">{formatBytes(readyBytes)}</span> more.{#if cleanupState === 'partial'}{' '}Some locations weren’t checked, so there may be more.{/if}</p>{/if}
-      {#if grew && !working}<p><button type="button" class="link text-left text-muted-foreground" onclick={() => onNavigateTab?.('disks')}>{grew}</button></p>{/if}
+      <!-- One line at most: heat is about now, what grew can wait. -->
+      {#if hot && !working}<p><button type="button" class="link text-left" onclick={() => onNavigateTab?.('cpu')}>{hot}</button></p>
+      {:else if grew && !working}<p><button type="button" class="link text-left text-muted-foreground" onclick={() => onNavigateTab?.('disks')}>{grew}</button></p>{/if}
     {/snippet}
     {#snippet tools()}
       {#if cleanupAvailable}
@@ -237,6 +236,8 @@
       {/each}
     </section>
 
+    <HomeReadings {memoryAvailable} {cpuAvailable} {onNavigateTab} />
+
     {#if !working && (projectFoldersUnscanned || heldBytes > 0 || appsAvailable || agentsAvailable)}
       <section class="rows text-body" aria-label="More room">
         {#if projectFoldersUnscanned}<ProjectFolderOffer onChoose={() => onNavigateTab?.('developer-artifacts')} />{/if}
@@ -254,27 +255,6 @@
     {#if projectCleanupStore.items.length > 0 && !working}
       <ProjectFolderChoice disabled={flow.isPreparing} />
     {/if}
-
-    <section class="readings" aria-label="This Mac">
-      {#if disk && disk.total_bytes > 0}
-        <button type="button" class="reading" onclick={() => onNavigateTab?.('disks')} aria-label={`Disk, ${Math.round(disk.percent_used ?? 0)}% used, ${formatBytes(disk.available_bytes)} free of ${formatBytes(disk.total_bytes)}, Open disk details`}>
-          <span class="reading-name">Disk <b><AnimatedValue value={`${Math.round(disk.percent_used ?? 0)}% used`} /></b></span>
-          <TickGauge value={disk.percent_used ?? null} tone={(disk.percent_used ?? 0) >= 95 ? 'critical' : (disk.percent_used ?? 0) >= 85 ? 'warning' : 'default'} />
-        </button>
-      {/if}
-      {#if memoryAvailable}
-        <button type="button" class="reading" onclick={() => onNavigateTab?.('memory')} aria-label={memory ? `Memory, ${formatBytes(memory.used_bytes)} of ${formatBytes(memory.total_bytes)}, ${memoryPressureLabel(memory.pressure)} pressure, Open memory details` : memoryStore.error ? 'Memory could not be read, Open memory details' : 'Memory, not read yet, Open memory details'} title={memoryStore.error ? `Memory could not be read. ${memory ? 'This is the last reading.' : ''}` : undefined}>
-          <span class="reading-name">Memory <b>{#if memory}<AnimatedValue value={formatBytes(memory.used_bytes)} />{memoryStore.error ? ' · old reading' : ''}{:else}{memoryStore.error ? 'Couldn’t read' : '—'}{/if}</b></span>
-          <TickGauge value={memoryPercent} tone={memory?.pressure === 'critical' ? 'critical' : memory?.pressure === 'warning' ? 'warning' : 'default'} />
-        </button>
-      {/if}
-      {#if cpuAvailable}
-        <button type="button" class="reading" onclick={() => onNavigateTab?.('cpu')} aria-label={cpu?.usage_percent != null ? `CPU, ${Math.round(cpu.usage_percent)}%${cpu.state === 'stale' ? ', last measured reading' : ''}, Open CPU details` : 'CPU, not read yet, Open CPU details'}>
-          <span class="reading-name">CPU <b>{#if cpu?.usage_percent != null}<AnimatedValue value={`${Math.round(cpu.usage_percent)}%`} />{:else}—{/if}</b></span>
-          <TickGauge value={cpu?.usage_percent ?? null} />
-        </button>
-      {/if}
-    </section>
 
     {#if awakeAvailable}
       <div class="row border-t border-border" role="group" aria-label="Keep Awake">
@@ -347,11 +327,3 @@
 
 <AgentConnectDialog />
 <CleanFlowDialogs {flow} {regionId} returnFocusId="home-scan-button" />
-
-<style>
-  .readings { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: 12px 28px; }
-  .reading { display: block; min-width: 0; padding-block: 4px; border-radius: 6px; text-align: left; }
-  .reading:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 4px; }
-  .reading-name { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 7px; font-size: var(--text-meta); color: hsl(var(--muted-foreground)); }
-  .reading-name b { font-weight: 400; color: hsl(var(--foreground)); }
-</style>

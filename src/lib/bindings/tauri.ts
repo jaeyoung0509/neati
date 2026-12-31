@@ -1103,6 +1103,14 @@ export type AppLeftoverItem_Serialize = {
 	incomplete_reason: string | null,
 };
 
+/**  One app's share of the whole processor, all of its processes together. */
+export type AppProcessorUse = {
+	name: string,
+	/**  0-100 across all logical cores, the same scale as `CpuMetrics`. */
+	percent: number | null,
+	process_count: number,
+};
+
 /**  The leases that ask one listed app to quit, the app itself first. */
 export type AppQuitPreview = {
 	name: string,
@@ -2197,6 +2205,8 @@ export type CpuMetrics_Deserialize = {
 	stale_after_ms: number,
 	cores: number,
 	reason: string | null,
+	/**  Read beside the share, so the two describe the same moment. */
+	heat?: HeatReading,
 };
 
 /**
@@ -2223,6 +2233,8 @@ export type CpuMetrics_Serialize = {
 	stale_after_ms: number,
 	cores: number,
 	reason: string | null,
+	/**  Read beside the share, so the two describe the same moment. */
+	heat: HeatReading,
 };
 
 /**
@@ -3041,6 +3053,30 @@ export type GitChangeSummary_Serialize = {
 	status_message: string,
 };
 
+/**
+ *  How much heat holds this Mac back, as the operating system judges it.
+ *
+ *  This is not a temperature. A chip may run warm for hours without a problem,
+ *  so a number of degrees is never turned into one of these.
+ */
+export type HeatLevel =
+/**  Nothing is held back. */
+"normal" |
+/**  Background work may be held back. */
+"warm" |
+/**  The system slows work down to cool the machine. */
+"hot" |
+/**  The system slows work down a lot. */
+"critical";
+
+/**  How hot the machine is. Either part may be unknown on its own. */
+export type HeatReading = {
+	/**  The operating system's own verdict. */
+	level: HeatLevel | null,
+	/**  The warmest place on the chip. `None` when no known sensor answered. */
+	chip_celsius: number | null,
+};
+
 export type IdenticalCopy = {
 	name: string,
 	/**  The folder it is in, to be read by a person. */
@@ -3429,6 +3465,11 @@ export type MemoryMetrics_Deserialize = {
 	swap_total_bytes: number,
 	pressure: MemoryPressure,
 	top_processes: ProcessMemory_Deserialize[],
+	/**
+	 *  The apps that used the processor most since the reading before this
+	 *  one, busiest first. `None` until two readings close together exist.
+	 */
+	busiest_apps?: AppProcessorUse[] | null,
 	timestamp: number,
 };
 
@@ -3442,6 +3483,11 @@ export type MemoryMetrics_Serialize = {
 	swap_total_bytes: number,
 	pressure: MemoryPressure,
 	top_processes: ProcessMemory_Serialize[],
+	/**
+	 *  The apps that used the processor most since the reading before this
+	 *  one, busiest first. `None` until two readings close together exist.
+	 */
+	busiest_apps: AppProcessorUse[] | null,
 	timestamp: number,
 };
 

@@ -107,6 +107,7 @@ impl CpuState {
             stale_after_ms: CPU_STALE_AFTER_MS,
             cores,
             reason,
+            heat: Default::default(),
         }
     }
 

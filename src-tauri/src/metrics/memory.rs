@@ -2,7 +2,9 @@ use crate::collection::{Admission, Inflight, SingleFlight};
 use crate::metrics::memory_termination::{
     CreateMemoryLeaseParams, MemoryLeaseMember, MemoryTerminationStore,
 };
-use crate::models::{MemoryMetrics, MemoryPressure, ProcessMemory, ProcessOwnership};
+use crate::models::{
+    AppProcessorUse, MemoryMetrics, MemoryPressure, ProcessMemory, ProcessOwnership,
+};
 use crate::process_owner::ProcessOwner;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -35,6 +37,7 @@ impl MemoryObservation {
 
 pub struct MemorySampler {
     system: Mutex<Option<System>>,
+    last_process_refresh: Mutex<Option<Instant>>,
     compressed_cache: Mutex<Option<(Instant, u64)>>,
     process_refresh_counter: AtomicU64,
     cached_observation: Mutex<Option<Arc<MemoryObservation>>>,
@@ -75,6 +78,7 @@ impl MemorySampler {
     pub fn new() -> Self {
         Self {
             system: Mutex::new(None),
+            last_process_refresh: Mutex::new(None),
             compressed_cache: Mutex::new(None),
             process_refresh_counter: AtomicU64::new(0),
             cached_observation: Mutex::new(None),
@@ -85,6 +89,17 @@ impl MemorySampler {
     /// Number of full OS process table refreshes performed by this sampler.
     pub fn process_refresh_count(&self) -> u64 {
         self.process_refresh_counter.load(Ordering::SeqCst)
+    }
+
+    /// Whether a pass at `now` ends a window worth reporting, and starts the
+    /// next one. A share is the work since the pass before, so the first pass
+    /// has none, and one after a long pause would name an app that is done.
+    fn ends_processor_window(&self, now: Instant) -> bool {
+        self.last_process_refresh
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .replace(now)
+            .is_some_and(|before| PROCESSOR_WINDOW.contains(&now.saturating_duration_since(before)))
     }
 
     #[cfg(test)]
@@ -111,6 +126,7 @@ impl MemorySampler {
             swap_total_bytes,
             swap_used_bytes,
             top_processes,
+            busiest_apps,
             termination_candidates,
         ) = {
             let mut guard = self
@@ -129,6 +145,7 @@ impl MemorySampler {
 
             // Refresh processes exactly once for this observation pass
             sys.refresh_processes(ProcessesToUpdate::All, true);
+            let measures_processor = self.ends_processor_window(Instant::now());
             self.process_refresh_counter.fetch_add(1, Ordering::SeqCst);
 
             let own_pid = std::process::id();
@@ -139,6 +156,7 @@ impl MemorySampler {
 
             let mut process_groups: HashMap<String, (u64, usize, u32, Vec<u32>, bool)> =
                 HashMap::new();
+            let mut processor_groups: HashMap<String, (f32, usize)> = HashMap::new();
             let mut termination_candidates: HashMap<String, Vec<MemoryLeaseMember>> =
                 HashMap::new();
             // Provenance for the displayed groups comes from this same snapshot:
@@ -152,6 +170,9 @@ impl MemorySampler {
                 let raw_name = process.name().to_string_lossy();
                 let norm_name = MemoryInspector::normalize_process_name(&raw_name, process.exe());
                 let mem = process.memory();
+                let used = processor_groups.entry(norm_name.clone()).or_default();
+                used.0 += process.cpu_usage();
+                used.1 += 1;
                 captured.insert(
                     pid_u32,
                     (
@@ -223,6 +244,8 @@ impl MemorySampler {
 
             top_processes.sort_by_key(|process| std::cmp::Reverse(process.memory_bytes));
             top_processes.truncate(15);
+            let busiest_apps =
+                measures_processor.then(|| busiest_apps(processor_groups, sys.cpus().len()));
 
             (
                 total_bytes,
@@ -232,6 +255,7 @@ impl MemorySampler {
                 swap_total_bytes,
                 swap_used_bytes,
                 top_processes,
+                busiest_apps,
                 termination_candidates,
             )
         };
@@ -269,6 +293,7 @@ impl MemorySampler {
                 swap_total_bytes,
                 pressure,
                 top_processes,
+                busiest_apps,
                 timestamp,
             },
             termination_candidates,
@@ -433,6 +458,40 @@ impl MemoryInspector {
 /// process table from turning provenance into an unbounded walk.
 const MAX_ANCESTRY_HOPS: usize = 8;
 
+/// How far apart two passes may be for the work between them to describe now.
+const PROCESSOR_WINDOW: std::ops::RangeInclusive<Duration> =
+    sysinfo::MINIMUM_CPU_UPDATE_INTERVAL..=Duration::from_secs(15);
+
+/// How many apps are worth naming, and the share below which one is idle.
+const BUSIEST_APPS: usize = 5;
+const IDLE_BELOW_PERCENT: f32 = 0.5;
+
+/// The apps that did the most work, busiest first.
+///
+/// The platform counts one full core as 100, so a sum is divided by the cores:
+/// an app then reads on the same scale as the whole processor.
+fn busiest_apps(groups: HashMap<String, (f32, usize)>, cores: usize) -> Vec<AppProcessorUse> {
+    if cores == 0 {
+        return Vec::new();
+    }
+    let mut apps: Vec<AppProcessorUse> = groups
+        .into_iter()
+        .map(|(name, (core_percent, process_count))| AppProcessorUse {
+            name,
+            percent: (core_percent / cores as f32).clamp(0.0, 100.0),
+            process_count,
+        })
+        .filter(|app| app.percent >= IDLE_BELOW_PERCENT)
+        .collect();
+    apps.sort_by(|a, b| {
+        b.percent
+            .total_cmp(&a.percent)
+            .then_with(|| a.name.cmp(&b.name))
+    });
+    apps.truncate(BUSIEST_APPS);
+    apps
+}
+
 /// One process as captured by a single `refresh_processes` pass: its normalized
 /// display name and its direct parent pid, both straight from the OS snapshot.
 type CapturedProcess = (String, Option<u32>);
@@ -509,8 +568,8 @@ fn group_provenance(
 #[cfg(test)]
 mod tests {
     use super::{
-        ancestry_reaches, group_provenance, supervise_memory_observation, MemoryObservation,
-        MemorySampler, MAX_ANCESTRY_HOPS,
+        ancestry_reaches, busiest_apps, group_provenance, supervise_memory_observation,
+        MemoryObservation, MemorySampler, MAX_ANCESTRY_HOPS,
     };
     use crate::collection::Admission;
     use crate::metrics::memory_termination::MemoryTerminationStore;
@@ -531,11 +590,56 @@ mod tests {
                 swap_total_bytes: 0,
                 pressure: MemoryPressure::Normal,
                 top_processes: Vec::new(),
+                busiest_apps: None,
                 timestamp: 1,
             },
             termination_candidates: HashMap::new(),
             captured_at: Instant::now(),
         }
+    }
+
+    #[test]
+    fn an_app_reads_on_the_scale_of_the_whole_processor() {
+        let groups = HashMap::from([
+            // Three helpers that fill two and a half of eight cores.
+            ("Xcode".to_string(), (250.0, 3)),
+            ("Mail".to_string(), (40.0, 1)),
+            // The same share as Mail, so the name decides and the list is still.
+            ("Arc".to_string(), (40.0, 2)),
+            ("Notes".to_string(), (0.8, 1)),
+        ]);
+        let apps = busiest_apps(groups, 8);
+        let read: Vec<(&str, f32)> = apps
+            .iter()
+            .map(|app| (app.name.as_str(), app.percent))
+            .collect();
+        assert_eq!(read, [("Xcode", 31.25), ("Arc", 5.0), ("Mail", 5.0)]);
+        assert_eq!(apps[0].process_count, 3);
+    }
+
+    #[test]
+    fn only_the_busiest_five_are_named_and_no_core_names_none() {
+        let groups: HashMap<String, (f32, usize)> = (1..=9)
+            .map(|n| (format!("app{n}"), (n as f32 * 10.0, 1)))
+            .collect();
+        let apps = busiest_apps(groups.clone(), 1);
+        assert_eq!(apps.len(), 5);
+        assert_eq!(apps[0].name, "app9");
+        assert!(busiest_apps(groups, 0).is_empty());
+    }
+
+    #[test]
+    fn work_is_attributed_only_between_two_passes_close_together() {
+        let sampler = MemorySampler::new();
+        let start = Instant::now();
+        assert!(!sampler.ends_processor_window(start));
+        // Too close: the platform keeps its earlier counters.
+        assert!(!sampler.ends_processor_window(start + Duration::from_millis(20)));
+        let next = start + Duration::from_secs(3);
+        assert!(sampler.ends_processor_window(next));
+        // The window was hidden for ten minutes.
+        assert!(!sampler.ends_processor_window(next + Duration::from_secs(600)));
+        assert!(sampler.ends_processor_window(next + Duration::from_secs(603)));
     }
 
     #[test]

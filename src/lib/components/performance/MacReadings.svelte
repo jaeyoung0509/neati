@@ -3,7 +3,7 @@
   import { memoryStore } from '../../stores/memory.svelte';
   import { systemMetricsStore } from '../../stores/systemMetrics.svelte';
   import { formatBytes } from '../../utils/format';
-  import { batteryChargeStateLabel, cpuStateLabel } from '../../utils/systemReadings';
+  import { batteryChargeStateLabel, cpuReading, cpuStateLabel, heatTone } from '../../utils/systemReadings';
   import AnimatedValue from '../AnimatedValue.svelte';
   import TickGauge from '../TickGauge.svelte';
 
@@ -34,8 +34,9 @@
         route: 'cpu',
         name: 'CPU',
         // A value only when one was measured; otherwise the backend's own state.
-        value: cpu?.usage_percent != null ? `${Math.round(cpu.usage_percent)}%${cpu.state === 'stale' ? ' · old reading' : ''}` : systemMetricsStore.cpuError ? 'Couldn’t read' : cpu ? cpuStateLabel(cpu.state) : '—',
+        value: cpu?.usage_percent != null ? cpu.state === 'stale' ? `${Math.round(cpu.usage_percent)}% · old reading` : cpuReading(cpu) : systemMetricsStore.cpuError ? 'Couldn’t read' : cpu ? cpuStateLabel(cpu.state) : '—',
         share: cpu?.usage_percent ?? null,
+        tone: heatTone(cpu?.heat),
       },
       {
         route: 'disks',

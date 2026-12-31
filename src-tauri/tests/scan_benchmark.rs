@@ -1474,17 +1474,20 @@ fn scan_metrics_match_the_committed_baseline() {
     );
 }
 
+/// Ten times the wide fixture: 200 folders were once all read before the first
+/// candidate reached the sink.
+const CANCELLED_DIRECTORIES: usize = 2_000;
+
 /// Cancellation latency: how long a running scan takes to stop once the caller
 /// says stop.
 ///
 /// The scan holds two signatures in one category: a one-file anchor root that
-/// answers first, and the wide fixture's shape behind it. The probe trips when
-/// the anchor's candidate is streamed — the engine emits a signature's items
-/// after that signature's walk, and checks the probe before the next signature
-/// — so the wide tree is still unwalked when cancellation is requested. The
-/// assertions are that the scan returns cancelled, that the wide tree was never
-/// walked, and that it did so well inside a bound stated for a shared CI
-/// runner.
+/// answers first, and a wide tree read beside it (#575). The probe trips when
+/// the anchor's candidate is streamed. The tree is large enough that a fast
+/// machine cannot finish it by then, so a scan that read all of it ignored the
+/// request. The assertions are that the scan returns cancelled, that the wide
+/// tree was not read to its end, and that it did so well inside a bound stated
+/// for a shared CI runner.
 #[test]
 fn cancellation_latency_is_measured_from_the_first_candidate() {
     let _measurement = isolate_fixture_measurement();
@@ -1492,11 +1495,8 @@ fn cancellation_latency_is_measured_from_the_first_candidate() {
     let anchor = directory.path().join("cancel-anchor");
     write_file(&anchor.join("anchor.bin"), 4_096);
     let wide = directory.path().join("cancel-wide");
-    for index in 0..WIDE_DIRECTORIES {
-        let child = wide.join(format!("d{index:03}"));
-        write_file(&child.join("a.bin"), 512);
-        write_file(&child.join("b.bin"), 4_096);
-        write_file(&child.join("c.bin"), 8_192);
+    for index in 0..CANCELLED_DIRECTORIES {
+        write_file(&wide.join(format!("d{index:04}")).join("a.bin"), 512);
     }
     let mut registry = SignatureRegistry::new();
     registry.register(signature(
@@ -1570,9 +1570,9 @@ fn cancellation_latency_is_measured_from_the_first_candidate() {
         result.incomplete_reasons
     );
     assert!(
-        result.metrics.directories_read < WIDE_DIRECTORIES as u64,
+        result.metrics.directories_read < CANCELLED_DIRECTORIES as u64,
         "the cancellation must stop work rather than arrive after it: {} directories were read \
-         out of the wide tree's {WIDE_DIRECTORIES}",
+         out of the wide tree's {CANCELLED_DIRECTORIES}",
         result.metrics.directories_read
     );
     // The wide tree is read beside the anchor (#575), so the stop may find it

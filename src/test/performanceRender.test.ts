@@ -71,7 +71,7 @@ describe('performance readings', () => {
     expect(body).toContain('Logical cores');
     expect(body).toContain('2.5 s');
     expect(body).not.toContain('Paused');
-    expect(body).toContain('not the sum of per-process values');
+    expect(body).toContain('an app counts with its helpers');
     expect(body).toContain('Gaps show periods without a recorded reading.');
     expect(body).toContain('2 samples');
   });

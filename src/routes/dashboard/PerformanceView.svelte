@@ -20,7 +20,8 @@
   let { reading, onNavigateTab, closedReason, more }: Props = $props();
 
   // The shell remounts this page per route, so what it polls never changes.
-  const wantsMemory = untrack(() => (!reading || reading === 'memory') && !closedReason?.('memory'));
+  // The processor page names busy apps, which the memory reading carries.
+  const wantsMemory = untrack(() => reading !== 'battery' && !closedReason?.('memory'));
   const wantsSystem = untrack(() => reading !== 'memory');
 
   const names = { cpu: 'CPU', memory: 'Memory', battery: 'Battery' } as const;

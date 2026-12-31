@@ -44,6 +44,7 @@ pub mod environment;
 pub mod file_ops;
 pub mod file_share;
 pub mod framework_metadata;
+pub mod heat;
 pub mod input_idle;
 pub mod local_events;
 pub mod login_item;

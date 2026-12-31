@@ -225,6 +225,7 @@ fn status() -> MachineStatus {
             swap_total_bytes: 0,
             pressure: MemoryPressure::Normal,
             top_processes: Vec::new(),
+            busiest_apps: None,
             timestamp: 0,
         },
         last_cleanup: None,

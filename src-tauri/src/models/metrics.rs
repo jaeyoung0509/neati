@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::awake::PowerSourceType;
+pub use neati_core::domain::HeatLevel;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "lowercase")]
@@ -56,6 +57,15 @@ pub struct ProcessMemory {
     pub ownership: ProcessOwnership,
 }
 
+/// One app's share of the whole processor, all of its processes together.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+pub struct AppProcessorUse {
+    pub name: String,
+    /// 0-100 across all logical cores, the same scale as `CpuMetrics`.
+    pub percent: f32,
+    pub process_count: usize,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "snake_case")]
 pub enum MemoryTerminationMode {
@@ -78,7 +88,7 @@ pub struct MemoryTerminationResult {
     pub fresh_lease_id: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
 pub struct MemoryMetrics {
     #[serde(with = "crate::ipc_numeric::u64")]
     #[specta(type = u64)]
@@ -103,6 +113,10 @@ pub struct MemoryMetrics {
     pub swap_total_bytes: u64,
     pub pressure: MemoryPressure,
     pub top_processes: Vec<ProcessMemory>,
+    /// The apps that used the processor most since the reading before this
+    /// one, busiest first. `None` until two readings close together exist.
+    #[serde(default)]
+    pub busiest_apps: Option<Vec<AppProcessorUse>>,
     #[serde(with = "crate::ipc_numeric::u64")]
     #[specta(type = u64)]
     pub timestamp: u64,
@@ -177,6 +191,18 @@ pub struct CpuMetrics {
     pub stale_after_ms: u64,
     pub cores: u32,
     pub reason: Option<String>,
+    /// Read beside the share, so the two describe the same moment.
+    #[serde(default)]
+    pub heat: HeatReading,
+}
+
+/// How hot the machine is. Either part may be unknown on its own.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, specta::Type)]
+pub struct HeatReading {
+    /// The operating system's own verdict.
+    pub level: Option<HeatLevel>,
+    /// The warmest place on the chip. `None` when no known sensor answered.
+    pub chip_celsius: Option<f32>,
 }
 
 /// Whether the machine has a battery at all.

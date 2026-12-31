@@ -715,6 +715,7 @@ fn test_cpu_and_battery_metrics_keep_their_ipc_integers_javascript_safe() {
         stale_after_ms: 3_000,
         cores: 8,
         reason: None,
+        heat: Default::default(),
     };
     let json = serde_json::to_value(&measured).expect("a measured reading serializes");
     assert!(json["sample_interval_ms"].is_number());

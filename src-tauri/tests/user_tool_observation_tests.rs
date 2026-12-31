@@ -7,7 +7,8 @@ use neati_lib::models::{
 };
 use neati_lib::safety::SafetyPlanner;
 use neati_lib::scanner::{
-    DirectoryScanner, NoRootProgress, ScanEngine, ScanLimits, TraversalCounters, WalkContext,
+    DirectoryScanner, NoRootProgress, ScanEngine, ScanLimits, ScanSources, TraversalCounters,
+    WalkContext,
 };
 use neati_lib::signatures::SignatureRegistry;
 use neati_platform::{path_algebra, PathFlavor, PlatformEnvironment};
@@ -305,13 +306,17 @@ fn verified_github_owner_supersedes_the_same_advisory_namespace_without_double_c
             .clone(),
     );
     let result = ScanEngine::scan(
-        &registry,
-        &LifecycleProviderRegistry::new(Vec::new()),
-        &OwnerProviderRegistry::new(vec![Arc::new(ObservedOwner)]),
-        Some(&[Category::Developer]),
-        &[],
-        false,
-        &environment(&home),
+        &ScanSources {
+            registry: &registry,
+            lifecycle_providers: &LifecycleProviderRegistry::new(Vec::new()),
+            owner_providers: &OwnerProviderRegistry::new(vec![Arc::new(ObservedOwner)]),
+            environment: &environment(&home),
+        },
+        &neati_lib::models::ScanRequest {
+            categories: Some(vec![Category::Developer]),
+            excluded_signatures: Vec::new(),
+            intensive_cleanup: false,
+        },
         &NeverCancelled,
         |_| {},
     );
@@ -583,13 +588,17 @@ fn user_tool_empty_and_absent_namespaces_do_not_become_scan_rows() {
     let home = fixture.path().canonicalize().unwrap();
     fs::create_dir_all(home.join(".cache/gh")).unwrap();
     let result = ScanEngine::scan(
-        &catalog(),
-        &LifecycleProviderRegistry::new(Vec::new()),
-        &OwnerProviderRegistry::new(Vec::new()),
-        Some(&[Category::Developer]),
-        &[],
-        false,
-        &environment(&home),
+        &ScanSources {
+            registry: &catalog(),
+            lifecycle_providers: &LifecycleProviderRegistry::new(Vec::new()),
+            owner_providers: &OwnerProviderRegistry::new(Vec::new()),
+            environment: &environment(&home),
+        },
+        &neati_lib::models::ScanRequest {
+            categories: Some(vec![Category::Developer]),
+            excluded_signatures: Vec::new(),
+            intensive_cleanup: false,
+        },
         &NeverCancelled,
         |_| {},
     );
@@ -668,13 +677,17 @@ fn nested_known_shell_namespaces_qualify_accounting_without_cleanup_authority() 
     write(&standard.join("response"));
     write(&standard.join("oh-my-zsh/completions/_tool"));
     let result = ScanEngine::scan(
-        &catalog(),
-        &LifecycleProviderRegistry::new(Vec::new()),
-        &OwnerProviderRegistry::new(Vec::new()),
-        Some(&[Category::Developer]),
-        &[],
-        false,
-        &environment(&home).with_cache_path_override("XDG_CACHE_HOME", &standard),
+        &ScanSources {
+            registry: &catalog(),
+            lifecycle_providers: &LifecycleProviderRegistry::new(Vec::new()),
+            owner_providers: &OwnerProviderRegistry::new(Vec::new()),
+            environment: &environment(&home).with_cache_path_override("XDG_CACHE_HOME", &standard),
+        },
+        &neati_lib::models::ScanRequest {
+            categories: Some(vec![Category::Developer]),
+            excluded_signatures: Vec::new(),
+            intensive_cleanup: false,
+        },
         &NeverCancelled,
         |_| {},
     );

@@ -1,4 +1,4 @@
-use super::{engine::apply_signature_owner_state, DirectoryScanner, ScanEngine};
+use super::{engine::apply_signature_owner_state, DirectoryScanner, ScanEngine, ScanSources};
 use crate::applications::RunningApplications;
 use crate::cleaner::{CleanExecutor, LifecycleProviderRegistry, OwnerProviderRegistry};
 use crate::models::{
@@ -495,13 +495,17 @@ fn gpu_discovery_keeps_unknown_owners_visible_without_shadowing_known_owners() {
     );
     registry.register(fixture.advisory().clone());
     let result = ScanEngine::scan(
-        &registry,
-        &LifecycleProviderRegistry::new(Vec::new()),
-        &OwnerProviderRegistry::new(Vec::new()),
-        None,
-        &[],
-        false,
-        &fixture.environment,
+        &ScanSources {
+            registry: &registry,
+            lifecycle_providers: &LifecycleProviderRegistry::new(Vec::new()),
+            owner_providers: &OwnerProviderRegistry::new(Vec::new()),
+            environment: &fixture.environment,
+        },
+        &crate::models::ScanRequest {
+            categories: None,
+            excluded_signatures: Vec::new(),
+            intensive_cleanup: false,
+        },
         &NeverCancelled,
         |_| {},
     );

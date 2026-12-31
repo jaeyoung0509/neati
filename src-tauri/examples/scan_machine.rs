@@ -4,7 +4,7 @@ use neati_lib::docker::{ContainerHost, DockerAdapter};
 use neati_lib::models::{CancellationProbe, Category, CleanStrategy, ScanEvent};
 use neati_lib::orbstack::OrbStackAdapter;
 use neati_lib::scanner::engine::scan_gap_kind;
-use neati_lib::scanner::{ScanEngine, SizeCalculatorMeasurement};
+use neati_lib::scanner::{ScanEngine, ScanSources, SizeCalculatorMeasurement};
 use neati_lib::signatures::SignatureRegistry;
 use neati_platform::PlatformEnvironment;
 use std::collections::{BTreeMap, BTreeSet};
@@ -135,13 +135,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut serialized_event_bytes = 0usize;
     let mut event_serialization_us = 0u128;
     let result = ScanEngine::scan(
-        &registry,
-        &lifecycle_providers,
-        &owner_providers,
-        (!full_catalog).then_some(&[Category::Ai, Category::Developer, Category::System][..]),
-        &[],
-        true,
-        &environment,
+        &ScanSources {
+            registry: &registry,
+            lifecycle_providers: &lifecycle_providers,
+            owner_providers: &owner_providers,
+            environment: &environment,
+        },
+        &neati_lib::models::ScanRequest {
+            categories: (!full_catalog)
+                .then(|| vec![Category::Ai, Category::Developer, Category::System]),
+            excluded_signatures: Vec::new(),
+            intensive_cleanup: true,
+        },
         &Deadline(Instant::now()),
         |event| {
             let kind = match &event {
@@ -340,13 +345,17 @@ fn scan_providers(
         cancel: Arc::clone(&cancel),
     };
     let result = ScanEngine::scan(
-        &registry,
-        &LifecycleProviderRegistry::new(Vec::new()),
-        &OwnerProviderRegistry::new(Vec::new()),
-        Some(&[Category::Developer]),
-        &[],
-        false,
-        environment,
+        &ScanSources {
+            registry: &registry,
+            lifecycle_providers: &LifecycleProviderRegistry::new(Vec::new()),
+            owner_providers: &OwnerProviderRegistry::new(Vec::new()),
+            environment,
+        },
+        &neati_lib::models::ScanRequest {
+            categories: Some(vec![Category::Developer]),
+            excluded_signatures: Vec::new(),
+            intensive_cleanup: false,
+        },
         &cancellation,
         |event| {
             if let ScanEvent::RootStarted { signature_id, .. } = event {

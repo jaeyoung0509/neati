@@ -261,7 +261,7 @@ mod routing_tests {
     use super::*;
     use crate::cleaner::{LifecycleProviderRegistry, OwnerProviderRegistry};
     use crate::models::{Category, CleanStrategy, NeverCancelled, PlatformKind};
-    use crate::scanner::ScanEngine;
+    use crate::scanner::{ScanEngine, ScanSources};
     use crate::signatures::SignatureRegistry;
     use neati_platform::{path_algebra::PathFlavor, PlatformEnvironment};
 
@@ -318,13 +318,17 @@ mod routing_tests {
             "both fixture signatures must be discoverable on the host platform"
         );
         let result = ScanEngine::scan(
-            &registry,
-            &LifecycleProviderRegistry::new(Vec::new()),
-            &OwnerProviderRegistry::new(Vec::new()),
-            None,
-            &[],
-            true,
-            &environment,
+            &ScanSources {
+                registry: &registry,
+                lifecycle_providers: &LifecycleProviderRegistry::new(Vec::new()),
+                owner_providers: &OwnerProviderRegistry::new(Vec::new()),
+                environment: &environment,
+            },
+            &crate::models::ScanRequest {
+                categories: None,
+                excluded_signatures: Vec::new(),
+                intensive_cleanup: true,
+            },
             &NeverCancelled,
             |_| {},
         );

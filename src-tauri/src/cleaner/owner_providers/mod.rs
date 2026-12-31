@@ -1140,13 +1140,17 @@ mod tests {
             registry.register(entry);
         }
         let result = crate::scanner::ScanEngine::scan(
-            &registry,
-            &crate::cleaner::LifecycleProviderRegistry::new(Vec::new()),
-            &providers,
-            Some(&[Category::Developer]),
-            &[],
-            false,
-            &environment(),
+            &crate::scanner::ScanSources {
+                registry: &registry,
+                lifecycle_providers: &crate::cleaner::LifecycleProviderRegistry::new(Vec::new()),
+                owner_providers: &providers,
+                environment: &environment(),
+            },
+            &crate::models::ScanRequest {
+                categories: Some(vec![Category::Developer]),
+                excluded_signatures: Vec::new(),
+                intensive_cleanup: false,
+            },
             &StopSignal(stop),
             |_| {},
         );

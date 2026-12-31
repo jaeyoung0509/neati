@@ -69,7 +69,7 @@ use neati_lib::models::{
     ObservationQuality, RiskTier, ScanEvent, ScanResult, Signature,
 };
 use neati_lib::safety::SafetyPlanner;
-use neati_lib::scanner::{ScanEngine, ScanLimits};
+use neati_lib::scanner::{ScanEngine, ScanLimits, ScanSources};
 use neati_lib::signatures::SignatureRegistry;
 use neati_platform::path_algebra::PathFlavor;
 use neati_platform::PlatformEnvironment;
@@ -121,13 +121,17 @@ fn disposable_cleanup_fixture_reports_verified_reclaim() {
     let lifecycle = LifecycleProviderRegistry::new(Vec::new());
     let owners = OwnerProviderRegistry::new(Vec::new());
     let scan = ScanEngine::scan(
-        &registry,
-        &lifecycle,
-        &owners,
-        Some(&[Category::System]),
-        &[],
-        false,
-        &environment,
+        &ScanSources {
+            registry: &registry,
+            lifecycle_providers: &lifecycle,
+            owner_providers: &owners,
+            environment: &environment,
+        },
+        &neati_lib::models::ScanRequest {
+            categories: Some(vec![Category::System]),
+            excluded_signatures: Vec::new(),
+            intensive_cleanup: false,
+        },
         &NeverCancelled,
         |_| {},
     );
@@ -224,13 +228,17 @@ fn repeated_cleanup_shapes_report_verified_accounting() {
                 .with_temp_dir(fixture.path());
             let scan_started = Instant::now();
             let scan = ScanEngine::scan(
-                &registry,
-                &lifecycle,
-                &owners,
-                Some(&[Category::System]),
-                &[],
-                false,
-                &environment,
+                &ScanSources {
+                    registry: &registry,
+                    lifecycle_providers: &lifecycle,
+                    owner_providers: &owners,
+                    environment: &environment,
+                },
+                &neati_lib::models::ScanRequest {
+                    categories: Some(vec![Category::System]),
+                    excluded_signatures: Vec::new(),
+                    intensive_cleanup: false,
+                },
                 &NeverCancelled,
                 |_| {},
             );
@@ -370,13 +378,17 @@ impl Fixture {
         on_event: impl FnMut(ScanEvent) + Send,
     ) -> ScanResult {
         ScanEngine::scan(
-            &self.registry,
-            &LifecycleProviderRegistry::new(Vec::new()),
-            &OwnerProviderRegistry::new(Vec::new()),
-            Some(&CATEGORIES),
-            &[],
-            false,
-            &environment(),
+            &ScanSources {
+                registry: &self.registry,
+                lifecycle_providers: &LifecycleProviderRegistry::new(Vec::new()),
+                owner_providers: &OwnerProviderRegistry::new(Vec::new()),
+                environment: &environment(),
+            },
+            &neati_lib::models::ScanRequest {
+                categories: Some(CATEGORIES.to_vec()),
+                excluded_signatures: Vec::new(),
+                intensive_cleanup: false,
+            },
             cancellation,
             on_event,
         )

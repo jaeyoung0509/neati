@@ -1,6 +1,6 @@
 use super::{
     add_scan_gap, aggregate_quality, apply_verified_cache_owner_state,
-    route_exact_owner_observations, scan_gap_kind, CategoryAccumulator, ScanEngine,
+    route_exact_owner_observations, scan_gap_kind, CategoryAccumulator, ScanEngine, ScanSources,
 };
 use crate::cache_providers::{CacheProviderFailure, CacheProviderScan, CacheProviderScanner};
 use crate::cleaner::LifecycleProviderRegistry;
@@ -152,15 +152,19 @@ fn provider_exclusions_reach_the_scanner_and_empty_cancellation_stays_partial() 
     let owners = crate::cleaner::OwnerProviderRegistry::new(Vec::new());
     let excluded = vec!["dev.uv.cache".to_string()];
     let result = ScanEngine::scan_with_cache_providers(
-        &registry,
-        &lifecycle,
-        &owners,
-        Some(&[Category::Developer]),
-        &excluded,
-        false,
-        &scan_environment(),
-        &NeverCancelled,
+        &ScanSources {
+            registry: &registry,
+            lifecycle_providers: &lifecycle,
+            owner_providers: &owners,
+            environment: &scan_environment(),
+        },
         &cache_providers,
+        &crate::models::ScanRequest {
+            categories: Some(vec![Category::Developer]),
+            excluded_signatures: excluded.clone(),
+            intensive_cleanup: false,
+        },
+        &NeverCancelled,
         &crate::applications::RunningApplications::probe,
         |_| {},
     );
@@ -188,15 +192,19 @@ fn provider_failure_without_a_row_is_a_typed_scan_level_gap() {
         ..CacheProviderScan::default()
     });
     let result = ScanEngine::scan_with_cache_providers(
-        &SignatureRegistry::new(),
-        &LifecycleProviderRegistry::new(Vec::new()),
-        &crate::cleaner::OwnerProviderRegistry::new(Vec::new()),
-        Some(&[Category::Developer]),
-        &[],
-        false,
-        &scan_environment(),
-        &NeverCancelled,
+        &ScanSources {
+            registry: &SignatureRegistry::new(),
+            lifecycle_providers: &LifecycleProviderRegistry::new(Vec::new()),
+            owner_providers: &crate::cleaner::OwnerProviderRegistry::new(Vec::new()),
+            environment: &scan_environment(),
+        },
         &cache_providers,
+        &crate::models::ScanRequest {
+            categories: Some(vec![Category::Developer]),
+            excluded_signatures: Vec::new(),
+            intensive_cleanup: false,
+        },
+        &NeverCancelled,
         &crate::applications::RunningApplications::probe,
         |_| {},
     );
@@ -283,13 +291,17 @@ fn a_lifecycle_provider_candidate_is_discovered_and_never_pre_selected() {
     let providers =
         LifecycleProviderRegistry::new(vec![StatedProvider::holding(6_000, 3).shared()]);
     let result = ScanEngine::scan(
-        &registry,
-        &providers,
-        &crate::cleaner::OwnerProviderRegistry::new(Vec::new()),
-        Some(&[Category::System]),
-        &[],
-        false,
-        &scan_environment(),
+        &ScanSources {
+            registry: &registry,
+            lifecycle_providers: &providers,
+            owner_providers: &crate::cleaner::OwnerProviderRegistry::new(Vec::new()),
+            environment: &scan_environment(),
+        },
+        &crate::models::ScanRequest {
+            categories: Some(vec![Category::System]),
+            excluded_signatures: Vec::new(),
+            intensive_cleanup: false,
+        },
         &crate::models::NeverCancelled,
         |_| {},
     );
@@ -354,13 +366,17 @@ fn overlapping_signatures_count_one_unit_and_report_the_suppression() {
     ));
 
     let result = ScanEngine::scan(
-        &registry,
-        &LifecycleProviderRegistry::new(Vec::new()),
-        &crate::cleaner::OwnerProviderRegistry::new(Vec::new()),
-        None,
-        &[],
-        false,
-        &scan_environment(),
+        &ScanSources {
+            registry: &registry,
+            lifecycle_providers: &LifecycleProviderRegistry::new(Vec::new()),
+            owner_providers: &crate::cleaner::OwnerProviderRegistry::new(Vec::new()),
+            environment: &scan_environment(),
+        },
+        &crate::models::ScanRequest {
+            categories: None,
+            excluded_signatures: Vec::new(),
+            intensive_cleanup: false,
+        },
         &crate::models::NeverCancelled,
         |_| {},
     );
@@ -584,13 +600,17 @@ fn a_child_unit_is_accounted_by_the_broader_unit_that_contains_it() {
     ));
 
     let result = ScanEngine::scan(
-        &registry,
-        &LifecycleProviderRegistry::new(Vec::new()),
-        &crate::cleaner::OwnerProviderRegistry::new(Vec::new()),
-        None,
-        &[],
-        false,
-        &scan_environment(),
+        &ScanSources {
+            registry: &registry,
+            lifecycle_providers: &LifecycleProviderRegistry::new(Vec::new()),
+            owner_providers: &crate::cleaner::OwnerProviderRegistry::new(Vec::new()),
+            environment: &scan_environment(),
+        },
+        &crate::models::ScanRequest {
+            categories: None,
+            excluded_signatures: Vec::new(),
+            intensive_cleanup: false,
+        },
         &crate::models::NeverCancelled,
         |_| {},
     );
@@ -654,13 +674,17 @@ fn a_stricter_child_rule_withholds_the_overlapping_unit() {
     registry.register(manual);
 
     let result = ScanEngine::scan(
-        &registry,
-        &LifecycleProviderRegistry::new(Vec::new()),
-        &crate::cleaner::OwnerProviderRegistry::new(Vec::new()),
-        None,
-        &[],
-        false,
-        &scan_environment(),
+        &ScanSources {
+            registry: &registry,
+            lifecycle_providers: &LifecycleProviderRegistry::new(Vec::new()),
+            owner_providers: &crate::cleaner::OwnerProviderRegistry::new(Vec::new()),
+            environment: &scan_environment(),
+        },
+        &crate::models::ScanRequest {
+            categories: None,
+            excluded_signatures: Vec::new(),
+            intensive_cleanup: false,
+        },
         &crate::models::NeverCancelled,
         |_| {},
     );
@@ -719,13 +743,17 @@ fn differing_process_guards_prevent_containment_from_merging_authority() {
     registry.register(guarded);
 
     let result = ScanEngine::scan(
-        &registry,
-        &LifecycleProviderRegistry::new(Vec::new()),
-        &crate::cleaner::OwnerProviderRegistry::new(Vec::new()),
-        None,
-        &[],
-        false,
-        &scan_environment(),
+        &ScanSources {
+            registry: &registry,
+            lifecycle_providers: &LifecycleProviderRegistry::new(Vec::new()),
+            owner_providers: &crate::cleaner::OwnerProviderRegistry::new(Vec::new()),
+            environment: &scan_environment(),
+        },
+        &crate::models::ScanRequest {
+            categories: None,
+            excluded_signatures: Vec::new(),
+            intensive_cleanup: false,
+        },
         &crate::models::NeverCancelled,
         |_| {},
     );
@@ -823,13 +851,17 @@ fn repeated_scans_state_the_same_totals_in_the_same_order() {
 
     let scan = || {
         ScanEngine::scan(
-            &registry,
-            &LifecycleProviderRegistry::new(Vec::new()),
-            &crate::cleaner::OwnerProviderRegistry::new(Vec::new()),
-            None,
-            &[],
-            false,
-            &scan_environment(),
+            &ScanSources {
+                registry: &registry,
+                lifecycle_providers: &LifecycleProviderRegistry::new(Vec::new()),
+                owner_providers: &crate::cleaner::OwnerProviderRegistry::new(Vec::new()),
+                environment: &scan_environment(),
+            },
+            &crate::models::ScanRequest {
+                categories: None,
+                excluded_signatures: Vec::new(),
+                intensive_cleanup: false,
+            },
             &crate::models::NeverCancelled,
             |_| {},
         )
@@ -982,13 +1014,17 @@ fn the_scan_reports_an_eligibility_breakdown_that_sums_to_the_total() {
     ));
 
     let result = ScanEngine::scan(
-        &registry,
-        &LifecycleProviderRegistry::new(Vec::new()),
-        &crate::cleaner::OwnerProviderRegistry::new(Vec::new()),
-        None,
-        &[],
-        false,
-        &scan_environment(),
+        &ScanSources {
+            registry: &registry,
+            lifecycle_providers: &LifecycleProviderRegistry::new(Vec::new()),
+            owner_providers: &crate::cleaner::OwnerProviderRegistry::new(Vec::new()),
+            environment: &scan_environment(),
+        },
+        &crate::models::ScanRequest {
+            categories: None,
+            excluded_signatures: Vec::new(),
+            intensive_cleanup: false,
+        },
         &crate::models::NeverCancelled,
         |_| {},
     );
@@ -1081,13 +1117,17 @@ fn scan_counts_skipped_entries_and_incomplete_items() {
     ));
 
     let result = ScanEngine::scan(
-        &registry,
-        &LifecycleProviderRegistry::new(Vec::new()),
-        &crate::cleaner::OwnerProviderRegistry::new(Vec::new()),
-        None,
-        &[],
-        false,
-        &scan_environment(),
+        &ScanSources {
+            registry: &registry,
+            lifecycle_providers: &LifecycleProviderRegistry::new(Vec::new()),
+            owner_providers: &crate::cleaner::OwnerProviderRegistry::new(Vec::new()),
+            environment: &scan_environment(),
+        },
+        &crate::models::ScanRequest {
+            categories: None,
+            excluded_signatures: Vec::new(),
+            intensive_cleanup: false,
+        },
         &crate::models::NeverCancelled,
         |_| {},
     );
@@ -1167,13 +1207,17 @@ fn category_counts_sum_to_the_scan_counts() {
     ));
 
     let result = ScanEngine::scan(
-        &registry,
-        &LifecycleProviderRegistry::new(Vec::new()),
-        &crate::cleaner::OwnerProviderRegistry::new(Vec::new()),
-        None,
-        &[],
-        false,
-        &scan_environment(),
+        &ScanSources {
+            registry: &registry,
+            lifecycle_providers: &LifecycleProviderRegistry::new(Vec::new()),
+            owner_providers: &crate::cleaner::OwnerProviderRegistry::new(Vec::new()),
+            environment: &scan_environment(),
+        },
+        &crate::models::ScanRequest {
+            categories: None,
+            excluded_signatures: Vec::new(),
+            intensive_cleanup: false,
+        },
         &crate::models::NeverCancelled,
         |_| {},
     );
@@ -1251,13 +1295,17 @@ fn category_totals_separate_observed_and_cleanable_bytes_and_emit_no_error_event
 
     let mut events = Vec::new();
     let result = ScanEngine::scan(
-        &registry,
-        &LifecycleProviderRegistry::new(Vec::new()),
-        &crate::cleaner::OwnerProviderRegistry::new(Vec::new()),
-        Some(&[Category::System]),
-        &[],
-        false,
-        &scan_environment(),
+        &ScanSources {
+            registry: &registry,
+            lifecycle_providers: &LifecycleProviderRegistry::new(Vec::new()),
+            owner_providers: &crate::cleaner::OwnerProviderRegistry::new(Vec::new()),
+            environment: &scan_environment(),
+        },
+        &crate::models::ScanRequest {
+            categories: Some(vec![Category::System]),
+            excluded_signatures: Vec::new(),
+            intensive_cleanup: false,
+        },
         &crate::models::NeverCancelled,
         |event| events.push(event),
     );
@@ -1351,13 +1399,17 @@ fn an_unreadable_subtree_is_reported_rather_than_silently_missing() {
     ));
 
     let result = ScanEngine::scan(
-        &registry,
-        &LifecycleProviderRegistry::new(Vec::new()),
-        &crate::cleaner::OwnerProviderRegistry::new(Vec::new()),
-        Some(&[Category::Developer]),
-        &[],
-        false,
-        &scan_environment(),
+        &ScanSources {
+            registry: &registry,
+            lifecycle_providers: &LifecycleProviderRegistry::new(Vec::new()),
+            owner_providers: &crate::cleaner::OwnerProviderRegistry::new(Vec::new()),
+            environment: &scan_environment(),
+        },
+        &crate::models::ScanRequest {
+            categories: Some(vec![Category::Developer]),
+            excluded_signatures: Vec::new(),
+            intensive_cleanup: false,
+        },
         &crate::models::NeverCancelled,
         |_| {},
     );
@@ -1437,13 +1489,17 @@ fn cancellation_inside_the_final_signature_stops_before_the_next_root_and_sets_t
     let mut roots = Vec::new();
 
     let result = ScanEngine::scan(
-        &registry,
-        &LifecycleProviderRegistry::new(Vec::new()),
-        &crate::cleaner::OwnerProviderRegistry::new(Vec::new()),
-        Some(&[Category::Developer]),
-        &[],
-        false,
-        &scan_environment(),
+        &ScanSources {
+            registry: &registry,
+            lifecycle_providers: &LifecycleProviderRegistry::new(Vec::new()),
+            owner_providers: &crate::cleaner::OwnerProviderRegistry::new(Vec::new()),
+            environment: &scan_environment(),
+        },
+        &crate::models::ScanRequest {
+            categories: Some(vec![Category::Developer]),
+            excluded_signatures: Vec::new(),
+            intensive_cleanup: false,
+        },
         &probe,
         |event| {
             if let ScanEvent::RootStarted { root, .. } = event {
@@ -1482,13 +1538,17 @@ fn traversal_metrics_count_each_root_once() {
     ));
 
     let result = ScanEngine::scan(
-        &registry,
-        &LifecycleProviderRegistry::new(Vec::new()),
-        &crate::cleaner::OwnerProviderRegistry::new(Vec::new()),
-        Some(&[Category::Developer]),
-        &[],
-        false,
-        &scan_environment(),
+        &ScanSources {
+            registry: &registry,
+            lifecycle_providers: &LifecycleProviderRegistry::new(Vec::new()),
+            owner_providers: &crate::cleaner::OwnerProviderRegistry::new(Vec::new()),
+            environment: &scan_environment(),
+        },
+        &crate::models::ScanRequest {
+            categories: Some(vec![Category::Developer]),
+            excluded_signatures: Vec::new(),
+            intensive_cleanup: false,
+        },
         &crate::models::NeverCancelled,
         |_| {},
     );
@@ -1536,6 +1596,59 @@ fn traversal_metrics_count_each_root_once() {
         .all(|span| !span.source_id.contains('/')));
 }
 
+/// A scan runs in slices and publishes the merged result, so what a slice
+/// could not ask a tool about has to survive the merge — once, however many
+/// times the slices are merged again.
+#[test]
+fn merging_slices_keeps_what_no_item_states() {
+    let registry = SignatureRegistry::new();
+    let failing = FixedCacheProviders::new(CacheProviderScan {
+        failures: vec![CacheProviderFailure {
+            kind: ScanGapKind::IoError,
+            reason: "npm: cache discovery failed".into(),
+        }],
+        ..CacheProviderScan::default()
+    });
+    let scan = |category: Category| {
+        ScanEngine::scan_with_cache_providers(
+            &ScanSources {
+                registry: &registry,
+                lifecycle_providers: &LifecycleProviderRegistry::new(Vec::new()),
+                owner_providers: &crate::cleaner::OwnerProviderRegistry::new(Vec::new()),
+                environment: &scan_environment(),
+            },
+            &failing,
+            &crate::models::ScanRequest {
+                categories: Some(vec![category]),
+                excluded_signatures: Vec::new(),
+                intensive_cleanup: false,
+            },
+            &NeverCancelled,
+            &crate::applications::RunningApplications::default,
+            |_| {},
+        )
+    };
+    let developer = scan(Category::Developer);
+    let slices = [developer.clone(), scan(Category::System)];
+    let merged =
+        ScanEngine::merge_slices(&registry, &scan_environment(), &slices).expect("merged scan");
+    let again = ScanEngine::merge_slices(
+        &registry,
+        &scan_environment(),
+        std::slice::from_ref(&merged),
+    )
+    .expect("merged again");
+
+    for result in [&developer, &merged, &again] {
+        assert_eq!(result.incomplete_reasons, ["npm: cache discovery failed"]);
+        assert_eq!(result.gaps.len(), 1);
+        assert_eq!(result.gaps[0].kind, ScanGapKind::IoError);
+        assert_eq!(result.gaps[0].count, 1);
+        assert_eq!(result.quality, ObservationQuality::Partial);
+        assert!(!result.cancelled);
+    }
+}
+
 #[test]
 fn aged_traversal_metrics_count_each_entry_once() {
     let fixture = tempfile::tempdir().unwrap();
@@ -1555,13 +1668,17 @@ fn aged_traversal_metrics_count_each_entry_once() {
     ));
 
     let result = ScanEngine::scan(
-        &registry,
-        &LifecycleProviderRegistry::new(Vec::new()),
-        &crate::cleaner::OwnerProviderRegistry::new(Vec::new()),
-        Some(&[Category::Developer]),
-        &[],
-        false,
-        &scan_environment(),
+        &ScanSources {
+            registry: &registry,
+            lifecycle_providers: &LifecycleProviderRegistry::new(Vec::new()),
+            owner_providers: &crate::cleaner::OwnerProviderRegistry::new(Vec::new()),
+            environment: &scan_environment(),
+        },
+        &crate::models::ScanRequest {
+            categories: Some(vec![Category::Developer]),
+            excluded_signatures: Vec::new(),
+            intensive_cleanup: false,
+        },
         &crate::models::NeverCancelled,
         |_| {},
     );
@@ -1598,13 +1715,17 @@ fn scan_engine_honors_cancellation_probe() {
     ));
 
     let result = ScanEngine::scan(
-        &registry,
-        &LifecycleProviderRegistry::new(Vec::new()),
-        &crate::cleaner::OwnerProviderRegistry::new(Vec::new()),
-        None,
-        &[],
-        false,
-        &scan_environment(),
+        &ScanSources {
+            registry: &registry,
+            lifecycle_providers: &LifecycleProviderRegistry::new(Vec::new()),
+            owner_providers: &crate::cleaner::OwnerProviderRegistry::new(Vec::new()),
+            environment: &scan_environment(),
+        },
+        &crate::models::ScanRequest {
+            categories: None,
+            excluded_signatures: Vec::new(),
+            intensive_cleanup: false,
+        },
         &AlwaysCancelled,
         |_| {},
     );
@@ -1656,13 +1777,17 @@ fn a_wide_tree_scans_deterministically_within_its_stated_bound() {
     let providers = LifecycleProviderRegistry::new(Vec::new());
     let scan = || {
         ScanEngine::scan(
-            &registry,
-            &providers,
-            &crate::cleaner::OwnerProviderRegistry::new(Vec::new()),
-            Some(&[Category::Developer]),
-            &[],
-            false,
-            &scan_environment(),
+            &ScanSources {
+                registry: &registry,
+                lifecycle_providers: &providers,
+                owner_providers: &crate::cleaner::OwnerProviderRegistry::new(Vec::new()),
+                environment: &scan_environment(),
+            },
+            &crate::models::ScanRequest {
+                categories: Some(vec![Category::Developer]),
+                excluded_signatures: Vec::new(),
+                intensive_cleanup: false,
+            },
             &crate::models::NeverCancelled,
             |_| {},
         )
@@ -1758,13 +1883,17 @@ fn cancellation_between_signatures_preserves_global_accounting() {
         cancelled: AtomicBool::new(false),
     };
     let result = ScanEngine::scan(
-        &registry,
-        &LifecycleProviderRegistry::new(Vec::new()),
-        &crate::cleaner::OwnerProviderRegistry::new(Vec::new()),
-        Some(&[Category::Developer]),
-        &[],
-        false,
-        &scan_environment(),
+        &ScanSources {
+            registry: &registry,
+            lifecycle_providers: &LifecycleProviderRegistry::new(Vec::new()),
+            owner_providers: &crate::cleaner::OwnerProviderRegistry::new(Vec::new()),
+            environment: &scan_environment(),
+        },
+        &crate::models::ScanRequest {
+            categories: Some(vec![Category::Developer]),
+            excluded_signatures: Vec::new(),
+            intensive_cleanup: false,
+        },
         &cancellation,
         |event| {
             if matches!(event, ScanEvent::ItemFound { .. }) {

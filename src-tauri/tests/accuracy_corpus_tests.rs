@@ -30,7 +30,7 @@ use neati_core::domain::platform::PlatformKind;
 use neati_lib::cleaner::{CleanExecutor, LifecycleProviderRegistry, OwnerProviderRegistry};
 use neati_lib::models::{NeverCancelled, ScanItem, ScanResult};
 use neati_lib::safety::SafetyPlanner;
-use neati_lib::scanner::ScanEngine;
+use neati_lib::scanner::{ScanEngine, ScanSources};
 use neati_lib::signatures::SignatureRegistry;
 use neati_platform::{PathFlavor, PlatformEnvironment};
 
@@ -442,13 +442,17 @@ fn age_directories(root: &Path, when: SystemTime) {
 
 fn scan(fixture: &Fixture) -> ScanResult {
     ScanEngine::scan_observing(
-        &fixture.registry,
-        &LifecycleProviderRegistry::new(Vec::new()),
-        &OwnerProviderRegistry::new(Vec::new()),
-        None,
-        &[],
-        true,
-        &fixture.environment,
+        &ScanSources {
+            registry: &fixture.registry,
+            lifecycle_providers: &LifecycleProviderRegistry::new(Vec::new()),
+            owner_providers: &OwnerProviderRegistry::new(Vec::new()),
+            environment: &fixture.environment,
+        },
+        &neati_lib::models::ScanRequest {
+            categories: None,
+            excluded_signatures: Vec::new(),
+            intensive_cleanup: true,
+        },
         &NeverCancelled,
         &machine::idle,
         |_| {},

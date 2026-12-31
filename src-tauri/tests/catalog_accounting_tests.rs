@@ -3,7 +3,7 @@ use neati_lib::models::{
     CacheManagementMode, CacheSizeSemantics, Category, CleanStrategy, CleanerFamily, NeatiSettings,
     NeverCancelled, RiskTier,
 };
-use neati_lib::scanner::{DirectoryScanner, ScanEngine};
+use neati_lib::scanner::{DirectoryScanner, ScanEngine, ScanSources};
 use neati_lib::signatures::{SignatureLoader, SignatureRegistry};
 use neati_platform::paths::SimulatedPaths;
 use neati_platform::{PathFlavor, PlatformEnvironment};
@@ -439,13 +439,17 @@ fn model_weights_are_owned_by_model_inventory_and_old_settings_still_load() {
         .with_home(fixture.path())
         .with_only_stated_tools();
     let result = ScanEngine::scan(
-        &registry,
-        &LifecycleProviderRegistry::new(vec![]),
-        &OwnerProviderRegistry::new(vec![]),
-        None,
-        &[],
-        false,
-        &environment,
+        &ScanSources {
+            registry: &registry,
+            lifecycle_providers: &LifecycleProviderRegistry::new(vec![]),
+            owner_providers: &OwnerProviderRegistry::new(vec![]),
+            environment: &environment,
+        },
+        &neati_lib::models::ScanRequest {
+            categories: None,
+            excluded_signatures: Vec::new(),
+            intensive_cleanup: false,
+        },
         &NeverCancelled,
         |_| {},
     );

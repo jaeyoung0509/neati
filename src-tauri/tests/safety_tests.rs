@@ -11,7 +11,7 @@ use neati_lib::safety::{
     Blacklist, RevalidationOutcome, SafeTreeDeleter, SafetyPlanner, SafetyValidator, SymlinkGuard,
     ToctouGuard, ValidatedTarget,
 };
-use neati_lib::scanner::{ScanEngine, SizeCalculator};
+use neati_lib::scanner::{ScanEngine, ScanSources, SizeCalculator};
 use neati_lib::signatures::SignatureRegistry;
 use neati_platform::path_algebra::PathFlavor;
 use neati_platform::paths::SimulatedPaths;
@@ -2504,13 +2504,19 @@ fn generic_rules_that_disagree_about_one_location_do_not_authorize_each_other() 
     ] {
         let scan = |intensive: bool| {
             ScanEngine::scan(
-                &registry,
-                &neati_lib::cleaner::LifecycleProviderRegistry::new(Vec::new()),
-                &neati_lib::cleaner::OwnerProviderRegistry::new(Vec::new()),
-                Some(&order),
-                &[],
-                intensive,
-                &PlatformEnvironment::native(),
+                &ScanSources {
+                    registry: &registry,
+                    lifecycle_providers: &neati_lib::cleaner::LifecycleProviderRegistry::new(
+                        Vec::new(),
+                    ),
+                    owner_providers: &neati_lib::cleaner::OwnerProviderRegistry::new(Vec::new()),
+                    environment: &PlatformEnvironment::native(),
+                },
+                &neati_lib::models::ScanRequest {
+                    categories: Some(order.clone()),
+                    excluded_signatures: Vec::new(),
+                    intensive_cleanup: intensive,
+                },
                 &neati_lib::models::NeverCancelled,
                 |_| {},
             )

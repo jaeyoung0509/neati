@@ -297,7 +297,10 @@ fn describe(
         },
         agent: from_session.then(|| "Claude Code".into()),
         path: candidate.path.to_string_lossy().into(),
-        logical_bytes: snapshot.logical_bytes,
+        // A sparse file can claim more than a number in the interface can hold.
+        logical_bytes: snapshot
+            .logical_bytes
+            .map(|bytes| bytes.min(crate::ipc_numeric::MAX_SAFE_INTEGER)),
         allocated_bytes: snapshot.allocated_bytes,
         newest_activity: snapshot.newest_activity,
         partial: snapshot.partial,

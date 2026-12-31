@@ -337,6 +337,9 @@ pub struct SessionBundleEntry {
     pub bytes: u64,
     /// Files that already exist here and would be kept, not replaced.
     pub existing_files: u32,
+    /// Claude Code's folder for the files, when it is another project's than
+    /// the recorded one.
+    pub other_folder: Option<String>,
 }
 
 /// A recorded project folder and whether it exists on this Mac.
@@ -502,6 +505,7 @@ mod tests {
             files: 1,
             bytes: too_big,
             existing_files: 0,
+            other_folder: None,
         };
         assert!(serde_json::to_string(&entry).is_err());
     }

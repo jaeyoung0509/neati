@@ -3,6 +3,7 @@
 //! The skill text and the install rules (own copy only, never through a link)
 //! live in `services::command_line`, shared with the window's Settings.
 
+use super::text::say;
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
@@ -38,7 +39,7 @@ pub fn install(
     if json {
         print_json("skill", report)?;
     } else {
-        println!(
+        say!(
             "{} the neati skill at {}",
             if report.replaced {
                 "Updated"
@@ -47,7 +48,7 @@ pub fn install(
             },
             display_path(&report.path, home)
         );
-        println!("Start a new agent session to load it.");
+        say!("Start a new agent session to load it.");
     }
     Ok(0)
 }

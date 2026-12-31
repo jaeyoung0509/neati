@@ -69,7 +69,7 @@ describe('accessible action contracts', () => {
     };
 
     const unavailable = render(ModelsView);
-    expect(unavailable.body).toContain('aria-label="Show Llama 3 8B in file manager"');
+    expect(unavailable.body).toContain('aria-label="Reveal in Finder: Llama 3 8B"');
     expect(unavailable.body).toContain('title="Revealing files is not supported here."');
     expect(unavailable.body).toContain('disabled=""');
 
@@ -219,30 +219,6 @@ describe('cleanup result feedback', () => {
     expect(rendered.body).toContain('1 partly cleaned · 1 failed');
     expect(rendered.body).toContain('1 item needs attention');
     expect(rendered.body).toContain('1 item failed');
-  });
-
-  it('reports Trash moves without claiming that disk space was reclaimed', () => {
-    const moved: CleanResult = {
-      ...result('success', true),
-      total_reclaimed_bytes: 0,
-      total_moved_to_trash_bytes: 1024,
-      actual_disk_free_delta: 0,
-      items: [
-        {
-          ...result('success', true).items[0],
-          bytes_reclaimed: 0,
-          moved_to_trash_bytes: 1024,
-        },
-      ],
-    };
-
-    const rendered = render(CleanResultModal, {
-      props: { result: moved, onClose: () => undefined },
-    });
-
-    expect(rendered.body).toContain('Moved to the recoverable-delete location');
-    expect(rendered.body).toContain('Disk space is reclaimed after');
-    expect(rendered.body).not.toContain('Storage has been safely reclaimed');
   });
 
   it('reflects intensive cleanup capability availability honestly in Settings', async () => {

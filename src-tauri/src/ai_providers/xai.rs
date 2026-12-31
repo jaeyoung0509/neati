@@ -17,8 +17,8 @@ impl ProviderAdapter for GrokBuildAdapter {
             .to_descriptor()
     }
 
-    fn collect(&self, _ctx: &CollectionContext<'_>) -> Result<AiProviderUsage, ProviderError> {
-        let installed = command_exists("grok");
+    fn collect(&self, ctx: &CollectionContext<'_>) -> Result<AiProviderUsage, ProviderError> {
+        let installed = command_exists("grok", ctx.environment);
         let mut provider = base_provider(ProviderId::GrokBuild, "Grok Build", "xAI account");
         provider.installed = installed;
         provider.connected = false;

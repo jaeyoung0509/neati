@@ -3,6 +3,7 @@
 //! Removing a large file, uninstalling an app and pruning Docker data are
 //! reviewed workflows with their own confirmations; they stay in the window.
 
+use super::text::{clean, say};
 use std::sync::Arc;
 
 use neati_core::byte_format::format_bytes;
@@ -50,11 +51,11 @@ struct Wrapped<'a, T: Serialize> {
 
 fn print_large_files(result: &LargeFileScanResult) {
     if result.items.is_empty() {
-        println!("No large files found.");
+        say!("No large files found.");
         return;
     }
     let total: u64 = result.items.iter().map(|item| item.allocated_size).sum();
-    println!(
+    say!(
         "{} large {} · {}",
         result.items.len(),
         if result.items.len() == 1 {
@@ -64,16 +65,16 @@ fn print_large_files(result: &LargeFileScanResult) {
         },
         format_bytes(total)
     );
-    println!();
+    say!();
     for item in &result.items {
-        println!(
+        say!(
             "  {:>9}  {}  ({})",
             format_bytes(item.allocated_size),
-            item.name,
-            item.display_parent
+            clean(&item.name),
+            clean(&item.display_parent)
         );
     }
-    println!("\nReview and remove large files in neati (Apps & projects → Large files).");
+    say!("\nReview and remove large files in neati (Apps & projects → Large files).");
 }
 
 pub fn apps(insights: &dyn InsightQueries, json: bool) -> Result<i32, String> {
@@ -90,20 +91,20 @@ fn print_apps(inventory: &InstalledAppInventory) {
     let mut apps: Vec<_> = inventory.apps.iter().collect();
     apps.sort_by_key(|app| std::cmp::Reverse(app.allocated_size));
     for app in apps {
-        println!(
+        say!(
             "  {:>9}  {}{}",
             format_bytes(app.allocated_size),
-            app.name,
+            clean(&app.name),
             app.version
                 .as_deref()
-                .map(|version| format!(" {version}"))
+                .map(|version| format!(" {}", clean(version)))
                 .unwrap_or_default()
         );
     }
     for reason in &inventory.incomplete_reasons {
-        println!("  · {reason}");
+        say!("  · {reason}");
     }
-    println!("\nUninstall apps and their leftovers in neati (Apps & projects → Apps).");
+    say!("\nUninstall apps and their leftovers in neati (Apps & projects → Apps).");
 }
 
 pub fn docker(insights: &dyn InsightQueries, json: bool) -> Result<i32, String> {
@@ -118,15 +119,15 @@ pub fn docker(insights: &dyn InsightQueries, json: bool) -> Result<i32, String> 
 
 fn print_docker(status: &DockerStatus) {
     if !status.is_available {
-        println!("Docker is not installed or its command was not found.");
+        say!("Docker is not installed or its command was not found.");
         return;
     }
-    println!(
+    say!(
         "Docker{} · engine {}",
         status
             .version
             .as_deref()
-            .map(|version| format!(" {version}"))
+            .map(|version| format!(" {}", clean(version)))
             .unwrap_or_default(),
         if status.is_running {
             "running"
@@ -135,15 +136,15 @@ fn print_docker(status: &DockerStatus) {
         }
     );
     if let Some(message) = &status.error_message {
-        println!("  {message}");
+        say!("  {message}");
     }
     if status.is_running {
-        println!(
+        say!(
             "  {} images · {} containers · {} volumes",
             status.images.len(),
             status.containers.len(),
             status.volumes.len()
         );
     }
-    println!("Prune Docker data in neati (Caches → Containers); `--json` has every field.");
+    say!("Prune Docker data in neati (Caches → Containers); `--json` has every field.");
 }

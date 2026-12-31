@@ -371,7 +371,6 @@ consequence = "Removing a required revision breaks that Playwright installation 
 
 [[signatures]]
 id = "dev.clang.module_cache"
-deletion_disposition = "permanent_delete"
 name = "Clang Module Cache"
 category = "developer"
 family = "developer"

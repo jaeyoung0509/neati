@@ -1,5 +1,6 @@
 //! `neati status`, `neati ports` and `neati history`: read-only views.
 
+use super::text::{clean, say};
 use neati_core::byte_format::format_bytes;
 use serde::Serialize;
 
@@ -43,26 +44,26 @@ pub fn status(insights: &dyn InsightQueries, json: bool) -> Result<i32, String> 
         print_json("status", report)?;
         return Ok(0);
     }
-    println!(
+    say!(
         "Disk    {} free of {} ({:.0}% used)",
         format_bytes(report.disk.available_bytes),
         format_bytes(report.disk.total_bytes),
         report.disk.percent_used
     );
-    println!(
+    say!(
         "Memory  {} available of {} · pressure {}",
         format_bytes(report.memory.available_bytes),
         format_bytes(report.memory.total_bytes),
         pressure_label(report.memory.pressure)
     );
     if report.memory.swap_used_bytes > 0 {
-        println!(
+        say!(
             "        swap {}",
             format_bytes(report.memory.swap_used_bytes)
         );
     }
     match &report.last_cleanup {
-        Some(entry) => println!(
+        Some(entry) => say!(
             "Clean   last run removed {} in {} {} ({})",
             format_bytes(entry.removed_bytes),
             entry.item_count,
@@ -73,7 +74,7 @@ pub fn status(insights: &dyn InsightQueries, json: bool) -> Result<i32, String> 
             },
             ago(entry.finished_at)
         ),
-        None => println!("Clean   no cleanup yet · `neati clean` shows what is ready"),
+        None => say!("Clean   no cleanup yet · `neati clean` shows what is ready"),
     }
     Ok(0)
 }
@@ -94,7 +95,7 @@ pub fn ports(
         return Ok(0);
     }
     if listeners.is_empty() {
-        println!("No development servers are listening.");
+        say!("No development servers are listening.");
         return Ok(0);
     }
     for listener in &listeners {
@@ -108,12 +109,15 @@ pub fn ports(
                     .map(|directory| display_path(directory, home))
             })
             .unwrap_or_default();
-        println!(
+        say!(
             "  :{:<6} {:<18} pid {:<7} {}",
-            listener.port, listener.server_name, listener.pid, project
+            listener.port,
+            clean(&listener.server_name),
+            listener.pid,
+            clean(&project)
         );
     }
-    println!("\nStop a server from neati (Usage → This Mac → Ports); the CLI only lists them.");
+    say!("\nStop a server from neati (Usage → This Mac → Ports); the CLI only lists them.");
     Ok(0)
 }
 
@@ -129,7 +133,7 @@ pub fn history(insights: &dyn InsightQueries, json: bool) -> Result<i32, String>
         return Ok(0);
     }
     if runs.is_empty() {
-        println!("No cleanup has run yet.");
+        say!("No cleanup has run yet.");
         return Ok(0);
     }
     for run in &runs {
@@ -143,7 +147,7 @@ pub fn history(insights: &dyn InsightQueries, json: bool) -> Result<i32, String>
         if run.failed_count > 0 {
             line.push_str(&format!(" · {} not removed", run.failed_count));
         }
-        println!("{line}");
+        say!("{line}");
     }
     Ok(0)
 }
@@ -157,10 +161,7 @@ pub(super) fn pressure_label(pressure: MemoryPressure) -> &'static str {
 }
 
 pub(super) fn ago(finished_at: u64) -> String {
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|duration| duration.as_secs())
-        .unwrap_or(finished_at);
+    let now = neati_platform::unix_timestamp();
     let seconds = now.saturating_sub(finished_at);
     match seconds {
         0..=59 => "just now".to_string(),

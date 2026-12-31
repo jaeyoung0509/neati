@@ -18,7 +18,7 @@ use neati_lib::models::{
     CleanStrategy, NeverCancelled, ScanItem, StructuredStatePolicy, OWNER_GUARDED_BUILD_OUTPUT,
 };
 use neati_lib::safety::SafetyPlanner;
-use neati_lib::scanner::ScanEngine;
+use neati_lib::scanner::{ScanEngine, ScanSources};
 use neati_lib::signatures::SignatureRegistry;
 use neati_platform::{PathFlavor, PlatformEnvironment};
 
@@ -57,13 +57,17 @@ const BUILD_OUTPUT: [&str; 7] = [
 
 fn derived_data_item(home: &Path, registry: &SignatureRegistry) -> ScanItem {
     let result = ScanEngine::scan_observing(
-        registry,
-        &LifecycleProviderRegistry::new(Vec::new()),
-        &OwnerProviderRegistry::new(Vec::new()),
-        None,
-        &[],
-        true,
-        &environment(home),
+        &ScanSources {
+            registry,
+            lifecycle_providers: &LifecycleProviderRegistry::new(Vec::new()),
+            owner_providers: &OwnerProviderRegistry::new(Vec::new()),
+            environment: &environment(home),
+        },
+        &neati_lib::models::ScanRequest {
+            categories: None,
+            excluded_signatures: Vec::new(),
+            intensive_cleanup: true,
+        },
         &NeverCancelled,
         &machine::idle,
         |_| {},
@@ -158,7 +162,6 @@ fn derived_data_with_objects_bundles_and_index_databases_is_cleaned_by_content()
         &env,
         &LifecycleProviderRegistry::new(Vec::new()),
         &owner_providers,
-        &neati_platform::MockTrashBackend::new(),
         &machine::idle(),
         |_| {},
     );
@@ -214,7 +217,6 @@ fn a_running_compiler_blocks_the_plan_and_an_earlier_plan() {
         &env,
         &LifecycleProviderRegistry::new(Vec::new()),
         &owner_providers,
-        &neati_platform::MockTrashBackend::new(),
         &compiling,
         |_| {},
     );
@@ -262,13 +264,17 @@ const DEVICE_SUPPORT: &str = "Library/Developer/Xcode/iOS DeviceSupport";
 
 fn device_support_items(home: &Path, registry: &SignatureRegistry) -> Vec<ScanItem> {
     ScanEngine::scan_observing(
-        registry,
-        &LifecycleProviderRegistry::new(Vec::new()),
-        &OwnerProviderRegistry::new(Vec::new()),
-        None,
-        &[],
-        true,
-        &environment(home),
+        &ScanSources {
+            registry,
+            lifecycle_providers: &LifecycleProviderRegistry::new(Vec::new()),
+            owner_providers: &OwnerProviderRegistry::new(Vec::new()),
+            environment: &environment(home),
+        },
+        &neati_lib::models::ScanRequest {
+            categories: None,
+            excluded_signatures: Vec::new(),
+            intensive_cleanup: true,
+        },
         &NeverCancelled,
         &machine::idle,
         |_| {},
@@ -341,7 +347,6 @@ fn an_old_device_support_symbol_set_is_removed_as_one_named_unit() {
         &env,
         &LifecycleProviderRegistry::new(Vec::new()),
         &owner_providers,
-        &neati_platform::MockTrashBackend::new(),
         &machine::idle(),
         |_| {},
     );

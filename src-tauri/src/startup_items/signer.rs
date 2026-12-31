@@ -14,9 +14,20 @@ pub trait ProgramSigner: Send + Sync {
 
 pub struct NativeProgramSigner;
 
+/// A certificate says any name it likes. Only one that Apple issued has had
+/// that name checked by somebody.
+fn chains_to_apple(program: &Path) -> bool {
+    let mut command = Command::new("/usr/bin/codesign");
+    command
+        .args(["--verify", "--ignore-resources", "-R=anchor apple generic"])
+        .arg(program);
+    neati_platform::subprocess::run_with_timeout(command, Duration::from_secs(10))
+        .is_ok_and(|output| output.status.success())
+}
+
 impl ProgramSigner for NativeProgramSigner {
     fn maker(&self, program: &Path) -> Option<String> {
-        if !cfg!(target_os = "macos") || !program.is_absolute() {
+        if !cfg!(target_os = "macos") || !program.is_absolute() || !chains_to_apple(program) {
             return None;
         }
         let mut command = Command::new("/usr/bin/codesign");

@@ -21,7 +21,6 @@ use crate::safety::SymlinkGuard;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::AtomicBool;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 const DAY_SECONDS: u64 = 24 * 60 * 60;
 /// Units examined per `target`; a larger tree reports what it saw as partial.
@@ -125,12 +124,6 @@ fn is_unit_hash(name: &str) -> bool {
     name.len() == 16 && name.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
-fn epoch(time: SystemTime) -> Option<u64> {
-    time.duration_since(UNIX_EPOCH)
-        .ok()
-        .map(|duration| duration.as_secs())
-}
-
 /// The newest access or modification time of the regular entries directly in
 /// `folder`, never following a link.
 fn newest_entry_time(folder: &Path) -> Option<u64> {
@@ -145,7 +138,7 @@ fn newest_entry_time(folder: &Path) -> Option<u64> {
         for time in [metadata.accessed().ok(), metadata.modified().ok()]
             .into_iter()
             .flatten()
-            .filter_map(epoch)
+            .filter_map(neati_platform::unix_seconds)
         {
             newest = Some(newest.map_or(time, |current| current.max(time)));
         }
@@ -165,7 +158,7 @@ pub fn last_used(unit: &Path, kind: UnitKind) -> Option<u64> {
         .filter(|metadata| metadata.is_dir())?
         .modified()
         .ok()
-        .and_then(epoch);
+        .and_then(neati_platform::unix_seconds);
     let inner = match kind {
         UnitKind::Build => {
             let fingerprint = unit.join("fingerprint");

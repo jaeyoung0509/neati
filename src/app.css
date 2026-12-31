@@ -34,6 +34,7 @@
   --color-control-foreground: hsl(var(--control-foreground));
   --color-switch: hsl(var(--switch));
   --color-warning: hsl(var(--warning));
+  --color-warning-fill: hsl(var(--warning-fill));
   --color-ai: hsl(var(--ai));
   --color-ai-foreground: hsl(var(--primary-foreground));
   --color-border: hsl(var(--border));
@@ -326,12 +327,6 @@ dialog[open][data-dialog][data-follows] { animation-name: enter-fade; }
 
 .neati-action:hover:not(:disabled) { background-color: hsl(var(--action) / 0.86); }
 
-/* An icon beside a name is ink on a quiet grey tile; colour stays with state. */
-.metric-icon-surface {
-  color: hsl(var(--foreground));
-  background: hsl(var(--foreground) / 0.06);
-}
-
 .transition-ui {
   transition-property: color, background-color, border-color, opacity, box-shadow, transform;
   transition-timing-function: var(--ease-out-cubic);
@@ -595,19 +590,6 @@ html.native-material-window #app {
   color: hsl(var(--muted-foreground));
 }
 
-.memory-pressure {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.memory-pressure-dot {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: currentColor;
-}
-
 /* Rows sit on the page and separate by a hairline (#579). */
 .rows > * { position: relative; }
 .rows > * + *::before {
@@ -626,6 +608,8 @@ html.native-material-window #app {
 
 /* What can be done to a row waits quietly until the row is pointed at. */
 .row-tools { display: inline-flex; flex: none; align-items: center; gap: 2px; margin-right: -8px; }
+/* A list with its own scroll bar would scroll sideways for those pixels. */
+.scroll-stable .row-tools { margin-right: 0; }
 .row-tools button { color: hsl(var(--muted-foreground)); }
 .row:is(:hover, :focus-within) .row-tools button { color: hsl(var(--foreground)); }
 button.danger:is(:hover, :focus-visible):not(:disabled) { color: hsl(var(--destructive)) !important; background: hsl(var(--destructive) / 0.08); }

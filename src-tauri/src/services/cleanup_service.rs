@@ -212,7 +212,6 @@ pub struct CleanupService {
     owner_providers: Arc<OwnerProviderRegistry>,
     /// Compatibility port for explicit legacy unit-test plans. The current
     /// catalog rejects Trash disposition; Safe/Rebuild defaults are permanent.
-    trash_backend: Arc<dyn neati_platform::TrashBackend>,
     /// The cancellation handles of the scans this service is running, keyed by
     /// the id each scan reports so `cancel_scan` can reach one in flight.
     scan_cancellations: Arc<CancellationRegistry>,
@@ -229,26 +228,40 @@ pub struct CleanupService {
     growth: Arc<GrowthLog>,
 }
 
+/// What cleanup is built from, by name.
+pub(crate) struct CleanupServiceDeps {
+    pub scan_service: Arc<ScanService>,
+    pub plan_store: Arc<PlanStore<DeletePlan>>,
+    pub scan_store: Arc<ScanStore>,
+    pub operation_gate: StorageOperationGate,
+    pub budgets: Arc<ExecutionBudgets>,
+    pub environment: Arc<PlatformEnvironment>,
+    pub registry: Arc<SignatureRegistry>,
+    pub docker_status_cache: Arc<DockerStatusCache>,
+    pub lifecycle_providers: Arc<LifecycleProviderRegistry>,
+    pub owner_providers: Arc<OwnerProviderRegistry>,
+    pub platform_capabilities: Arc<dyn PlatformCapabilitiesProvider>,
+}
+
 impl CleanupService {
     const SCAN_CATEGORY_SLICE_LIMIT: usize = 2;
     /// One lifecycle owner plus at most seventeen waiting requests. Admission
     /// is immediate or refused; the semaphore itself has no waiting queue.
     const MAX_ADMITTED_SCAN_SESSIONS: usize = 18;
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) fn new(
-        scan_service: Arc<ScanService>,
-        plan_store: Arc<PlanStore<DeletePlan>>,
-        scan_store: Arc<ScanStore>,
-        operation_gate: StorageOperationGate,
-        budgets: Arc<ExecutionBudgets>,
-        environment: Arc<PlatformEnvironment>,
-        registry: Arc<SignatureRegistry>,
-        docker_status_cache: Arc<DockerStatusCache>,
-        lifecycle_providers: Arc<LifecycleProviderRegistry>,
-        owner_providers: Arc<OwnerProviderRegistry>,
-        trash_backend: Arc<dyn neati_platform::TrashBackend>,
-        platform_capabilities: Arc<dyn PlatformCapabilitiesProvider>,
-    ) -> Self {
+    pub(crate) fn new(deps: CleanupServiceDeps) -> Self {
+        let CleanupServiceDeps {
+            scan_service,
+            plan_store,
+            scan_store,
+            operation_gate,
+            budgets,
+            environment,
+            registry,
+            docker_status_cache,
+            lifecycle_providers,
+            owner_providers,
+            platform_capabilities,
+        } = deps;
         Self {
             quit_dependencies: None,
             empty_trash: Arc::new(super::empty_trash::EmptyTrashState::default()),
@@ -262,7 +275,6 @@ impl CleanupService {
             docker_status_cache,
             lifecycle_providers,
             owner_providers,
-            trash_backend,
             scan_cancellations: Arc::new(CancellationRegistry::for_scans()),
             scan_lifecycle: Arc::new(AsyncMutex::new(())),
             scan_admissions: Arc::new(Semaphore::new(Self::MAX_ADMITTED_SCAN_SESSIONS)),
@@ -671,7 +683,6 @@ impl CleanupService {
         let docker_status_cache = self.docker_status_cache.clone();
         let lifecycle_providers = self.lifecycle_providers.clone();
         let owner_providers = self.owner_providers.clone();
-        let trash_backend = self.trash_backend.clone();
 
         crate::blocking::run_blocking(
             move || -> Result<CleanResult, CleanupFailure> {
@@ -795,7 +806,6 @@ impl CleanupService {
                         &environment,
                         &lifecycle_providers,
                         &owner_providers,
-                        trash_backend.as_ref(),
                         move |event: CleanEvent| {
                             progress.emit(event);
                         },

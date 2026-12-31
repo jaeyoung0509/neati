@@ -50,6 +50,14 @@ Part of the [engineering guide](../../AGENTS.md). Read before changing a window,
 - Native app selection for Keep Awake starts in `/Applications`, reads
   `CFBundleExecutable`, and returns only the display name, executable name, and
   bundle path. Cancellation is a normal empty result, not an error.
+- macOS dialogs go through `neati_platform::dialogs`: one static script, the
+  question as an argument, NUL-ended paths. Do not write another `osascript`
+  picker.
+- A path from the window is an echo, never a choice. Saving refuses a new
+  project folder or account folder that no dialog returned and neati did not
+  suggest (`SettingsAuthority::require_chosen_folders`), and a session import
+  refuses such a project folder. Add a picked or suggested folder with
+  `chose_folder`; do not add a field where a path is typed.
 - Windows native pickers must use static, non-interpolated PowerShell/COM
   scripts, explicitly decode UTF-8 output, and treat user cancellation as an
   empty result rather than an error.

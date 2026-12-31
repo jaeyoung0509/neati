@@ -1,16 +1,17 @@
 <script lang="ts">
+  import RefreshButton from '../../lib/components/RefreshButton.svelte';
+  import RevealButton from '../../lib/components/RevealButton.svelte';
   import InlineNotice from '../../lib/components/InlineNotice.svelte';
+  import { describeError } from '../../lib/utils/errors';
   import { onDestroy } from 'svelte';
-  import { FolderOpen, RotateCw, Terminal } from '@lucide/svelte';
+  import { Terminal } from '@lucide/svelte';
   import type { ProjectContext } from '../../lib/models/types';
   import { agentActivityStore } from '../../lib/stores/agentActivity.svelte';
   import { SessionStopStore } from '../../lib/stores/sessionStop.svelte';
   import { attentionBadge, evidenceBadge, sessionDuration, statusBadge } from '../../lib/utils/agentSessionLabels';
   import LoadingActionContent from '../../lib/components/LoadingActionContent.svelte';
   import { platformCapabilitiesStore } from '../../lib/stores/platformCapabilities.svelte';
-  import { platformContextStore } from '../../lib/stores/platformContext.svelte';
   import { formatBytes } from '../../lib/utils/format';
-  import { canReveal, revealUnavailableReason, runReveal } from '../../lib/utils/reveal';
   import { tauriShowInFileManager } from '../../lib/utils/tauri';
   import Badge from '../../lib/components/Badge.svelte';
   import Button from '../../lib/components/Button.svelte';
@@ -29,7 +30,7 @@
     forcedStop: () => isWindows,
   });
   onDestroy(() => stops.dispose());
-  let revealError = $state<string | null>(null);
+  let openError = $state<string | null>(null);
 
   let facts = $derived([
     project.identity.branch ?? (project.identity.is_detached ? 'No branch' : null),
@@ -38,33 +39,29 @@
     project.identity.display_path,
   ].filter(Boolean).join(' · '));
 
-  function handleShowInFileManager(path: string) {
-    revealError = null;
-    void runReveal(() => tauriShowInFileManager(path), (message) => (revealError = message));
-  }
-
-  function handleOpenInTerminal() {
-    void agentActivityStore.openProjectInTerminal(project.identity.id);
+  async function handleOpenInTerminal() {
+    openError = null;
+    try {
+      await agentActivityStore.openProjectInTerminal(project.identity.id);
+    } catch (cause) {
+      openError = describeError(cause, 'Terminal could not be opened.');
+    }
   }
 </script>
 
 <div class="space-y-6">
   <PageHeader title={project.identity.display_name} subtitle={facts} working={project.sessions.length > 0}>
     {#snippet actions()}
-      <Button variant="ghost" size="sm" disabled={agentActivityStore.isLoading} onclick={() => agentActivityStore.refresh(true)} aria-label="Refresh project activity">
-        <LoadingActionContent busy={agentActivityStore.isLoading} busyLabel="Refreshing…"><RotateCw size={14} strokeWidth={1.6} aria-hidden="true" />Refresh</LoadingActionContent>
-      </Button>
+      <RefreshButton busy={agentActivityStore.isLoading} onclick={() => void agentActivityStore.refresh(true)} ariaLabel="Refresh project activity" />
     {/snippet}
   </PageHeader>
 
   {#if stops.feedback}<InlineNotice variant="info" message={stops.feedback} />{/if}
-  {#if revealError}<InlineNotice variant="destructive" message={revealError} />{/if}
+  {#if openError}<InlineNotice variant="destructive" message={openError} />{/if}
 
   <div class="flex flex-wrap gap-2">
     <Button variant="secondary" size="sm" onclick={handleOpenInTerminal}><Terminal size={14} strokeWidth={1.6} aria-hidden="true" />Open in Terminal</Button>
-    <Button variant="ghost" size="sm" disabled={!canReveal()} title={canReveal() ? undefined : revealUnavailableReason()} onclick={() => handleShowInFileManager(project.identity.display_path)}>
-      <FolderOpen size={14} strokeWidth={1.6} aria-hidden="true" />{platformContextStore.revealLabel}
-    </Button>
+    <RevealButton reveal={() => tauriShowInFileManager(project.identity.display_path)} onerror={(message) => (openError = message)} />
   </div>
 
   <section aria-labelledby="project-sessions">

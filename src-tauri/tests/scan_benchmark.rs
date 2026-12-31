@@ -69,7 +69,7 @@ use neati_lib::models::{
     ObservationQuality, RiskTier, ScanEvent, ScanResult, Signature,
 };
 use neati_lib::safety::SafetyPlanner;
-use neati_lib::scanner::{ScanEngine, ScanLimits};
+use neati_lib::scanner::{ScanEngine, ScanLimits, ScanSources};
 use neati_lib::signatures::SignatureRegistry;
 use neati_platform::path_algebra::PathFlavor;
 use neati_platform::PlatformEnvironment;
@@ -121,13 +121,17 @@ fn disposable_cleanup_fixture_reports_verified_reclaim() {
     let lifecycle = LifecycleProviderRegistry::new(Vec::new());
     let owners = OwnerProviderRegistry::new(Vec::new());
     let scan = ScanEngine::scan(
-        &registry,
-        &lifecycle,
-        &owners,
-        Some(&[Category::System]),
-        &[],
-        false,
-        &environment,
+        &ScanSources {
+            registry: &registry,
+            lifecycle_providers: &lifecycle,
+            owner_providers: &owners,
+            environment: &environment,
+        },
+        &neati_lib::models::ScanRequest {
+            categories: Some(vec![Category::System]),
+            excluded_signatures: Vec::new(),
+            intensive_cleanup: false,
+        },
         &NeverCancelled,
         |_| {},
     );
@@ -141,16 +145,15 @@ fn disposable_cleanup_fixture_reports_verified_reclaim() {
     let observed_before = items[0].size.observed_bytes();
     assert!(observed_before >= (FILES * FILE_BYTES) as u64);
 
-    let plan = SafetyPlanner::create_plan(&items, &registry, &owners).expect("fixture plan");
-    let started = Instant::now();
-    let execution = CleanExecutor::execute(
-        plan,
-        &environment,
-        &lifecycle,
+    let plan = SafetyPlanner::create_plan(
+        &items,
+        &registry,
+        &neati_platform::PlatformEnvironment::native(),
         &owners,
-        &neati_platform::MockTrashBackend::new(),
-        |_| {},
-    );
+    )
+    .expect("fixture plan");
+    let started = Instant::now();
+    let execution = CleanExecutor::execute(plan, &environment, &lifecycle, &owners, |_| {});
     let elapsed_ms = started.elapsed().as_millis();
     let remaining = std::fs::read_dir(&cache)
         .expect("cache root retained")
@@ -179,7 +182,6 @@ fn disposable_cleanup_fixture_reports_verified_reclaim() {
 #[ignore = "local repeated fixture benchmark; never cleans real caches"]
 fn repeated_cleanup_shapes_report_verified_accounting() {
     let _measurement = isolate_fixture_measurement();
-    use neati_core::domain::cleanup::DeletionDisposition;
     use neati_platform::PathFlavor;
     let lifecycle = LifecycleProviderRegistry::new(vec![]);
     let owners = OwnerProviderRegistry::new(vec![]);
@@ -217,20 +219,23 @@ fn repeated_cleanup_shapes_report_verified_accounting() {
                 CleanStrategy::DeleteContents,
             );
             entry.risk = RiskTier::Rebuild;
-            entry.deletion_disposition = Some(DeletionDisposition::PermanentDelete);
             registry.register(entry);
             let environment = PlatformEnvironment::simulated(PathFlavor::current())
                 .with_home(fixture.path())
                 .with_temp_dir(fixture.path());
             let scan_started = Instant::now();
             let scan = ScanEngine::scan(
-                &registry,
-                &lifecycle,
-                &owners,
-                Some(&[Category::System]),
-                &[],
-                false,
-                &environment,
+                &ScanSources {
+                    registry: &registry,
+                    lifecycle_providers: &lifecycle,
+                    owner_providers: &owners,
+                    environment: &environment,
+                },
+                &neati_lib::models::ScanRequest {
+                    categories: Some(vec![Category::System]),
+                    excluded_signatures: Vec::new(),
+                    intensive_cleanup: false,
+                },
                 &NeverCancelled,
                 |_| {},
             );
@@ -246,28 +251,15 @@ fn repeated_cleanup_shapes_report_verified_accounting() {
             assert_eq!(items[0].size.logical, logical_bytes as u64);
             let allocated_bytes = items[0].size.observed_bytes();
             let plan_started = Instant::now();
-            let plan = SafetyPlanner::create_plan_with_environment(
-                &items,
-                &registry,
-                &environment,
-                &owners,
-            )
-            .unwrap();
+            let plan =
+                SafetyPlanner::create_plan(&items, &registry, &environment, &owners).unwrap();
             let plan_us = plan_started.elapsed().as_micros();
             let execute_started = Instant::now();
-            let result = CleanExecutor::execute(
-                plan,
-                &environment,
-                &lifecycle,
-                &owners,
-                &neati_platform::MockTrashBackend::new(),
-                |_| {},
-            );
+            let result = CleanExecutor::execute(plan, &environment, &lifecycle, &owners, |_| {});
             let execute_us = execute_started.elapsed().as_micros();
             assert_eq!(result.total_reclaimed_bytes, allocated_bytes);
             assert_eq!(result.items.len(), 1);
             assert!(result.items[0].success);
-            assert_eq!(result.items[0].moved_to_trash_bytes, 0);
             assert_eq!(std::fs::read_dir(&cache).unwrap().count(), 0);
             assert_eq!(
                 std::fs::read_to_string(&sentinel).unwrap(),
@@ -370,13 +362,17 @@ impl Fixture {
         on_event: impl FnMut(ScanEvent) + Send,
     ) -> ScanResult {
         ScanEngine::scan(
-            &self.registry,
-            &LifecycleProviderRegistry::new(Vec::new()),
-            &OwnerProviderRegistry::new(Vec::new()),
-            Some(&CATEGORIES),
-            &[],
-            false,
-            &environment(),
+            &ScanSources {
+                registry: &self.registry,
+                lifecycle_providers: &LifecycleProviderRegistry::new(Vec::new()),
+                owner_providers: &OwnerProviderRegistry::new(Vec::new()),
+                environment: &environment(),
+            },
+            &neati_lib::models::ScanRequest {
+                categories: Some(CATEGORIES.to_vec()),
+                excluded_signatures: Vec::new(),
+                intensive_cleanup: false,
+            },
             cancellation,
             on_event,
         )
@@ -873,7 +869,6 @@ fn signature(
     strategy: CleanStrategy,
 ) -> Signature {
     Signature {
-        deletion_disposition: None,
         id: id.to_string(),
         name: name.to_string(),
         category,

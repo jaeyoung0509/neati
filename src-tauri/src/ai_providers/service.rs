@@ -5,6 +5,7 @@ use super::support::{base_provider, failed_provider};
 use super::{CollectionContext, ProviderAdapter, ProviderDescriptor, ProviderError};
 use crate::models::{AiAccountUsage, AiProviderUsage, AiUsageSnapshot, ProviderId, UsageSupport};
 use neati_platform::unix_timestamp;
+use neati_platform::PlatformEnvironment;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
@@ -76,11 +77,14 @@ pub struct ProviderCollectionService {
     adapters: HashMap<ProviderId, Arc<dyn ProviderAdapter>>,
     max_concurrency: usize,
     http_client: HttpClientWrapper,
+    environment: Arc<PlatformEnvironment>,
 }
 
-impl Default for ProviderCollectionService {
-    fn default() -> Self {
-        let mut service = Self::new_empty();
+impl ProviderCollectionService {
+    /// Every provider neati knows, with their tools looked up in
+    /// `environment`.
+    pub fn new(environment: Arc<PlatformEnvironment>) -> Self {
+        let mut service = Self::new_empty(environment);
         service.register(Arc::new(super::codex::CodexAdapter));
         service.register(Arc::new(super::claude::ClaudeAdapter));
         service.register(Arc::new(super::opencode::OpenCodeAdapter));
@@ -97,11 +101,10 @@ impl Default for ProviderCollectionService {
         service.register(Arc::new(super::fireworks::FireworksApiAdapter));
         service
     }
-}
 
-impl ProviderCollectionService {
-    pub fn new_empty() -> Self {
+    pub fn new_empty(environment: Arc<PlatformEnvironment>) -> Self {
         Self {
+            environment,
             adapters: HashMap::new(),
             max_concurrency: DEFAULT_MAX_CONCURRENCY,
             http_client: HttpClientWrapper::new(),
@@ -155,6 +158,7 @@ impl ProviderCollectionService {
             adapters: self.adapters.clone(),
             credentials,
             http_client: self.http_client.clone(),
+            environment: self.environment.clone(),
             rows: Mutex::new(rows(request, previous)),
             on_provider,
         });
@@ -307,6 +311,7 @@ struct Collection<F> {
     adapters: HashMap<ProviderId, Arc<dyn ProviderAdapter>>,
     credentials: Arc<dyn CredentialStore>,
     http_client: HttpClientWrapper,
+    environment: Arc<PlatformEnvironment>,
     rows: Mutex<Vec<Row>>,
     on_provider: F,
 }
@@ -320,6 +325,7 @@ impl<F: Fn(AiProviderUsage)> Collection<F> {
         CollectionContext {
             credentials: &*self.credentials,
             http_client: self.http_client.client(),
+            environment: &self.environment,
         }
     }
 
@@ -473,7 +479,9 @@ mod client_tests {
 
     #[test]
     fn the_http_client_is_built_on_first_use_and_shared_by_its_clones() {
-        let service = ProviderCollectionService::default();
+        let service = ProviderCollectionService::new(Arc::new(PlatformEnvironment::simulated(
+            neati_platform::PathFlavor::Posix,
+        )));
         assert!(!service.http_client.is_built());
         let clone = service.http_client.clone();
         let first: *const _ = clone.client();

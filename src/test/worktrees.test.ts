@@ -39,10 +39,13 @@ describe('Finished Git worktrees (#505)', () => {
       id: 'w', repository: '/r', path: '/r-w', name: 'w', branch: null, head: 'abc1234', agent: null,
       allocated_bytes: 0, file_count: 0, measurement_complete: true, last_activity: null,
       state: 'refused' as const, reason: 'It is outside the home folder or in a protected location.',
-      selected_by_default: false,
+      ignored_files: [], selected_by_default: false,
     };
     expect(worktreeStateDetail(item, 14)).toContain('protected');
     expect(worktreeStateDetail({ ...item, state: 'finished' }, 14)).toContain('14 days');
+    const files = ['.env', 'notes/', 'data.db', 'more'];
+    expect(worktreeStateDetail({ ...item, state: 'finished', ignored_files: files }, 14))
+      .toBe('Only here, not in Git: .env, notes/, data.db and 1 more');
   });
 
   it('selects only finished worktrees and removes exactly the confirmed plan', async () => {

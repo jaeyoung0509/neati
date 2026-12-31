@@ -13,20 +13,19 @@
 //! settings authority fails closed and is never bypassed.
 
 use std::path::Path;
-use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use crate::ai_control_center::runtime::AiControlRuntime;
 use crate::ai_control_center::state::AiControlCenterState;
 use crate::ai_providers::{CredentialStore, ProviderCollectionService, UsageRequest};
-use crate::collection::SingleFlight;
+use crate::ai_snapshots::{ActivitySnapshots, UsageSnapshots};
 use crate::execution_budget::ExecutionBudgets;
 use crate::metrics::MemorySampler;
 use crate::models::{
     AgentActivitySnapshot, AgentActivityStatus, AgentQuickSessionRow, AgentQuickSummary,
-    AiControlCenterSnapshot, AiControlPreferences, AiProviderUsage, AiUsageSnapshot,
-    CapabilityAccess, ControlCenterQuickSummary, NeatiSettings, PlatformFeature,
-    RecommendationPreview, SafetySnapshot,
+    AiControlCenterSnapshot, AiControlPreferences, AiUsageSnapshot, CapabilityAccess,
+    ControlCenterQuickSummary, NeatiSettings, PlatformFeature, RecommendationPreview,
+    SafetySnapshot,
 };
 use crate::power::KeepAwakeManager;
 use crate::runtime_metrics::RuntimeMetrics;
@@ -58,12 +57,8 @@ pub struct AiService {
     settings: Arc<SettingsAuthority>,
     credentials: Arc<dyn CredentialStore>,
     collection: Arc<ProviderCollectionService>,
-    usage_cache: Arc<Mutex<Option<AiUsageSnapshot>>>,
-    usage_singleflight: Arc<SingleFlight<AiUsageSnapshot, AiProviderUsage>>,
-    usage_generation: Arc<AtomicU64>,
-    activity_cache: Arc<Mutex<Option<crate::agent_activity::AgentActivityRegistry>>>,
-    activity_singleflight: Arc<SingleFlight<crate::agent_activity::AgentActivityRegistry, ()>>,
-    activity_generation: Arc<AtomicU64>,
+    usage: UsageSnapshots,
+    activity: ActivitySnapshots,
     control_state: Arc<Mutex<AiControlCenterState>>,
     control_refresh_lock: Arc<Mutex<()>>,
     runtime: Arc<AiControlRuntime>,
@@ -75,44 +70,54 @@ pub struct AiService {
     storage: Arc<StorageService>,
 }
 
+/// What the AI surfaces are built from, by name.
+pub(crate) struct AiServiceDeps {
+    pub environment: Arc<PlatformEnvironment>,
+    pub platform_capabilities: Arc<dyn PlatformCapabilitiesProvider>,
+    pub settings: Arc<SettingsAuthority>,
+    pub credentials: Arc<dyn CredentialStore>,
+    pub collection: Arc<ProviderCollectionService>,
+    pub usage: UsageSnapshots,
+    pub activity: ActivitySnapshots,
+    pub control_state: Arc<Mutex<AiControlCenterState>>,
+    pub runtime: Arc<AiControlRuntime>,
+    pub runtime_metrics: Arc<RuntimeMetrics>,
+    pub budgets: Arc<ExecutionBudgets>,
+    pub memory_sampler: Arc<MemorySampler>,
+    pub dev_ports: Arc<Mutex<crate::dev_ports::DevelopmentPortStore>>,
+    pub awake: Arc<KeepAwakeManager>,
+    pub storage: Arc<StorageService>,
+}
+
 impl AiService {
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) fn new(
-        environment: Arc<PlatformEnvironment>,
-        platform_capabilities: Arc<dyn PlatformCapabilitiesProvider>,
-        settings: Arc<SettingsAuthority>,
-        credentials: Arc<dyn CredentialStore>,
-        collection: Arc<ProviderCollectionService>,
-        usage_cache: Arc<Mutex<Option<AiUsageSnapshot>>>,
-        usage_singleflight: Arc<SingleFlight<AiUsageSnapshot, AiProviderUsage>>,
-        usage_generation: Arc<AtomicU64>,
-        activity_cache: Arc<Mutex<Option<crate::agent_activity::AgentActivityRegistry>>>,
-        activity_singleflight: Arc<SingleFlight<crate::agent_activity::AgentActivityRegistry, ()>>,
-        activity_generation: Arc<AtomicU64>,
-        control_state: Arc<Mutex<AiControlCenterState>>,
-        control_refresh_lock: Arc<Mutex<()>>,
-        runtime: Arc<AiControlRuntime>,
-        runtime_metrics: Arc<RuntimeMetrics>,
-        budgets: Arc<ExecutionBudgets>,
-        memory_sampler: Arc<MemorySampler>,
-        dev_ports: Arc<Mutex<crate::dev_ports::DevelopmentPortStore>>,
-        awake: Arc<KeepAwakeManager>,
-        storage: Arc<StorageService>,
-    ) -> Self {
+    pub(crate) fn new(deps: AiServiceDeps) -> Self {
+        let AiServiceDeps {
+            environment,
+            platform_capabilities,
+            settings,
+            credentials,
+            collection,
+            usage,
+            activity,
+            control_state,
+            runtime,
+            runtime_metrics,
+            budgets,
+            memory_sampler,
+            dev_ports,
+            awake,
+            storage,
+        } = deps;
         Self {
             environment,
             platform_capabilities,
             settings,
             credentials,
             collection,
-            usage_cache,
-            usage_singleflight,
-            usage_generation,
-            activity_cache,
-            activity_singleflight,
-            activity_generation,
+            usage,
+            activity,
             control_state,
-            control_refresh_lock,
+            control_refresh_lock: Arc::default(),
             runtime,
             runtime_metrics,
             budgets,
@@ -163,28 +168,22 @@ impl AiService {
         progress: Arc<dyn ProviderUsageSink>,
     ) -> Result<AiUsageSnapshot, String> {
         let request = UsageRequest::from_settings(&self.settings.snapshot()?, &self.environment);
-        crate::ai_snapshots::fetch_usage_snapshot(
-            &self.usage_cache,
-            &self.usage_singleflight,
-            &self.usage_generation,
-            &self.runtime_metrics,
-            self.collection.clone(),
-            self.credentials.clone(),
-            request,
-            force,
-            move |provider| progress.emit(provider),
-        )
-        .await
+        self.usage
+            .fetch(
+                self.collection.clone(),
+                self.credentials.clone(),
+                request,
+                force,
+                move |provider| progress.emit(provider),
+            )
+            .await
     }
 
     /// The usage snapshot already in the cache, however old, without
     /// collecting. Usage alerts (#536) read only this, so their timer never
     /// starts a provider CLI or a network request.
     pub fn cached_usage_snapshot(&self) -> Option<AiUsageSnapshot> {
-        self.usage_cache
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .clone()
+        self.usage.latest(|snapshot| snapshot.cloned())
     }
 
     /// Collects agent activity, enriches it for the project view, and delivers
@@ -198,16 +197,10 @@ impl AiService {
         let threshold_secs = u64::from(notification_preferences.inactivity_threshold_minutes) * 60;
         // Shared raw registry; enrichment stays explicit so a raw refresh never
         // replaces the enriched snapshot required by this view.
-        let raw = crate::ai_snapshots::fetch_activity_registry(
-            &self.activity_cache,
-            &self.activity_singleflight,
-            &self.activity_generation,
-            &self.runtime_metrics,
-            &self.environment,
-            threshold_secs,
-            force,
-        )
-        .await?;
+        let raw = self
+            .activity
+            .fetch(&self.environment, threshold_secs, force)
+            .await?;
         let dev_store = self.dev_ports.clone();
         let storage_service = self.storage.clone();
         let environment = self.environment.clone();
@@ -248,7 +241,7 @@ impl AiService {
     /// also covers a project that left the snapshot in the meantime.
     pub async fn open_project_in_terminal(&self, project_id: &str) -> Result<(), String> {
         self.require(PlatformFeature::SystemActions, CapabilityAccess::Mutate)?;
-        let cache = self.activity_cache.clone();
+        let activity = self.activity.clone();
         let project_id = project_id.to_string();
         crate::blocking::run_blocking(
             move || {
@@ -257,24 +250,16 @@ impl AiService {
                 // process spawn happens outside it so no snapshot refresh
                 // waits on a spawned terminal (the same direction #136 set
                 // for slow work under shared locks).
-                let root = {
-                    let registry = cache
-                        .lock()
-                        .unwrap_or_else(|poisoned| poisoned.into_inner());
+                let root = activity.latest(|registry| {
                     registry
-                        .as_ref()
-                        .ok_or_else(|| {
-                            "No project snapshot is available yet. Refresh and try again."
-                                .to_string()
-                        })?
+                        .ok_or("No project snapshot is available yet. Refresh and try again.")?
                         .project_roots
                         .get(&project_id)
                         .cloned()
-                        .ok_or_else(|| {
-                            "Project is not part of the current snapshot. Refresh and try again."
-                                .to_string()
-                        })?
-                };
+                        .ok_or(
+                            "Project is not part of the current snapshot. Refresh and try again.",
+                        )
+                })?;
                 neati_platform::NativeSystemActions::new().open_terminal(&root)
             },
             "Terminal worker panicked",
@@ -297,7 +282,7 @@ impl AiService {
             guard.stop_leases.consume_lease(session_id, lease_id, now)?
         };
 
-        let cache = self.activity_cache.clone();
+        let activity = self.activity.clone();
         let runtime = self.runtime.clone();
         let environment = self.environment.clone();
         crate::blocking::run_blocking(
@@ -309,9 +294,9 @@ impl AiService {
                     &environment,
                 );
                 if result.is_ok() {
-                    if let Ok(mut cache_guard) = cache.lock() {
-                        *cache_guard = None;
-                    }
+                    // A survey that began before the stop must not bring the
+                    // agent back.
+                    activity.invalidate();
                     runtime.notify_wake();
                 }
                 result
@@ -334,17 +319,11 @@ impl AiService {
                 u64::from(settings.agent_notifications.inactivity_threshold_minutes) * 60
             })
             .unwrap_or(crate::agent_activity::DEFAULT_INACTIVITY_THRESHOLD_SECONDS);
-        let registry = crate::ai_snapshots::fetch_activity_registry(
-            &self.activity_cache,
-            &self.activity_singleflight,
-            &self.activity_generation,
-            &self.runtime_metrics,
-            &self.environment,
-            threshold_secs,
-            false,
-        )
-        .await
-        .map_err(|error| format!("Agent activity cache is unavailable: {error}"))?;
+        let registry = self
+            .activity
+            .fetch(&self.environment, threshold_secs, false)
+            .await
+            .map_err(|error| format!("Agent activity cache is unavailable: {error}"))?;
 
         let mut active_count = 0;
         let mut attention_count = 0;
@@ -441,28 +420,20 @@ impl AiService {
         // collectors independently. Forced control refreshes join running
         // compatible sub-collections; completed sub-caches keep their own TTL
         // semantics.
-        let activity = crate::ai_snapshots::fetch_activity_registry(
-            &self.activity_cache,
-            &self.activity_singleflight,
-            &self.activity_generation,
-            &self.runtime_metrics,
-            &self.environment,
-            inactivity_threshold_secs,
-            false,
-        )
-        .await?;
-        let usage = crate::ai_snapshots::fetch_usage_snapshot(
-            &self.usage_cache,
-            &self.usage_singleflight,
-            &self.usage_generation,
-            &self.runtime_metrics,
-            self.collection.clone(),
-            self.credentials.clone(),
-            usage_request,
-            false,
-            |_| {},
-        )
-        .await?;
+        let activity = self
+            .activity
+            .fetch(&self.environment, inactivity_threshold_secs, false)
+            .await?;
+        let usage = self
+            .usage
+            .fetch(
+                self.collection.clone(),
+                self.credentials.clone(),
+                usage_request,
+                false,
+                |_| {},
+            )
+            .await?;
 
         // Acquire the subprocess budget before dispatching blocking Git/listener
         // work. Cheap metrics/cache reads never take a budget and stay
@@ -707,16 +678,10 @@ impl AiService {
         let config_dir = config_dir.to_path_buf();
         // Shared activity collection; filesystem inspection stays outside the
         // shared Control Center lock.
-        let registry = crate::ai_snapshots::fetch_activity_registry(
-            &self.activity_cache,
-            &self.activity_singleflight,
-            &self.activity_generation,
-            &self.runtime_metrics,
-            &self.environment,
-            inactivity_threshold_secs,
-            false,
-        )
-        .await?;
+        let registry = self
+            .activity
+            .fetch(&self.environment, inactivity_threshold_secs, false)
+            .await?;
         crate::blocking::run_blocking(
             move || {
                 let now = unix_timestamp();
@@ -921,12 +886,8 @@ impl AiService {
         config_dir: &Path,
     ) -> Result<String, String> {
         let root = self
-            .activity_cache
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .as_ref()
-            .and_then(|value| value.project_roots.get(project_id))
-            .cloned()
+            .activity
+            .latest(|registry| registry?.project_roots.get(project_id).cloned())
             .ok_or_else(|| "Project identity is stale or unavailable".to_string())?;
         let retention = self.settings.snapshot()?.ai_control.audit_retention_days;
         let control_state = self.control_state.clone();
@@ -1014,7 +975,7 @@ impl AiService {
                 "Could not persist the OpenRouter credential ({error}). OpenRouter issued a key that could not be stored; revoke it manually in the OpenRouter dashboard."
             ));
         }
-        crate::ai_snapshots::invalidate_snapshot(&self.usage_cache, &self.usage_generation);
+        self.usage.invalidate();
         Ok(())
     }
 
@@ -1024,8 +985,7 @@ impl AiService {
         provider: crate::models::ProviderId,
     ) -> Result<(), String> {
         let credentials = self.credentials.clone();
-        let usage_cache = self.usage_cache.clone();
-        let usage_generation = self.usage_generation.clone();
+        let usage = self.usage.clone();
         crate::blocking::run_blocking(
             move || {
                 // Local disconnect only: the provider key is removed from
@@ -1036,7 +996,7 @@ impl AiService {
                 credentials
                     .remove(provider)
                     .map_err(|error| error.to_string())?;
-                crate::ai_snapshots::invalidate_snapshot(&usage_cache, &usage_generation);
+                usage.invalidate();
                 Ok(())
             },
             "Provider disconnect worker panicked",
@@ -1069,14 +1029,11 @@ impl SettingsChangeReaction for AiService {
 
     fn saved(&self, change: &SettingsChange) {
         if change.provider_selection_changed || change.ai_tool_profiles_changed {
-            crate::ai_snapshots::invalidate_snapshot(&self.usage_cache, &self.usage_generation);
+            self.usage.invalidate();
             self.control().last_snapshot = None;
         }
         if change.inactivity_threshold_changed {
-            crate::ai_snapshots::invalidate_snapshot(
-                &self.activity_cache,
-                &self.activity_generation,
-            );
+            self.activity.invalidate();
         }
         self.runtime.notify_wake();
     }
@@ -1130,19 +1087,14 @@ mod tests {
         let budgets = Arc::new(ExecutionBudgets::new());
         let memory_sampler = Arc::new(MemorySampler::new());
         let dev_ports = Arc::new(Mutex::new(crate::dev_ports::DevelopmentPortStore::default()));
-        let activity_cache = Arc::new(Mutex::new(None));
-        let activity_singleflight = Arc::new(SingleFlight::with_metrics(runtime_metrics.clone()));
-        let activity_generation = Arc::new(AtomicU64::new(1));
+        let activity = ActivitySnapshots::new(runtime_metrics.clone());
         let control_state = Arc::new(Mutex::new(AiControlCenterState::default()));
         let awake = Arc::new(KeepAwakeManager::new());
         let runtime = Arc::new(AiControlRuntime::new(
             memory_sampler.clone(),
             dev_ports.clone(),
             environment.clone(),
-            activity_cache.clone(),
-            activity_singleflight.clone(),
-            activity_generation.clone(),
-            runtime_metrics.clone(),
+            activity.clone(),
             control_state.clone(),
             awake.clone(),
             settings.clone(),
@@ -1158,20 +1110,16 @@ mod tests {
             platform_capabilities.clone(),
         ));
 
-        AiService::new(
+        let collection = Arc::new(ProviderCollectionService::new(environment.clone()));
+        AiService::new(AiServiceDeps {
             environment,
             platform_capabilities,
             settings,
-            Arc::new(InMemoryCredentialStore::new()),
-            Arc::new(ProviderCollectionService::default()),
-            Arc::new(Mutex::new(None)),
-            Arc::new(SingleFlight::with_metrics(runtime_metrics.clone())),
-            Arc::new(AtomicU64::new(1)),
-            activity_cache,
-            activity_singleflight,
-            activity_generation,
+            credentials: Arc::new(InMemoryCredentialStore::new()),
+            collection,
+            usage: UsageSnapshots::new(runtime_metrics.clone()),
+            activity,
             control_state,
-            Arc::new(Mutex::new(())),
             runtime,
             runtime_metrics,
             budgets,
@@ -1179,7 +1127,7 @@ mod tests {
             dev_ports,
             awake,
             storage,
-        )
+        })
     }
 
     #[test]
@@ -1207,26 +1155,23 @@ mod tests {
         // A snapshot that does not contain the named project: refuse instead
         // of falling back to any path.
         let known_id = "project.known".to_string();
-        let mut registry_guard = granted_service
-            .activity_cache
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        *registry_guard = Some(crate::agent_activity::AgentActivityRegistry {
-            snapshot: crate::models::AgentActivitySnapshot {
-                observed_at: 0,
-                quality: crate::models::SnapshotQuality::Fresh,
-                projects: Vec::new(),
-                unassigned_sessions: Vec::new(),
-                adapters: Vec::new(),
-                partial_errors: Vec::new(),
-            },
-            project_roots: std::iter::once((
-                known_id.clone(),
-                std::env::temp_dir().join("neati_project_terminal_test"),
-            ))
-            .collect(),
-        });
-        drop(registry_guard);
+        granted_service
+            .activity
+            .hold(crate::agent_activity::AgentActivityRegistry {
+                snapshot: crate::models::AgentActivitySnapshot {
+                    observed_at: 0,
+                    quality: crate::models::SnapshotQuality::Fresh,
+                    projects: Vec::new(),
+                    unassigned_sessions: Vec::new(),
+                    adapters: Vec::new(),
+                    partial_errors: Vec::new(),
+                },
+                project_roots: std::iter::once((
+                    known_id.clone(),
+                    std::env::temp_dir().join("neati_project_terminal_test"),
+                ))
+                .collect(),
+            });
 
         let unknown = tauri::async_runtime::block_on(
             granted_service.open_project_in_terminal("project.missing"),
@@ -1244,12 +1189,7 @@ mod tests {
         // a held snapshot comes back however old it is.
         let service = service_with_capabilities(crate::models::PlatformCapabilities::macos());
         assert!(service.cached_usage_snapshot().is_none());
-        assert!(
-            service.usage_cache.lock().unwrap().is_none(),
-            "no collection"
-        );
-
-        *service.usage_cache.lock().unwrap() = Some(AiUsageSnapshot {
+        service.usage.hold(AiUsageSnapshot {
             providers: Vec::new(),
             fetched_at: 7,
         });
@@ -1271,16 +1211,12 @@ mod tests {
     fn changing_profiles_drops_the_usage_collected_for_the_previous_ones() {
         let service = service_with_capabilities(crate::models::PlatformCapabilities::macos());
         let hold = || {
-            *service.usage_cache.lock().unwrap() = Some(AiUsageSnapshot {
+            service.usage.hold(AiUsageSnapshot {
                 providers: Vec::new(),
                 fetched_at: 7,
             });
         };
-        let generation = || {
-            service
-                .usage_generation
-                .load(std::sync::atomic::Ordering::SeqCst)
-        };
+        let generation = || service.usage.current_generation();
         hold();
         let before = generation();
         service.saved(&SettingsChange::default());

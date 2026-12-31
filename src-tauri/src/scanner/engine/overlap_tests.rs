@@ -30,7 +30,6 @@ impl Sequence {
 
 fn registered(id: &str, strategy: CleanStrategy, min_age_days: Option<u32>) -> Signature {
     Signature {
-        deletion_disposition: None,
         id: id.into(),
         name: id.into(),
         category: Category::Developer,

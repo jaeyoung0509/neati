@@ -16,226 +16,253 @@
 //!   cannot replace an enriched snapshot required by the project view.
 
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use crate::agent_activity::AgentActivityRegistry;
 use crate::ai_providers::UsageRequest;
-use crate::collection::{activity_request_key, usage_request_key, Admission, SingleFlight};
+use crate::collection::{
+    activity_request_key, usage_request_key, Admission, Inflight, SingleFlight,
+};
 use crate::models::{AiProviderUsage, AiUsageSnapshot, ProviderId};
 use crate::runtime_metrics::RuntimeMetrics;
 use neati_platform::unix_timestamp;
 
 const USAGE_CACHE_TTL_SECS: u64 = 60;
 
-/// Invalidate under the same lock used by generation-checked publication.
-pub fn invalidate_snapshot<T>(cache: &Mutex<Option<T>>, generation: &AtomicU64) {
-    let mut guard = cache.lock().unwrap_or_else(|p| p.into_inner());
-    generation.fetch_add(1, Ordering::SeqCst);
-    *guard = None;
+/// One observation several surfaces share: the last value, the collection in
+/// flight, and the generation that decides whether a finished collection may
+/// still be published.
+///
+/// The three belong together. A caller that held the cache without the
+/// generation could clear it and have a collection that began earlier bring
+/// the old value back.
+pub struct SharedSnapshot<T, P> {
+    cache: Arc<Mutex<Option<T>>>,
+    flight: Arc<SingleFlight<T, P>>,
+    generation: Arc<AtomicU64>,
+    metrics: Arc<RuntimeMetrics>,
 }
 
-/// A detached supervisor always publishes success or worker failure, even when
-/// the request that admitted this collection is dropped.
-fn supervise_collection<T, P>(
-    cache: Arc<Mutex<Option<T>>>,
-    generation: Arc<AtomicU64>,
-    expected_generation: u64,
-    flight: Arc<SingleFlight<T, P>>,
-    entry: Arc<crate::collection::Inflight<T, P>>,
-    collect: impl FnOnce() -> T + Send + 'static,
-) where
+pub type UsageSnapshots = SharedSnapshot<AiUsageSnapshot, AiProviderUsage>;
+pub type ActivitySnapshots = SharedSnapshot<AgentActivityRegistry, ()>;
+
+impl<T, P> Clone for SharedSnapshot<T, P> {
+    fn clone(&self) -> Self {
+        Self {
+            cache: self.cache.clone(),
+            flight: self.flight.clone(),
+            generation: self.generation.clone(),
+            metrics: self.metrics.clone(),
+        }
+    }
+}
+
+impl<T, P> SharedSnapshot<T, P>
+where
     T: Clone + Send + 'static,
     P: Clone + Send + 'static,
 {
-    tauri::async_runtime::spawn(async move {
-        let result = tauri::async_runtime::spawn_blocking(collect)
-            .await
-            .map_err(|error| format!("Snapshot collection failed: {error}"));
-        if let Ok(snapshot) = &result {
-            let mut guard = cache.lock().unwrap_or_else(|p| p.into_inner());
-            if generation.load(Ordering::SeqCst) == expected_generation {
-                *guard = Some(snapshot.clone());
-            }
-        }
-        flight.complete(&entry, result).await;
-    });
-}
-
-fn usage_cache_hit(
-    cache: &Arc<Mutex<Option<AiUsageSnapshot>>>,
-    metrics: &Arc<RuntimeMetrics>,
-    request: &UsageRequest,
-    now: u64,
-) -> Option<AiUsageSnapshot> {
-    let guard = cache
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    if let Some(snapshot) = guard.as_ref() {
-        if snapshot.is_fresh_at(now, USAGE_CACHE_TTL_SECS) && request.is_answered_by(snapshot) {
-            metrics.record_cache_hit();
-            return Some(snapshot.clone());
-        }
-    }
-    None
-}
-
-/// Fetch a usage snapshot through the shared single-flight.
-///
-/// `on_provider` receives incremental provider observations for the caller's
-/// own progress channel. Late joiners replay buffered observations through
-/// their own callback without starting another collector.
-//
-// Nine explicit shared handles keep the service free of global state and
-// usable from both commands and the background runtime.
-#[allow(clippy::too_many_arguments)]
-pub async fn fetch_usage_snapshot(
-    cache: &Arc<Mutex<Option<AiUsageSnapshot>>>,
-    singleflight: &Arc<SingleFlight<AiUsageSnapshot, AiProviderUsage>>,
-    generation: &Arc<AtomicU64>,
-    metrics: &Arc<RuntimeMetrics>,
-    collection_service: Arc<crate::ai_providers::ProviderCollectionService>,
-    credentials: Arc<dyn crate::ai_providers::CredentialStore>,
-    request: UsageRequest,
-    force: bool,
-    on_provider: impl Fn(AiProviderUsage) + Send + Sync + Clone + 'static,
-) -> Result<AiUsageSnapshot, String> {
-    let gen = generation.load(Ordering::SeqCst);
-    let has_openrouter_key = credentials
-        .get(ProviderId::OpenRouter)
-        .ok()
-        .flatten()
-        .is_some();
-    let key = usage_request_key(&request.providers, has_openrouter_key) + &request.accounts_key();
-    let now = unix_timestamp();
-
-    if !force {
-        if let Some(snapshot) = usage_cache_hit(cache, metrics, &request, now) {
-            for provider in &snapshot.providers {
-                on_provider(provider.clone());
-            }
-            return Ok(snapshot);
+    pub fn new(metrics: Arc<RuntimeMetrics>) -> Self {
+        Self {
+            cache: Arc::new(Mutex::new(None)),
+            flight: Arc::new(SingleFlight::with_metrics(metrics.clone())),
+            generation: Arc::new(AtomicU64::new(1)),
+            metrics,
         }
     }
 
-    match singleflight.admit(key.clone(), gen).await {
-        Admission::Wait(inflight) => {
-            let snapshot = singleflight
-                .wait_with_progress(&inflight, |batch| {
-                    for provider in batch {
-                        on_provider(provider);
-                    }
-                })
-                .await?;
-            Ok(snapshot)
+    /// The value is disposable, so a poisoned lock is recovered.
+    fn cached(&self) -> MutexGuard<'_, Option<T>> {
+        self.cache
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// Reads the last value, however old, without collecting.
+    pub fn latest<R>(&self, read: impl FnOnce(Option<&T>) -> R) -> R {
+        read(self.cached().as_ref())
+    }
+
+    /// Drops the value, under the same lock a finished collection publishes
+    /// under, so one that began earlier cannot bring it back.
+    pub fn invalidate(&self) {
+        let mut cached = self.cached();
+        self.generation.fetch_add(1, Ordering::SeqCst);
+        *cached = None;
+    }
+
+    /// The last value when `usable` accepts it, counted as a cache hit.
+    fn hit(&self, usable: impl FnOnce(&T) -> bool) -> Option<T> {
+        let value = self
+            .cached()
+            .as_ref()
+            .filter(|value| usable(value))
+            .cloned();
+        if value.is_some() {
+            self.metrics.record_cache_hit();
         }
-        Admission::Own(inflight) => {
-            if !force {
-                if let Some(snapshot) = usage_cache_hit(cache, metrics, &request, now) {
-                    for provider in &snapshot.providers {
-                        singleflight.push_progress(&inflight, provider.clone());
-                        on_provider(provider.clone());
-                    }
-                    singleflight.complete(&inflight, Ok(snapshot.clone())).await;
-                    return Ok(snapshot);
+        value
+    }
+
+    /// Runs `collect` on a detached supervisor that always publishes success
+    /// or worker failure, even when the request that admitted this collection
+    /// is dropped.
+    fn supervise(
+        &self,
+        expected_generation: u64,
+        entry: Arc<Inflight<T, P>>,
+        collect: impl FnOnce() -> T + Send + 'static,
+    ) {
+        let shared = self.clone();
+        tauri::async_runtime::spawn(async move {
+            let result = tauri::async_runtime::spawn_blocking(collect)
+                .await
+                .map_err(|error| format!("Snapshot collection failed: {error}"));
+            if let Ok(snapshot) = &result {
+                let mut cached = shared.cached();
+                if shared.generation.load(Ordering::SeqCst) == expected_generation {
+                    *cached = Some(snapshot.clone());
                 }
             }
-            let progress_sf = singleflight.clone();
-            let progress_entry = inflight.clone();
-            let creds = credentials.clone();
-            // Read when this collection starts: a settings change clears the
-            // cache, so a removed account is never carried forward.
-            let previous = cache
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner())
-                .clone();
-            let service = collection_service.clone();
-            supervise_collection(
-                cache.clone(),
-                generation.clone(),
-                gen,
-                singleflight.clone(),
-                inflight.clone(),
-                move || {
+            shared.flight.complete(&entry, result).await;
+        });
+    }
+
+    #[cfg(test)]
+    pub(crate) fn hold(&self, value: T) {
+        *self.cached() = Some(value);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn current_generation(&self) -> u64 {
+        self.generation.load(Ordering::SeqCst)
+    }
+}
+
+impl UsageSnapshots {
+    /// Fetch a usage snapshot through the shared single-flight.
+    ///
+    /// `on_provider` receives incremental provider observations for the caller's
+    /// own progress channel. Late joiners replay buffered observations through
+    /// their own callback without starting another collector.
+    pub async fn fetch(
+        &self,
+        collection_service: Arc<crate::ai_providers::ProviderCollectionService>,
+        credentials: Arc<dyn crate::ai_providers::CredentialStore>,
+        request: UsageRequest,
+        force: bool,
+        on_provider: impl Fn(AiProviderUsage) + Send + Sync + Clone + 'static,
+    ) -> Result<AiUsageSnapshot, String> {
+        let gen = self.generation.load(Ordering::SeqCst);
+        let has_openrouter_key = credentials
+            .get(ProviderId::OpenRouter)
+            .ok()
+            .flatten()
+            .is_some();
+        let key =
+            usage_request_key(&request.providers, has_openrouter_key) + &request.accounts_key();
+        let now = unix_timestamp();
+        let usable = |snapshot: &AiUsageSnapshot| {
+            snapshot.is_fresh_at(now, USAGE_CACHE_TTL_SECS) && request.is_answered_by(snapshot)
+        };
+
+        if !force {
+            if let Some(snapshot) = self.hit(usable) {
+                for provider in &snapshot.providers {
+                    on_provider(provider.clone());
+                }
+                return Ok(snapshot);
+            }
+        }
+
+        match self.flight.admit(key.clone(), gen).await {
+            Admission::Wait(inflight) => {
+                let snapshot = self
+                    .flight
+                    .wait_with_progress(&inflight, |batch| {
+                        for provider in batch {
+                            on_provider(provider);
+                        }
+                    })
+                    .await?;
+                Ok(snapshot)
+            }
+            Admission::Own(inflight) => {
+                if !force {
+                    if let Some(snapshot) = self.hit(usable) {
+                        for provider in &snapshot.providers {
+                            self.flight.push_progress(&inflight, provider.clone());
+                            on_provider(provider.clone());
+                        }
+                        self.flight.complete(&inflight, Ok(snapshot.clone())).await;
+                        return Ok(snapshot);
+                    }
+                }
+                let progress_sf = self.flight.clone();
+                let progress_entry = inflight.clone();
+                let creds = credentials.clone();
+                // Read when this collection starts: a settings change clears the
+                // cache, so a removed account is never carried forward.
+                let previous = self.latest(|snapshot| snapshot.cloned());
+                let service = collection_service.clone();
+                self.supervise(gen, inflight.clone(), move || {
                     service.collect_request(creds, &request, previous.as_ref(), move |provider| {
                         progress_sf.push_progress(&progress_entry, provider)
                     })
-                },
-            );
-            singleflight
-                .wait_with_progress(&inflight, |batch| {
-                    for provider in batch {
-                        on_provider(provider);
-                    }
-                })
-                .await
-        }
-    }
-}
-
-fn activity_cache_hit(
-    cache: &Arc<Mutex<Option<AgentActivityRegistry>>>,
-    metrics: &Arc<RuntimeMetrics>,
-    now: u64,
-) -> Option<AgentActivityRegistry> {
-    let guard = cache
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    if let Some(registry) = guard.as_ref() {
-        if now.saturating_sub(registry.snapshot.observed_at)
-            < crate::agent_activity::SNAPSHOT_TTL_SECONDS
-        {
-            metrics.record_cache_hit();
-            return Some(registry.clone());
-        }
-    }
-    None
-}
-
-/// Fetch a raw activity registry through the shared single-flight. The cached
-/// value is always raw; callers apply explicit enrichment for their view.
-pub async fn fetch_activity_registry(
-    cache: &Arc<Mutex<Option<AgentActivityRegistry>>>,
-    singleflight: &Arc<SingleFlight<AgentActivityRegistry, ()>>,
-    generation: &Arc<AtomicU64>,
-    metrics: &Arc<RuntimeMetrics>,
-    environment: &Arc<neati_platform::PlatformEnvironment>,
-    inactivity_threshold_secs: u64,
-    force: bool,
-) -> Result<AgentActivityRegistry, String> {
-    let gen = generation.load(Ordering::SeqCst);
-    let environment = environment.clone();
-    let key = activity_request_key(inactivity_threshold_secs);
-    let now = unix_timestamp();
-
-    if !force {
-        if let Some(registry) = activity_cache_hit(cache, metrics, now) {
-            return Ok(registry);
-        }
-    }
-
-    match singleflight.admit(key.clone(), gen).await {
-        Admission::Wait(inflight) => singleflight.wait(&inflight).await,
-        Admission::Own(inflight) => {
-            if !force {
-                if let Some(registry) = activity_cache_hit(cache, metrics, now) {
-                    singleflight.complete(&inflight, Ok(registry.clone())).await;
-                    return Ok(registry);
-                }
+                });
+                self.flight
+                    .wait_with_progress(&inflight, |batch| {
+                        for provider in batch {
+                            on_provider(provider);
+                        }
+                    })
+                    .await
             }
-            supervise_collection(
-                cache.clone(),
-                generation.clone(),
-                gen,
-                singleflight.clone(),
-                inflight.clone(),
-                move || {
+        }
+    }
+}
+
+impl ActivitySnapshots {
+    /// Fetch a raw activity registry through the shared single-flight. The cached
+    /// value is always raw; callers apply explicit enrichment for their view.
+    pub async fn fetch(
+        &self,
+        environment: &Arc<neati_platform::PlatformEnvironment>,
+        inactivity_threshold_secs: u64,
+        force: bool,
+    ) -> Result<AgentActivityRegistry, String> {
+        let gen = self.generation.load(Ordering::SeqCst);
+        let environment = environment.clone();
+        let key = activity_request_key(inactivity_threshold_secs);
+        let now = unix_timestamp();
+        let fresh = |registry: &AgentActivityRegistry| {
+            now.saturating_sub(registry.snapshot.observed_at)
+                < crate::agent_activity::SNAPSHOT_TTL_SECONDS
+        };
+
+        if !force {
+            if let Some(registry) = self.hit(fresh) {
+                return Ok(registry);
+            }
+        }
+
+        match self.flight.admit(key.clone(), gen).await {
+            Admission::Wait(inflight) => self.flight.wait(&inflight).await,
+            Admission::Own(inflight) => {
+                if !force {
+                    if let Some(registry) = self.hit(fresh) {
+                        self.flight.complete(&inflight, Ok(registry.clone())).await;
+                        return Ok(registry);
+                    }
+                }
+                self.supervise(gen, inflight.clone(), move || {
                     crate::agent_activity::collect_registry_with_inactivity_threshold(
                         inactivity_threshold_secs,
                         &environment,
                     )
-                },
-            );
-            singleflight.wait(&inflight).await
+                });
+                self.flight.wait(&inflight).await
+            }
         }
     }
 }
@@ -280,149 +307,121 @@ pub fn enrich_activity_for_project_view(
 mod tests {
     use super::*;
 
+    fn shared_text() -> SharedSnapshot<String, ()> {
+        SharedSnapshot::new(Arc::new(RuntimeMetrics::new()))
+    }
+
     #[tokio::test]
     async fn invalidated_collection_cannot_repopulate_cache() {
-        let cache = Arc::new(Mutex::new(None));
-        let generation = Arc::new(AtomicU64::new(1));
-        let flight = Arc::new(SingleFlight::<String, ()>::new());
-        let entry = match flight.admit("test".into(), 1).await {
+        let shared = shared_text();
+        let entry = match shared.flight.admit("test".into(), 1).await {
             Admission::Own(entry) => entry,
             Admission::Wait(_) => unreachable!(),
         };
         let (release, released) = std::sync::mpsc::channel();
-        supervise_collection(
-            cache.clone(),
-            generation.clone(),
-            1,
-            flight.clone(),
-            entry.clone(),
-            move || {
-                released.recv().unwrap();
-                "stale".to_string()
-            },
-        );
-        invalidate_snapshot(&cache, &generation);
+        shared.supervise(1, entry.clone(), move || {
+            released.recv().unwrap();
+            "stale".to_string()
+        });
+        shared.invalidate();
         release.send(()).unwrap();
         assert_eq!(
-            tokio::time::timeout(std::time::Duration::from_secs(5), flight.wait(&entry))
-                .await
-                .unwrap()
-                .unwrap(),
+            tokio::time::timeout(
+                std::time::Duration::from_secs(5),
+                shared.flight.wait(&entry)
+            )
+            .await
+            .unwrap()
+            .unwrap(),
             "stale"
         );
-        assert!(cache.lock().unwrap().is_none());
+        assert!(shared.latest(|value| value.is_none()));
     }
 
     #[tokio::test]
     async fn cancelled_admitting_request_does_not_abandon_collection() {
-        let cache = Arc::new(Mutex::new(None));
-        let flight = Arc::new(SingleFlight::<String, ()>::new());
-        let generation = Arc::new(AtomicU64::new(1));
-        let entry = match flight.admit("test".into(), 1).await {
+        let shared = shared_text();
+        let entry = match shared.flight.admit("test".into(), 1).await {
             Admission::Own(entry) => entry,
             Admission::Wait(_) => unreachable!(),
         };
         let (release, released) = std::sync::mpsc::channel();
-        supervise_collection(
-            cache.clone(),
-            generation,
-            1,
-            flight.clone(),
-            entry.clone(),
-            move || {
-                released.recv().unwrap();
-                "finished".to_string()
-            },
-        );
+        shared.supervise(1, entry.clone(), move || {
+            released.recv().unwrap();
+            "finished".to_string()
+        });
         let first = {
-            let flight = flight.clone();
+            let shared = shared.clone();
             let entry = entry.clone();
-            tokio::spawn(async move { flight.wait(&entry).await })
+            tokio::spawn(async move { shared.flight.wait(&entry).await })
         };
         first.abort();
         let _ = first.await;
         release.send(()).unwrap();
-        let result = tokio::time::timeout(std::time::Duration::from_secs(5), flight.wait(&entry))
-            .await
-            .unwrap()
-            .unwrap();
+        let result = tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            shared.flight.wait(&entry),
+        )
+        .await
+        .unwrap()
+        .unwrap();
         assert_eq!(result, "finished");
-        assert_eq!(cache.lock().unwrap().as_deref(), Some("finished"));
+        assert_eq!(
+            shared.latest(|value| value.cloned()).as_deref(),
+            Some("finished")
+        );
     }
 
     #[tokio::test]
     async fn panicking_collector_completes_waiters_and_allows_retry() {
-        let flight = Arc::new(SingleFlight::<String, ()>::new());
-        let entry = match flight.admit("test".into(), 1).await {
+        let shared = shared_text();
+        let entry = match shared.flight.admit("test".into(), 1).await {
             Admission::Own(entry) => entry,
             Admission::Wait(_) => unreachable!(),
         };
-        supervise_collection(
-            Arc::new(Mutex::new(None)),
-            Arc::new(AtomicU64::new(1)),
-            1,
-            flight.clone(),
-            entry.clone(),
-            || panic!("fixture failure"),
-        );
-        let result = tokio::time::timeout(std::time::Duration::from_secs(5), flight.wait(&entry))
-            .await
-            .unwrap();
+        shared.supervise(1, entry.clone(), || panic!("fixture failure"));
+        let result = tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            shared.flight.wait(&entry),
+        )
+        .await
+        .unwrap();
         assert!(result.is_err());
         assert!(matches!(
-            flight.admit("test".into(), 1).await,
+            shared.flight.admit("test".into(), 1).await,
             Admission::Own(_)
         ));
     }
 
-    #[allow(clippy::type_complexity)]
-    fn test_state() -> (
-        Arc<Mutex<Option<AiUsageSnapshot>>>,
-        Arc<SingleFlight<AiUsageSnapshot, AiProviderUsage>>,
-        Arc<AtomicU64>,
-        Arc<RuntimeMetrics>,
-    ) {
-        let metrics = Arc::new(RuntimeMetrics::new());
-        (
-            Arc::new(Mutex::new(None)),
-            Arc::new(SingleFlight::with_metrics(metrics.clone())),
-            Arc::new(AtomicU64::new(1)),
-            metrics,
-        )
-    }
-
     #[tokio::test]
     async fn concurrent_usage_requests_share_one_collection() {
-        let (cache, flight, generation, metrics) = test_state();
-        let service = Arc::new(crate::ai_providers::ProviderCollectionService::default());
+        let metrics = Arc::new(RuntimeMetrics::new());
+        let shared = UsageSnapshots::new(metrics.clone());
+        let service = Arc::new(crate::ai_providers::ProviderCollectionService::new(
+            Arc::new(neati_platform::PlatformEnvironment::simulated(
+                neati_platform::PathFlavor::Posix,
+            )),
+        ));
         let providers = vec![ProviderId::Cursor, ProviderId::GrokBuild];
         let barrier = Arc::new(tokio::sync::Barrier::new(6));
         let mut handles = Vec::new();
         for _ in 0..6 {
-            let (cache, flight, generation, metrics) = (
-                cache.clone(),
-                flight.clone(),
-                generation.clone(),
-                metrics.clone(),
-            );
+            let shared = shared.clone();
             let service = service.clone();
             let providers = providers.clone();
             let barrier = barrier.clone();
             handles.push(tokio::spawn(async move {
                 barrier.wait().await;
-                fetch_usage_snapshot(
-                    &cache,
-                    &flight,
-                    &generation,
-                    &metrics,
-                    service,
-                    Arc::new(crate::ai_providers::InMemoryCredentialStore::new()),
-                    UsageRequest::default_accounts(providers),
-                    false,
-                    |_| {},
-                )
-                .await
-                .unwrap()
+                shared
+                    .fetch(
+                        service,
+                        Arc::new(crate::ai_providers::InMemoryCredentialStore::new()),
+                        UsageRequest::default_accounts(providers),
+                        false,
+                        |_| {},
+                    )
+                    .await
+                    .unwrap()
             }));
         }
         let mut snapshots = Vec::new();
@@ -443,38 +442,35 @@ mod tests {
 
     #[tokio::test]
     async fn forced_usage_joins_running_collection() {
-        let (cache, flight, generation, metrics) = test_state();
-        let service = Arc::new(crate::ai_providers::ProviderCollectionService::default());
+        let metrics = Arc::new(RuntimeMetrics::new());
+        let shared = UsageSnapshots::new(metrics.clone());
+        let service = Arc::new(crate::ai_providers::ProviderCollectionService::new(
+            Arc::new(neati_platform::PlatformEnvironment::simulated(
+                neati_platform::PathFlavor::Posix,
+            )),
+        ));
         let providers = vec![ProviderId::Cursor, ProviderId::GrokBuild];
         // Barrier-driven: forced and normal refreshes admitted together must
         // join one compatible running collection instead of duplicating it.
         let barrier = Arc::new(tokio::sync::Barrier::new(4));
         let mut handles = Vec::new();
         for force in [false, true, false, true] {
-            let (cache, flight, generation, metrics) = (
-                cache.clone(),
-                flight.clone(),
-                generation.clone(),
-                metrics.clone(),
-            );
+            let shared = shared.clone();
             let service = service.clone();
             let providers = providers.clone();
             let barrier = barrier.clone();
             handles.push(tokio::spawn(async move {
                 barrier.wait().await;
-                fetch_usage_snapshot(
-                    &cache,
-                    &flight,
-                    &generation,
-                    &metrics,
-                    service,
-                    Arc::new(crate::ai_providers::InMemoryCredentialStore::new()),
-                    UsageRequest::default_accounts(providers),
-                    force,
-                    |_| {},
-                )
-                .await
-                .unwrap()
+                shared
+                    .fetch(
+                        service,
+                        Arc::new(crate::ai_providers::InMemoryCredentialStore::new()),
+                        UsageRequest::default_accounts(providers),
+                        force,
+                        |_| {},
+                    )
+                    .await
+                    .unwrap()
             }));
         }
         let mut snapshots = Vec::new();
@@ -490,33 +486,16 @@ mod tests {
     #[tokio::test]
     async fn concurrent_activity_requests_share_one_collection() {
         let metrics = Arc::new(RuntimeMetrics::new());
-        let cache = Arc::new(Mutex::new(None));
-        let flight = Arc::new(SingleFlight::with_metrics(metrics.clone()));
-        let generation = Arc::new(AtomicU64::new(1));
+        let shared = ActivitySnapshots::new(metrics.clone());
         let barrier = Arc::new(tokio::sync::Barrier::new(4));
         let mut handles = Vec::new();
         for _ in 0..4 {
             let environment = Arc::new(neati_platform::PlatformEnvironment::native());
-            let (cache, flight, generation, metrics) = (
-                cache.clone(),
-                flight.clone(),
-                generation.clone(),
-                metrics.clone(),
-            );
+            let shared = shared.clone();
             let barrier = barrier.clone();
             handles.push(tokio::spawn(async move {
                 barrier.wait().await;
-                fetch_activity_registry(
-                    &cache,
-                    &flight,
-                    &generation,
-                    &metrics,
-                    &environment,
-                    900,
-                    false,
-                )
-                .await
-                .unwrap()
+                shared.fetch(&environment, 900, false).await.unwrap()
             }));
         }
         for handle in handles {

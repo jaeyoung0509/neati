@@ -1,38 +1,9 @@
-//! Text that comes from the machine, made safe and measured for a terminal.
-//!
-//! Folder and project names are data from the disk. A name can hold escape
-//! sequences, or direction marks that make it read as another name, and the
-//! confirmation depends on a person reading it correctly. Everything shown
-//! passes through [`clean`] first. Widths are terminal cells, so Korean and
-//! emoji take the two columns they are drawn in.
+//! Text measured for the full-screen interface. Widths are terminal cells, so
+//! Korean and emoji take the two columns they are drawn in. Everything shown
+//! passes through [`clean`] first.
 
-use unicode_normalization::UnicodeNormalization;
+pub use crate::cli::text::clean;
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
-
-/// `text` on one line, composed, with nothing a terminal would interpret.
-///
-/// macOS stores Korean file names decomposed; composing them keeps a syllable
-/// in one piece in terminals that do not.
-pub fn clean(text: &str) -> String {
-    text.nfc()
-        .map(|character| {
-            if character.is_control() || reorders_text(character) {
-                '\u{fffd}'
-            } else {
-                character
-            }
-        })
-        .collect()
-}
-
-/// Direction marks and invisible characters that change how a name reads.
-fn reorders_text(character: char) -> bool {
-    matches!(
-        character,
-        '\u{200b}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2028}' | '\u{2029}'
-            | '\u{2060}' | '\u{2066}'..='\u{2069}' | '\u{feff}'
-    )
-}
 
 /// Terminal columns `text` takes.
 pub fn width(text: &str) -> usize {
@@ -98,18 +69,6 @@ fn tail(text: &str, columns: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn names_cannot_drive_the_terminal_or_read_as_another_name() {
-        assert_eq!(clean("a\u{1b}[2Jb"), "a\u{fffd}[2Jb");
-        assert_eq!(clean("one\ntwo"), "one\u{fffd}two");
-        assert_eq!(clean("gnp\u{202e}app"), "gnp\u{fffd}app");
-        // The decomposed form macOS stores becomes two syllables again.
-        assert_eq!(
-            clean("\u{1112}\u{1161}\u{11ab}\u{1100}\u{1173}\u{11af}"),
-            "한글"
-        );
-    }
 
     #[test]
     fn cutting_counts_columns_not_characters() {

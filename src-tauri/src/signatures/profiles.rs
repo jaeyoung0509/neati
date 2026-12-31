@@ -98,6 +98,14 @@ pub fn validate_profile(
     if !meta.is_dir() {
         return Err(ProfileRefusal::NotADirectory);
     }
+    // A link anywhere on the way leads out of the folder that was checked.
+    let real = |path: &Path| {
+        std::fs::canonicalize(path)
+            .map_err(|error| ProfileRefusal::Unreadable(error.kind().to_string()))
+    };
+    if real(&path)? != real(&home)?.join(relative) {
+        return Err(ProfileRefusal::IsALink);
+    }
     Ok(path)
 }
 
@@ -460,7 +468,7 @@ mod tests {
     #[test]
     fn a_scan_measures_a_confirmed_profile_as_observation_only() {
         use crate::models::{Category, NeverCancelled};
-        use crate::scanner::engine::ScanEngine;
+        use crate::scanner::engine::{ScanEngine, ScanSources};
 
         let home = tempfile::tempdir().unwrap();
         let env = environment(home.path());
@@ -474,13 +482,17 @@ mod tests {
         let registry = SignatureRegistry::load_embedded_with(&env).unwrap();
         let scan = |registry: &SignatureRegistry| {
             ScanEngine::scan(
-                registry,
-                &crate::cleaner::LifecycleProviderRegistry::new(Vec::new()),
-                &crate::cleaner::OwnerProviderRegistry::new(Vec::new()),
-                Some(&[Category::Ai]),
-                &[],
-                true,
-                &env,
+                &ScanSources {
+                    registry,
+                    lifecycle_providers: &crate::cleaner::LifecycleProviderRegistry::new(Vec::new()),
+                    owner_providers: &crate::cleaner::OwnerProviderRegistry::new(Vec::new()),
+                    environment: &env,
+                },
+                &crate::models::ScanRequest {
+                    categories: Some(vec![Category::Ai]),
+                    excluded_signatures: Vec::new(),
+                    intensive_cleanup: true,
+                },
                 &NeverCancelled,
                 |_| {},
             )

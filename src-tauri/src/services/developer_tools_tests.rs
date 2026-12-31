@@ -252,3 +252,33 @@ fn only_a_toolchain_nothing_asks_for_can_go() {
     assert!(toolchains.join(&shown[3].name).exists());
     assert!(tools.remove_toolchain(&shown[2].id).is_err());
 }
+
+#[test]
+fn a_toolchain_stays_when_not_every_project_was_looked_at() {
+    let home = tempfile::tempdir().unwrap();
+    let toolchains = home.path().join("toolchains");
+    let rust = Arc::new(Rust::default());
+    let path = toolchains.join("1.94.0-aarch64-apple-darwin");
+    std::fs::create_dir_all(&path).unwrap();
+    lock(&rust.toolchains).push(Toolchain {
+        name: "1.94.0-aarch64-apple-darwin".into(),
+        path: path.clone(),
+        default: false,
+    });
+    let code = home.path().join("code");
+    for index in 0..=MOST_FOLDERS {
+        std::fs::create_dir_all(code.join(index.to_string())).unwrap();
+    }
+    let tools = tools(
+        brew_with(&[]),
+        rust,
+        vec![code.to_string_lossy().into_owned()],
+    );
+    let shown = tools.toolchains().unwrap();
+    assert_eq!(shown[0].used_by, ToolchainUse::Unknown);
+    assert!(tools
+        .remove_toolchain(&shown[0].id)
+        .unwrap_err()
+        .contains("Not every project"));
+    assert!(path.exists());
+}

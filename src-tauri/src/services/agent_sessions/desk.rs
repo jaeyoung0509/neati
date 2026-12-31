@@ -21,6 +21,7 @@ use crate::models::{
     SessionExportOutcome, SessionExportPreview, SessionImportOutcome, SessionKeepOutcome,
     SessionRemap,
 };
+use crate::services::chosen_folders::ChosenFolders;
 use crate::services::held::{expired, Held, HELD_TTL};
 
 use super::ports::{
@@ -35,6 +36,7 @@ pub struct SessionDesk {
     exports: Held<ExportSelection>,
     imports: Held<BundleReview>,
     deletions: Held<ApprovedSession>,
+    folders: ChosenFolders,
     running: Mutex<Option<SessionCancel>>,
 }
 
@@ -63,6 +65,7 @@ impl SessionDesk {
             exports: Held::new(ttl),
             imports: Held::new(ttl),
             deletions: Held::new(ttl),
+            folders: ChosenFolders::default(),
             running: Mutex::new(None),
         }
     }
@@ -243,12 +246,8 @@ impl SessionDesk {
                 .await?;
         Ok(folder.map(|path| {
             let text = path.to_string_lossy().into_owned();
-            let trimmed = text.trim_end_matches('/');
-            if trimmed.is_empty() {
-                text
-            } else {
-                trimmed.to_string()
-            }
+            self.folders.add(&text);
+            text
         }))
     }
 
@@ -260,6 +259,9 @@ impl SessionDesk {
         id: Uuid,
         remaps: Vec<SessionRemap>,
     ) -> Result<SessionImportOutcome, String> {
+        if remaps.iter().any(|remap| !self.folders.contains(&remap.to)) {
+            return Err("Choose the project folder in the system dialog.".to_string());
+        }
         let review = self.imports.peek(&id).ok_or_else(expired)?;
         let cancel = self.begin();
         let outcome = self.library.import(review, remaps, cancel.clone()).await;

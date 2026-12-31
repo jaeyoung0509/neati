@@ -1,23 +1,16 @@
 <script lang="ts">
   import Select from '../../lib/components/Select.svelte';
-  import type { CategoryResult, PlanPreview } from '../../lib/models/types';
+  import type { CategoryResult } from '../../lib/models/types';
   import CleanProgressCard from '../../lib/components/CleanProgressCard.svelte';
+  import { CleanFlow } from '../../lib/stores/cleanFlow.svelte';
   import { scanStore } from '../../lib/stores/scan.svelte';
-  import { formatBytes } from '../../lib/utils/format';
+  import { countLabel, formatBytes } from '../../lib/utils/format';
   import { cleanupEstimateLabels } from '../../lib/utils/cleanupView';
   import { scanCompletionNotice } from '../../lib/utils/cleanupSummary';
-  import {
-    cleanableBytes,
-    emptyCategoryMessage,
-    filterAndSortCleanupItems,
-    isActionable,
-    summarizeCategory,
-    type CleanupSortMode,
-  } from '../../lib/utils/cleanup';
+  import { emptyCategoryMessage, filterAndSortCleanupItems, isActionable, summarizeCategory, type CleanupSortMode } from '../../lib/utils/cleanup';
   import Button from '../../lib/components/Button.svelte';
   import ItemRow from '../../lib/components/ItemRow.svelte';
-  import CleanResultModal from '../../lib/components/CleanResultModal.svelte';
-  import CleanupReviewDialog from '../../lib/components/CleanupReviewDialog.svelte';
+  import CleanFlowDialogs from '../../lib/components/clean/CleanFlowDialogs.svelte';
   import LoadingActionContent from '../../lib/components/LoadingActionContent.svelte';
   import InlineNotice from '../../lib/components/InlineNotice.svelte';
   import ScanFreshnessNotice from '../../lib/components/ScanFreshnessNotice.svelte';
@@ -36,9 +29,9 @@
 
   let searchQuery = $state('');
   let sortMode = $state<CleanupSortMode>('size');
-  let showResultModal = $state(false);
-  let review = $state<{ scanId: string; plan: PlanPreview } | null>(null);
-  let isPreparingReview = $state(false);
+  const regionId = $props.id();
+  // Only this kind's items: a selection made on another page is not ours to clean.
+  const flow = new CleanFlow('caches', () => categoryResult.items);
 
   let filteredItems = $derived.by(() => {
     return filterAndSortCleanupItems(
@@ -84,39 +77,6 @@
     }
   }
 
-  async function cleanSelected() {
-    const scan = scanStore.lastScan;
-    if (!scan || !scanStore.canClean) return;
-    const items = categoryResult.items.filter(
-      (item) => scanStore.selectedMap[item.id] && isActionable(item)
-    );
-    if (items.length === 0) return;
-    const scanId = scan.scan_id;
-    isPreparingReview = true;
-    try {
-      const plan = await scanStore.prepareCleanup(items);
-      if (plan && scanStore.lastScan?.scan_id === scanId && scanStore.canClean) {
-        if (plan.requires_confirmation) {
-          review = { scanId, plan };
-        } else {
-          const result = await scanStore.executePreparedPlan(plan, false);
-          if (result) showResultModal = true;
-        }
-      }
-    } finally {
-      isPreparingReview = false;
-    }
-  }
-
-  function confirmCleanup() {
-    if (!review || review.scanId !== scanStore.lastScan?.scan_id || !scanStore.canClean) return;
-    const plan = review.plan;
-    review = null;
-    scanStore.executePreparedPlan(plan, true).then((result) => {
-      if (result) showResultModal = true;
-    });
-  }
-
   let amount = $derived(
     summary.cleanable_bytes > 0
       ? `${formatBytes(summary.cleanable_bytes)} ${estimateLabels.current ? 'can be cleaned' : estimateLabels.categoryLabel.toLowerCase()}`
@@ -124,10 +84,10 @@
   );
 </script>
 
-<div class="space-y-5">
+<div id={regionId} role="region" aria-label={categoryResult.display_name} tabindex="-1" class="space-y-5 outline-none">
   <PageHeader
     title={categoryResult.display_name}
-    subtitle={`${presentedCount} ${presentedCount === 1 ? 'item' : 'items'} · ${amount}`}
+    subtitle={`${countLabel(presentedCount, 'item')} · ${amount}`}
     working={scanStore.isCleaning}
   >
   </PageHeader>
@@ -185,29 +145,11 @@
   {#if summary.selected_count > 0 && !scanStore.isCleaning}
     <FloatBar label="Selected caches">
       <p class="min-w-0 flex-1 tabular-nums">{categorySelectedBytes > 0 ? `${formatBytes(categorySelectedBytes)} selected` : `${summary.selected_count} selected`}<span class="block text-meta text-muted-foreground">Deleted permanently. Your tools rebuild or download it when needed.</span></p>
-      <Button size="lg" disabled={!scanStore.canClean || isPreparingReview} onclick={cleanSelected}>
-        <LoadingActionContent busy={isPreparingReview} busyLabel="Preparing…" word="working">Clean</LoadingActionContent>
+      <Button size="lg" disabled={!scanStore.canClean || flow.isPreparing} onclick={() => void flow.start()}>
+        <LoadingActionContent busy={flow.isPreparing} busyLabel="Preparing…" word="working">Clean</LoadingActionContent>
       </Button>
     </FloatBar>
   {/if}
-
-  {#if review}
-    <CleanupReviewDialog
-      plan={review.plan}
-      items={categoryResult.items}
-      disabled={review.scanId !== scanStore.lastScan?.scan_id || !scanStore.canClean}
-      onCancel={() => (review = null)}
-      onConfirm={confirmCleanup}
-    />
-  {/if}
-
-  {#if showResultModal && scanStore.lastCleanResult}
-    <CleanResultModal
-      result={scanStore.lastCleanResult}
-      onClose={() => {
-        showResultModal = false;
-        onBack();
-      }}
-    />
-  {/if}
 </div>
+
+<CleanFlowDialogs {flow} {regionId} onResultClose={onBack} />

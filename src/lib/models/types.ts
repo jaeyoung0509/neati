@@ -234,7 +234,6 @@ import type {
   AgentSessionProject_Serialize,
   AgentSessionSummary_Serialize,
   AgentSessionToolTotal_Serialize,
-  SessionBundleEntry_Serialize,
   SessionBundlePreview_Serialize,
   SessionExportOutcome_Serialize,
   SessionExportPreview_Serialize,
@@ -298,7 +297,6 @@ export type AgentSessionInventory = AgentSessionInventory_Serialize;
 export type AgentSessionProject = AgentSessionProject_Serialize;
 export type AgentSessionSummary = AgentSessionSummary_Serialize;
 export type AgentSessionToolTotal = AgentSessionToolTotal_Serialize;
-export type SessionBundleEntry = SessionBundleEntry_Serialize;
 export type SessionBundlePreview = SessionBundlePreview_Serialize;
 export type SessionExportOutcome = SessionExportOutcome_Serialize;
 export type ActiveShare = ActiveShare_Serialize;
@@ -330,15 +328,6 @@ export type ProviderDescriptor = ProviderDescriptor_Serialize;
 
 // Frontend-specific helper types and aliases
 export type AiProviderId = ProviderId;
-
-export type CleanStrategy =
-  | 'delete_contents'
-  | 'delete_directory'
-  /** Remove the entries whose own age satisfies the signature's policy. */
-  | 'delete_stale_contents'
-  | 'external_command'
-  | 'docker_prune'
-  | 'manual';
 
 /** The primary volume's reading, which Home and the Quick Panel show. */
 export type PrimaryDisk = Pick<import('../bindings/tauri').DiskVolume, 'mount_point' | 'total_bytes' | 'used_bytes' | 'available_bytes' | 'percent_used'>;

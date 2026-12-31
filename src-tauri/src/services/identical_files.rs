@@ -17,6 +17,7 @@ use uuid::Uuid;
 
 use super::progress::IdenticalSearchSink;
 use super::SettingsAuthority;
+use crate::developer_artifacts::validate_workspace_root;
 use crate::execution_budget::{install_shared, ExecutionBudgets};
 use crate::identical_files::{Found, Group, Search};
 use crate::models::{
@@ -213,6 +214,12 @@ impl IdenticalFiles {
                     .map(|folder| match (folder.strip_prefix("~/"), &home) {
                         (Some(rest), Some(home)) => home.join(rest),
                         _ => PathBuf::from(folder),
+                    })
+                    // The list is a file anything may have written to: only
+                    // folders that could be saved in the app are read.
+                    .filter(|folder| {
+                        home.as_ref() == Some(folder)
+                            || validate_workspace_root(&self.environment, folder).is_ok()
                     }),
             )
             .collect()

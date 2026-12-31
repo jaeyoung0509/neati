@@ -5,7 +5,7 @@
   import { SessionStopStore } from '../../stores/sessionStop.svelte';
   import { attentionBadge, evidenceBadge, sessionDuration, statusBadge } from '../../utils/agentSessionLabels';
   import { platformCapabilitiesStore } from '../../stores/platformCapabilities.svelte';
-  import { formatBytes } from '../../utils/format';
+  import { countLabel, formatBytes } from '../../utils/format';
   import Badge from '../Badge.svelte';
   import Button from '../Button.svelte';
   import EmptyState from '../EmptyState.svelte';
@@ -76,7 +76,7 @@
       />
     {:else}
       <p class="text-meta text-muted-foreground" aria-label="Project activity summary">
-        {snapshot.projects.length} {snapshot.projects.length === 1 ? 'project' : 'projects'} · {agentActivityStore.activeSessionCount} {agentActivityStore.activeSessionCount === 1 ? 'session' : 'sessions'} running{agentActivityStore.attentionSessionCount > 0 ? ` · ${agentActivityStore.attentionSessionCount} waiting for you` : ''}{snapshot.quality === 'fresh' ? '' : ` · ${snapshot.quality} reading`}
+        {countLabel(snapshot.projects.length, 'project')} · {countLabel(agentActivityStore.activeSessionCount, 'session')} running{agentActivityStore.attentionSessionCount > 0 ? ` · ${agentActivityStore.attentionSessionCount} waiting for you` : ''}{snapshot.quality === 'fresh' ? '' : ` · ${snapshot.quality} reading`}
       </p>
       <div class="space-y-7" role="region" aria-label="Workspaces">
         {#each snapshot.projects as project (project.identity.id)}

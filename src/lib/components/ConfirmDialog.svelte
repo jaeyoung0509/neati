@@ -25,7 +25,6 @@
   import { formatCountdown, ttlRemaining } from '../utils/format';
   import { usePageHeaderSlot } from '../utils/pageHeaderSlot.svelte';
   import { PLAN_EXPIRING_SOON_SECONDS } from '../utils/removalPlan';
-  import { getVirtualWindow } from '../utils/virtualList';
   import { observeWhileVisible } from '../utils/visiblePolling';
   import Button from './Button.svelte';
   import Checkbox from './Checkbox.svelte';
@@ -35,6 +34,7 @@
   import InlineNotice from './InlineNotice.svelte';
   import LoadingActionContent from './LoadingActionContent.svelte';
   import ToolLogo from './ToolLogo.svelte';
+  import VirtualList from './VirtualList.svelte';
 
   /**
    * The one question neati asks before it does something: a title, one sentence,
@@ -105,11 +105,7 @@
   let since = $state<number | null>(null);
   $effect(() => { since = busy ? Date.now() : null; });
 
-  // A deletion can cover thousands of files, so only the rows in view are mounted.
   const ROW_HEIGHT = 48;
-  let scrollTop = $state(0);
-  let viewportHeight = $state(5 * ROW_HEIGHT);
-  let shown = $derived(getVirtualWindow(items.length, ROW_HEIGHT, scrollTop, viewportHeight));
 
   function cancel() {
     if (!busy || stopLabel) onCancel();
@@ -134,29 +130,23 @@
     </div>
 
     {#if items.length > 0}
-      <!-- svelte-ignore a11y_no_noninteractive_tabindex (keyboard users must be able to scroll the list) -->
-      <div
-        class="inset-surface mt-4 max-h-[264px] overflow-y-auto rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        bind:clientHeight={viewportHeight}
-        onscroll={(event) => (scrollTop = event.currentTarget.scrollTop)}
-        role="region" aria-label={itemsLabel} tabindex={items.length > 5 ? 0 : -1}
+      <!-- A deletion can cover thousands of files. -->
+      <VirtualList
+        {items} rowHeight={ROW_HEIGHT} initialRows={5} label={itemsLabel} focusable={items.length > 5}
+        class="inset-surface mt-4 max-h-[264px] rounded-xl"
       >
-        <div style={`height:${shown.offsetTop}px`}></div>
-        <ul>
-          {#each items.slice(shown.start, shown.end) as item (item.id)}
-            <li class="confirm-row {item.checked === false ? 'text-muted-foreground' : ''}">
-              {#if item.checked !== undefined}<Checkbox checked={item.checked} disabled={busy} ariaLabel={`${item.name}, ${item.detail ?? ''}`} onchange={() => onToggle?.(item.id)} />{/if}
-              {#if item.logo !== undefined}<ToolLogo names={[item.logo, item.name]} size={22} />{/if}
-              <span class="min-w-0 flex-1">
-                <span class="block truncate text-body">{item.name}</span>
-                {#if item.detail}<span class="block truncate text-caption text-muted-foreground" title={item.detail}>{item.detail}</span>{/if}
-              </span>
-              {#if item.size}<span class="shrink-0 text-meta tabular-nums text-muted-foreground">{item.size}</span>{/if}
-            </li>
-          {/each}
-        </ul>
-        <div style={`height:${shown.offsetBottom}px`}></div>
-      </div>
+        {#snippet row(item)}
+          <li class="confirm-row {item.checked === false ? 'text-muted-foreground' : ''}">
+            {#if item.checked !== undefined}<Checkbox checked={item.checked} disabled={busy} ariaLabel={`${item.name}, ${item.detail ?? ''}`} onchange={() => onToggle?.(item.id)} />{/if}
+            {#if item.logo !== undefined}<ToolLogo names={[item.logo, item.name]} size={22} />{/if}
+            <span class="min-w-0 flex-1">
+              <span class="block truncate text-body">{item.name}</span>
+              {#if item.detail}<span class="block truncate text-caption text-muted-foreground" title={item.detail}>{item.detail}</span>{/if}
+            </span>
+            {#if item.size}<span class="shrink-0 text-meta tabular-nums text-muted-foreground">{item.size}</span>{/if}
+          </li>
+        {/snippet}
+      </VirtualList>
     {/if}
 
     {#if children}<div class="mt-4 space-y-3 text-meta">{@render children()}</div>{/if}

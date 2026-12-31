@@ -9,7 +9,7 @@
   import { appUpdateIcon } from '../../lib/stores/appIcons.svelte';
   import { appUpdatesStore as updates } from '../../lib/stores/appUpdates.svelte';
   import { groupAppUpdates, unclearReason } from '../../lib/utils/appUpdates';
-  import { formatTimeAgo } from '../../lib/utils/format';
+  import { countLabel, formatTimeAgo } from '../../lib/utils/format';
   import { RotateCw } from '@lucide/svelte';
 
   /** Which apps have a newer version, and the one step that updates each (#610). */
@@ -18,7 +18,7 @@
   let title = $derived(
     updates.checking ? 'Looking for updates'
       : !updates.report ? 'Are your apps up to date?'
-      : count > 0 ? `${count} ${count === 1 ? 'app has' : 'apps have'} an update`
+      : count > 0 ? `${countLabel(count, 'app has', 'apps have')} an update`
       : 'No updates found',
   );
 

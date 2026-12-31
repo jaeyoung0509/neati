@@ -3,7 +3,7 @@ use std::sync::Arc;
 use crate::cache_providers::{CacheProviderRegistry, CacheProviderScanner};
 use crate::cleaner::{LifecycleProviderRegistry, OwnerProviderRegistry};
 use crate::models::{CancellationProbe, ScanProgressSink, ScanRequest, ScanResult};
-use crate::scanner::ScanEngine;
+use crate::scanner::{ScanEngine, ScanSources};
 use crate::signatures::SignatureRegistry;
 use neati_platform::PlatformEnvironment;
 
@@ -59,15 +59,15 @@ impl ScanService {
         cancellation: &dyn CancellationProbe,
     ) -> ScanResult {
         ScanEngine::scan_with_cache_providers(
-            &self.registry,
-            &self.lifecycle_providers,
-            &self.owner_providers,
-            request.categories.as_deref(),
-            &request.excluded_signatures,
-            request.intensive_cleanup,
-            &self.environment,
-            cancellation,
+            &ScanSources {
+                registry: &self.registry,
+                lifecycle_providers: &self.lifecycle_providers,
+                owner_providers: &self.owner_providers,
+                environment: &self.environment,
+            },
             self.cache_providers.as_ref(),
+            request,
+            cancellation,
             &crate::applications::RunningApplications::probe,
             move |event| progress.emit(event),
         )

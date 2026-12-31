@@ -30,7 +30,7 @@ pub fn atomic_write(destination: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let temporary = parent.join(format!(".{file_name}.tmp.{}", uuid::Uuid::new_v4()));
 
     let write_result = (|| -> std::io::Result<()> {
-        let mut file = File::create(&temporary)?;
+        let mut file = create_private(&temporary)?;
         file.write_all(bytes)?;
         file.sync_all()?;
         Ok(())
@@ -45,6 +45,54 @@ pub fn atomic_write(destination: &Path, bytes: &[u8]) -> std::io::Result<()> {
         let _ = fs::remove_file(&temporary);
     }
     replace_result
+}
+
+/// The bytes of a regular file of at most `limit` bytes.
+///
+/// The kind and size are asked of the open file, so a pipe never blocks the
+/// caller, a device is never read, and a file that grows is still bounded.
+pub fn read_regular(path: &Path, limit: u64) -> std::io::Result<Vec<u8>> {
+    use std::io::Read;
+    let file = open_without_waiting(path)?;
+    let metadata = file.metadata()?;
+    let refuse = |why: &str| Err(std::io::Error::new(std::io::ErrorKind::InvalidData, why));
+    if !metadata.is_file() {
+        return refuse("it is not a regular file");
+    }
+    if metadata.len() > limit {
+        return refuse("it is larger than expected");
+    }
+    let mut bytes = Vec::with_capacity(usize::try_from(metadata.len()).unwrap_or_default());
+    file.take(limit.saturating_add(1)).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > limit {
+        return refuse("it is larger than expected");
+    }
+    Ok(bytes)
+}
+
+/// Opens `path` for reading. A pipe with no writer opens at once instead of
+/// blocking, so the caller can ask the open file what it is.
+pub fn open_without_waiting(path: &Path) -> std::io::Result<File> {
+    let mut options = fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NONBLOCK | libc::O_CLOEXEC);
+    }
+    options.open(path)
+}
+
+/// A new file only this account can read, from its first byte.
+pub fn create_private(path: &Path) -> std::io::Result<File> {
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    options.open(path)
 }
 
 /// Replaces `destination` with `temporary` in one step.

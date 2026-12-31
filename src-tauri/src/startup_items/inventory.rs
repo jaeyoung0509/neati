@@ -7,7 +7,7 @@ use crate::large_files::identity_from_path;
 use neati_core::application::dto::startup::StartupItem;
 use neati_core::domain::identity::ReviewedFileIdentity;
 use neati_core::domain::startup::{
-    control_of, is_apple_label, is_on_removable_place, is_usable_label, name_from_label,
+    control_of, is_apple_item, is_on_removable_place, is_usable_label, name_from_label,
     name_from_path, state_of, telling_path, StartupProgram, StartupScope, StartupTrigger,
 };
 use neati_platform::login_item::LOGIN_ITEM_LABEL;
@@ -157,7 +157,10 @@ fn record(
     launchd: &Launchd,
     apps: &[InstalledApp],
 ) -> Option<StartupRecord> {
-    if is_apple_label(&definition.label) {
+    if is_apple_item(
+        &definition.label,
+        definition.command.first().map(String::as_str),
+    ) {
         return None;
     }
     let program = observe_program(&definition.command)?;
@@ -302,7 +305,7 @@ fn installed_apps(folders: &[PathBuf]) -> Vec<InstalledApp> {
 
 /// The name in the Finder and the bundle id.
 fn bundle_identity(bundle: &Path) -> Option<(String, String)> {
-    let value = plist::Value::from_file(bundle.join("Contents/Info.plist")).ok()?;
+    let value = crate::property_list::bundle_info(bundle).ok()?;
     let id = value
         .as_dictionary()?
         .get("CFBundleIdentifier")?

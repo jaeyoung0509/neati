@@ -8,8 +8,8 @@
   import { worktreeStore as defaultStore, type WorktreeStore } from '../../lib/stores/worktrees.svelte';
   import { taskFinishStore } from '../../lib/stores/taskFinish.svelte';
   import { finishSummary } from '../../lib/utils/agentAftermath';
-  import { formatBytes, formatTimeAgo } from '../../lib/utils/format';
-  import { worktreeAgentLabel, worktreeStateDetail, worktreeStateLabel } from '../../lib/utils/worktrees';
+  import { countLabel, formatBytes, formatTimeAgo } from '../../lib/utils/format';
+  import { ignoredFilesNote, worktreeAgentLabel, worktreeStateDetail, worktreeStateLabel } from '../../lib/utils/worktrees';
   import AnimatedValue from '../../lib/components/AnimatedValue.svelte';
   import Button from '../../lib/components/Button.svelte';
   import Checkbox from '../../lib/components/Checkbox.svelte';
@@ -37,6 +37,7 @@
   let removing = $derived(store.phase === 'removing' && !store.isForgetting);
   let busy = $derived(store.phase === 'scanning' || store.phase === 'removing');
   let finished = $derived(store.finished.length);
+  let onlyHere = $derived(store.finished.filter((item) => item.ignored_files.length > 0).length);
   let kept = $derived(store.items.filter((item) => item.state !== 'finished' && item.state !== 'missing'));
 
   onMount(() => {
@@ -61,6 +62,7 @@
     <span class="block truncate text-caption text-muted-foreground">
       {[worktreeAgentLabel(item.agent), item.branch ?? `No branch, at ${item.head}`, item.last_activity ? formatTimeAgo(item.last_activity) : null].filter(Boolean).join(' · ')}
     </span>
+    {#if item.ignored_files.length > 0}<span class="block truncate text-caption text-warning" title={item.ignored_files.join('\n')}>{ignoredFilesNote(item)}</span>{/if}
   </span>
 {/snippet}
 
@@ -81,13 +83,8 @@
   {#snippet detail()}
     {#if busy && store.startedAt}<p role="status" aria-live="polite">{removing ? 'Git removes each checkout; branches and commits stay' : 'Asking Git about the repositories in your project folders'} · <ElapsedTime since={store.startedAt} /></p>
     {:else if !store.inventory && !projectCleanupStore.hasSavedFolders}<p>Add the folder that holds your projects. Agents leave a checkout behind for every task.</p>
-    {:else if finished > 0}<p>Everything in them is saved to Git. Branches and commits stay.</p>
+    {:else if finished > 0}<p>{onlyHere > 0 ? `${countLabel(onlyHere, 'has files', 'have files')} that Git ignores and that go with the folder.` : 'Everything in them is saved to Git.'} Branches and commits stay.</p>
     {:else}<p>One is finished when its work is on a branch, nothing uses it, and nobody has touched it for {idleDays} days.</p>{/if}
-  {/snippet}
-  {#snippet actions()}
-    {#if !store.inventory && !busy && !projectCleanupStore.hasSavedFolders}
-      <ProjectFolderOffer onChoose={() => onNavigateTab?.('developer-artifacts')} />
-    {/if}
   {/snippet}
   {#snippet tools()}
     <Button variant="ghost" size="sm" motion="paint" onclick={() => void store.scan()} disabled={busy}>
@@ -99,6 +96,9 @@
 </CrewHead>
 
 <div class="space-y-6">
+  {#if !store.inventory && !busy && !projectCleanupStore.hasSavedFolders}
+    <ProjectFolderOffer onChoose={() => onNavigateTab?.('developer-artifacts')} />
+  {/if}
   {#if store.error}
     <InlineNotice variant="destructive" message={store.error} />
   {/if}
@@ -106,7 +106,7 @@
   {#if store.result && (store.result.removed.length > 0 || store.result.failed.length > 0)}
     <InlineNotice
       variant={store.result.failed.length > 0 ? 'warning' : 'success'}
-      title={`Removed ${store.result.removed.length} ${store.result.removed.length === 1 ? 'worktree' : 'worktrees'} · ${formatBytes(store.result.reclaimed_bytes)}`}
+      title={`Removed ${countLabel(store.result.removed.length, 'worktree')} · ${formatBytes(store.result.reclaimed_bytes)}`}
       message={store.result.failed.length > 0
         ? store.result.failed.map((failure) => `${failure.name}: ${failure.message}`).join(' ')
         : 'Their branches and commits are still in the repository.'}
@@ -136,7 +136,7 @@
       <p class="text-body text-muted-foreground">No repository found in your project folders. Add the folder that holds your code in Projects.</p>
     {:else if store.items.length === 0}
       <p class="text-body text-muted-foreground">
-        No extra worktrees in {store.inventory.repositories} {store.inventory.repositories === 1 ? 'repository' : 'repositories'}.
+        No extra worktrees in {countLabel(store.inventory.repositories, 'repository', 'repositories')}.
       </p>
     {/if}
 
@@ -180,7 +180,7 @@
     {#if store.missing.length > 0}
       <div class="row border-t border-border">
         <p class="min-w-0 flex-1 text-body">
-          {store.missing.length} {store.missing.length === 1 ? 'record points' : 'records point'} to a folder that is gone
+          {countLabel(store.missing.length, 'record points', 'records point')} to a folder that is gone
           <span class="block text-caption text-muted-foreground">Git can forget them. Nothing on disk changes and branches stay.</span>
         </p>
         <Button variant="outline" size="sm" disabled={busy} onclick={() => void store.forgetMissing()}>Forget {store.missing.length} gone</Button>
@@ -215,8 +215,8 @@
   {@const asked = store.preview?.items ?? store.selectedItems}
   <ConfirmDialog
     title={asked.length === 1 ? `Remove ${asked[0].name}?` : `Remove ${asked.length} worktrees?`}
-    detail={`This frees ${formatBytes(store.preview?.total_bytes ?? 0)}. The folders are deleted permanently. Their branches and commits stay, so you can check them out again.`}
-    items={asked.map((item) => ({ id: item.id, name: item.name, detail: item.branch ?? `Detached at ${item.head}`, size: formatBytes(item.allocated_bytes) }))}
+    detail={`This frees ${formatBytes(store.preview?.total_bytes ?? 0)}. The folders are deleted permanently. Their branches and commits stay, so you can check them out again.${asked.some((item) => item.ignored_files.length > 0) ? ' Files that Git ignores are not saved anywhere else.' : ''}`}
+    items={asked.map((item) => ({ id: item.id, name: item.name, detail: ignoredFilesNote(item) || (item.branch ?? `Detached at ${item.head}`), size: formatBytes(item.allocated_bytes) }))}
     itemsLabel="Worktrees this removes"
     tone="destructive" confirmLabel="Remove"
     onCancel={() => store.cancelReview()} onConfirm={() => void store.remove()}

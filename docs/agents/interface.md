@@ -25,6 +25,14 @@ Part of the [engineering guide](../../AGENTS.md). Read before changing anything 
   keep copy in a presentation helper where several views share it. Extract a
   shared helper only after confirming the callers have the same semantics, and
   keep deliberately different limits or platform contracts separate.
+- Showing something in the file manager is `RevealButton`, reading a page
+  again is `RefreshButton`, a tick is `Checkbox`, and a count with its noun is
+  `countLabel` (`src/lib/utils/format.ts`). A line that needs a look starts
+  with `StatusMark`, and a list that can hold thousands is `VirtualList`.
+  Cleaning caches goes through `CleanFlow` and `CleanFlowDialogs`; a page that
+  shows part of the scan passes its own items, so a selection made elsewhere
+  never joins its run (#620). A store action that a button starts
+  catches its own failure into the page's `error`.
 - Turn a thrown value into text only with `describeError`
   (`src/lib/utils/errors.ts`, #553); it returns the bare message. Every wrapper
   in `src/lib/utils/tauri.ts` and every command needs a caller, or it is
@@ -41,9 +49,11 @@ Part of the [engineering guide](../../AGENTS.md). Read before changing anything 
   first use (#540): list a new view in `src/routes/dashboard/dashboardViews.ts`,
   render it through `LazyView`, and never import it statically. `pnpm build`
   fails when a listed view has no chunk of its own or a chunk passes 500 KiB.
-- Recurring store work must be owned by explicit subscribers. Use reference
-  counting so one consumer cannot stop another, start no timer in constructors,
-  and cover start/stop/idempotency with fake-timer tests.
+- Recurring store work must be owned by explicit subscribers. Hold it through
+  `SharedSubscription` over `observeWhileVisible`, so one consumer cannot stop
+  another and a hidden window reads nothing (#620); a view never listens for
+  visibility itself. Start no timer in constructors, and cover
+  start/stop/idempotency with fake-timer tests.
 - Text that shows for a while uses `TimedValue`, disposed with its component;
   a component does not call `setTimeout` itself (#566).
 
@@ -66,7 +76,8 @@ Part of the [engineering guide](../../AGENTS.md). Read before changing anything 
   of the member whose job it is, never in a More menu or as its own sidebar
   entry. A section has at most three tabs (#606): a new feature is a page
   `under` the tab someone would look in for it, with a `note` for its row, and
-  becomes a tab only by replacing one. A page has no second tab row. Settings is one subject per page from
+  becomes a tab only by replacing one. A route states the capability it `needs`
+  there, and `DashboardNavigation` decides what may open and where Back goes. A page has no second tab row. Settings is one subject per page from
   `stores/settingsPage.svelte.ts`; add a setting to the page it belongs to and
   its search words to that page. Keep route ids stable so tray, Quick Panel and
   deep links keep working, and do not reintroduce sidebar order or visibility

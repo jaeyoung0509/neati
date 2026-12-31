@@ -421,13 +421,17 @@ impl StorageService {
     pub async fn pick_developer_workspace(&self) -> Result<Option<DeveloperWorkspace>, String> {
         let environment = self.environment.clone();
         let worker_state = self.state.clone();
-        crate::blocking::run_blocking(
+        let picked = crate::blocking::run_blocking(
             move || {
                 crate::developer_artifacts::pick_workspace(&environment, &worker_state.workspaces)
             },
             "Developer workspace picker worker panicked",
         )
-        .await
+        .await?;
+        if let Some(workspace) = &picked {
+            self.remember_choice(workspace);
+        }
+        Ok(picked)
     }
 
     /// Registers the saved project folders again, validating each (#486).
@@ -478,7 +482,7 @@ impl StorageService {
         let saved = self.saved_project_folders()?;
         let environment = self.environment.clone();
         let worker_state = self.state.clone();
-        crate::blocking::run_blocking(
+        let workspace = crate::blocking::run_blocking(
             move || {
                 let sessions = crate::agent_sessions::recent_working_directories(&environment);
                 crate::developer_artifacts::register_suggested_workspace(
@@ -491,7 +495,16 @@ impl StorageService {
             },
             "Developer workspace suggestion worker panicked",
         )
-        .await
+        .await?;
+        self.remember_choice(&workspace);
+        Ok(workspace)
+    }
+
+    /// Lets the settings keep a folder the person chose here.
+    fn remember_choice(&self, workspace: &DeveloperWorkspace) {
+        if let Some(settings) = &self.settings {
+            settings.chose_folder(&workspace.path);
+        }
     }
 
     /// Registers the canonical current-user home as a review scope.
@@ -600,19 +613,30 @@ impl StorageService {
         .await
     }
 
-    /// The last developer-artifact inventory while it is still fresh enough
-    /// to plan from, as the result the scan returned.
+    /// The last inventory of exactly the saved project folders, while it is
+    /// still fresh enough to plan from, as the result the scan returned.
+    ///
+    /// The Projects view can also scan a folder, or the whole home folder,
+    /// that is not saved. Clean never acts on what such a scan found.
     pub fn current_developer_artifacts(&self) -> Option<DeveloperArtifactScanResult> {
         // Inclusion was decided with the rules in force at scan time. After
         // the person changes a rule, Clean must scan again rather than act on
         // the old decision (#504).
         let rules = self.cleanup_rules().ok()?;
+        let saved = self.saved_project_folders().ok()?;
         self.state
             .developer_artifact_inventory
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .as_ref()
             .filter(|inventory| inventory.is_current_for(&rules))
+            .filter(|inventory| {
+                crate::developer_artifacts::covers_exactly(
+                    &inventory.workspace_ids,
+                    &saved,
+                    &self.state.workspaces,
+                )
+            })
             .map(crate::developer_artifacts::result_from_inventory)
     }
 

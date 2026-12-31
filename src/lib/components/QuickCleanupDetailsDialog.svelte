@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { countLabel } from '../utils/format';
   import type { ScanResult } from '../models/types';
   import { quickCleanupDetails } from '../utils/quickCleanupDetails';
   import Button from './Button.svelte';
@@ -34,7 +35,7 @@
   </p>
   {#if details.reviewCount > 0}
     <p class="mt-3 text-meta">
-      {details.reviewCount} {details.reviewCount === 1 ? 'item needs' : 'items need'} review in Clean before cleanup.
+      {countLabel(details.reviewCount, 'item needs', 'items need')} review in Clean before cleanup.
     </p>
   {/if}
   {#if details.excludedAutomaticCount > 0}

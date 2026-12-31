@@ -52,6 +52,8 @@ pub enum ToolchainUse {
     Project { name: String },
     /// Another program's Rust, linked here. rustup does not own it.
     Linked,
+    /// Not every saved project could be looked at, so one may ask for it.
+    Unknown,
     /// Nothing neati could see asks for it.
     Free,
 }

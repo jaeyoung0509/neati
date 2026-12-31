@@ -1,3 +1,4 @@
+import { countLabel } from './format';
 import type { ScanResult } from '../models/types';
 import { isActionable, isAutoCleanable } from './cleanup';
 
@@ -23,7 +24,7 @@ export function quickCleanupDetails(scan: ScanResult, quickEligibleCount: number
 /** The primary reason a current inventory cannot offer direct cleanup. */
 export function quickCleanupUnavailableReason(scan: ScanResult): string {
   const details = quickCleanupDetails(scan, 0);
-  if (details.reviewCount > 0) return `${details.reviewCount} ${details.reviewCount === 1 ? 'item needs' : 'items need'} review in Clean`;
+  if (details.reviewCount > 0) return `${countLabel(details.reviewCount, 'item needs', 'items need')} review in Clean`;
   if (details.excludedAutomaticCount > 0) return 'Caches are off in Settings';
   if (details.recentCount > 0) return 'Remaining caches are too recent';
   if (details.blockedCount > 0) return 'Remaining items are protected or inaccessible';

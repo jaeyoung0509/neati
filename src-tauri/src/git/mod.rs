@@ -9,7 +9,8 @@
 //!   decide whether `git` may run in a root, and build every command that does;
 //! - [`git_directory`] decides which git directory describes a root, and
 //!   refuses a `.git` pointer that is not tied to this checkout;
-//! - `read_capped` bounds every metadata file a pointer makes neati read.
+//! - `read_capped` bounds every metadata file a pointer makes neati read;
+//! - [`index_flags`] finds the files Git was told not to compare.
 //!
 //! The boundary distinguishes two kinds of program-naming configuration. The
 //! fixed keys Git reads for every operation (`core.fsmonitor`, `core.hooksPath`,
@@ -25,9 +26,10 @@
 //! neati's answer differ from the user's own `git status`.
 
 mod command;
+pub(crate) mod index_flags;
 pub(crate) mod metadata;
 mod repository;
 
-pub use command::{git_command, GitInspection, GitRefusal};
+pub use command::{git_command, GitInspection, GitRefusal, NESTED_REPOSITORIES_UNREAD};
 pub(crate) use metadata::{read_capped, CappedRead};
 pub use repository::{git_directory, GitDirectory};

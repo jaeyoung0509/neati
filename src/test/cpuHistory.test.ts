@@ -4,8 +4,9 @@ import MetricSparkline from '../lib/components/metrics/MetricSparkline.svelte';
 import { SystemMetricsStore } from '../lib/stores/systemMetrics.svelte';
 import { CPU_HISTORY_WINDOW_MS, recentCpuSamples } from '../lib/utils/cpuHistory';
 import type { CpuMetrics } from '../lib/models/types';
+import { visiblePage } from './visiblePage';
 
-afterEach(() => vi.useRealTimers());
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 function reading(at: number, percent = 25): CpuMetrics {
   return { state: 'fresh', usage_percent: percent, sample_interval_ms: 2500,
@@ -68,6 +69,7 @@ describe('CPU history time window and geometry', () => {
 describe('CPU sampling around a foreground pause', () => {
   it('expires old clusters on reopening and keeps one subscriber-owned collector', async () => {
     vi.useFakeTimers();
+    visiblePage();
     vi.setSystemTime(300_000);
     const probe = vi.fn(async () => reading(Date.now()));
     const store = new SystemMetricsStore(probe, vi.fn(async () => { throw new Error('No battery'); }));

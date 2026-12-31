@@ -56,7 +56,7 @@ const QUICK_WINDOW_PERMISSIONS: [&str; 18] = [
 /// surface. Together with [`MUTATING_PERMISSIONS`] this is an exhaustive
 /// partition of the generated command surface, so a new command cannot enter a
 /// capability file before its authority is classified here.
-const READ_ONLY_PERMISSIONS: [&str; 83] = [
+const READ_ONLY_PERMISSIONS: [&str; 84] = [
     // Other apps on this Mac (#610, #611): lists, and opening what the backend
     // already holds. No path or address crosses.
     // Sizes only, on request; ids of the map, never a path (#615).
@@ -136,6 +136,7 @@ const READ_ONLY_PERMISSIONS: [&str; 83] = [
     "allow-get-launch-at-login",
     // Lists lookalike folder names in the home directory; reads nothing inside (#451).
     "allow-suggest-ai-tool-profiles",
+    "allow-pick-ai-tool-profile",
     "allow-get-cleanup-history",
     // Scans and holds a preview; removes nothing (#500).
     "allow-preview-one-button-clean",

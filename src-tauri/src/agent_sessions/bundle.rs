@@ -31,6 +31,10 @@ pub const SCHEMA: &str = "neati.sessions/1";
 pub const EXTENSION: &str = "neati-sessions";
 const MANIFEST: &str = "manifest.json";
 const MAX_MANIFEST_BYTES: u64 = 8 * 1024 * 1024;
+/// Everything one import may write, and one line it may hold in memory. Both
+/// are far above any real history; a small bundle can state any size.
+const MAX_TOTAL_BYTES: u64 = 32 * 1024 * 1024 * 1024;
+const MAX_LINE_BYTES: u64 = 256 * 1024 * 1024;
 const MAX_ENTRIES: usize = 100_000;
 const MAX_PATH_BYTES: usize = 1024;
 const CHUNK: usize = 1024 * 1024;
@@ -111,22 +115,47 @@ pub fn validate_relative_path(
     }
 }
 
+/// Whether a bundle may bring a session with this id.
+///
+/// Claude Code names every session by a UUID and keeps other things beside
+/// them, such as a project's `memory` folder. Any other name could put files
+/// there that later sessions read as the person's own instructions.
+fn importable_id(tool: AgentSessionTool, id: &str) -> bool {
+    match tool {
+        AgentSessionTool::Claude => {
+            let groups: Vec<&str> = id.split('-').collect();
+            groups.iter().map(|group| group.len()).eq([8, 4, 4, 4, 12])
+                && groups
+                    .iter()
+                    .all(|group| group.bytes().all(|byte| byte.is_ascii_hexdigit()))
+        }
+        AgentSessionTool::Codex => valid_session_id(id),
+    }
+}
+
 /// Checks a manifest's shape: schema, ids, paths, one main file per session,
 /// and no path listed twice.
 pub fn validate_manifest(manifest: &Manifest) -> Result<(), String> {
     if manifest.schema != SCHEMA {
-        return Err(format!(
-            "This is not a {SCHEMA} bundle (schema {}).",
-            manifest.schema
-        ));
+        return Err(format!("This is not a {SCHEMA} bundle."));
+    }
+    let version = &manifest.neati_version;
+    if version.is_empty()
+        || version.len() > 32
+        || !version
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b".+-".contains(&byte))
+    {
+        return Err("The bundle names a neati version that is not one.".to_string());
     }
     if manifest.sessions.is_empty() {
         return Err("The bundle holds no sessions.".to_string());
     }
     let mut seen = BTreeSet::new();
     let mut entries = 0usize;
+    let mut bytes = 0u64;
     for session in &manifest.sessions {
-        if !valid_session_id(&session.session_id) {
+        if !importable_id(session.tool, &session.session_id) {
             return Err("The bundle names a session id neati does not accept.".to_string());
         }
         if session.files.is_empty() {
@@ -147,6 +176,7 @@ pub fn validate_manifest(manifest: &Manifest) -> Result<(), String> {
             if !seen.insert(entry_name(session.tool, &file.path)) {
                 return Err("The bundle lists a file twice.".to_string());
             }
+            bytes = bytes.saturating_add(file.size);
             let is_main = match session.tool {
                 AgentSessionTool::Claude => {
                     file.path.split('/').nth(1) == Some(&format!("{}.jsonl", session.session_id))
@@ -169,6 +199,9 @@ pub fn validate_manifest(manifest: &Manifest) -> Result<(), String> {
     }
     if entries > MAX_ENTRIES {
         return Err("The bundle lists too many files.".to_string());
+    }
+    if bytes > MAX_TOTAL_BYTES {
+        return Err("The bundle unpacks to more than neati imports at once.".to_string());
     }
     Ok(())
 }
@@ -592,6 +625,9 @@ pub struct PlannedSession {
     pub tool: AgentSessionTool,
     pub session_id: String,
     pub original_cwd: Option<String>,
+    /// Claude Code's folder the files go into, when it is not the one of the
+    /// recorded project: sessions there belong to some other project.
+    pub other_folder: Option<String>,
     pub files: Vec<PlannedFile>,
 }
 
@@ -639,6 +675,21 @@ fn check_remaps(
         }
     }
     Ok(())
+}
+
+pub(super) fn other_folder(session: &ManifestSession) -> Option<String> {
+    if session.tool != AgentSessionTool::Claude {
+        return None;
+    }
+    let folder = session.files.first()?.path.split('/').next()?;
+    let recorded = session.original_cwd.as_deref().map(Path::new);
+    // A session can record a folder inside the project it was started in.
+    let expected = recorded.is_some_and(|cwd| {
+        cwd.ancestors()
+            .filter_map(|folder| claude_project_folder(folder.to_str()?))
+            .any(|name| name == folder)
+    });
+    (!expected).then(|| folder.to_string())
 }
 
 /// Decides where every file goes, which ones exist already, and which are
@@ -701,6 +752,10 @@ pub fn plan_import(
             tool: session.tool,
             session_id: session.session_id.clone(),
             original_cwd: session.original_cwd.clone(),
+            other_folder: match &claude_folder {
+                None => other_folder(session),
+                Some(_) => None,
+            },
             files,
         });
     }
@@ -792,10 +847,15 @@ fn copy_entry(
             loop {
                 line.clear();
                 let read = reader
+                    .by_ref()
+                    .take(MAX_LINE_BYTES + 1)
                     .read_until(b'\n', &mut line)
                     .map_err(|_| "A file in the bundle could not be read.".to_string())?;
                 if read == 0 {
                     break;
+                }
+                if line.len() as u64 > MAX_LINE_BYTES {
+                    return Err("A line in the bundle is too long to rewrite.".to_string());
                 }
                 let ending = if line.ends_with(b"\r\n") {
                     2

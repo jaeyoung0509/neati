@@ -15,7 +15,7 @@
 use neati_lib::cleaner::{LifecycleProviderRegistry, OwnerProviderRegistry, SysinfoProcessProbe};
 use neati_lib::models::{CancellationProbe, PlatformKind, Signature};
 use neati_lib::scanner::size::SizeCalculator;
-use neati_lib::scanner::{ScanEngine, SizeCalculatorMeasurement};
+use neati_lib::scanner::{ScanEngine, ScanSources, SizeCalculatorMeasurement};
 use neati_lib::signatures::{SignatureLoader, SignatureRegistry};
 use neati_platform::selector::PathSelector;
 use neati_platform::PlatformEnvironment;
@@ -87,16 +87,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .collect();
 
     let result = ScanEngine::scan(
-        &registry,
-        &LifecycleProviderRegistry::new(Vec::new()),
-        &OwnerProviderRegistry::native(
-            Arc::new(SysinfoProcessProbe),
-            Arc::new(SizeCalculatorMeasurement),
-        ),
-        None,
-        &[],
-        true,
-        &environment,
+        &ScanSources {
+            registry: &registry,
+            lifecycle_providers: &LifecycleProviderRegistry::new(Vec::new()),
+            owner_providers: &OwnerProviderRegistry::native(
+                Arc::new(SysinfoProcessProbe),
+                Arc::new(SizeCalculatorMeasurement),
+            ),
+            environment: &environment,
+        },
+        &neati_lib::models::ScanRequest {
+            categories: None,
+            excluded_signatures: Vec::new(),
+            intensive_cleanup: true,
+        },
         &Deadline(Instant::now()),
         |_| {},
     );

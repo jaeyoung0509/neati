@@ -23,8 +23,9 @@ impl ProviderAdapter for AntigravityAdapter {
             .to_descriptor()
     }
 
-    fn collect(&self, _ctx: &CollectionContext<'_>) -> Result<AiProviderUsage, ProviderError> {
-        let has_cli = command_exists("agy") || command_exists("antigravity");
+    fn collect(&self, ctx: &CollectionContext<'_>) -> Result<AiProviderUsage, ProviderError> {
+        let has_cli = command_exists("agy", ctx.environment)
+            || command_exists("antigravity", ctx.environment);
         let installed = has_cli || Path::new("/Applications/Antigravity.app").exists();
         let mut provider = base_provider(ProviderId::Antigravity, "Antigravity", "Google OAuth");
         provider.installed = installed;
@@ -42,12 +43,12 @@ impl ProviderAdapter for AntigravityAdapter {
             ));
         }
 
-        let bin = if command_exists("agy") {
+        let bin = if command_exists("agy", ctx.environment) {
             "agy"
         } else {
             "antigravity"
         };
-        let mut cmd = tooling::command(bin);
+        let mut cmd = tooling::command_with(bin, ctx.environment);
         cmd.args(["-p", "/usage", "--output-format", "json"]);
         let output = neati_platform::subprocess::run_with_timeout(cmd, ANTIGRAVITY_USAGE_TIMEOUT)
             .map_err(|err| match err {

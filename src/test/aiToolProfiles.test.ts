@@ -26,7 +26,7 @@ describe('AI tool profiles', () => {
       expect(body).toContain('aria-label="Name of Claude Code account .claude-work"');
       expect(body).toContain('aria-label="Remove Claude Code profile .claude-work"');
       expect(body).toContain('never cleans these folders');
-      expect(body).toContain('Configuration folder (full path)');
+      expect(body).toContain('Choose folder…');
     } finally {
       settingsStore.settings = previous;
     }

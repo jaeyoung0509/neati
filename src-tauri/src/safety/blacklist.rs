@@ -1,6 +1,5 @@
 use crate::models::NeatiError;
 use neati_platform::path_algebra::{self, PathFlavor};
-use neati_platform::PlatformPathsProvider;
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -51,8 +50,7 @@ fn posix_key(value: &str, macos: bool) -> PathBuf {
 ///
 /// Reading `std::env` and the Win32 known-folder API inside the classifier made
 /// Windows decisions unprovable on any other host. The facts are passed in
-/// instead, so [`BlacklistEnvironment::native`] describes the running process
-/// and a test can describe a machine with a non-`C:` system drive, a redirected
+/// instead, so a test can describe a machine with a non-`C:` system drive, a redirected
 /// Documents folder, or a hostile UNC profile.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BlacklistEnvironment {
@@ -95,37 +93,6 @@ impl BlacklistEnvironment {
                 .collect(),
             local_app_data: environment.local_app_data().map(text),
             roaming_app_data: environment.roaming_app_data().map(text),
-        }
-    }
-
-    /// Describes the running process. Only the composition boundary should
-    /// prefer this over a stated environment.
-    pub fn native() -> Self {
-        let paths = neati_platform::NativePlatformPaths::new();
-        Self {
-            home: paths.home().map(|path| path.to_string_lossy().into_owned()),
-            temp_dir: std::env::temp_dir().to_string_lossy().into_owned(),
-            known_content_dirs: ["downloads", "desktop", "documents", "movies"]
-                .into_iter()
-                .filter_map(|token| paths.content_dir(token))
-                .map(|path| path.to_string_lossy().into_owned())
-                .collect(),
-            system_roots: [
-                "SystemRoot",
-                "windir",
-                "ProgramFiles",
-                "ProgramFiles(x86)",
-                "ProgramW6432",
-                "ProgramData",
-            ]
-            .into_iter()
-            .filter_map(std::env::var_os)
-            .map(|value| PathBuf::from(value).to_string_lossy().into_owned())
-            .collect(),
-            local_app_data: std::env::var_os("LOCALAPPDATA")
-                .map(|value| PathBuf::from(value).to_string_lossy().into_owned()),
-            roaming_app_data: std::env::var_os("APPDATA")
-                .map(|value| PathBuf::from(value).to_string_lossy().into_owned()),
         }
     }
 }

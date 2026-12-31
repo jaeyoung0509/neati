@@ -414,3 +414,52 @@ fn forgetting_gone_worktrees_prunes_only_their_records() {
         0
     );
 }
+
+/// Git removes ignored files with a worktree and says nothing about them.
+#[test]
+fn an_ignored_file_that_exists_only_here_is_named_and_never_cleaned_unasked() {
+    let fixture = fixture();
+    fs::write(
+        fixture.repository.join(".gitignore"),
+        "target/\n.env*\nnotes/\n",
+    )
+    .unwrap();
+    git(&fixture.repository, &["commit", "-q", "-am", "ignore more"]);
+    let path = fixture.worktree("app-wt", "feature/x");
+    // A copy of what the main checkout has is no loss; an edited one is.
+    fs::write(fixture.repository.join(".env"), "A=1\n").unwrap();
+    fs::write(path.join(".env"), "A=1\n").unwrap();
+    let scan = || scan_with(&fixture, rules(true), Some(30), OpenFileState::Idle, vec![]);
+    let copied = scan();
+    assert_eq!(only_item(&copied).ignored_files, Vec::<String>::new());
+    assert!(only_item(&copied).selected_by_default);
+
+    fs::write(path.join(".env"), "A=2\n").unwrap();
+    fs::create_dir(path.join("notes")).unwrap();
+    fs::write(path.join("notes/today.md"), "only here").unwrap();
+    let edited = scan();
+    let item = only_item(&edited);
+    assert_eq!(item.state, WorktreeState::Finished);
+    assert_eq!(item.ignored_files, [".env", "notes/"]);
+    assert!(!item.selected_by_default);
+
+    // A removal agreed to before they existed does not take them.
+    let activity = |_: &Path| Some(NOW - 30 * DAY_SECONDS);
+    let use_probe =
+        |paths: &[PathBuf], _: &dyn Fn() -> bool| vec![OpenFileState::Idle; paths.len()];
+    let observation = Observation {
+        now: NOW,
+        rules: rules(true),
+        use_probe: &use_probe,
+        activity: &activity,
+        working_directories: &Vec::new,
+    };
+    let remove = |scan: &WorktreeScan| {
+        let record = scan.records.values().next().unwrap();
+        removal::remove(&fixture.environment, record, &observation)
+    };
+    assert!(remove(&copied).unwrap_err().contains("Git ignores"));
+    assert!(path.join("notes/today.md").is_file());
+    remove(&edited).unwrap();
+    assert!(!path.exists());
+}

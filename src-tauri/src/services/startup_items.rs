@@ -72,7 +72,7 @@ impl StartupItems {
         let items = read
             .records
             .iter()
-            .map(|record| record.item.clone())
+            .map(|record| self.shown_item(record.item.clone()))
             .collect();
         *self.shown() = read.records;
         Ok(StartupInventory {
@@ -108,7 +108,18 @@ impl StartupItems {
         if let Some(shown) = self.shown().iter_mut().find(|shown| shown.item.id == id) {
             shown.item.state = item.state;
         }
-        Ok(item)
+        Ok(self.shown_item(item))
+    }
+
+    /// The item as it leaves for the window: without the person's own name.
+    fn shown_item(&self, mut item: StartupItem) -> StartupItem {
+        let home = self.environment.user_home();
+        if let (Some(path), Some(home)) = (&mut item.program_path, home) {
+            if let Ok(inside) = Path::new(path.as_str()).strip_prefix(home) {
+                *path = format!("~/{}", inside.display());
+            }
+        }
+        item
     }
 
     /// launchd stops and starts things in its own time, so it gets a moment
@@ -303,7 +314,10 @@ mod tests {
     fn turning_off_and_on_deletes_nothing_and_reports_what_macos_says() {
         let removal = Arc::new(MockRemovalBackend::new());
         let fixture = fixture(removal.clone(), FakeLaunchd::default());
-        let here = id(&fixture.items.list().unwrap(), "com.here");
+        let shown = fixture.items.list().unwrap();
+        let here = id(&shown, "com.here");
+        let item = shown.items.iter().find(|item| item.id == here).unwrap();
+        assert_eq!(item.program_path.as_deref(), Some("~/tool"));
 
         let off = fixture.items.set_enabled(&here, false).unwrap();
         assert_eq!(off.state, StartupState::Off);

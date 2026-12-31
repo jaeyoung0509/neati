@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { TemporaryReviewStore } from '../../stores/temporaryReview.svelte';
-  import { formatBytes } from '../../utils/format';
+  import { countLabel, formatBytes } from '../../utils/format';
   import { plannedFolder } from '../../utils/temporaryFolders';
   import { isTauri } from '../../utils/tauri';
   import ConfirmDialog, { type ConfirmConsent } from '../ConfirmDialog.svelte';
@@ -18,7 +18,7 @@
   let deleting = $derived(review.busy === 'execute');
   let kept = $derived(result?.items.filter((item) => !item.success) ?? []);
   const name = (id: string) => plannedFolder(review.inventory?.items ?? [], preview.selected, id);
-  const folders = (count: number) => `${count} ${count === 1 ? 'folder' : 'folders'}`;
+  const folders = (count: number) => `${countLabel(count, 'folder')}`;
 
   let title = $derived.by(() => {
     if (!result) return preview.selected.length === 1 ? `Delete ${name(preview.selected[0].id).name}?` : `Delete ${folders(preview.selected.length)}?`;

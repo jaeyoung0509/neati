@@ -1,11 +1,12 @@
 <script lang="ts">
+  import RefreshButton from '../../lib/components/RefreshButton.svelte';
+  import { countLabel } from '../../lib/utils/format';
   import { onMount } from 'svelte';
   import type { StartupItem } from '../../lib/models/types';
   import Button from '../../lib/components/Button.svelte';
   import ConfirmDialog from '../../lib/components/ConfirmDialog.svelte';
   import EmptyState from '../../lib/components/EmptyState.svelte';
   import InlineNotice from '../../lib/components/InlineNotice.svelte';
-  import LoadingActionContent from '../../lib/components/LoadingActionContent.svelte';
   import LoadingState from '../../lib/components/LoadingState.svelte';
   import PageHeader from '../../lib/components/PageHeader.svelte';
   import Switch from '../../lib/components/Switch.svelte';
@@ -16,7 +17,7 @@
   import { awaitingFirstAnswer } from '../../lib/utils/loadPhase';
   import { isOn, startupFacts } from '../../lib/utils/startupItems';
   import { tauriOpenLoginItemsSettings } from '../../lib/utils/tauri';
-  import { FolderOpen, RotateCw } from '@lucide/svelte';
+  import { FolderOpen } from '@lucide/svelte';
 
   /** What starts by itself on this Mac, with a switch where one is possible (#611). */
   let { onNavigateTab }: { onNavigateTab?: (tab: string) => void } = $props();
@@ -30,7 +31,7 @@
     awaitingFirstAnswer(startup.phase) || !startup.inventory ? 'What starts by itself'
       : !startup.inventory.state_known ? `${items.length} things can start by themselves`
       : on === 0 ? 'Nothing starts by itself'
-      : `${on} ${on === 1 ? 'thing starts' : 'things start'} by ${on === 1 ? 'itself' : 'themselves'}`,
+      : `${countLabel(on, 'thing starts', 'things start')} by ${on === 1 ? 'itself' : 'themselves'}`,
   );
 
   onMount(() => { void startup.load(); });
@@ -66,11 +67,7 @@
 <div class="space-y-6">
   <PageHeader {title} subtitle="Turning one off deletes nothing, and you can turn it back on." working={startup.reading || startup.changing !== null}>
     {#snippet actions()}
-      <Button variant="ghost" size="sm" disabled={startup.reading || startup.changing !== null} onclick={() => void startup.load()}>
-        <LoadingActionContent busy={startup.reading} busyLabel="Reading…">
-          <RotateCw size={14} strokeWidth={1.6} aria-hidden="true" /><span>Refresh</span>
-        </LoadingActionContent>
-      </Button>
+      <RefreshButton busy={startup.reading} busyLabel="Reading…" disabled={startup.changing !== null} onclick={() => void startup.load()} />
     {/snippet}
   </PageHeader>
 
@@ -82,7 +79,7 @@
     />
   {/if}
   {#if startup.inventory && startup.inventory.unread > 0}
-    <InlineNotice variant="warning" message={`${startup.inventory.unread} ${startup.inventory.unread === 1 ? 'entry' : 'entries'} could not be read, so there may be more.`} />
+    <InlineNotice variant="warning" message={`${countLabel(startup.inventory.unread, 'entry', 'entries')} could not be read, so there may be more.`} />
   {/if}
 
   {#if awaitingFirstAnswer(startup.phase)}

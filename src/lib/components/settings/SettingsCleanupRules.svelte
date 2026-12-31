@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { countLabel } from '../../utils/format';
   import Select from '../Select.svelte';
   import { settingsStore } from '../../stores/settings.svelte';
   import { projectCleanupStore } from '../../stores/projectCleanup.svelte';
@@ -67,7 +68,7 @@
             <Select
               id="cleanup-stale-unit-days"
               value={rules.stale_build_units.idle_days}
-              options={STALE_UNIT_DAYS.map((days) => ({ value: days, label: `${days} ${days === 1 ? 'day' : 'days'} before the newest build` }))}
+              options={STALE_UNIT_DAYS.map((days) => ({ value: days, label: `${countLabel(days, 'day')} before the newest build` }))}
               onchange={(days) => save({ ...rules, stale_build_units: { ...rules.stale_build_units, idle_days: days } })}
             />
           </div>
@@ -116,7 +117,7 @@
           <Select
               id="cleanup-worktree-days"
               value={rules.worktrees.idle_days}
-              options={WORKTREE_DAYS.map((days) => ({ value: days, label: `${days} ${days === 1 ? 'day' : 'days'} without work` }))}
+              options={WORKTREE_DAYS.map((days) => ({ value: days, label: `${countLabel(days, 'day')} without work` }))}
               onchange={(days) => save({ ...rules, worktrees: { ...rules.worktrees, idle_days: days } })}
             />
         </div>

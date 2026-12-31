@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
+use sysinfo::Pid;
 
 /// A shell in an editor in a helper is a handful of steps; more is a loop.
 const MOST_PARENTS: usize = 24;
@@ -10,12 +10,7 @@ const MOST_PARENTS: usize = 24;
 /// The outermost app among the parents of `pid`, when there is one. A session
 /// inside `tmux` has none: its parents end at the server.
 pub fn of_process(pid: u32) -> Option<PathBuf> {
-    let mut system = System::new();
-    system.refresh_processes_specifics(
-        ProcessesToUpdate::All,
-        true,
-        ProcessRefreshKind::nothing().with_exe(UpdateKind::Always),
-    );
+    let system = crate::process_list::read(crate::process_list::Detail::Program);
     let mut next = Some(Pid::from_u32(pid));
     let mut found = None;
     for _ in 0..MOST_PARENTS {

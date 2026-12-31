@@ -5,7 +5,6 @@ pub mod agent_waits;
 pub mod ai_control_center;
 pub mod ai_providers;
 pub mod ai_snapshots;
-pub mod ai_usage;
 pub mod app_updates;
 pub mod applications;
 pub mod automatic_clean;
@@ -43,8 +42,10 @@ pub mod operation_gate;
 pub mod orbstack;
 pub mod power;
 pub mod privacy;
+pub mod process_list;
 pub mod process_owner;
 pub mod process_protection;
+mod property_list;
 pub mod removal_manager;
 pub mod runtime_health;
 pub mod runtime_metrics;
@@ -53,25 +54,21 @@ pub mod scanner;
 pub mod services;
 pub mod settings_store;
 pub mod signatures;
+mod startup;
 pub mod startup_items;
 pub mod storage_commands;
 pub mod tooling;
+mod tray;
 pub mod usage_alerts;
 #[cfg(target_os = "macos")]
 mod window_material;
 mod window_placement;
 pub mod worktrees;
 
-use commands::DesktopState;
 use std::sync::Arc;
-use tauri::image::Image;
-use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
-use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::Manager;
 pub use window_placement::{ensure_window, show_main_window, show_main_window_or_report};
-use window_placement::{
-    handle_tray_mouse_up, hide_quick_panel, toggle_quick_panel, QuickPanelVisibility,
-};
+use window_placement::{hide_quick_panel, QuickPanelVisibility};
 
 pub fn run() {
     neati_platform::subprocess::set_error_sink(|message| {
@@ -86,8 +83,6 @@ pub fn run() {
     let app_state = composition::desktop_state(environment, container_host);
     // The interface-agnostic use cases, bound once to the same services.
     let application_ports = composition::application_ports(&app_state);
-    let awake_manager = app_state.system.awake_manager();
-    let ai_control_runtime = app_state.ai.runtime();
 
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -122,210 +117,9 @@ pub fn run() {
                 _ => {}
             }
         })
-        .setup(move |app| {
-            let config_dir = match app.path().app_config_dir() {
-                Ok(config_dir) => Some(config_dir),
-                Err(error) => {
-                    // Without the config directory every stored setting falls
-                    // back to its default, so the reason is the only record
-                    // that the user's own preferences were not applied.
-                    crate::diagnostics::log_error(
-                        "startup",
-                        &format!(
-                            "Settings directory is unavailable; stored settings were not loaded: {error}"
-                        ),
-                    );
-                    None
-                }
-            };
-            if let Some(config_dir) = config_dir {
-                let loaded = settings_store::load(&config_dir);
-                let state = app.state::<DesktopState>();
-                if let Err(error) = state.system.apply_startup_policy(&loaded) {
-                    crate::diagnostics::log_error(
-                        "startup",
-                        &format!("Stored Keep Awake rules were not applied: {error}"),
-                    );
-                }
-                // The settings file is authoritative at startup; a snapshot
-                // that cannot be published says so instead of quietly leaving
-                // the user's preferences unapplied.
-                if let Err(error) = state.settings.replace(loaded) {
-                    crate::diagnostics::log_error(
-                        "startup",
-                        &format!("Stored settings were not applied: {error}"),
-                    );
-                }
-                state.ai.restore_audit(&config_dir);
-            }
-            // Automatic Clean (#507): a driving adapter over the same
-            // one-button use case, checked on a timer only by the app.
-            {
-                let ports = app.state::<composition::ApplicationPorts>();
-                let state = app.state::<DesktopState>();
-                let automatic = Arc::new(automatic_clean::AutomaticClean::new(
-                    ports.clean.clone(),
-                    state.settings.clone(),
-                    Arc::new(automatic_clean::NativeConditions::new(Arc::new(
-                        crate::power::SystemBatteryProvider::new(),
-                    ))),
-                    Arc::new(events::notifications::TauriAutomaticCleanNotifier::new(
-                        app.handle().clone(),
-                    )),
-                    app.path()
-                        .app_config_dir()
-                        .ok()
-                        .map(|directory| directory.join(automatic_clean::STATE_FILE_NAME)),
-                ));
-                app.manage(automatic.clone());
-                automatic_clean::spawn(automatic);
-            }
-            // Complete scans leave one line a day about what fills the disk (#589).
-            if let Ok(directory) = app.path().app_config_dir() {
-                app.state::<DesktopState>()
-                    .cleanup
-                    .keep_growth_in(directory.join(disk_growth::RECORD_FILE_NAME));
-            }
-            // Agents that wait (#613): their hooks write to a private socket
-            // that only the app listens to.
-            if let Ok(directory) = app.path().app_config_dir() {
-                app.state::<DesktopState>().agent_waits.listen(
-                    &directory.join(agent_waits::SOCKET_FILE_NAME),
-                    Arc::new(events::agent_waits::TauriWaitAnnouncer::new(
-                        app.handle().clone(),
-                    )),
-                );
-            }
-            // Usage alerts (#536): read the usage neati already collected, on
-            // a timer only the app runs. A check never collects usage itself.
-            {
-                let state = app.state::<DesktopState>();
-                let alerts = Arc::new(usage_alerts::UsageAlerts::new(
-                    state.ai.clone(),
-                    state.settings.clone(),
-                    Arc::new(events::notifications::TauriUsageAlertNotifier::new(
-                        app.handle().clone(),
-                    )),
-                    app.path()
-                        .app_config_dir()
-                        .ok()
-                        .map(|directory| directory.join(usage_alerts::STATE_FILE_NAME)),
-                ));
-                usage_alerts::spawn(alerts);
-            }
-            let open_dashboard =
-                MenuItem::with_id(app, "open_dashboard", "Open neati", true, None::<&str>)?;
-            let toggle_quick = MenuItem::with_id(
-                app,
-                "toggle_quick",
-                "Toggle Quick Panel",
-                true,
-                None::<&str>,
-            )?;
-            // Asking from the menu is a person's own check (#598); the page it
-            // opens starts it and offers the install.
-            #[cfg(target_os = "macos")]
-            let check_updates = MenuItem::with_id(
-                app,
-                "check_updates",
-                "Check for Updates…",
-                true,
-                None::<&str>,
-            )?;
-            let separator = PredefinedMenuItem::separator(app)?;
-            let quit = MenuItem::with_id(app, "quit", "Quit neati", true, None::<&str>)?;
-            let menu = Menu::with_items(
-                app,
-                &[
-                    &open_dashboard,
-                    &toggle_quick,
-                    #[cfg(target_os = "macos")]
-                    &check_updates,
-                    &separator,
-                    &quit,
-                ],
-            )?;
-            // macOS templates use alpha for system appearance; other platforms
-            // need the full-color tile to stay legible on light and dark trays.
-            #[cfg(target_os = "macos")]
-            let tray_icon = Image::from_bytes(include_bytes!("../icons/tray-icon.png"))?;
-            #[cfg(not(target_os = "macos"))]
-            let tray_icon = Image::from_bytes(include_bytes!("../icons/32x32.png"))?;
-
-            TrayIconBuilder::with_id("main-tray")
-                .icon(tray_icon)
-                .icon_as_template(cfg!(target_os = "macos"))
-                .tooltip("neati - AI & Developer System Manager")
-                .menu(&menu)
-                .show_menu_on_left_click(false)
-                .on_menu_event(|app, event| match event.id.as_ref() {
-                    "open_dashboard" => {
-                        show_main_window_or_report(app);
-                    }
-                    "toggle_quick" => {
-                        let tray_rect = app
-                            .tray_by_id("main-tray")
-                            .and_then(|tray| tray.rect().ok().flatten());
-                        toggle_quick_panel(app, tray_rect);
-                    }
-                    "check_updates" => {
-                        app.state::<DesktopState>()
-                            .set_pending_navigation(models::DashboardRoute::Updates);
-                        show_main_window_or_report(app);
-                        events::navigation::notify(app);
-                    }
-                    "quit" => app.exit(0),
-                    _ => {}
-                })
-                .on_tray_icon_event(|tray, event| {
-                    if let TrayIconEvent::Click {
-                        rect,
-                        button: MouseButton::Left,
-                        button_state,
-                        ..
-                    } = event
-                    {
-                        let app = tray.app_handle();
-                        match button_state {
-                            MouseButtonState::Down => {
-                                let is_visible = app
-                                    .get_webview_window("quick")
-                                    .and_then(|w| w.is_visible().ok())
-                                    .unwrap_or(false);
-                                let visibility = app.state::<QuickPanelVisibility>();
-                                visibility.on_tray_mouse_down(is_visible);
-                                if is_visible {
-                                    hide_quick_panel(app);
-                                }
-                            }
-                            MouseButtonState::Up => {
-                                handle_tray_mouse_up(app, Some(rect));
-                            }
-                        }
-                    }
-                })
-                .build(app)?;
-
-            let watcher_ref = awake_manager.clone();
-            std::thread::spawn(move || loop {
-                watcher_ref.run_evaluation_cycle();
-            });
-
-            // The background tick delivers native advisories; the transport
-            // adapter is built here so the runtime never names the plugin.
-            let bg_notifications = crate::events::notifications::TauriNotifications::new(
-                app.handle().clone(),
-            );
-            let bg_runtime = ai_control_runtime.clone();
-            std::thread::spawn(move || loop {
-                if bg_runtime.are_advisories_enabled() {
-                    bg_runtime.run_background_tick(Some(&bg_notifications));
-                    bg_runtime.wait_next_tick(std::time::Duration::from_secs(5));
-                } else {
-                    bg_runtime.wait_next_tick(std::time::Duration::from_secs(60));
-                }
-            });
-
+        .setup(|app| {
+            startup::start(app);
+            tray::build(app)?;
             Ok(())
         })
         .invoke_handler(specta_builder().invoke_handler());
@@ -457,6 +251,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::check_for_update,
             commands::get_launch_at_login,
             commands::suggest_ai_tool_profiles,
+            commands::pick_ai_tool_profile,
             commands::get_cleanup_history,
             commands::set_launch_at_login,
             commands::install_update,

@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { FolderOpen, RotateCw } from '@lucide/svelte';
+  import RefreshButton from '../../lib/components/RefreshButton.svelte';
+  import RevealButton from '../../lib/components/RevealButton.svelte';
   import { onMount, untrack, type Snippet } from 'svelte';
   import type { AppUninstallInspection, InstalledApp, ObservationQuality, RemovalResult } from '../../lib/models/types';
   import AppLeftoverReview from '../../lib/components/AppLeftoverReview.svelte';
@@ -7,7 +8,6 @@
   import ConfirmDialog from '../../lib/components/ConfirmDialog.svelte';
   import EmptyState from '../../lib/components/EmptyState.svelte';
   import InlineNotice from '../../lib/components/InlineNotice.svelte';
-  import LoadingActionContent from '../../lib/components/LoadingActionContent.svelte';
   import LoadingState from '../../lib/components/LoadingState.svelte';
   import PageHeader from '../../lib/components/PageHeader.svelte';
   import RemovalOutcomeCard from '../../lib/components/RemovalOutcomeCard.svelte';
@@ -19,10 +19,9 @@
   import { AppUninstallStore } from '../../lib/stores/appUninstall.svelte';
   import { platformCapabilitiesStore } from '../../lib/stores/platformCapabilities.svelte';
   import { platformContextStore } from '../../lib/stores/platformContext.svelte';
-  import { formatBytes } from '../../lib/utils/format';
+  import { countLabel, formatBytes } from '../../lib/utils/format';
   import { APP_SORTS, appFacts, observedSize, sortApps, type AppSort } from '../../lib/utils/installedApps';
   import { awaitingFirstAnswer } from '../../lib/utils/loadPhase';
-  import { canReveal, revealUnavailableReason, runReveal } from '../../lib/utils/reveal';
   import { tauriShowInFileManager } from '../../lib/utils/tauri';
 
   interface Props {
@@ -96,7 +95,7 @@
   let totalBytes = $derived(review.apps.reduce((sum, app) => sum + app.allocated_size, 0));
   let title = $derived(
     review.apps.length > 0
-      ? `${review.apps.length} ${review.apps.length === 1 ? 'app' : 'apps'}, ${review.inventoryQuality === 'fresh' ? '' : '≥ '}${formatBytes(totalBytes)}`
+      ? `${countLabel(review.apps.length, 'app')}, ${review.inventoryQuality === 'fresh' ? '' : '≥ '}${formatBytes(totalBytes)}`
       : 'Apps',
   );
 
@@ -106,11 +105,6 @@
     asker = button;
     revealError = null;
     void review.ask(app);
-  }
-
-  function reveal(app: InstalledApp) {
-    revealError = null;
-    void runReveal(() => tauriShowInFileManager(app.display_path), (message) => (revealError = message));
   }
 
   onMount(() => {
@@ -128,11 +122,7 @@
     working={review.busy}
   >
     {#snippet actions()}
-      <Button variant="ghost" size="sm" onclick={() => void review.load()} disabled={review.busy || !isInstalledAppsInspectable} aria-label="Refresh applications">
-        <LoadingActionContent busy={review.isLoading} busyLabel="Reading…" word="scanning">
-          <RotateCw size={14} strokeWidth={1.6} aria-hidden="true" /><span>Refresh</span>
-        </LoadingActionContent>
-      </Button>
+      <RefreshButton busy={review.isLoading} busyLabel="Reading…" disabled={review.busy || !isInstalledAppsInspectable} onclick={() => void review.load()} ariaLabel="Refresh applications" />
     {/snippet}
   </PageHeader>
 
@@ -217,12 +207,7 @@
               <p class="truncate text-meta text-muted-foreground">{appFacts(app)}</p>
             </div>
             <span class="shrink-0 text-meta tabular-nums text-muted-foreground">{observedSize(app.allocated_size, app.size_quality)}</span>
-            <Button
-              variant="ghost" size="icon" class="text-muted-foreground" disabled={!canReveal()}
-              aria-label={`${platformContextStore.revealLabel}: ${app.name}`}
-              title={canReveal() ? platformContextStore.revealLabel : revealUnavailableReason()}
-              onclick={() => reveal(app)}
-            ><FolderOpen size={15} strokeWidth={1.6} aria-hidden="true" /></Button>
+            <RevealButton name={app.name} reveal={() => tauriShowInFileManager(app.display_path)} onerror={(message) => (revealError = message)} />
             {#if isUninstallAvailable}
               <span class="w-[92px] shrink-0">
                 {#if !app.is_system_protected}

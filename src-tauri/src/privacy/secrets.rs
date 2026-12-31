@@ -102,7 +102,7 @@ macro_rules! split_pattern {
 
 /// Credential key names that introduce an assigned value, shared by every
 /// assignment shape so detection and redaction cannot drift apart.
-const ASSIGNMENT_KEYS: &str = r#"(?:api[_-]?key|access[_-]?key|secret[_-]?access[_-]?key|client[_-]?secret|private[_-]?key|auth[_-]?token|access[_-]?token|refresh[_-]?token|id[_-]?token|token|secret|password|passwd|pwd)"#;
+const ASSIGNMENT_KEYS: &str = r#"(?:api[_-]?key|access[_-]?key|secret[_-]?access[_-]?key|secret[_-]?key|client[_-]?secret|private[_-]?key|auth[_-]?token|access[_-]?token|refresh[_-]?token|id[_-]?token|token|secret|password|passwd|pwd)"#;
 
 /// Shortest quoted value the scanner reports as an assigned credential.
 const MIN_DETECTED_QUOTED_VALUE: usize = 8;
@@ -332,8 +332,8 @@ static PATTERNS: LazyLock<Vec<SecretPattern>> = LazyLock::new(|| {
         // source is not reported as an exposed header.
         split_pattern!(
             "Authorization header",
-            r#"(?i)(authorization\s*[:=]\s*)([A-Za-z][A-Za-z0-9._-]*\s+)?([^\s,;"']{4,})"#,
-            r#"(?i)(authorization\s*[:=]\s*)((?:basic|bearer|api[_-]?key|apikey|token)\s+)?([A-Za-z0-9_\-\.=+/]{8,})"#,
+            r#"(?i)(authorization(?:\\?["'])?\s*[:=]\s*(?:\\?["'])?)([A-Za-z][A-Za-z0-9._-]*\s+)?([^\s,;"']{4,})"#,
+            r#"(?i)(authorization(?:\\?["'])?\s*[:=]\s*(?:\\?["'])?)((?:basic|bearer|api[_-]?key|apikey|token)\s+)?([A-Za-z0-9_\-\.=+/]{8,})"#,
             "${1}${2}[REDACTED]"
         ),
         pattern!(
@@ -348,7 +348,13 @@ static PATTERNS: LazyLock<Vec<SecretPattern>> = LazyLock::new(|| {
         ),
         pattern!(
             "URL userinfo credential",
-            r"(?i)(://[^/\s:@]{1,256}:)[^@/\s]{1,256}@",
+            r"(?i)(://[^/\s:@]{0,256}:)[^/\s]{1,256}@",
+            "${1}[REDACTED]@"
+        ),
+        // A long name with no password is a token: `https://<token>@host`.
+        pattern!(
+            "URL userinfo token",
+            r"(?i)(://)[A-Za-z0-9_\-]{20,256}@",
             "${1}[REDACTED]@"
         ),
     ];
@@ -526,6 +532,29 @@ mod tests {
 
     fn sanitized(value: &str) -> String {
         redact(value)
+    }
+
+    #[test]
+    fn redacts_quoted_headers_secret_keys_and_every_form_of_url_credential() {
+        let value = joined(&["Zx9", "Qw8", "Er7", "Ty6", "Ui5", "Op4", "As3"]);
+        for text in [
+            format!(r#"{{"Authorization": "Bearer {value}"}}"#),
+            format!(r#"{{\"authorization\":\"Basic {value}\"}}"#),
+            assignment("DJANGO_SECRET_KEY", &format!("'{value}'")),
+            joined(&["redis://", ":", &value, "@cache.internal:6379"]),
+            joined(&["https://", &value, "@git.example.com/team/repo"]),
+            joined(&["postgres://", "app:ab@", &value, "@db.internal/main"]),
+        ] {
+            assert!(contains_secret(&text), "{text}");
+            assert!(!redact(&text).contains(&value), "{}", redact(&text));
+        }
+        // A login name is not a credential.
+        for text in [
+            "ssh://git@github.com/team/repo",
+            "https://example.com/@name",
+        ] {
+            assert_eq!(redact(text), text);
+        }
     }
 
     #[test]

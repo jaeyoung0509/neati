@@ -21,7 +21,7 @@ use neati_lib::models::{
     OWNER_GUARDED_BUILD_OUTPUT, RETAIN_NEWEST_VERSION,
 };
 use neati_lib::safety::SafetyPlanner;
-use neati_lib::scanner::ScanEngine;
+use neati_lib::scanner::{ScanEngine, ScanSources};
 use neati_lib::signatures::SignatureRegistry;
 use neati_platform::{PathFlavor, PlatformEnvironment};
 
@@ -83,13 +83,17 @@ fn symbol_set(home: &Path, folder: &str, version: &str) {
 
 fn device_support_items(home: &Path, registry: &SignatureRegistry) -> Vec<ScanItem> {
     ScanEngine::scan_observing(
-        registry,
-        &LifecycleProviderRegistry::new(Vec::new()),
-        &OwnerProviderRegistry::new(Vec::new()),
-        None,
-        &[],
-        true,
-        &environment(home),
+        &ScanSources {
+            registry,
+            lifecycle_providers: &LifecycleProviderRegistry::new(Vec::new()),
+            owner_providers: &OwnerProviderRegistry::new(Vec::new()),
+            environment: &environment(home),
+        },
+        &neati_lib::models::ScanRequest {
+            categories: None,
+            excluded_signatures: Vec::new(),
+            intensive_cleanup: true,
+        },
         &NeverCancelled,
         &machine::idle,
         |_| {},
@@ -301,7 +305,6 @@ fn execution_re_derives_which_set_is_newest() {
         &env,
         &LifecycleProviderRegistry::new(Vec::new()),
         &owner_providers,
-        &neati_platform::MockTrashBackend::new(),
         &machine::idle(),
         |_| {},
     );

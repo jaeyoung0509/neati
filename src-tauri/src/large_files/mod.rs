@@ -10,7 +10,6 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::time::UNIX_EPOCH;
 use uuid::Uuid;
 
 #[cfg(unix)]
@@ -64,7 +63,7 @@ pub fn identity_from_path(path: &Path) -> Option<ReviewedFileIdentity> {
     Some(ReviewedFileIdentity::new(
         entity,
         meta.len(),
-        modified_secs(&meta),
+        neati_platform::modified_seconds(&meta),
     ))
 }
 
@@ -236,13 +235,7 @@ impl LargeFileScanner {
                         continue;
                     }
                     let id = Uuid::new_v4().to_string();
-                    #[cfg(unix)]
-                    let allocated_size = meta.blocks().saturating_mul(512);
-                    #[cfg(windows)]
-                    let allocated_size =
-                        crate::scanner::get_allocated_size(&path).unwrap_or(meta.len());
-                    #[cfg(not(any(unix, windows)))]
-                    let allocated_size = meta.len();
+                    let allocated_size = crate::scanner::allocated_bytes(&path, &meta);
                     let item = LargeFileItem {
                         id: id.clone(),
                         name: path
@@ -254,9 +247,12 @@ impl LargeFileScanner {
                             .parent()
                             .map(|parent| parent.to_string_lossy().to_string())
                             .unwrap_or_default(),
-                        logical_size: meta.len(),
+                        // A sparse file can claim more than a number in the
+                        // interface can hold, and one such file must not cost
+                        // the whole list.
+                        logical_size: meta.len().min(crate::ipc_numeric::MAX_SAFE_INTEGER),
                         allocated_size,
-                        modified_at: modified_secs(&meta),
+                        modified_at: neati_platform::modified_seconds(&meta),
                         kind: classify(extension.as_deref()),
                         extension,
                     };
@@ -431,13 +427,6 @@ fn classify(extension: Option<&str>) -> LargeFileKind {
         "o" | "a" | "wasm" | "jar" => LargeFileKind::DeveloperArtifact,
         _ => LargeFileKind::Other,
     }
-}
-
-fn modified_secs(meta: &fs::Metadata) -> Option<u64> {
-    meta.modified()
-        .ok()
-        .and_then(|value| value.duration_since(UNIX_EPOCH).ok())
-        .map(|value| value.as_secs())
 }
 
 #[cfg(test)]

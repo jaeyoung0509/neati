@@ -345,3 +345,27 @@ async fn debug_output_names_no_token() {
     let share = Fixture::new(&[("a", b"x".to_vec())], 5, HOUR).await;
     assert!(!format!("{:?}", share.listener).contains(share.token.expose()));
 }
+
+/// One device of the network must not keep everyone else out.
+#[test]
+fn one_address_cannot_take_every_place() {
+    let peers = Peers::default();
+    let stranger: IpAddr = "192.168.1.9".parse().unwrap();
+    let mapped: IpAddr = "::ffff:192.168.1.9".parse().unwrap();
+    let mut held: Vec<Peer> = (0..MAX_PER_PEER)
+        .map(|_| peers.admit(stranger).expect("a place"))
+        .collect();
+    assert!(peers.admit(stranger).is_none());
+    assert!(peers.admit(mapped).is_none(), "the same address");
+    assert!(peers.admit("192.168.1.10".parse().unwrap()).is_some());
+    // Everyone who comes through the tunnel arrives from this Mac.
+    let local: Vec<_> = (0..MAX_CONNECTIONS)
+        .map(|_| peers.admit("127.0.0.1".parse().unwrap()))
+        .collect();
+    assert!(local.iter().all(Option::is_some));
+
+    held.pop();
+    assert!(peers.admit(stranger).is_some());
+    held.clear();
+    assert!(peers.held().is_empty());
+}

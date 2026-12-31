@@ -17,6 +17,9 @@ Part of the [engineering guide](../../AGENTS.md). Read before changing `src-taur
 - `main.rs` hands arguments to `cli::run` first. Only a recognised command
   word is the CLI's; any other launch, including none and `--background`,
   starts the app unchanged.
+- Text goes out through `say!` (`cli/text.rs`), which cleans every line, and a
+  name from the disk is `clean`ed on its own first so its line break cannot
+  start a line of neati's. A test refuses `println!` in a command.
 - `CleanUseCase` removes only the one-button set: caches from
   `select_quick_clean_safe_candidates` through `reviewed_quick_clean_safe`,
   and the `developer_artifacts::preselection` set (build output, plus

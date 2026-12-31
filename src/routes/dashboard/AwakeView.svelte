@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { countLabel } from '../../lib/utils/format';
   import { onMount } from 'svelte';
   import { awakeStore } from '../../lib/stores/awake.svelte';
   import { settingsStore } from '../../lib/stores/settings.svelte';
@@ -103,7 +104,7 @@
     }
     const count = awakeState.active_rules_count;
     return count > 0
-      ? `${count} ${count === 1 ? 'rule is' : 'rules are'} watching. Starting it yourself always wins.`
+      ? `${countLabel(count, 'rule is', 'rules are')} watching. Starting it yourself always wins.`
       : 'No rule is on. Start it yourself, or add a rule for an app.';
   });
 

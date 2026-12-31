@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Checkbox from '../Checkbox.svelte';
   import { RotateCw, X } from '@lucide/svelte';
   import type { DeveloperWorkspaceSuggestion } from '../../models/types';
   import type { ArtifactReviewStore } from '../../stores/artifactReview.svelte';
@@ -8,6 +9,7 @@
   import InlineNotice from '../InlineNotice.svelte';
   import LoadingActionContent from '../LoadingActionContent.svelte';
   import LoadingIndicator from '../LoadingIndicator.svelte';
+  import StatusMark from '../StatusMark.svelte';
 
   interface Props {
     folders: ProjectFoldersStore;
@@ -76,14 +78,7 @@
       <ul class="rows border-y border-border">
         {#each folders.workspaces as workspace (workspace.id)}
           <li class="row">
-            <input
-              type="checkbox"
-              checked={folders.selectedIds.includes(workspace.id)}
-              onchange={() => folders.toggle(workspace.id)}
-              disabled={review.busy}
-              aria-label={`Scan ${workspace.name}`}
-              class="accent-control"
-            />
+            <Checkbox checked={folders.selectedIds.includes(workspace.id)} onchange={() => folders.toggle(workspace.id)} disabled={review.busy} ariaLabel={`Scan ${workspace.name}`} />
             <p class="min-w-0 flex-1 truncate" title={workspace.display_path}>{workspace.name} <span class="text-meta text-muted-foreground">{workspace.display_path}</span></p>
             <span class="row-tools">
               <Button variant="ghost" size="icon" onclick={() => folders.remove(workspace.id)} disabled={review.busy} aria-label={`Remove ${workspace.name}`} title="Stop looking here. Nothing is deleted.">
@@ -110,7 +105,7 @@
       <ul class="rows border-y border-border" role="status">
         {#each folders.refusals as refusal (refusal.path)}
           <li class="row">
-            <div class="min-w-0 flex-1"><p class="break-all"><i class="status-mark mr-2 mb-0.5 text-[hsl(var(--warning-fill))]" aria-hidden="true"></i>{refusal.path}</p><p class="text-meta text-muted-foreground">{refusal.reason}</p></div>
+            <div class="min-w-0 flex-1"><p class="break-all"><StatusMark class="mr-2" />{refusal.path}</p><p class="text-meta text-muted-foreground">{refusal.reason}</p></div>
             <Button variant="ghost" size="sm" onclick={() => folders.forgetRefused(refusal.path)}>Forget</Button>
           </li>
         {/each}

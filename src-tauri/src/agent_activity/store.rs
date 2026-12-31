@@ -2,6 +2,7 @@ use super::notifications::NotificationFilter;
 use super::termination::StopLeaseStore;
 use crate::models::{AgentActivitySnapshot, AgentActivityStatus, AgentSession};
 use std::collections::HashMap;
+use std::time::{Duration, Instant};
 
 pub const EXITED_SESSION_RETENTION_SECS: u64 = 60;
 
@@ -10,8 +11,24 @@ pub struct ProcessActivityObservation {
     pub last_observed_activity_at: u64,
 }
 
+/// Less than this is a waiting agent redrawing its prompt.
+const ACTIVE_CPU_PERCENT: f32 = 0.5;
+/// Two readings closer than this say too little about a rate.
+const SHORTEST_CPU_INTERVAL: Duration = Duration::from_millis(500);
+
+/// One process, told apart from a later one with the same number.
+type ProcessKey = (u32, u64);
+
+#[derive(Debug, Clone, Copy)]
+struct CpuReading {
+    total: Duration,
+    at: Instant,
+    percent: f32,
+}
+
 #[derive(Debug, Default)]
 pub struct AgentActivityStore {
+    cpu: HashMap<ProcessKey, CpuReading>,
     pub exited_sessions: HashMap<String, (AgentSession, u64)>, // session_id -> (session, exited_at)
     pub process_activity: HashMap<String, ProcessActivityObservation>,
     pub stop_leases: StopLeaseStore,
@@ -22,6 +39,39 @@ pub struct AgentActivityStore {
 impl AgentActivityStore {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// How busy each process was since it was last read, from the CPU time it
+    /// has used in total. A single process list cannot tell: it has nothing to
+    /// compare with, and reports every process as idle.
+    pub fn cpu_percents(
+        &mut self,
+        readings: impl IntoIterator<Item = (ProcessKey, Duration)>,
+        at: Instant,
+    ) -> HashMap<ProcessKey, f32> {
+        let previous = std::mem::take(&mut self.cpu);
+        for (process, total) in readings {
+            let reading = match previous.get(&process) {
+                Some(last) if at.duration_since(last.at) < SHORTEST_CPU_INTERVAL => *last,
+                Some(last) => CpuReading {
+                    total,
+                    at,
+                    percent: total.saturating_sub(last.total).as_secs_f32()
+                        / at.duration_since(last.at).as_secs_f32()
+                        * 100.0,
+                },
+                None => CpuReading {
+                    total,
+                    at,
+                    percent: 0.0,
+                },
+            };
+            self.cpu.insert(process, reading);
+        }
+        self.cpu
+            .iter()
+            .map(|(process, reading)| (*process, reading.percent))
+            .collect()
     }
 
     pub fn observe_process_activity(
@@ -36,7 +86,7 @@ impl AgentActivityStore {
             .or_insert(ProcessActivityObservation {
                 last_observed_activity_at: now,
             });
-        if cpu_percent >= 0.1 {
+        if cpu_percent >= ACTIVE_CPU_PERCENT {
             observation.last_observed_activity_at = now;
         }
         observation.last_observed_activity_at

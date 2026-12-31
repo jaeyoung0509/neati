@@ -9,7 +9,9 @@ Part of the [engineering guide](../../AGENTS.md). Read with [Cleanup safety](cle
   `build` and project `.gradle`, Maven/sbt/Clojure `target`, CMake build,
   Swift `.build`, Zig cache, Stack/Cabal work, Elixir/Erlang `_build`, .NET
   `obj`. `developer_artifacts::preselection` preselects one only when its
-  measurement is `Complete`, its ownership is `VerifiedGenerated`, and an exact
+  measurement is `Complete`, its ownership is `VerifiedGenerated`, a folder
+  with an everyday name (`target`, `build`, `obj`) holds a trace of its build
+  tool (`holds_build_output`), and an exact
   open-file check proves the folder idle; `RemovalExecutor` repeats that check
   immediately before removal and refuses `InUse` or `Unknown`. Dependency
   stores (`node_modules`, Python environments, `vendor`, bundles, deps) are
@@ -38,8 +40,9 @@ Part of the [engineering guide](../../AGENTS.md). Read with [Cleanup safety](cle
   outside artifact folders, Git's `index`/`HEAD` times and the time written
   in the last `logs/HEAD` entry (never the reflog's mtime, which `git gc`
   rewrites) — plus a
-  running process whose working directory is inside the project. Unknown
-  activity is never inactivity. Every artifact reports a typed
+  running process whose working directory is inside the project. A folder
+  that cannot be read, or more entries than the budget, makes the activity
+  unknown. Unknown activity is never inactivity. Every artifact reports a typed
   `CleanInclusion` reason. A new rule that adds a kind of removal defaults off,
   and changing a default to on is an owner decision.
 
@@ -48,14 +51,19 @@ Part of the [engineering guide](../../AGENTS.md). Read with [Cleanup safety](cle
   checkouts found in saved project folders are reported, never the main
   worktree. A worktree is `Finished` only when it is present, inside the home
   folder, not protected, not locked, has no `.gitmodules`, `git status
-  --porcelain --untracked-files=all` is empty (optional locks off), a detached
+  --porcelain --untracked-files=all` is empty (optional locks off), no file
+  present is one Git was told to skip (`git::index_flags`), a detached
   commit is contained in another ref, no running process works inside it, its
   activity is older than the worktree rule's period, and an exact open-file
   check proves it idle. Every other state is reported and never removable.
   Removal re-derives all of it immediately before running fixed-argument
   `git worktree remove <path>` through the hardened `git_command`; `--force`,
   `rm -rf` and the generic deleter are never used for a checkout, and
-  branches and commits are never touched. The worktree rule defaults **off**;
+  branches and commits are never touched. `git worktree remove` also deletes
+  files Git ignores, so those that exist only in the checkout (not rebuilt by a
+  tool, not identical in the main checkout) are named in the question, keep the
+  worktree out of one-button Clean, and stop a removal agreed to before they
+  existed. The worktree rule defaults **off**;
   with it off, finished worktrees are removed only through the Worktrees view's
   explicit selection and confirmation. Worktrees whose folders are gone are
   `Missing`; only the person's explicit "Forget N gone" action runs

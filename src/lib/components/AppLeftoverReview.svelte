@@ -1,14 +1,13 @@
 <script lang="ts">
+  import RevealButton from './RevealButton.svelte';
   import { describeError } from '../utils/errors';
   import type { AppLeftoverClassification, AppLeftoverInventory } from '../models/types';
   import Button from './Button.svelte';
   import Checkbox from './Checkbox.svelte';
   import InlineNotice from './InlineNotice.svelte';
-  import { FolderOpen, RefreshCw } from '@lucide/svelte';
-  import { formatBytes } from '../utils/format';
+  import { RefreshCw } from '@lucide/svelte';
+  import { countLabel, formatBytes } from '../utils/format';
   import { tauriGetAppLeftovers, tauriShowInFileManager } from '../utils/tauri';
-  import { canReveal, revealUnavailableReason, runReveal } from '../utils/reveal';
-  import { platformContextStore } from '../stores/platformContext.svelte';
 
   interface Props { initialInventory?: AppLeftoverInventory | null; initialOpen?: boolean; }
   let { initialInventory = null, initialOpen = false }: Props = $props();
@@ -66,7 +65,7 @@
         <Checkbox checked={showInstalled} onchange={(checked) => { showInstalled = checked; }}
           ariaLabel="Include files of installed apps" label="Include files of installed apps"
           class="w-fit justify-start gap-2 text-muted-foreground" />
-        <p class="text-caption text-muted-foreground">{visibleItems.length} {visibleItems.length === 1 ? 'item' : 'items'} in {inventory.observed_roots} places</p>
+        <p class="text-caption text-muted-foreground">{countLabel(visibleItems.length, 'item')} in {inventory.observed_roots} places</p>
         {#if visibleItems.length === 0}
           <p class="py-2 text-meta text-muted-foreground">{inventory.quality === 'fresh' ? 'Nothing left behind in the places neati checks.' : 'Nothing found, but some places could not be checked.'}</p>
         {:else}
@@ -89,10 +88,7 @@
                     {#if item.owner_names.length}<p class="text-muted-foreground">Matching apps: {item.owner_names.join(', ')}</p>{/if}
                     {#if item.incomplete_reason}<p class="text-muted-foreground">{item.incomplete_reason}</p>{/if}
                     <p class="break-all text-caption text-muted-foreground">{item.display_path}</p>
-                    <Button variant="ghost" size="sm" disabled={!canReveal()} title={!canReveal() ? revealUnavailableReason() : undefined}
-                      onclick={() => void runReveal(() => tauriShowInFileManager(item.display_path), message => revealError = message)}>
-                      <FolderOpen size={14} aria-hidden="true" />{platformContextStore.revealLabel}
-                    </Button>
+                    <RevealButton reveal={() => tauriShowInFileManager(item.display_path)} onerror={(message) => (revealError = message)} />
                   </div>
                 </details>
               </li>

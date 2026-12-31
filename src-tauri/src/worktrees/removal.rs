@@ -3,8 +3,8 @@
 //! Every fact the scan used is re-derived immediately before removal: the
 //! folder is the same entity, Git still lists it as a linked worktree of the
 //! same repository, it is not locked, `git status` is still empty, its commit
-//! is still reachable, it is still inactive, and an exact open-file check
-//! proves it idle. Only then does Git remove it, with fixed arguments and
+//! is still reachable, it is still inactive, it holds no ignored file the
+//! person was not told about, and an exact open-file check proves it idle. Only then does Git remove it, with fixed arguments and
 //! never `--force`, so Git refuses a checkout that became dirty in between.
 //! The branch and its commits stay in the repository.
 
@@ -62,7 +62,7 @@ pub fn blocked_without_processes(
             ..*observation
         },
         &mut None,
-        &mut None,
+        &mut Observed::default(),
     )
     .err()
     .map(|(state, reason)| refusal(state, reason))
@@ -100,16 +100,25 @@ pub fn remove(
 ) -> Result<u64, String> {
     let entry = listed_entry(environment, record)?;
     let mut working = None;
-    let mut last_activity = None;
+    let mut observed = Observed::default();
     pre_use_verdict(
         environment,
         &record.repository,
         &entry,
         observation,
         &mut working,
-        &mut last_activity,
+        &mut observed,
     )
     .map_err(|(state, reason)| refusal(state, reason))?;
+    if observed
+        .ignored_files
+        .iter()
+        .any(|file| !record.item.ignored_files.contains(file))
+    {
+        return Err(
+            "Skipped because it now has files that Git ignores and that exist only there.".into(),
+        );
+    }
     let use_state = (observation.use_probe)(std::slice::from_ref(&record.path), &|| false);
     match use_state.first() {
         Some(OpenFileState::Idle) => {}

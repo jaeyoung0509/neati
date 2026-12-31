@@ -9,7 +9,6 @@ import {
   tauriGetProjectContext,
   tauriRequestStopAgentSession,
   tauriGetAgentIntegrations,
-  tauriSetupAgentIntegration,
   tauriRemoveAgentIntegration,
   tauriOpenProjectInTerminal,
 } from '../utils/tauri';
@@ -130,13 +129,6 @@ export class AgentActivityStore {
     } finally {
       this.isIntegrationsLoading = false;
     }
-  }
-
-  async installIntegration(toolId: string): Promise<AgentIntegrationResult> {
-    const res = await tauriSetupAgentIntegration(toolId);
-    await this.fetchIntegrations();
-    await this.refresh(true);
-    return res;
   }
 
   async uninstallIntegration(toolId: string): Promise<AgentIntegrationResult> {

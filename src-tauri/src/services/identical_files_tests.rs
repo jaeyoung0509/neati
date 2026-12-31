@@ -38,8 +38,11 @@ fn a_group_shares_one_copy_and_is_not_found_again() {
     for name in ["a/model", "b/model", "c/model"] {
         write(&home.path().join("code").join(name), 1);
     }
+    let real_home = home.path().canonicalize().unwrap();
+    assert!(service(&real_home, OpenFileState::Idle)
+        .roots()
+        .contains(&real_home.join("code")));
     let service = service(home.path(), OpenFileState::Idle);
-    assert!(service.roots().contains(&home.path().join("code")));
 
     let report = look(&service, home.path());
     let group = &report.groups[0];
@@ -109,4 +112,28 @@ fn a_stopped_search_keeps_the_last_list() {
     search.cancelled.store(true, Ordering::Relaxed);
     assert_eq!(service.look(&search, &[]).unwrap_err(), STOPPED);
     assert_eq!(service.share(&report.groups[0].id).unwrap().shared, 1);
+}
+
+#[test]
+fn a_saved_folder_the_app_would_refuse_is_never_read() {
+    let folder = tempfile::tempdir().unwrap();
+    let home = folder.path().canonicalize().unwrap();
+    for folder in ["code", ".ssh", "real"] {
+        std::fs::create_dir(home.join(folder)).unwrap();
+    }
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(home.join("real"), home.join("linked")).unwrap();
+    let mut service = service(&home, OpenFileState::Idle);
+    service.settings = Arc::new(SettingsAuthority::new(NeatiSettings {
+        project_folders: ["~/code", "~/.ssh", "~/linked", "~/gone", "/"]
+            .map(String::from)
+            .to_vec(),
+        ..NeatiSettings::default()
+    }));
+    let roots = service.roots();
+    assert!(roots.contains(&home.join("code")));
+    for refused in [".ssh", "linked", "gone"] {
+        assert!(!roots.contains(&home.join(refused)), "{refused}");
+    }
+    assert!(!roots.contains(&PathBuf::from("/")));
 }

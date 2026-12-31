@@ -4,6 +4,7 @@
   import Button from '../Button.svelte';
   import Badge from '../Badge.svelte';
   import LoadingActionContent from '../LoadingActionContent.svelte';
+  import StatusMark from '../StatusMark.svelte';
 
   interface Props {
     entries: DeveloperArtifactUninspected[];
@@ -18,7 +19,7 @@
 <section class="space-y-2" role="status" data-testid="developer-artifact-uninspected-notice">
   <div class="flex flex-wrap items-center justify-between gap-3">
     <div>
-      <p><i class="status-mark mr-2 mb-0.5 text-[hsl(var(--warning-fill))]" aria-hidden="true"></i>{entries.length} folder{entries.length === 1 ? '' : 's'} could not be checked</p>
+      <p><StatusMark class="mr-2" />{entries.length} folder{entries.length === 1 ? '' : 's'} could not be checked</p>
       <p class="text-meta text-muted-foreground">Projects inside are missing from this list.</p>
     </div>
     <Button variant="secondary" size="sm" onclick={onScan} disabled={!canScan}>

@@ -104,8 +104,13 @@ fn mask_absolute_paths(text: &str, home: Option<&Path>) -> String {
     static ABSOLUTE_PATH: LazyLock<Regex> = LazyLock::new(|| {
         // Covers POSIX (`/x`), Windows drive with either separator (`C:\x`,
         // `C:/x`), UNC (`\\server\share`), and verbatim (`\\?\...`) forms.
-        Regex::new(r#"(^|[\s("'=,\[])((?:[A-Za-z]:[\\/]|\\\\|/)[^\s"'`,;)\]]*[\\/][^\s"'`,;)\]]+)"#)
-            .expect("valid absolute path pattern")
+        // A folder name may hold spaces: a word or two that end in a separator
+        // still belong to the path.
+        Regex::new(concat!(
+            r#"(^|[\s("'=,\[])((?:[A-Za-z]:[\\/]|\\\\|/)[^\s"'`,;)\]]*[\\/][^\s"'`,;)\]]+"#,
+            r#"(?: (?:[^\s"'`,;:)\]\\/]+ ){0,2}[^\s"'`,;:)\]\\/]+[\\/][^\s"'`,;)\]]+)*)"#
+        ))
+        .expect("valid absolute path pattern")
     });
     ABSOLUTE_PATH
         .replace_all(text, |captures: &regex::Captures<'_>| {
@@ -179,6 +184,19 @@ mod tests {
         assert!(masked.contains(".../config.toml"));
         assert!(!masked.contains("/opt/src/private-repo"));
         assert!(masked.contains("https://api.example.com/v1/key"));
+    }
+
+    #[test]
+    fn a_folder_name_with_spaces_does_not_end_the_masking() {
+        let masked = |text: &str| mask_paths_with_home(text, Some(Path::new("/Users/alice")));
+        assert_eq!(
+            masked("could not read /Volumes/Client Work Acme/plans/notes.txt"),
+            "could not read .../notes.txt"
+        );
+        assert_eq!(
+            masked("/opt/tool/bin: failed to open config/file"),
+            ".../bin: failed to open config/file"
+        );
     }
 
     #[test]

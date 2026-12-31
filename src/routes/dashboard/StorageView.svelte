@@ -7,7 +7,7 @@
   import { scanStore } from '../../lib/stores/scan.svelte';
   import { cleanableBytes, cleanupAvailability, isActionable, isBulkSelectable, summarizeCategory } from '../../lib/utils/cleanup';
   import { cleanupView } from '../../lib/utils/cleanupView';
-  import { formatBytes } from '../../lib/utils/format';
+  import { countLabel, formatBytes } from '../../lib/utils/format';
   import AnimatedValue from '../../lib/components/AnimatedValue.svelte';
   import Button from '../../lib/components/Button.svelte';
   import CategoryCard from '../../lib/components/CategoryCard.svelte';
@@ -166,7 +166,7 @@
           {#if availability.review > 0 || summary.unestimated_count > 0}
             <div class="row">
               <p class="min-w-0 flex-1">
-                {#if availability.review > 0}{formatBytes(availability.review)} needs review{/if}{#if availability.review > 0 && summary.unestimated_count > 0}{' · '}{/if}{#if summary.unestimated_count > 0}{summary.unestimated_count} {summary.unestimated_count === 1 ? 'action' : 'actions'} without a size estimate{/if}
+                {#if availability.review > 0}{formatBytes(availability.review)} needs review{/if}{#if availability.review > 0 && summary.unestimated_count > 0}{' · '}{/if}{#if summary.unestimated_count > 0}{countLabel(summary.unestimated_count, 'action')} without a size estimate{/if}
               </p>
               <Button variant="outline" size="sm" onclick={openItemDetails}>Review items</Button>
             </div>
@@ -206,7 +206,7 @@
               {:else if scanStore.reclaimableBytes > 0}<AnimatedValue value={formatBytes(scanStore.reclaimableBytes)} /> selected
               {:else}{scanStore.selectedCount} selected, size not estimated{/if}
             </span>
-            {#if scanStore.manualSelectedCount > 0}<span class="block text-foreground">{scanStore.manualSelectedCount} {scanStore.manualSelectedCount === 1 ? 'item needs' : 'items need'} a separate action. Deselect {scanStore.manualSelectedCount === 1 ? 'it' : 'them'} to clean the rest.</span>{/if}
+            {#if scanStore.manualSelectedCount > 0}<span class="block text-foreground">{countLabel(scanStore.manualSelectedCount, 'item needs', 'items need')} a separate action. Deselect {scanStore.manualSelectedCount === 1 ? 'it' : 'them'} to clean the rest.</span>{/if}
             <span class="block">Deleted permanently{#if scanStore.reclaimableBytes > 0 && summary.selected_unestimated_count > 0} · {summary.selected_unestimated_count} without a size estimate{/if}</span>
           </p>
           <Button

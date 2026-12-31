@@ -9,6 +9,8 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
+use super::text::{clean, report};
+
 /// The JSON contract name every `--json` object carries.
 pub const SCHEMA: &str = "neati.cli/1";
 
@@ -45,7 +47,7 @@ pub fn print_error(command: &str, json: bool, message: &str) {
     if json {
         let _ = print_json(command, ErrorPayload { error: &message });
     } else {
-        eprintln!("neati: {message}");
+        report(&message);
     }
 }
 
@@ -63,16 +65,16 @@ pub fn confirm(question: &str) -> Result<bool, String> {
     Ok(matches!(answer.trim(), "y" | "Y" | "yes" | "Yes" | "YES"))
 }
 
-/// Replaces the home prefix with `~` for display.
+/// Replaces the home prefix with `~` and [`clean`]s the rest, for display.
 pub fn display_path(path: &str, home: Option<&std::path::Path>) -> String {
     if let Some(home) = home.and_then(|home| home.to_str()) {
         if let Some(rest) = path.strip_prefix(home) {
             if rest.is_empty() || rest.starts_with('/') {
-                return format!("~{rest}");
+                return clean(&format!("~{rest}"));
             }
         }
     }
-    path.to_string()
+    clean(path)
 }
 
 /// One status line on stderr, redrawn in place and throttled.
@@ -105,7 +107,7 @@ impl Progress {
             return;
         }
         *last = Some(now);
-        let line: String = message.chars().take(Self::WIDTH).collect();
+        let line: String = clean(message).chars().take(Self::WIDTH).collect();
         let mut stderr = std::io::stderr();
         let _ = write!(stderr, "\r\x1b[2K{line}");
         let _ = stderr.flush();

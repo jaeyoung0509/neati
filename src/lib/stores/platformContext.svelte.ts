@@ -58,11 +58,6 @@ export class PlatformContextStore {
     return this.context?.overlay_title_bar === true;
   }
 
-  /** True only when the backend confirmed the OS-drawn caption bar. */
-  get nativeCaptionBar(): boolean {
-    return this.context?.native_caption_bar === true;
-  }
-
   get logDirectory(): string | null {
     return this.context?.log_directory ?? null;
   }
@@ -75,21 +70,8 @@ export class PlatformContextStore {
     return this.context?.trash_label ?? 'the recoverable-delete location';
   }
 
-  get appDataLabel(): string {
-    return this.context?.app_data_label ?? 'application data';
-  }
-
-  /** Null when unknown: a heading cannot fall back to another platform's noun. */
-  get quickPanelSurfaceLabel(): string | null {
-    return this.context?.quick_panel_surface_label ?? null;
-  }
-
   get containerRuntimeHint(): string | null {
     return this.context?.container_runtime_hint ?? null;
-  }
-
-  get appIdentityLabel(): string {
-    return this.context?.app_identity_label ?? 'application identity';
   }
 
   get primaryAccelerator(): 'meta' | 'ctrl' {

@@ -197,7 +197,6 @@ description = "Pages and images Chrome downloads again. History, passwords and s
 
 [[signatures]]
 id = "system.chrome.code_cache"
-deletion_disposition = "permanent_delete"
 name = "Chrome Code Cache"
 category = "system"
 family = "applications"
@@ -313,7 +312,6 @@ description = "Help pages macOS downloads again."
 
 [[signatures]]
 id = "system.brave.code_cache"
-deletion_disposition = "permanent_delete"
 name = "Brave Code Cache"
 category = "system"
 family = "applications"

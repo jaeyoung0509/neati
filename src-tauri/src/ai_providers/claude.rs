@@ -10,6 +10,7 @@ use super::support::{base_provider, command_exists};
 use super::{CollectionContext, ProviderAdapter, ProviderDescriptor, ProviderError};
 use crate::models::{AiProviderUsage, ProviderId, UsageSupport, UsageWindow};
 use crate::tooling;
+use neati_platform::PlatformEnvironment;
 use serde_json::Value;
 use std::path::Path;
 use std::process::Command;
@@ -38,7 +39,14 @@ pub const CLAUDE_USAGE_ARGS: &[&str] = &[
 const CLAUDE_AUTH_TIMEOUT: Duration = Duration::from_secs(10);
 /// Asks Claude Code whether it is signed in. A signed-out CLI answers `/usage`
 /// successfully with cost lines and no limit, so that answer cannot say it.
-const CLAUDE_AUTH_ARGS: &[&str] = &["auth", "status"];
+const CLAUDE_AUTH_ARGS: &[&str] = &[
+    "--setting-sources",
+    "",
+    "--settings",
+    r#"{"disableAllHooks":true}"#,
+    "auth",
+    "status",
+];
 
 #[derive(Default)]
 pub struct ClaudeAdapter;
@@ -54,16 +62,16 @@ impl ProviderAdapter for ClaudeAdapter {
             .to_descriptor()
     }
 
-    fn collect(&self, _ctx: &CollectionContext<'_>) -> Result<AiProviderUsage, ProviderError> {
-        collect_usage(None)
+    fn collect(&self, ctx: &CollectionContext<'_>) -> Result<AiProviderUsage, ProviderError> {
+        collect_usage(None, ctx.environment)
     }
 
     fn collect_account(
         &self,
-        _ctx: &CollectionContext<'_>,
+        ctx: &CollectionContext<'_>,
         profile: &Path,
     ) -> Result<AiProviderUsage, ProviderError> {
-        collect_usage(Some(profile))
+        collect_usage(Some(profile), ctx.environment)
     }
 }
 
@@ -80,12 +88,15 @@ const CLAUDE_SIGN_IN_OVERRIDES: &[&str] = &[
 
 /// Claude Code with fixed arguments, for the default account or for the
 /// account in `profile`.
-fn claude_command(args: &[&str], profile: Option<&Path>) -> Command {
-    let mut command = tooling::command("claude");
+fn claude_command(
+    args: &[&str],
+    profile: Option<&Path>,
+    environment: &PlatformEnvironment,
+) -> Command {
+    let mut command = tooling::command_with("claude", environment);
     command.args(args);
-    // A fixed folder, so the probe never runs inside whatever folder neati
-    // happened to start in and never reads a project's configuration.
-    command.current_dir("/");
+    // The probe never reads the configuration of the project neati started in.
+    neati_platform::subprocess::leave_working_directory(&mut command);
     if let Some(profile) = profile {
         command.env(CLAUDE_CONFIG_DIR, profile);
         for name in CLAUDE_SIGN_IN_OVERRIDES {
@@ -95,8 +106,11 @@ fn claude_command(args: &[&str], profile: Option<&Path>) -> Command {
     command
 }
 
-fn collect_usage(profile: Option<&Path>) -> Result<AiProviderUsage, ProviderError> {
-    if !command_exists("claude") {
+fn collect_usage(
+    profile: Option<&Path>,
+    environment: &PlatformEnvironment,
+) -> Result<AiProviderUsage, ProviderError> {
+    if !command_exists("claude", environment) {
         return Err(ProviderError::CliNotInstalled(
             "Claude Code was not detected in PATH or known tool locations.".into(),
         ));
@@ -105,7 +119,7 @@ fn collect_usage(profile: Option<&Path>) -> Result<AiProviderUsage, ProviderErro
     provider.installed = true;
     provider.action_url = Some("https://claude.ai/settings/usage".into());
 
-    let command = claude_command(CLAUDE_USAGE_ARGS, profile);
+    let command = claude_command(CLAUDE_USAGE_ARGS, profile, environment);
     let output = neati_platform::subprocess::run_with_timeout(command, CLAUDE_USAGE_TIMEOUT)
         .map_err(|error| match error {
             neati_platform::subprocess::SubprocessError::Timeout(..) => ProviderError::Timeout,
@@ -132,7 +146,7 @@ fn collect_usage(profile: Option<&Path>) -> Result<AiProviderUsage, ProviderErro
 
     let windows = parse_claude_usage(text, jiff::Timestamp::now());
     if windows.is_empty() {
-        return Err(if signed_out(profile) {
+        return Err(if signed_out(profile, environment) {
             sign_in_needed()
         } else {
             classify_failure(text, "", output.status.code())
@@ -153,8 +167,8 @@ fn sign_in_needed() -> ProviderError {
 
 /// Whether Claude Code itself says it is signed out. Every other outcome,
 /// including no answer, leaves the usage failure as it was.
-fn signed_out(profile: Option<&Path>) -> bool {
-    let command = claude_command(CLAUDE_AUTH_ARGS, profile);
+fn signed_out(profile: Option<&Path>, environment: &PlatformEnvironment) -> bool {
+    let command = claude_command(CLAUDE_AUTH_ARGS, profile, environment);
     neati_platform::subprocess::run_with_timeout(command, CLAUDE_AUTH_TIMEOUT)
         .is_ok_and(|output| says_signed_out(&output.stdout))
 }
@@ -491,8 +505,9 @@ Last 24h · 196 requests · 3 sessions\n  48%  Start fresh when you switch tasks
     #[test]
     fn an_extra_account_is_selected_by_its_config_folder() {
         let folder = Path::new("/Users/person/.claude-work");
+        let environment = PlatformEnvironment::simulated(neati_platform::PathFlavor::Posix);
         for args in [CLAUDE_USAGE_ARGS, CLAUDE_AUTH_ARGS] {
-            let command = claude_command(args, Some(folder));
+            let command = claude_command(args, Some(folder), &environment);
             assert_eq!(command.get_args().collect::<Vec<_>>(), args);
             assert_eq!(command.get_current_dir(), Some(Path::new("/")));
             let env: std::collections::HashMap<_, _> = command.get_envs().collect();
@@ -504,7 +519,7 @@ Last 24h · 196 requests · 3 sessions\n  48%  Start fresh when you switch tasks
                 assert_eq!(env.get(OsStr::new(name)), Some(&None), "{name}");
             }
 
-            let default = claude_command(args, None);
+            let default = claude_command(args, None, &environment);
             assert_eq!(default.get_args().collect::<Vec<_>>(), args);
             assert_eq!(default.get_current_dir(), Some(Path::new("/")));
             assert!(default

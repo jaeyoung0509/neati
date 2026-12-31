@@ -10,7 +10,7 @@
   import ToolLogo from '../../lib/components/ToolLogo.svelte';
   import { developerToolsStore as tools, type ToolQuestion } from '../../lib/stores/developerTools.svelte';
   import { toolchainFacts, toolchainName } from '../../lib/utils/developerTools';
-  import { formatBytes, formatTimeAgo } from '../../lib/utils/format';
+  import { countLabel, formatBytes, formatTimeAgo } from '../../lib/utils/format';
   import { RotateCw } from '@lucide/svelte';
 
   /** Command-line tools with a newer version, and the Rust versions here (#614). */
@@ -82,7 +82,7 @@
   {:else if tools.updated > 0 || failed > 0}
     <InlineNotice
       variant={failed > 0 ? 'warning' : 'success'}
-      message={`${tools.updated} ${tools.updated === 1 ? 'tool' : 'tools'} updated${failed > 0 ? `, ${failed} not. The reason is beside each one` : ''}.`}
+      message={`${countLabel(tools.updated, 'tool')} updated${failed > 0 ? `, ${failed} not. The reason is beside each one` : ''}.`}
       onDismiss={() => { tools.updated = 0; tools.failures = {}; }}
     />
   {/if}
@@ -113,7 +113,7 @@
       {#if unneeded}
         <div class="row border-t border-border">
           <p class="min-w-0 flex-1">
-            {unneeded.tools.length} {unneeded.tools.length === 1 ? 'part' : 'parts'} nothing needs any more
+            {countLabel(unneeded.tools.length, 'part')} nothing needs any more
             <span class="block truncate text-meta text-muted-foreground">{unneeded.tools.map((tool) => tool.name).join(', ')}</span>
           </p>
           <span class="shrink-0 tabular-nums"><AnimatedValue value={formatBytes(unneededBytes)} /></span>

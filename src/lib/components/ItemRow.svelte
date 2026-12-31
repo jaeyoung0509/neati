@@ -3,13 +3,11 @@
   import { formatBytes, formatTimeAgo } from '../utils/format';
   import { cleanableBytes, isActionable, isAdvisory } from '../utils/cleanup';
   import { scanStore } from '../stores/scan.svelte';
-  import { platformContextStore } from '../stores/platformContext.svelte';
-  import { canReveal, revealUnavailableReason, runReveal } from '../utils/reveal';
   import { tauriShowInFileManager } from '../utils/tauri';
-  import Button from './Button.svelte';
+  import RevealButton from './RevealButton.svelte';
   import ToolLogo from './ToolLogo.svelte';
   import Checkbox from './Checkbox.svelte';
-  import { FolderOpen } from '@lucide/svelte';
+  import StatusMark from './StatusMark.svelte';
 
   interface Props {
     item: ScanItem;
@@ -55,11 +53,6 @@
     scanStore.toggleItem(item.id);
   }
 
-  function handleReveal(e: MouseEvent) {
-    e.stopPropagation();
-    revealError = null;
-    void runReveal(() => tauriShowInFileManager(item.path), (message) => (revealError = message));
-  }
 </script>
 
 <div class="row">
@@ -81,10 +74,10 @@
     <p class="break-words">{item.name}</p>
     {#if refusalReason ?? item.disposition?.reason ?? item.incomplete_reason}
       {@const reason = refusalReason ?? item.disposition?.reason ?? item.incomplete_reason}
-      <p class="line-clamp-1 text-meta" title={reason}><i class="status-mark mr-1.5 mb-0.5 text-[hsl(var(--warning-fill))]" aria-hidden="true"></i>{reason}</p>
+      <p class="line-clamp-1 text-meta" title={reason}><StatusMark />{reason}</p>
     {/if}
     <p class="truncate text-meta text-muted-foreground" title={item.path}>
-      {#if item.risk === 'rebuild' && cleanable && !refusalReason}May download or build again{' · '}{/if}{item.path}{#if item.file_count > 0}{' · '}{item.file_count.toLocaleString()} files{/if}{#if item.last_modified}{' · '}modified {formatTimeAgo(item.last_modified)}{/if}
+      {#if item.risk === 'rebuild' && cleanable && !refusalReason}May download or build again{' · '}{/if}{item.path}{#if item.file_count > 0}{' · '}{item.file_count.toLocaleString()} {item.file_count === 1 ? 'file' : 'files'}{/if}{#if item.last_modified}{' · '}modified {formatTimeAgo(item.last_modified)}{/if}
     </p>
     {#if unestimated}
       <p class="text-meta text-muted-foreground">{cacheMetadata.provider} decides what is unused. It holds {formatBytes(item.size.allocated ?? item.size.logical)} now; how much goes is known only afterwards.</p>
@@ -94,15 +87,6 @@
 
   <span class="shrink-0 text-right whitespace-nowrap tabular-nums {cleanable ? '' : 'text-muted-foreground'}">{unestimated ? 'Not estimated' : sizeLabel}</span>
   <span class="row-tools">
-    <Button
-      variant="ghost"
-      size="icon"
-      disabled={!canReveal()}
-      onclick={handleReveal}
-      aria-label={`Show ${item.name} in file manager`}
-      title={canReveal() ? platformContextStore.revealLabel : revealUnavailableReason()}
-    >
-      <FolderOpen size={15} strokeWidth={1.6} aria-hidden="true" />
-    </Button>
+    <RevealButton name={item.name} reveal={() => tauriShowInFileManager(item.path)} onerror={(message) => (revealError = message)} />
   </span>
 </div>

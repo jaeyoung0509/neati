@@ -195,7 +195,7 @@ impl BrewCommandRunner for NativeBrewCommandRunner {
         if !output.status.success() {
             return Err(format!(
                 "Homebrew cleanup preview failed: {}",
-                String::from_utf8_lossy(&output.stderr).trim()
+                crate::diagnostics::sanitize_log(String::from_utf8_lossy(&output.stderr).trim())
             ));
         }
         timed_phase(spans, source_id, "preview_parse", || {
@@ -217,7 +217,7 @@ impl BrewCommandRunner for NativeBrewCommandRunner {
         } else {
             Err(format!(
                 "Homebrew cleanup exited unsuccessfully: {}",
-                String::from_utf8_lossy(&output.stderr).trim()
+                crate::diagnostics::sanitize_log(String::from_utf8_lossy(&output.stderr).trim())
             ))
         }
     }

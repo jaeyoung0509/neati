@@ -18,9 +18,9 @@ impl ProviderAdapter for CursorAdapter {
             .to_descriptor()
     }
 
-    fn collect(&self, _ctx: &CollectionContext<'_>) -> Result<AiProviderUsage, ProviderError> {
-        let installed =
-            command_exists("cursor-agent") || Path::new("/Applications/Cursor.app").exists();
+    fn collect(&self, ctx: &CollectionContext<'_>) -> Result<AiProviderUsage, ProviderError> {
+        let installed = command_exists("cursor-agent", ctx.environment)
+            || Path::new("/Applications/Cursor.app").exists();
         let mut provider = base_provider(ProviderId::Cursor, "Cursor", "Cursor account");
         provider.installed = installed;
         provider.connected = false;

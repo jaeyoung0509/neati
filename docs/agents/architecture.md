@@ -7,17 +7,29 @@ Part of the [engineering guide](../../AGENTS.md). Read before adding or moving R
 - neati is a Cargo workspace. `crates/neati-core` owns product semantics,
   `crates/neati-platform` owns the platform layer behind narrow ports
   (environment probing, path resolution, process control, bounded child
-  execution, system actions, atomic file replacement, Trash), and the
+  execution, system actions, atomic file replacement, system dialogs, Trash emptying), and the
   `src-tauri` package (`neati-desktop`, library `neati_lib`, private binary `Neati`)
   owns the Tauri adapter. The version, edition, and MSRV are stated once in the
   root `Cargo.toml` `[workspace.package]` table and all members inherit them;
   `just check-version` and `just bump-patch` maintain that one copy.
+- A service with more than seven dependencies takes one `…Deps` struct, so the
+  composition root names each of them. State that must change together is one
+  type (`ai_snapshots::SharedSnapshot`), not three handles passed side by side.
+- `tests/port_boundary_tests.rs` keeps the Tauri API in `commands`, `events` and
+  the shell files, and `PlatformEnvironment::native()` at the roots. Pass the
+  environment on instead of adding a file to its list.
+- Time and size have one definition each: `neati_platform::clock` for seconds
+  since the epoch, `scanner::allocated_bytes` for what a file occupies. Do not
+  write the arithmetic again.
 - Native code that belongs to another bounded context stays with its owner:
   keychain credentials in `ai_providers::credentials`, handle-level deletion
   safety in `safety`, allocated-size measurement in `scanner::size`, and
   process/machine introspection in `metrics`, `power`, `dev_ports`,
   `process_owner`, and `diagnostics`. Moving one of those into
   `neati-platform` is its own change, not a boundary cleanup.
+- A check that asks which programs run reads `process_list` and states the
+  detail it needs. `sysinfo`'s plain refresh leaves command lines out, and one
+  reading never tells CPU use: a rate needs two (`AgentActivityStore::cpu_percents`).
 - `neati-core` must not depend on `tauri`, `tauri-build`, `tauri-plugin-*`,
   `windows-sys`, `security-framework`, or `rfd`, directly or transitively, and
   `neati-platform` must never reach `tauri`. Neither crate may depend on
@@ -65,8 +77,12 @@ Part of the [engineering guide](../../AGENTS.md). Read before adding or moving R
 - Lifecycle-owned registries such as cancellation handles must have a TTL and
   hard entry cap, recover poisoned locks where their state is disposable, and
   remove entries on success, cancellation, and error paths.
-- Keep all `invoke` calls in `src/lib/utils/tauri.ts`. Dedicated storage-management workflows (Large Files Inspector and App Uninstaller) are the sanctioned exception: their native/browser-preview split lives in `src/lib/api/storage.ts` with selection via the shared `isTauri()` from `src/lib/api/index.ts`. Every other browser-previewed feature must have a deterministic mock guarded by `isTauri()`. See `docs/ARCHITECTURE.md` for the exact extension path.
+- Call a command through the generated `commands` in `src/lib/api/native.ts`, with its wrapper in `src/lib/utils/tauri.ts`; never by its name in a string. Dedicated storage-management workflows (Large Files Inspector and App Uninstaller) are the sanctioned exception: their native/browser-preview split lives in `src/lib/api/storage.ts` with selection via the shared `isTauri()` from `src/lib/api/index.ts`. Every other browser-previewed feature must have a deterministic mock guarded by `isTauri()`. See `docs/ARCHITECTURE.md` for the exact extension path.
 - Register every application command in `src-tauri/build.rs` and grant it only to the windows that need it through `src-tauri/capabilities`. General destructive adapters belong to the main-window capability. The Quick Panel exposes direct cache cleanup through a narrow backend-owned command that derives eligible Safe and Rebuild targets from the current trusted scan. A partial scan may authorize its fully measured items; unknown locations never grant authority.
+- A child process never starts in the folder neati happens to run in: a
+  project there could carry configuration that the tool runs.
+  `neati_platform::subprocess` starts it in a neutral folder unless the caller
+  names one; a child spawned elsewhere calls `leave_working_directory`.
 - The Cargo default feature must include `custom-protocol`; otherwise a binary
   built outside `tauri dev` opens a blank webview because the frontend is not
   embedded.

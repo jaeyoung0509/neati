@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BatteryMetrics, CpuMetrics } from '../lib/models/types';
 import { SystemMetricsStore } from '../lib/stores/systemMetrics.svelte';
+import { visiblePage } from './visiblePage';
 
 function cpuFixture(overrides: Partial<CpuMetrics> = {}): CpuMetrics {
   return {
@@ -29,12 +30,14 @@ function batteryFixture(overrides: Partial<BatteryMetrics> = {}): BatteryMetrics
 }
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 
 describe('SystemMetricsStore polling lifecycle', () => {
   it('keeps another consumer active when a panel release is called again after reopening', async () => {
     vi.useFakeTimers();
+    visiblePage();
     const cpu = vi.fn().mockResolvedValue(cpuFixture());
     const battery = vi.fn().mockResolvedValue(batteryFixture());
     const store = new SystemMetricsStore(cpu, battery);
@@ -63,31 +66,49 @@ describe('SystemMetricsStore polling lifecycle', () => {
 
   it('shares one timer across subscribers and stops when the last one leaves', async () => {
     vi.useFakeTimers();
+    visiblePage();
     const cpu = vi.fn().mockResolvedValue(cpuFixture());
     const battery = vi.fn().mockResolvedValue(batteryFixture());
     const store = new SystemMetricsStore(cpu, battery);
 
-    store.startPolling(1000, 3000);
-    store.startPolling(1000, 3000);
+    const first = store.observePolling(1000, 3000);
+    const second = store.observePolling(1000, 3000);
     expect(cpu).toHaveBeenCalledTimes(1);
 
-    store.stopPolling();
+    first();
     await vi.advanceTimersByTimeAsync(1000);
     expect(cpu).toHaveBeenCalledTimes(2);
 
-    store.stopPolling();
+    second();
     await vi.advanceTimersByTimeAsync(5000);
     expect(cpu).toHaveBeenCalledTimes(2);
     expect(store.isPolling).toBe(false);
   });
 
+  it('reads nothing while the window is hidden, and once at once when it returns', async () => {
+    vi.useFakeTimers();
+    const page = visiblePage('hidden');
+    const cpu = vi.fn().mockResolvedValue(cpuFixture());
+    const store = new SystemMetricsStore(cpu, vi.fn().mockResolvedValue(batteryFixture()));
+    const release = store.observePolling(1000, 3000);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(cpu).not.toHaveBeenCalled();
+    page.show('visible');
+    expect(cpu).toHaveBeenCalledOnce();
+    page.show('hidden');
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(cpu).toHaveBeenCalledOnce();
+    release();
+  });
+
   it('reads the battery far more slowly than the CPU', async () => {
     vi.useFakeTimers();
+    visiblePage();
     const cpu = vi.fn().mockResolvedValue(cpuFixture());
     const battery = vi.fn().mockResolvedValue(batteryFixture());
     const store = new SystemMetricsStore(cpu, battery);
 
-    store.startPolling(1000, 5000);
+    const release = store.observePolling(1000, 5000);
     await vi.advanceTimersByTimeAsync(0);
     expect(battery).toHaveBeenCalledTimes(1);
 
@@ -98,7 +119,7 @@ describe('SystemMetricsStore polling lifecycle', () => {
     await vi.advanceTimersByTimeAsync(2000);
     expect(battery).toHaveBeenCalledTimes(2);
 
-    store.stopPolling();
+    release();
   });
 });
 

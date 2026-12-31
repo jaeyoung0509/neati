@@ -48,14 +48,8 @@ impl AppHost for NativeAppHost {
     }
 
     fn is_running(&self, bundle: &Path) -> bool {
-        use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, RefreshKind, System, UpdateKind};
-        let refresh = ProcessRefreshKind::nothing().with_exe(UpdateKind::Always);
-        let mut system = System::new_with_specifics(RefreshKind::nothing().with_processes(refresh));
-        system.refresh_processes_specifics(ProcessesToUpdate::All, true, refresh);
-        system
-            .processes()
-            .values()
-            .any(|process| process.exe().is_some_and(|exe| exe.starts_with(bundle)))
+        crate::process_list::running_programs()
+            .is_none_or(|programs| crate::process_list::runs_inside(&programs, bundle))
     }
 }
 

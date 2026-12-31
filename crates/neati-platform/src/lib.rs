@@ -39,6 +39,7 @@ pub mod artifact_ownership;
 pub mod capabilities;
 pub mod clock;
 pub mod description;
+pub mod dialogs;
 pub mod environment;
 pub mod file_ops;
 pub mod file_share;
@@ -56,9 +57,8 @@ pub mod shared_blocks;
 pub mod subprocess;
 pub mod system_actions;
 pub mod temporary_storage;
-pub mod trash;
 pub use capabilities::NativePlatformCapabilities;
-pub use clock::{continuous_now, unix_timestamp};
+pub use clock::{continuous_now, modified_seconds, unix_seconds, unix_timestamp};
 pub use description::{
     EnvironmentFixture, EnvironmentShape, KnownFolder, PlatformEnvironment, ProfileShape,
     ToolResolution, VolumeIdentity,
@@ -76,11 +76,9 @@ pub use selector::{
     SelectorComponent, SelectorCursor, SelectorError, SELECTOR_PAGE_LIMIT,
 };
 pub use subprocess::{
-    run_with_timeout, run_with_timeout_async, run_with_timeout_cancellable, set_error_sink,
-    SubprocessError,
+    run_with_timeout, run_with_timeout_cancellable, set_error_sink, SubprocessError,
 };
 pub use system_actions::{NativeSystemActions, SystemActionProvider};
-pub use trash::{MockTrashBackend, NativeTrashBackend, TrashBackend};
 
 use neati_core::domain::platform::PlatformCapabilities;
 

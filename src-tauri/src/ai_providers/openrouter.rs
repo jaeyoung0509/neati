@@ -292,7 +292,8 @@ pub fn connect_openrouter() -> Result<String, String> {
 fn open_browser(url: &str) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
-        crate::tooling::command("open")
+        // An Apple tool: its own path, never one found on a PATH.
+        std::process::Command::new("/usr/bin/open")
             .arg(url)
             .spawn()
             .map(|_| ())
@@ -335,7 +336,7 @@ fn open_browser(url: &str) -> Result<(), String> {
     }
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
-        crate::tooling::command("xdg-open")
+        std::process::Command::new("xdg-open")
             .arg(url)
             .spawn()
             .map(|_| ())

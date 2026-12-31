@@ -1,7 +1,7 @@
 use neati_lib::docker::DockerAdapter;
 use neati_lib::models::{AwakeBehavior, Category, CleanStrategy, DiskMetrics, RiskTier, Signature};
 use neati_lib::power::{KeepAwakeManager, PowerAssertion};
-use neati_lib::scanner::{DirectoryScanner, ScanEngine, SizeCalculator};
+use neati_lib::scanner::{DirectoryScanner, ScanEngine, ScanSources, SizeCalculator};
 use neati_lib::signatures::SignatureRegistry;
 use neati_platform::path_algebra::PathFlavor;
 use neati_platform::PlatformEnvironment;
@@ -77,7 +77,6 @@ fn test_temp_scanner_only_includes_known_direct_children() {
         .unwrap();
 
     let signature = Signature {
-        deletion_disposition: None,
         id: "system.test-temp".into(),
         name: "Developer Temp".into(),
         category: Category::System,
@@ -134,7 +133,6 @@ fn test_scan_hides_empty_paths_and_orders_largest_first() {
         .unwrap();
 
     let signature = |id: &str, path: String| Signature {
-        deletion_disposition: None,
         id: id.into(),
         name: id.into(),
         category: Category::System,
@@ -172,13 +170,17 @@ fn test_scan_hides_empty_paths_and_orders_largest_first() {
     ));
 
     let result = ScanEngine::scan(
-        &registry,
-        &neati_lib::cleaner::LifecycleProviderRegistry::new(Vec::new()),
-        &neati_lib::cleaner::OwnerProviderRegistry::new(Vec::new()),
-        Some(&[Category::System]),
-        &[],
-        false,
-        &PlatformEnvironment::native(),
+        &ScanSources {
+            registry: &registry,
+            lifecycle_providers: &neati_lib::cleaner::LifecycleProviderRegistry::new(Vec::new()),
+            owner_providers: &neati_lib::cleaner::OwnerProviderRegistry::new(Vec::new()),
+            environment: &PlatformEnvironment::native(),
+        },
+        &neati_lib::models::ScanRequest {
+            categories: Some(vec![Category::System]),
+            excluded_signatures: Vec::new(),
+            intensive_cleanup: false,
+        },
         &neati_lib::models::NeverCancelled,
         |_| {},
     );
@@ -189,13 +191,17 @@ fn test_scan_hides_empty_paths_and_orders_largest_first() {
 
     let excluded = vec!["large".to_string()];
     let filtered = ScanEngine::scan(
-        &registry,
-        &neati_lib::cleaner::LifecycleProviderRegistry::new(Vec::new()),
-        &neati_lib::cleaner::OwnerProviderRegistry::new(Vec::new()),
-        Some(&[Category::System]),
-        &excluded,
-        false,
-        &PlatformEnvironment::native(),
+        &ScanSources {
+            registry: &registry,
+            lifecycle_providers: &neati_lib::cleaner::LifecycleProviderRegistry::new(Vec::new()),
+            owner_providers: &neati_lib::cleaner::OwnerProviderRegistry::new(Vec::new()),
+            environment: &PlatformEnvironment::native(),
+        },
+        &neati_lib::models::ScanRequest {
+            categories: Some(vec![Category::System]),
+            excluded_signatures: excluded.clone(),
+            intensive_cleanup: false,
+        },
         &neati_lib::models::NeverCancelled,
         |_| {},
     );

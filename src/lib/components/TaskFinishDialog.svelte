@@ -3,6 +3,7 @@
   import { taskFinishStore as finish } from '../stores/taskFinish.svelte';
   import { leftoverName } from '../utils/agentAftermath';
   import { sessionLabel } from '../utils/agentSessions';
+  import { ignoredFilesNote } from '../utils/worktrees';
   import { formatBytes } from '../utils/format';
   import Checkbox from './Checkbox.svelte';
 
@@ -57,7 +58,7 @@
         preview.folder_stays
           ? preview.folder_stays.replace(/^Skipped because it (now )?/, 'It stays: it ').replace(/^Skipped because /, 'It stays: ')
           : finish.canRemove
-            ? `${worktree.measurement_complete ? '' : 'At least '}${formatBytes(worktree.allocated_bytes)}, with its build output and dependencies`
+            ? `${worktree.measurement_complete ? '' : 'At least '}${formatBytes(worktree.allocated_bytes)}, with its build output and dependencies${worktree.ignored_files.length > 0 ? `. ${ignoredFilesNote(worktree)}` : ''}`
             : 'It stays while a process works in it',
       )}
       </div>

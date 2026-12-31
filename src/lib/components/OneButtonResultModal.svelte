@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { OneButtonOutcome } from '../models/types';
-  import { formatBytes } from '../utils/format';
+  import { countLabel, formatBytes } from '../utils/format';
   import { oneButtonOutcomeState } from '../utils/oneButtonClean';
   import Button from './Button.svelte';
   import Dialog from './Dialog.svelte';
@@ -30,7 +30,7 @@
     {resultState === 'success' ? 'Cleaned up' : resultState === 'partial' ? 'Some items could not be cleaned' : 'Cleanup failed'}
   </h3>
   <p id={id + '-description'} class="text-meta text-muted-foreground">
-    {outcome.removed} {outcome.removed === 1 ? 'item' : 'items'} permanently removed{outcome.skipped > 0 ? ` · ${outcome.skipped} already gone` : ''}
+    {countLabel(outcome.removed, 'item')} permanently removed{outcome.skipped > 0 ? ` · ${outcome.skipped} already gone` : ''}
   </p>
 
   {#if outcome.failed.length > 0}

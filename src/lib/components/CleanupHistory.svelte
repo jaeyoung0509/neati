@@ -5,7 +5,7 @@
   import type { CleanupHistoryEntry } from '../models/types';
   import { tauriGetCleanupHistory } from '../utils/tauri';
   import { cleanupHistoryDate, cleanupHistoryIssues, cleanupHistoryTotals } from '../utils/cleanupHistory';
-  import { formatBytes } from '../utils/format';
+  import { countLabel, formatBytes } from '../utils/format';
   import Button from './Button.svelte';
 
   const VISIBLE = 5;
@@ -38,7 +38,7 @@
   {:else}
     <p class="text-muted-foreground">
       <span class="tabular-nums text-foreground">{formatBytes(totals.removedBytes)}</span>
-      removed across {totals.runs} {totals.runs === 1 ? 'cleanup' : 'cleanups'}. Removed data is not a measured change in free disk space.
+      removed across {countLabel(totals.runs, 'cleanup')}. Removed data is not a measured change in free disk space.
     </p>
     <ul class="divide-y divide-border inset-surface">
       {#each visible as entry (entry.finished_at + ':' + entry.item_count + ':' + entry.removed_bytes)}
@@ -47,7 +47,7 @@
           <div class="min-w-0">
             <div class="text-foreground">{cleanupHistoryDate(entry)}</div>
             <div class="text-muted-foreground">
-              {entry.item_count} {entry.item_count === 1 ? 'item' : 'items'}{#if issues}{' · '}<span class="text-warning">{issues}</span>{/if}
+              {countLabel(entry.item_count, 'item')}{#if issues}{' · '}<span class="text-warning">{issues}</span>{/if}
             </div>
           </div>
           <span class="shrink-0 tabular-nums text-foreground">{formatBytes(entry.removed_bytes)}</span>

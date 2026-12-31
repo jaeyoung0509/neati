@@ -238,10 +238,7 @@ fn match_positive_dev_server_signature(
     }
 
     // 1. Vite & SvelteKit
-    if argv_mentions_tool(argv, "vite")
-        || name_lower == "vite"
-        || cmd_lower == "vite"
-        || exe_name == "vite"
+    if argv_runs(argv, "vite") || name_lower == "vite" || cmd_lower == "vite" || exe_name == "vite"
     {
         if argv_joined.contains("svelte-kit") || argv_joined.contains("@sveltejs/kit") {
             return Some("SvelteKit".to_string());
@@ -260,7 +257,7 @@ fn match_positive_dev_server_signature(
 
     // 3. Astro
     if argv_has_token_pair(argv, "astro", "dev")
-        || argv_mentions_tool(argv, "astro")
+        || argv_runs(argv, "astro")
         || name_lower == "astro"
         || cmd_lower == "astro"
     {
@@ -268,29 +265,28 @@ fn match_positive_dev_server_signature(
     }
 
     // 4. Nuxt
-    if argv_mentions_tool(argv, "nuxi")
+    if argv_runs(argv, "nuxi")
         || argv_has_token_pair(argv, "nuxt", "dev")
-        || argv_mentions_tool(argv, "nuxt")
+        || argv_runs(argv, "nuxt")
         || name_lower == "nuxt"
     {
         return Some("Nuxt".to_string());
     }
 
     // 5. Remix
-    if argv_joined.contains("remix dev") || argv_joined.contains("@remix-run") {
+    if argv_joined.contains("remix dev") || argv_joined.contains("node_modules/@remix-run/") {
         return Some("Remix".to_string());
     }
 
     // 6. Webpack Dev Server
-    if argv_joined.contains("webpack-dev-server")
-        || argv_joined.contains("webpack serve")
-        || (argv_joined.contains("webpack") && argv_joined.contains("serve"))
+    if argv_runs(argv, "webpack-dev-server")
+        || (argv_runs(argv, "webpack") && argv_has_exact_token(argv, "serve"))
     {
         return Some("webpack dev server".to_string());
     }
 
     // 7. Parcel
-    if argv_mentions_tool(argv, "parcel")
+    if argv_runs(argv, "parcel")
         || name_lower == "parcel"
         || cmd_lower == "parcel"
         || exe_name == "parcel"
@@ -299,7 +295,7 @@ fn match_positive_dev_server_signature(
     }
 
     // 8. Turbopack / Turborepo
-    if argv_joined.contains("turbo dev") || argv_joined.contains("turbopack") {
+    if argv_joined.contains("turbo dev") || argv_runs(argv, "turbopack") {
         return Some("Turbopack".to_string());
     }
 
@@ -309,21 +305,21 @@ fn match_positive_dev_server_signature(
     }
 
     // 10. Wrangler (Cloudflare Workers dev)
-    if argv_joined.contains("wrangler") && argv_joined.contains("dev") {
+    if argv_runs(argv, "wrangler") && argv_has_exact_token(argv, "dev") {
         return Some("Wrangler Dev".to_string());
     }
 
     // 11. Live-reload tooling (Nodemon, ts-node-dev, tsx watch, esbuild serve)
-    if argv_joined.contains("ts-node-dev") {
+    if argv_runs(argv, "ts-node-dev") {
         return Some("ts-node-dev".to_string());
     }
-    if argv_joined.contains("nodemon") {
+    if argv_runs(argv, "nodemon") {
         return Some("nodemon".to_string());
     }
     if argv_joined.contains("tsx watch") || argv_joined.contains("tsx dev") {
         return Some("tsx dev".to_string());
     }
-    if argv_joined.contains("esbuild") && argv_joined.contains("--serve") {
+    if argv_runs(argv, "esbuild") && argv_joined.contains(" --serve") {
         return Some("esbuild serve".to_string());
     }
 
@@ -349,29 +345,29 @@ fn match_positive_dev_server_signature(
         || cmd_lower.starts_with("python")
         || exe_name.starts_with("python")
     {
-        if argv_joined.contains("-m http.server") || argv_joined.contains("http.server") {
+        if argv_has_token_pair(argv, "-m", "http.server") {
             return Some("Python http.server".to_string());
         }
-        if argv_joined.contains("uvicorn") {
+        if argv_runs(argv, "uvicorn") {
             return Some("Uvicorn".to_string());
         }
-        if argv_joined.contains("flask")
-            && (argv_joined.contains("run") || argv_joined.contains("dev"))
+        if argv_runs(argv, "flask")
+            && (argv_has_exact_token(argv, "run") || argv_has_exact_token(argv, "dev"))
         {
             return Some("Flask Dev Server".to_string());
         }
-        if argv_joined.contains("manage.py") && argv_joined.contains("runserver") {
+        if argv_runs(argv, "manage.py") && argv_has_exact_token(argv, "runserver") {
             return Some("Django Dev Server".to_string());
         }
-        if argv_joined.contains("fastapi")
-            && (argv_joined.contains("dev") || argv_joined.contains("run"))
+        if argv_runs(argv, "fastapi")
+            && (argv_has_exact_token(argv, "dev") || argv_has_exact_token(argv, "run"))
         {
             return Some("FastAPI Dev Server".to_string());
         }
-        if argv_joined.contains("streamlit") && argv_joined.contains("run") {
+        if argv_runs(argv, "streamlit") && argv_has_exact_token(argv, "run") {
             return Some("Streamlit".to_string());
         }
-        if argv_joined.contains("gradio") {
+        if argv_runs(argv, "gradio") {
             return Some("Gradio".to_string());
         }
     }
@@ -385,14 +381,12 @@ fn match_positive_dev_server_signature(
     if name_lower == "air" || cmd_lower == "air" || exe_name == "air" {
         return Some("Air (Go Dev)".to_string());
     }
-    if argv_joined.contains("cargo-watch")
-        || (argv_joined.contains("cargo") && argv_joined.contains("watch"))
+    if argv_runs(argv, "cargo-watch")
+        || (argv_runs(argv, "cargo") && argv_has_exact_token(argv, "watch"))
     {
         return Some("Cargo Watch".to_string());
     }
-    if argv_joined.contains("trunk serve")
-        || (argv_joined.contains("trunk") && argv_joined.contains("serve"))
-    {
+    if argv_runs(argv, "trunk") && argv_has_exact_token(argv, "serve") {
         return Some("Trunk (Rust WASM)".to_string());
     }
 
@@ -452,6 +446,23 @@ fn argv_has_exact_token(argv: &[String], expected: &str) -> bool {
 fn argv_has_token_pair(argv: &[String], first: &str, second: &str) -> bool {
     argv.windows(2)
         .any(|pair| pair[0].eq_ignore_ascii_case(first) && pair[1].eq_ignore_ascii_case(second))
+}
+
+/// Whether a word of the command is the tool itself: a program or script of
+/// that name, or a file of its installed package. A project folder that is
+/// only called `trunk` or `wrangler` is not one, and a match lets neati end
+/// the process.
+fn argv_runs(argv: &[String], tool: &str) -> bool {
+    argv.iter().any(|argument| {
+        let parts: Vec<&str> = argument.split(['/', '\\']).collect();
+        parts
+            .last()
+            .is_some_and(|name| matches_tool_component(name, tool))
+            || parts.windows(2).any(|pair| {
+                matches!(pair[0], "node_modules" | ".bin" | "site-packages")
+                    && matches_tool_component(pair[1], tool)
+            })
+    })
 }
 
 pub fn argv_mentions_tool(argv: &[String], tool: &str) -> bool {
@@ -1111,6 +1122,49 @@ mod tests {
         assert!(!result.server_name.contains("SECRET_API_KEY"));
         if let Some(wd) = result.working_directory {
             assert!(!wd.to_string_lossy().contains("SUPER_SECRET"));
+        }
+    }
+
+    /// A match lets neati end the process, so a folder's name is not enough.
+    #[test]
+    fn a_folder_named_like_a_tool_is_not_the_tool() {
+        let named = |process: &str, argv: &[&str]| {
+            let argv: Vec<String> = argv.iter().map(|word| word.to_string()).collect();
+            match_positive_dev_server_signature(process, process, None, &argv)
+        };
+        for argv in [
+            &["node", "/Users/me/trunk/server.js", "serve"][..],
+            &["node", "/Users/me/wrangler/index.js", "--env", "dev"],
+            &["node", "/Users/me/cargo/watchdog.js"],
+            &["node", "/Users/me/vite/api.js"],
+            &["node", "/Users/me/nodemon-notes/main.js"],
+        ] {
+            assert_eq!(named("node", argv), None, "{argv:?}");
+        }
+        assert_eq!(
+            named("python3", &["python3", "/Users/me/flask/worker.py", "run"]),
+            None
+        );
+        for (argv, tool) in [
+            (
+                &["node", "/p/node_modules/wrangler/bin/wrangler.js", "dev"][..],
+                "Wrangler Dev",
+            ),
+            (
+                &["node", "/p/node_modules/.bin/webpack", "serve"],
+                "webpack dev server",
+            ),
+            (
+                &["/Users/me/.cargo/bin/trunk", "serve"],
+                "Trunk (Rust WASM)",
+            ),
+            (
+                &["node", "/p/node_modules/nodemon/bin/nodemon.js", "a.js"],
+                "nodemon",
+            ),
+            (&["node", "/p/node_modules/vite/bin/vite.js"], "Vite"),
+        ] {
+            assert_eq!(named("node", argv).as_deref(), Some(tool), "{argv:?}");
         }
     }
 }

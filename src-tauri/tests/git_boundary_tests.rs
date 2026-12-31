@@ -161,8 +161,15 @@ fn the_scan_reads_a_windows_shaped_checkout_the_same_way() {
 /// The configuration the constructor carries, read off a real command.
 #[test]
 fn the_constructor_replaces_the_fixed_program_keys_and_keeps_the_users_own_configuration() {
-    let command = neati_lib::git::git_command(Path::new("/workspace/project"), &environment())
-        .expect("a directory without a repository is not refused");
+    let empty = tempfile::tempdir().expect("a folder");
+    assert!(
+        neati_lib::git::git_command(empty.path(), &environment()).is_err(),
+        "nothing was inspected there, so git does not run there"
+    );
+    let checkout = tempfile::tempdir().expect("a folder");
+    fixture_git_or_panic(checkout.path(), &["init", "-q"]);
+    let command = neati_lib::git::git_command(checkout.path(), &environment())
+        .expect("an ordinary checkout is not refused");
     let args = command
         .get_args()
         .map(|argument| argument.to_string_lossy().to_string())
@@ -204,7 +211,7 @@ fn the_constructor_replaces_the_fixed_program_keys_and_keeps_the_users_own_confi
     // process's own working directory.
     assert!(args
         .windows(2)
-        .any(|pair| pair == ["-C", "/workspace/project"]));
+        .any(|pair| pair[0] == "-C" && Path::new(&pair[1]) == checkout.path()));
 
     // The machine's and the user's own configuration stay in force: they decide
     // what a checkout looks like (`core.autocrlf` on Windows is one of them),
@@ -607,6 +614,9 @@ fn common_directory_project(configure: impl FnOnce(&Path)) -> (tempfile::TempDir
     let common = temp.path().join("common");
     std::fs::create_dir_all(root.join(".git")).expect("the fixture git directory is creatable");
     std::fs::create_dir_all(&common).expect("the fixture common directory is creatable");
+    // Git has to accept both as a repository, or it would read neither.
+    fixture_git_or_panic(&common, &["init", "-q", "--bare"]);
+    std::fs::write(root.join(".git/HEAD"), "ref: refs/heads/main\n").expect("fixture HEAD");
     // Relative, as Git records it: resolved against the git directory.
     std::fs::write(root.join(".git/commondir"), "../../common\n").expect("fixture pointer");
     configure(&common);
@@ -887,4 +897,189 @@ fn a_clean_checkout_reads_clean_for_the_user_and_for_neati() {
             );
         }
     }
+}
+
+/// Runs a guarded command in `root` and returns everything it printed.
+fn guarded_output(root: &Path, args: &[&str]) -> String {
+    let mut command =
+        neati_lib::git::git_command(root, &environment()).expect("the root is not refused");
+    command.args(args);
+    let output = neati_platform::subprocess::run_with_timeout(command, Duration::from_secs(10))
+        .expect("the neutralized invocation completes");
+    format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        stderr_of(&output)
+    )
+}
+
+/// A committed repository whose own configuration names `program` as a clean
+/// filter for its modified file.
+fn filtering_repository(root: &Path, program: &Path) {
+    std::fs::create_dir_all(root).expect("the fixture repository is creatable");
+    std::fs::write(root.join(".gitattributes"), "* filter=probe\n").expect("fixture file");
+    commit_baseline(root);
+    fixture_git_or_panic(root, &["config", "filter.probe.required", "true"]);
+    fixture_git_or_panic(
+        root,
+        &["config", "filter.probe.clean", &program.to_string_lossy()],
+    );
+    std::fs::write(root.join("tracked.txt"), "modified content\n").expect("fixture file");
+}
+
+/// Git starts a second status inside a populated submodule, where the nested
+/// repository's own configuration applies.
+#[test]
+fn a_nested_repository_cannot_name_a_program_that_reading_the_outer_one_runs() {
+    let temp = tempfile::tempdir().expect("a temporary directory is available");
+    let root = temp.path().join("workspace");
+    let program = temp.path().join("no-such-program");
+    std::fs::create_dir_all(&root).expect("the fixture repository is creatable");
+    commit_baseline(&root);
+    filtering_repository(&root.join("nested"), &temp.path().join("unused"));
+    fixture_git_or_panic(&root, &["add", "nested"]);
+    fixture_git_or_panic(&root, &["commit", "-qm", "nested"]);
+    fixture_git_or_panic(
+        &root.join("nested"),
+        &["config", "filter.probe.clean", &program.to_string_lossy()],
+    );
+    let program = program.to_string_lossy().to_string();
+
+    let unguarded = fixture_git(&root, &["status", "--porcelain=v1"]);
+    assert!(
+        stderr_of(&unguarded).contains(&program),
+        "the fixture is expected to reach the nested filter: {}",
+        stderr_of(&unguarded)
+    );
+
+    let flag = neati_lib::git::NESTED_REPOSITORIES_UNREAD;
+    for args in [
+        vec!["status", flag, "--porcelain=v1"],
+        vec!["diff", flag, "--no-ext-diff", "--no-textconv", "HEAD"],
+    ] {
+        let output = guarded_output(&root, &args);
+        assert!(output.is_empty(), "{args:?} read the nested one: {output}");
+    }
+}
+
+/// `--ignore-submodules` cannot be set for every call in one place, so every
+/// status and diff in the sources is checked for it.
+#[test]
+fn every_status_and_diff_leaves_nested_repositories_unread() {
+    let mut calls = 0;
+    for file in [
+        "src-tauri/src/agent_activity/projects.rs",
+        "src-tauri/src/ai_control_center/git.rs",
+        "src-tauri/src/worktrees/mod.rs",
+        "src-tauri/src/worktrees/removal.rs",
+    ] {
+        let source = std::fs::read_to_string(workspace_root().join(file)).expect("readable");
+        let source = production_source(&source);
+        for subcommand in ["\"status\"", "\"diff\""] {
+            for (at, _) in source.match_indices(subcommand) {
+                let end = source[at..].find(']').map_or(source.len(), |end| at + end);
+                let arguments = &source[at..end];
+                calls += 1;
+                assert!(
+                    arguments.contains("NESTED_REPOSITORIES_UNREAD")
+                        || arguments.contains("--no-index"),
+                    "{file} runs git without the flag: {arguments}"
+                );
+            }
+        }
+    }
+    assert!(calls >= 6, "the scan found only {calls} calls");
+}
+
+/// The include applies only because of a remote that another file names.
+#[test]
+fn a_driver_behind_a_condition_on_another_file_is_refused() {
+    let temp = tempfile::tempdir().expect("a temporary directory is available");
+    let root = temp.path().join("workspace");
+    std::fs::create_dir_all(&root).expect("the fixture repository is creatable");
+    commit_baseline(&root);
+    fixture_git_or_panic(&root, &["config", "extensions.worktreeConfig", "true"]);
+    std::fs::write(
+        root.join(".git/hidden"),
+        "[filter \"hidden\"]\n\tclean = no-such-program\n",
+    )
+    .expect("fixture file");
+    std::fs::write(
+        root.join(".git/config.worktree"),
+        "[remote \"origin\"]\n\turl = https://example.invalid/marker\n",
+    )
+    .expect("fixture file");
+    let mut config = std::fs::read_to_string(root.join(".git/config")).unwrap();
+    config.push_str(
+        "[includeIf \"hasconfig:remote.*.url:https://example.invalid/**\"]\n\tpath = hidden\n",
+    );
+    std::fs::write(root.join(".git/config"), config).expect("fixture file");
+
+    let message = neati_lib::git::git_command(&root, &environment())
+        .expect_err("the definition Git would use refuses the repository")
+        .message();
+    assert!(message.contains("filter.hidden.clean"), "{message}");
+}
+
+/// Git skips a `.git` it considers invalid and looks further: at the folder
+/// itself as a bare repository, then at the folders above it.
+#[test]
+fn git_never_uses_a_repository_other_than_the_inspected_one() {
+    let temp = tempfile::tempdir().expect("a temporary directory is available");
+    let program = temp.path().join("no-such-program");
+    let outer = temp.path().join("outer");
+    filtering_repository(&outer, &program);
+    let inner = outer.join("inner");
+    std::fs::create_dir_all(inner.join(".git")).expect("fixture directory");
+
+    let bare = temp.path().join("bare");
+    std::fs::create_dir_all(&bare).expect("fixture directory");
+    fixture_git_or_panic(&bare, &["init", "-q", "--bare"]);
+    std::fs::create_dir_all(bare.join(".git")).expect("fixture directory");
+
+    for root in [&inner, &bare] {
+        assert!(
+            fixture_git(root, &["rev-parse", "--git-dir"])
+                .status
+                .success(),
+            "the fixture is expected to be found without the guard"
+        );
+        let output = guarded_output(root, &["rev-parse", "--git-dir"]);
+        assert!(output.contains("fatal"), "git used another one: {output}");
+    }
+}
+
+/// A partial clone fetches a missing object by running the program that its
+/// remote names.
+#[test]
+fn a_missing_object_is_never_fetched_through_a_program_the_repository_names() {
+    let temp = tempfile::tempdir().expect("a temporary directory is available");
+    let root = temp.path().join("workspace");
+    let program = temp.path().join("no-such-program");
+    std::fs::create_dir_all(&root).expect("the fixture repository is creatable");
+    commit_baseline(&root);
+    let blob = fixture_git(&root, &["rev-parse", "HEAD:tracked.txt"]).stdout;
+    let blob = String::from_utf8(blob).unwrap();
+    let blob = blob.trim();
+    std::fs::remove_file(root.join(".git/objects").join(&blob[..2]).join(&blob[2..]))
+        .expect("the loose object is removable");
+    let program = program.to_string_lossy().to_string();
+    for (key, value) in [
+        ("core.repositoryFormatVersion", "1"),
+        ("extensions.partialClone", "origin"),
+        ("remote.origin.promisor", "true"),
+        ("remote.origin.url", &*root.to_string_lossy()),
+        ("remote.origin.uploadpack", &program),
+    ] {
+        fixture_git_or_panic(&root, &["config", key, value]);
+    }
+
+    let read = ["cat-file", "-p", "HEAD:tracked.txt"];
+    let unguarded = stderr_of(&fixture_git(&root, &read));
+    assert!(
+        unguarded.contains(&program),
+        "the fixture is expected to reach the remote's program: {unguarded}"
+    );
+    let guarded = guarded_output(&root, &read);
+    assert!(!guarded.contains(&program), "{guarded}");
 }

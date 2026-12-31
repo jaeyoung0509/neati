@@ -372,6 +372,28 @@ pub fn restore_workspaces(
     restore
 }
 
+/// Whether `workspace_ids` are the saved folders that exist now, no more and
+/// no fewer.
+pub fn covers_exactly(
+    workspace_ids: &[String],
+    saved: &[String],
+    workspaces_store: &Mutex<HashMap<String, DeveloperWorkspaceRecord>>,
+) -> bool {
+    let wanted: HashSet<PathBuf> = saved
+        .iter()
+        .take(MAX_SAVED_PROJECT_FOLDERS)
+        .filter_map(|folder| fs::canonicalize(folder).ok())
+        .collect();
+    let workspaces = workspaces_store
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    workspace_ids
+        .iter()
+        .map(|id| workspaces.get(id).map(|record| record.path.clone()))
+        .collect::<Option<HashSet<_>>>()
+        .is_some_and(|scanned| scanned == wanted)
+}
+
 /// The saved list must be absolute paths within the bound; each is validated
 /// in full when it is used, because a folder may come and go between saves.
 pub fn validate_saved_project_folders(folders: &[String]) -> Result<(), String> {
@@ -557,28 +579,10 @@ pub(super) fn workspace_root_scope_refusal(
 pub(super) fn native_pick_workspace_path() -> Result<Option<PathBuf>, String> {
     #[cfg(target_os = "macos")]
     {
-        let script = r#"
-            try
-                set selectedFolder to choose folder with prompt "Choose a developer workspace"
-                return POSIX path of selectedFolder
-            on error number -128
-                return ""
-            end try
-        "#;
-        let output = std::process::Command::new("osascript")
-            .args(["-e", script])
-            .output()
-            .map_err(|error| format!("Could not open the workspace picker: {error}"))?;
-        if !output.status.success() {
-            return Err(crate::diagnostics::sanitize_log(
-                String::from_utf8_lossy(&output.stderr).trim(),
-            ));
-        }
-        let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
-        if path.is_empty() {
-            return Ok(None);
-        }
-        Ok(Some(PathBuf::from(path)))
+        neati_platform::dialogs::choose_one(
+            neati_platform::dialogs::Choice::Folder,
+            "Choose a developer workspace",
+        )
     }
     #[cfg(target_os = "windows")]
     {

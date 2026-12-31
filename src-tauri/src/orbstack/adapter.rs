@@ -6,10 +6,6 @@ use crate::models::{
 use neati_platform::description::PlatformEnvironment;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
-
-#[cfg(unix)]
-use std::os::unix::fs::MetadataExt;
 
 const ORBSTACK_STORAGE_PATH: &str =
     "Library/Group Containers/HUAQ24HBR6.dev.orbstack/data/data.img.raw";
@@ -46,20 +42,13 @@ impl OrbStackAdapter {
         }
 
         let logical = metadata.len();
-        #[cfg(unix)]
-        let allocated = metadata.blocks().saturating_mul(512);
-        #[cfg(not(unix))]
-        let allocated = logical;
+        let allocated = crate::scanner::allocated_bytes(path, &metadata);
 
         if allocated == 0 {
             return None;
         }
 
-        let last_modified = metadata
-            .modified()
-            .ok()
-            .and_then(|time| time.duration_since(SystemTime::UNIX_EPOCH).ok())
-            .map(|duration| duration.as_secs());
+        let last_modified = neati_platform::modified_seconds(&metadata);
 
         let size = FileSize::new(logical, Some(allocated));
         let disposition = derive_cleanup_disposition(DispositionFacts::new(

@@ -47,11 +47,6 @@ export function cleanOutcome(
   return 'success';
 }
 
-/** Mutation channels are independent; a provider can report both in one outcome. */
-export function cleanItemAmounts(item: { bytes_reclaimed: number; moved_to_trash_bytes?: number }) {
-  return { removed: Math.max(0, item.bytes_reclaimed), moved: Math.max(0, item.moved_to_trash_bytes ?? 0) };
-}
-
 /** A target that was gone before the run: nothing was kept and nothing failed (#574). */
 export function wasAlreadyGone(item: Pick<CleanItemResult, 'status' | 'failure_reason'>): boolean {
   return item.status === 'skipped' && item.failure_reason === 'not_found';

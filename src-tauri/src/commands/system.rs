@@ -234,6 +234,15 @@ pub async fn suggest_ai_tool_profiles(
     state.system.suggest_ai_tool_profiles().await
 }
 
+/// The configuration folder of another account, chosen in the system dialog.
+#[tauri::command]
+#[specta::specta]
+pub async fn pick_ai_tool_profile(
+    state: State<'_, DesktopState>,
+) -> Result<Option<String>, String> {
+    state.system.pick_ai_tool_profile().await
+}
+
 /// Where `neati` resolves and which agents have the skill installed (#500).
 #[tauri::command]
 #[specta::specta]

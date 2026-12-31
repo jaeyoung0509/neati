@@ -28,5 +28,7 @@ Part of the [engineering guide](../../AGENTS.md). Read before touching anything 
   hidden once a network link has lost its address. The pinned codes in
   `src/test/qr.test.ts` were read back by a real reader; do the same before
   changing one.
+- The number of connections is fixed, one address of the network holds only a
+  few of them, and a piece that does not leave in time ends its transfer.
 - Never log a token, file name, path or address of a share. Tests use loopback
   and a script named `cloudflared`; never open a real tunnel in a test.

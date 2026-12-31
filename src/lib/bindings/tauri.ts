@@ -237,6 +237,8 @@ export const commands = {
 	getLaunchAtLogin: () => typedError<LaunchAtLogin, string>(__TAURI_INVOKE("get_launch_at_login")),
 	/**  Home folders that look like another AI tool profile. Suggestions only. */
 	suggestAiToolProfiles: () => typedError<AiToolProfileSuggestion[], string>(__TAURI_INVOKE("suggest_ai_tool_profiles")),
+	/**  The configuration folder of another account, chosen in the system dialog. */
+	pickAiToolProfile: () => typedError<string | null, string>(__TAURI_INVOKE("pick_ai_tool_profile")),
 	/**  Completed cleanups as de-identified counts, newest first. */
 	getCleanupHistory: () => typedError<CleanupHistoryEntry_Serialize[], string>(__TAURI_INVOKE("get_cleanup_history")),
 	/**  Registers or removes the login item and returns what the system now holds. */
@@ -1731,12 +1733,6 @@ export type CleanItemResult_Deserialize = {
 	estimated_bytes?: number,
 	/**  What this run actually reclaimed, measured after the mutation. */
 	bytes_reclaimed: number,
-	/**
-	 *  Bytes moved out of their reviewed location into the platform's
-	 *  recoverable Trash. These bytes are not reclaimed disk space until the
-	 *  user empties Trash, so they never contribute to `bytes_reclaimed`.
-	 */
-	moved_to_trash_bytes?: number,
 	failure_reason: CleanFailureReason | null,
 	error_message: string | null,
 };
@@ -1754,12 +1750,6 @@ export type CleanItemResult_Serialize = {
 	estimated_bytes: number,
 	/**  What this run actually reclaimed, measured after the mutation. */
 	bytes_reclaimed: number,
-	/**
-	 *  Bytes moved out of their reviewed location into the platform's
-	 *  recoverable Trash. These bytes are not reclaimed disk space until the
-	 *  user empties Trash, so they never contribute to `bytes_reclaimed`.
-	 */
-	moved_to_trash_bytes: number,
 	failure_reason: CleanFailureReason | null,
 	error_message: string | null,
 };
@@ -1771,12 +1761,6 @@ export type CleanResult_Deserialize = {
 	started_at: number,
 	finished_at: number,
 	total_reclaimed_bytes: number,
-	/**
-	 *  Bytes moved to the recoverable Trash during this run. Kept separate
-	 *  from reclaimed bytes so the interface does not claim free space that
-	 *  the filesystem still occupies.
-	 */
-	total_moved_to_trash_bytes?: number,
 	total_failed_bytes: number,
 	/**
 	 *  Targets that reclaimed some bytes but were not fully cleaned. They keep
@@ -1800,12 +1784,6 @@ export type CleanResult_Serialize = {
 	started_at: number,
 	finished_at: number,
 	total_reclaimed_bytes: number,
-	/**
-	 *  Bytes moved to the recoverable Trash during this run. Kept separate
-	 *  from reclaimed bytes so the interface does not claim free space that
-	 *  the filesystem still occupies.
-	 */
-	total_moved_to_trash_bytes: number,
 	total_failed_bytes: number,
 	/**
 	 *  Targets that reclaimed some bytes but were not fully cleaned. They keep
@@ -1982,20 +1960,16 @@ export type CleanupHistoryEntry_Serialize = {
  *  What a plan authorizes doing to its targets.
  *
  *  Preview and mutation are separate values rather than a flag on a mutation,
- *  and permanent deletion is separate from a move to Trash, because "the user
- *  looked at a projection of this plan" and "the bytes are gone" are different
- *  claims. A plan that reaches a mutation primitive carrying [`Self::Preview`]
+ *  because "the user looked at a projection of this plan" and "the bytes are
+ *  gone" are different claims. Cleanup never moves a target to the Trash
+ *  (#416), so there is no value for it. A plan that reaches a mutation primitive carrying [`Self::Preview`]
  *  is a bug in the caller, and the executor refuses it rather than guessing.
  */
 export type CleanupMode =
 /**  Nothing is mutated: the plan is a projection the user reviews. */
 "preview" |
 /**  Targets are removed from the filesystem. */
-"permanent_delete" |
-/**  Targets are moved to the platform's recoverable location. */
-"trash" |
-/**  Some targets are permanently removed and others are recoverable. */
-"mixed";
+"permanent_delete";
 
 /**
  *  One other catalog rule that named the same location.
@@ -5023,6 +4997,11 @@ export type SessionBundleEntry_Deserialize = {
 	bytes: number,
 	/**  Files that already exist here and would be kept, not replaced. */
 	existing_files: number,
+	/**
+	 *  Claude Code's folder for the files, when it is another project's than
+	 *  the recorded one.
+	 */
+	other_folder: string | null,
 };
 
 /**  One session in a bundle that was read and verified. */
@@ -5034,6 +5013,11 @@ export type SessionBundleEntry_Serialize = {
 	bytes: number,
 	/**  Files that already exist here and would be kept, not replaced. */
 	existing_files: number,
+	/**
+	 *  Claude Code's folder for the files, when it is another project's than
+	 *  the recorded one.
+	 */
+	other_folder: string | null,
 };
 
 /**  A verified bundle held for one import. */
@@ -5817,6 +5801,8 @@ export type ToolchainUse =
 { kind: "project"; name: string } |
 /**  Another program's Rust, linked here. rustup does not own it. */
 { kind: "linked" } |
+/**  Not every saved project could be looked at, so one may ask for it. */
+{ kind: "unknown" } |
 /**  Nothing neati could see asks for it. */
 { kind: "free" };
 
@@ -6010,7 +5996,15 @@ export type WorktreeItem_Deserialize = {
 	state: WorktreeState,
 	/**  Detail for `Refused`, already free of private paths. */
 	reason: string | null,
-	/**  In one-button Clean: finished, and the person's worktree rule is on. */
+	/**
+	 *  Files Git ignores that exist only here, such as `.env`, by their paths
+	 *  in the checkout. Removing the worktree deletes them.
+	 */
+	ignored_files: string[],
+	/**
+	 *  In one-button Clean: finished, no ignored file only it has, and the
+	 *  person's worktree rule is on.
+	 */
 	selected_by_default: boolean,
 };
 
@@ -6035,7 +6029,15 @@ export type WorktreeItem_Serialize = {
 	state: WorktreeState,
 	/**  Detail for `Refused`, already free of private paths. */
 	reason: string | null,
-	/**  In one-button Clean: finished, and the person's worktree rule is on. */
+	/**
+	 *  Files Git ignores that exist only here, such as `.env`, by their paths
+	 *  in the checkout. Removing the worktree deletes them.
+	 */
+	ignored_files: string[],
+	/**
+	 *  In one-button Clean: finished, no ignored file only it has, and the
+	 *  person's worktree rule is on.
+	 */
 	selected_by_default: boolean,
 };
 

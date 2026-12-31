@@ -1,3 +1,4 @@
+import { countLabel } from './format';
 import type {
   DeveloperArtifact,
   DeveloperArtifactKind,
@@ -152,10 +153,6 @@ const FRAMEWORK_KINDS: readonly DeveloperArtifactKind[] = [
   'next_webpack_cache',
 ];
 
-export function isFrameworkOutput(kind: DeveloperArtifactKind): boolean {
-  return FRAMEWORK_KINDS.includes(kind);
-}
-
 export function uninspectedReasonLabel(reason: DeveloperArtifactUninspectedReason): string {
   return reason === 'permission_denied'
     ? 'The system did not let neati look inside.'
@@ -168,7 +165,7 @@ export function uninspectedStatusLabel(entry: DeveloperArtifactUninspected): str
 
 /** Why a folder is suggested: its projects and recent agent work in it. */
 export function suggestionFacts(suggestion: DeveloperWorkspaceSuggestion): string {
-  const projects = `${suggestion.project_count} ${suggestion.project_count === 1 ? 'project' : 'projects'}`;
+  const projects = `${countLabel(suggestion.project_count, 'project')}`;
   return suggestion.agent_sessions > 0
     ? `${projects} · coding agents worked here in ${suggestion.agent_sessions} recent ${suggestion.agent_sessions === 1 ? 'session' : 'sessions'}`
     : projects;

@@ -157,7 +157,10 @@ impl PlatformEnvironment {
                 .then(|| PathBuf::from("/private/tmp")),
             current_user_id: native_user_id(),
             known_folders,
+            // A relative entry names whatever folder the command was started
+            // in, which may be someone else's project.
             path_entries: std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
+                .filter(|entry| entry.is_absolute())
                 .collect(),
             // `None` means "ask the operating system" rather than "no volumes".
             volumes: None,

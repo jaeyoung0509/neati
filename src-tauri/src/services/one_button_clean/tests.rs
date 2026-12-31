@@ -120,6 +120,7 @@ fn worktree(
         last_activity: None,
         state,
         reason: None,
+        ignored_files: Vec::new(),
         selected_by_default: selected,
     }
 }

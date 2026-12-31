@@ -2,7 +2,7 @@
 //! No owner CLI, cleanup plan, executor, private payload or path is reported.
 use neati_lib::cleaner::{LifecycleProviderRegistry, OwnerProviderRegistry};
 use neati_lib::models::{CancellationProbe, CleanStrategy, ObservationQuality, PlatformKind};
-use neati_lib::scanner::ScanEngine;
+use neati_lib::scanner::{ScanEngine, ScanSources};
 use neati_lib::signatures::SignatureRegistry;
 use neati_platform::PlatformEnvironment;
 use std::time::{Duration, Instant};
@@ -39,13 +39,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         registry.register(signature.clone());
     }
     let result = ScanEngine::scan(
-        &registry,
-        &LifecycleProviderRegistry::new(vec![]),
-        &OwnerProviderRegistry::new(vec![]),
-        None,
-        &[],
-        true,
-        &environment,
+        &ScanSources {
+            registry: &registry,
+            lifecycle_providers: &LifecycleProviderRegistry::new(vec![]),
+            owner_providers: &OwnerProviderRegistry::new(vec![]),
+            environment: &environment,
+        },
+        &neati_lib::models::ScanRequest {
+            categories: None,
+            excluded_signatures: Vec::new(),
+            intensive_cleanup: true,
+        },
         &Deadline(Instant::now()),
         |_| {},
     );

@@ -4,7 +4,6 @@ use crate::signatures::SignatureLoader;
 use neati_platform::PlatformEnvironment;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
 
 const MAX_INCOMPLETE_REASONS: usize = 32;
 
@@ -41,6 +40,17 @@ enum OllamaSizeObservation {
 }
 
 pub struct LocalModelScanner;
+
+/// The name `ollama` knows a model by. Only its own library is implied, so a
+/// model of another publisher keeps the publisher's name: `ollama rm` with the
+/// short one would remove the library's model instead.
+fn ollama_reference(registry: &str, namespace: &str, model: &str, tag: &str) -> String {
+    match (registry, namespace) {
+        ("registry.ollama.ai", "library") => format!("{model}:{tag}"),
+        ("registry.ollama.ai", _) => format!("{namespace}/{model}:{tag}"),
+        _ => format!("{registry}/{namespace}/{model}:{tag}"),
+    }
+}
 
 impl LocalModelScanner {
     /// Resolves one model search root through the environment's own path rules.
@@ -317,7 +327,12 @@ impl LocalModelScanner {
                         };
 
                         let tag_name = tag.file_name().to_string_lossy().to_string();
-                        let full_name = format!("{}:{}", model_name, tag_name);
+                        let full_name = ollama_reference(
+                            &reg.file_name().to_string_lossy(),
+                            &ns.file_name().to_string_lossy(),
+                            &model_name,
+                            &tag_name,
+                        );
 
                         // Read manifest JSON to calculate layer sizes
                         let size_observation = Self::compute_ollama_model_size(&path);
@@ -332,11 +347,7 @@ impl LocalModelScanner {
                                 }
                             };
 
-                        let last_modified = tag_meta
-                            .modified()
-                            .ok()
-                            .and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok())
-                            .map(|d| d.as_secs());
+                        let last_modified = neati_platform::modified_seconds(&tag_meta);
 
                         sink.items.push(LocalModelItem {
                             id: format!("ollama.{}", full_name),
@@ -359,7 +370,8 @@ impl LocalModelScanner {
     }
 
     fn compute_ollama_model_size(manifest_path: &Path) -> OllamaSizeObservation {
-        let content = match fs::read_to_string(manifest_path) {
+        // A manifest lists a few layers: kilobytes, never megabytes.
+        let content = match neati_platform::file_ops::read_regular(manifest_path, 1024 * 1024) {
             Ok(c) => c,
             Err(e) => {
                 return OllamaSizeObservation::Unavailable(format!(
@@ -369,7 +381,7 @@ impl LocalModelScanner {
             }
         };
 
-        let val: serde_json::Value = match serde_json::from_str(&content) {
+        let val: serde_json::Value = match serde_json::from_slice(&content) {
             Ok(v) => v,
             Err(e) => {
                 return OllamaSizeObservation::Unavailable(format!(
@@ -473,11 +485,7 @@ impl LocalModelScanner {
                         measurement.incomplete_reason.clone(),
                     );
                 }
-                let last_modified = meta
-                    .modified()
-                    .ok()
-                    .and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok())
-                    .map(|d| d.as_secs());
+                let last_modified = neati_platform::modified_seconds(&meta);
 
                 sink.items.push(LocalModelItem {
                     id: format!("hf.{}", clean_name),
@@ -562,11 +570,7 @@ impl LocalModelScanner {
                         measurement.incomplete_reason.clone(),
                     );
                 }
-                let last_modified = meta
-                    .modified()
-                    .ok()
-                    .and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok())
-                    .map(|d| d.as_secs());
+                let last_modified = neati_platform::modified_seconds(&meta);
 
                 sink.items.push(LocalModelItem {
                     id: format!("mlx.{}", name),
@@ -630,11 +634,7 @@ impl LocalModelScanner {
                     .unwrap_or("unknown")
                     .to_string();
                 let size = meta.len();
-                let last_modified = meta
-                    .modified()
-                    .ok()
-                    .and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok())
-                    .map(|d| d.as_secs());
+                let last_modified = neati_platform::modified_seconds(&meta);
 
                 let rel_path = path.strip_prefix(root).unwrap_or(&path);
                 let unique_id = format!("{}:{}", prefix, rel_path.to_string_lossy());
@@ -913,5 +913,14 @@ mod tests {
         assert_eq!(sink.skipped_entries, 0);
         assert!(sink.incomplete_reasons.is_empty());
         assert_eq!(sink.observed_scopes, 1);
+    }
+
+    #[test]
+    fn a_model_of_another_publisher_keeps_its_publisher() {
+        let named =
+            |registry, namespace| super::ollama_reference(registry, namespace, "llama3", "8b");
+        assert_eq!(named("registry.ollama.ai", "library"), "llama3:8b");
+        assert_eq!(named("registry.ollama.ai", "someone"), "someone/llama3:8b");
+        assert_eq!(named("hf.co", "library"), "hf.co/library/llama3:8b");
     }
 }

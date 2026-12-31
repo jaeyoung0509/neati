@@ -52,6 +52,34 @@ pub fn is_build_output(kind: DeveloperArtifactKind) -> bool {
     )
 }
 
+/// Whether a folder with an everyday name holds what its build tool writes.
+///
+/// A `Cargo.toml` beside a folder called `target` says what the folder should
+/// be, not what is in it. Without a trace of the tool inside, a person may
+/// have put files there by hand, so it stays for review.
+fn holds_build_output(kind: DeveloperArtifactKind, folder: &Path) -> bool {
+    use DeveloperArtifactKind as Kind;
+    let traces: &[&str] = match kind {
+        Kind::CargoTarget => &["CACHEDIR.TAG", ".rustc_info.json"],
+        Kind::GradleBuild => &["tmp", "classes", "intermediates", "kotlin", "reports"],
+        Kind::MavenTarget => &[
+            "classes",
+            "test-classes",
+            "maven-status",
+            "maven-archiver",
+            "surefire-reports",
+        ],
+        Kind::SbtTarget => &["streams", "global-logging", "task-temp-directory"],
+        Kind::ClojureTarget => &["classes", "stale", "cljs-tmp", "cljsbuild-compiler-0"],
+        Kind::DotnetObj => &["project.assets.json", "Debug", "Release"],
+        // The name itself is the tool's own, or recognition looked inside.
+        _ => return true,
+    };
+    traces
+        .iter()
+        .any(|trace| std::fs::symlink_metadata(folder.join(trace)).is_ok())
+}
+
 /// Dependency stores a lockfile reproduces (#504). Global stores (Go module
 /// cache, Flutter tooling) and environments a tool manages (tox, nox) are not
 /// project dependency stores and stay reviewable.
@@ -175,6 +203,9 @@ fn rule_verdict(
     if record.artifact.status != DeveloperArtifactStatus::Complete
         || record.artifact.ownership != ArtifactOwnershipEvidence::VerifiedGenerated
     {
+        return Err(CleanInclusion::NotVerified);
+    }
+    if !holds_build_output(kind, &record.path) {
         return Err(CleanInclusion::NotVerified);
     }
     let idle_days = if dependency {

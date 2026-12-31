@@ -78,7 +78,11 @@ pub struct WorktreeItem {
     pub state: WorktreeState,
     /// Detail for `Refused`, already free of private paths.
     pub reason: Option<String>,
-    /// In one-button Clean: finished, and the person's worktree rule is on.
+    /// Files Git ignores that exist only here, such as `.env`, by their paths
+    /// in the checkout. Removing the worktree deletes them.
+    pub ignored_files: Vec<String>,
+    /// In one-button Clean: finished, no ignored file only it has, and the
+    /// person's worktree rule is on.
     pub selected_by_default: bool,
 }
 
@@ -160,6 +164,7 @@ mod tests {
             last_activity: Some(bytes),
             state: WorktreeState::Finished,
             reason: None,
+            ignored_files: Vec::new(),
             selected_by_default: false,
         }
     }

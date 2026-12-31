@@ -1,4 +1,4 @@
-use crate::git::{GitDirectory, GitInspection, GitRefusal};
+use crate::git::{GitDirectory, GitInspection, GitRefusal, NESTED_REPOSITORIES_UNREAD};
 use crate::models::GitChangeSummary;
 use neati_platform::PlatformEnvironment;
 use sha2::{Digest, Sha256};
@@ -272,10 +272,7 @@ fn capture(inspection: &GitInspection, now: u64) -> GitObservation {
 fn read_state(inspection: &GitInspection) -> Result<ReadState, String> {
     let head = read_head(inspection)?;
     let (statuses, untracked_dropped) = read_status(inspection)?;
-    let fingerprints = statuses
-        .keys()
-        .map(|path| (path.clone(), worktree_fingerprint(inspection.root(), path)))
-        .collect();
+    let fingerprints = fingerprints(inspection.root(), statuses.keys());
     Ok(ReadState {
         head,
         statuses,
@@ -311,7 +308,13 @@ fn read_head(inspection: &GitInspection) -> Result<Option<String>, String> {
 fn read_status(inspection: &GitInspection) -> Result<(HashMap<String, String>, bool), String> {
     let output = run_git(
         inspection,
-        &["status", "--porcelain=v1", "-z", "--untracked-files=all"],
+        &[
+            "status",
+            NESTED_REPOSITORIES_UNREAD,
+            "--porcelain=v1",
+            "-z",
+            "--untracked-files=all",
+        ],
     )?;
     if output.code != Some(0) {
         return Err(format!(
@@ -324,7 +327,13 @@ fn read_status(inspection: &GitInspection) -> Result<(HashMap<String, String>, b
     }
     let output = run_git(
         inspection,
-        &["status", "--porcelain=v1", "-z", "--untracked-files=no"],
+        &[
+            "status",
+            NESTED_REPOSITORIES_UNREAD,
+            "--porcelain=v1",
+            "-z",
+            "--untracked-files=no",
+        ],
     )?;
     if output.code != Some(0) {
         return Err(format!(
@@ -526,7 +535,15 @@ fn committed_entries(
     }
     let output = run_git(
         inspection,
-        &["diff", "--name-status", "-z", base, head, "--"],
+        &[
+            "diff",
+            NESTED_REPOSITORIES_UNREAD,
+            "--name-status",
+            "-z",
+            base,
+            head,
+            "--",
+        ],
     )?;
     if output.code != Some(0) {
         return Err(format!(
@@ -589,7 +606,28 @@ fn changed_entries(baseline: &ReadState, current: &ReadState) -> Vec<(String, St
     changed
 }
 
-fn worktree_fingerprint(root: &Path, relative: &str) -> String {
+/// The most content one observation reads.
+const MAX_FINGERPRINT_BYTES: u64 = 256 * 1024 * 1024;
+const MAX_HASH_BYTES: u64 = 4 * 1024 * 1024;
+
+/// A fingerprint of every changed file. When the files together are too large
+/// to read, all of them are told apart by size and time instead.
+fn fingerprints<'a>(
+    root: &Path,
+    paths: impl Iterator<Item = &'a String> + Clone,
+) -> HashMap<String, String> {
+    let to_read = paths
+        .clone()
+        .filter_map(|path| std::fs::symlink_metadata(root.join(path)).ok())
+        .filter(|metadata| metadata.is_file() && metadata.len() <= MAX_HASH_BYTES)
+        .fold(0u64, |total, metadata| total.saturating_add(metadata.len()));
+    let read_content = to_read <= MAX_FINGERPRINT_BYTES;
+    paths
+        .map(|path| (path.clone(), worktree_fingerprint(root, path, read_content)))
+        .collect()
+}
+
+fn worktree_fingerprint(root: &Path, relative: &str, read_content: bool) -> String {
     let path = root.join(relative);
     let Ok(metadata) = std::fs::symlink_metadata(&path) else {
         return "missing".into();
@@ -597,15 +635,19 @@ fn worktree_fingerprint(root: &Path, relative: &str) -> String {
     if metadata.file_type().is_symlink() || !metadata.is_file() {
         return format!("non-file:{}", metadata.len());
     }
-    const MAX_HASH_BYTES: u64 = 4 * 1024 * 1024;
-    if metadata.len() <= MAX_HASH_BYTES {
-        if let Ok(bytes) = std::fs::read(&path) {
+    if read_content && metadata.len() <= MAX_HASH_BYTES {
+        if let Ok(bytes) = neati_platform::file_ops::read_regular(&path, MAX_HASH_BYTES) {
             let mut digest = Sha256::new();
             digest.update(&bytes);
             return crate::hash::hex(&digest.finalize())[..16].to_string();
         }
     }
-    format!("len:{}", metadata.len())
+    let modified = metadata
+        .modified()
+        .ok()
+        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |time| time.as_nanos());
+    format!("len:{}:{modified}", metadata.len())
 }
 
 fn parse_status(bytes: &[u8]) -> HashMap<String, String> {
@@ -663,7 +705,7 @@ pub fn explicit_diff(
     let mut combined_diff = String::new();
 
     // 1. Try git diff HEAD for tracked modifications
-    let mut head_args = vec!["diff"];
+    let mut head_args = vec!["diff", NESTED_REPOSITORIES_UNREAD];
     head_args.push(baseline_head.unwrap_or("HEAD"));
     head_args.extend(["--no-ext-diff", "--no-textconv", "--no-color", "--"]);
     for p in paths {
@@ -673,7 +715,14 @@ pub fn explicit_diff(
         combined_diff.push_str(&tracked_diff);
     } else {
         // Fallback for fresh repos before initial commit
-        let mut empty_args = vec!["diff", "--no-ext-diff", "--no-textconv", "--no-color", "--"];
+        let mut empty_args = vec![
+            "diff",
+            NESTED_REPOSITORIES_UNREAD,
+            "--no-ext-diff",
+            "--no-textconv",
+            "--no-color",
+            "--",
+        ];
         for p in paths {
             empty_args.push(p);
         }

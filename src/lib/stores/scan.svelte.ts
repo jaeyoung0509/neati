@@ -1,16 +1,5 @@
 import { describeError } from '../utils/errors';
-import type {
-  Category,
-  CleanEvent,
-  CleanResult,
-  PlanPreview,
-  PlanRefusalPreview,
-  ScanEvent,
-  ScanDiscovery,
-  ScanItem,
-  ScanResult,
-  NeatiSettings,
-} from '../models/types';
+import type { Category, CleanEvent, CleanResult, PlanPreview, PlanRefusalPreview, ScanEvent, ScanDiscovery, ScanItem, ScanResult } from '../models/types';
 import { CleanupRefusalError } from '../api/native';
 import {
   refusalForPreview,
@@ -24,6 +13,7 @@ import {
 } from '../utils/tauri';
 import { cleanableBytes, isActionable, isAutoCleanable, isBulkSelectable, isProviderBacked } from '../utils/cleanup';
 import { IDLE_CLEAN_PROGRESS, reduceCleanProgress, type CleanProgress } from '../utils/cleanProgress';
+import { SharedSubscription } from '../utils/sharedSubscription';
 
 /** How the in-flight (or most recent) scan was started. Drives auto-refresh copy. */
 export type ScanTrigger = 'auto' | 'manual';
@@ -68,42 +58,33 @@ export class ScanStore {
   private invalidated = $state(false);
   private generation = 0;
   private scanRequest: Promise<ScanResult | null> | null = null;
-  private freshnessSubscribers = 0;
+  private readonly freshnessWatch = new SharedSubscription(() => this.watchFreshness());
   private revalidating = false;
-  private stopFreshness: (() => void) | null = null;
 
   observeFreshness(): () => void {
-    this.freshnessSubscribers++;
-    if (this.freshnessSubscribers === 1) {
-      let timer: ReturnType<typeof setInterval> | undefined;
-      const activate = () => {
-        if (timer !== undefined) clearInterval(timer);
-        timer = undefined;
-        if (document.visibilityState !== 'visible') return;
-        this.updateFreshness();
-        void this.init();
-        // Visible-only auto-rescan (#128): when the TTL lapses while the
-        // surface stays open, refresh automatically instead of leaving a
-        // stale warning for a manual click. Hidden panels never scan.
-        timer = setInterval(() => this.tickFreshness(), 1000);
-      };
-      window.addEventListener('focus', activate);
-      document.addEventListener('visibilitychange', activate);
-      activate();
-      this.stopFreshness = () => {
-        if (timer !== undefined) clearInterval(timer);
-        window.removeEventListener('focus', activate);
-        document.removeEventListener('visibilitychange', activate);
-      };
-    }
-    let disposed = false;
+    return this.freshnessWatch.hold();
+  }
+
+  private watchFreshness(): () => void {
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const activate = () => {
+      if (timer !== undefined) clearInterval(timer);
+      timer = undefined;
+      if (document.visibilityState !== 'visible') return;
+      this.updateFreshness();
+      void this.init();
+      // Visible-only auto-rescan (#128): when the TTL lapses while the
+      // surface stays open, refresh automatically instead of leaving a
+      // stale warning for a manual click. Hidden panels never scan.
+      timer = setInterval(() => this.tickFreshness(), 1000);
+    };
+    window.addEventListener('focus', activate);
+    document.addEventListener('visibilitychange', activate);
+    activate();
     return () => {
-      if (disposed) return;
-      disposed = true;
-      if (--this.freshnessSubscribers === 0) {
-        this.stopFreshness?.();
-        this.stopFreshness = null;
-      }
+      if (timer !== undefined) clearInterval(timer);
+      window.removeEventListener('focus', activate);
+      document.removeEventListener('visibilitychange', activate);
     };
   }
 
@@ -176,7 +157,7 @@ export class ScanStore {
     const generation = this.generation;
     const canContinue = () => generation === this.generation
       && !this.isScanning && !this.isCleaning
-      && this.freshnessSubscribers > 0
+      && this.freshnessWatch.active
       && (typeof document === 'undefined' || document.visibilityState === 'visible');
     try {
       try {
@@ -370,7 +351,7 @@ export class ScanStore {
     } catch (error) {
       if (generation !== this.generation || this.isScanning || this.isCleaning) return;
       this.invalidate();
-      this.error = `Could not be checked scan. Scan again before cleaning. ${describeError(error)}`;
+      this.error = `The last scan could not be read. Scan again before cleaning. ${describeError(error)}`;
     }
   }
 
@@ -442,63 +423,6 @@ export class ScanStore {
     ));
   }
 
-  quickCleanCategoryEnabled(category: Category, settings: NeatiSettings): boolean {
-    switch (category) {
-      case 'ai':
-        return settings.clean_ai_tools;
-      case 'developer':
-        return settings.clean_developer_tools;
-      case 'container':
-        return settings.clean_docker;
-      case 'model':
-        return false;
-      case 'system':
-        return true;
-      default:
-        return false;
-    }
-  }
-
-  isQuickCleanEligible(category: Category, item: ScanItem, settings: NeatiSettings): boolean {
-    return isAutoCleanable(item)
-      && cleanableBytes(item) > 0
-      && this.quickCleanCategoryEnabled(category, settings);
-  }
-
-  quickCleanableBytes(settings: NeatiSettings): number {
-    if (!this.lastScan || this.lastScan.quality === 'unavailable') return 0;
-    let total = 0;
-    for (const category of this.lastScan.categories) {
-      for (const item of category.items) {
-        if (this.isQuickCleanEligible(category.category, item, settings)) {
-          total += cleanableBytes(item);
-        }
-      }
-    }
-    return total;
-  }
-
-  selectAllSafe() {
-    if (!this.lastScan || !this.canClean) return;
-    for (const cat of this.lastScan.categories) {
-      for (const item of cat.items) {
-        this.selectedMap[item.id] = isAutoCleanable(item);
-      }
-    }
-  }
-
-  selectQuickCleanDefaults(settings: NeatiSettings) {
-    if (!this.lastScan || this.lastScan.quality === 'unavailable') return;
-    const next: Record<string, boolean> = {};
-    for (const category of this.lastScan.categories) {
-      for (const item of category.items) {
-        next[item.id] = this.discovery.status === 'exhausted'
-          && this.isQuickCleanEligible(category.category, item, settings);
-      }
-    }
-    this.selectedMap = next;
-  }
-
   deselectAll() {
     for (const id of Object.keys(this.selectedMap)) {
       this.selectedMap[id] = false;
@@ -517,66 +441,80 @@ export class ScanStore {
     return this.scanRequest;
   }
 
-  private async performScan(categories?: Category[], trigger: ScanTrigger = 'manual'): Promise<ScanResult | null> {
-    this.generation++;
-    this.lastScanTrigger = trigger;
-    this.invalidate();
-    this.isScanning = true;
-    this.scanStartedAt = Date.now();
+  /** Clears what a running scan reported, before it starts and once it ends. */
+  private resetScanProgress() {
     this.currentCategory = null;
     this.currentScanningItem = null;
-    this.error = null;
+    this.currentRoot = null;
     // A scan is only cancellable through the id it reports, so the previous
     // scan's id must never survive into the next one.
     this.scanId = null;
-    this.currentRoot = null;
-    this.foundItemCount = 0;
     this.isCancelling = false;
+  }
 
+  private followScan(event: ScanEvent) {
+    switch (event.type) {
+      case 'Started':
+        this.scanId = event.scan_id;
+        this.currentCategory = null;
+        this.currentRoot = null;
+        this.foundItemCount = 0;
+        break;
+      case 'CategoryStarted':
+        this.currentCategory = event.category;
+        this.currentRoot = null;
+        break;
+      case 'RootStarted':
+        this.currentRoot = { name: event.name, path: event.root };
+        break;
+      case 'ItemFound':
+        this.currentScanningItem = event.item.name;
+        this.foundItemCount++;
+        break;
+      case 'CategoryFinished':
+        break;
+      case 'Finished':
+        this.currentCategory = null;
+        this.currentScanningItem = null;
+        this.currentRoot = null;
+        break;
+    }
+  }
+
+  /** One scan request, new or continued: progress, the result, and the tidy-up. */
+  private async runScanRequest(
+    request: (onEvent: (event: ScanEvent) => void) => Promise<ScanResult>,
+    onFailure: (cause: unknown) => void
+  ): Promise<ScanResult | null> {
+    this.isScanning = true;
+    this.scanStartedAt = Date.now();
+    this.error = null;
+    this.foundItemCount = 0;
+    this.resetScanProgress();
     try {
-      const result = await tauriScan((event: ScanEvent) => {
-        switch (event.type) {
-          case 'Started':
-            this.scanId = event.scan_id;
-            this.currentCategory = null;
-            this.currentRoot = null;
-            this.foundItemCount = 0;
-            break;
-          case 'CategoryStarted':
-            this.currentCategory = event.category;
-            this.currentRoot = null;
-            break;
-          case 'RootStarted':
-            this.currentRoot = { name: event.name, path: event.root };
-            break;
-          case 'ItemFound':
-            this.currentScanningItem = event.item.name;
-            this.foundItemCount++;
-            break;
-          case 'CategoryFinished':
-            break;
-          case 'Finished':
-            this.currentCategory = null;
-            this.currentScanningItem = null;
-            this.currentRoot = null;
-            break;
-        }
-      }, categories);
-
+      const result = await request((event) => this.followScan(event));
       this.acceptScan(result);
       return result;
-    } catch (e) {
-      this.error = describeError(e, 'Scan failed');
+    } catch (cause: unknown) {
+      onFailure(cause);
       return null;
     } finally {
       this.isScanning = false;
       this.scanStartedAt = null;
-      this.isCancelling = false;
-      this.scanId = null;
-      this.currentCategory = null;
-      this.currentScanningItem = null;
-      this.currentRoot = null;
+      this.resetScanProgress();
     }
+  }
+
+  private performScan(categories?: Category[], trigger: ScanTrigger = 'manual'): Promise<ScanResult | null> {
+    this.generation++;
+    this.lastScanTrigger = trigger;
+    this.invalidate();
+    return this.runScanRequest(
+      (onEvent) => tauriScan(onEvent, categories),
+      (cause) => {
+        this.error = describeError(cause, 'Scan failed');
+      }
+    );
   }
 
   continueScan(): Promise<ScanResult | null> {
@@ -591,68 +529,17 @@ export class ScanStore {
     return this.scanRequest;
   }
 
-  private async performContinuation(
-    scanId: string,
-    continuationId: string
-  ): Promise<ScanResult | null> {
+  private performContinuation(scanId: string, continuationId: string): Promise<ScanResult | null> {
     this.generation++;
-    this.isScanning = true;
-    this.scanStartedAt = Date.now();
-    this.currentCategory = null;
-    this.currentScanningItem = null;
-    this.error = null;
     this.discovery = { status: 'stopped', reason: 'Continuation is in progress.' };
-    this.scanId = null;
-    this.currentRoot = null;
-    this.foundItemCount = 0;
-    this.isCancelling = false;
-    try {
-      const result = await tauriResumeScan((event: ScanEvent) => {
-        switch (event.type) {
-          case 'Started':
-            this.scanId = event.scan_id;
-            this.currentCategory = null;
-            this.currentRoot = null;
-            this.foundItemCount = 0;
-            break;
-          case 'CategoryStarted':
-            this.currentCategory = event.category;
-            this.currentRoot = null;
-            break;
-          case 'RootStarted':
-            this.currentRoot = { name: event.name, path: event.root };
-            break;
-          case 'ItemFound':
-            this.currentScanningItem = event.item.name;
-            this.foundItemCount++;
-            break;
-          case 'CategoryFinished':
-            break;
-          case 'Finished':
-            this.currentCategory = null;
-            this.currentScanningItem = null;
-            this.currentRoot = null;
-            break;
-        }
-      }, scanId, continuationId);
-      this.acceptScan(result);
-      return result;
-    } catch (cause: unknown) {
-      this.discovery = {
-        status: 'stopped',
-        reason: describeError(cause),
-      };
-      this.error = this.discovery.reason;
-      return null;
-    } finally {
-      this.isScanning = false;
-      this.scanStartedAt = null;
-      this.isCancelling = false;
-      this.scanId = null;
-      this.currentCategory = null;
-      this.currentScanningItem = null;
-      this.currentRoot = null;
-    }
+    return this.runScanRequest(
+      (onEvent) => tauriResumeScan(onEvent, scanId, continuationId),
+      (cause) => {
+        const reason = describeError(cause);
+        this.discovery = { status: 'stopped', reason };
+        this.error = reason;
+      }
+    );
   }
 
   /**

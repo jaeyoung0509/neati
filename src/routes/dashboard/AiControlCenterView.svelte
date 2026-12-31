@@ -1,4 +1,5 @@
 <script lang="ts">
+  import RefreshButton from '../../lib/components/RefreshButton.svelte';
   import ConfirmDialog from '../../lib/components/ConfirmDialog.svelte';
   import InlineNotice from '../../lib/components/InlineNotice.svelte';
   import Select from '../../lib/components/Select.svelte';
@@ -6,7 +7,8 @@
   import type { AiControlPreferences, BudgetPeriod, DashboardRoute, ProviderObservation } from '../../lib/models/types';
   import { aiControlStore } from '../../lib/stores/aiControl.svelte';
   import { settingsStore } from '../../lib/stores/settings.svelte';
-  import { formatBytes } from '../../lib/utils/format';
+  import { withBudget, withManualUsage } from '../../lib/utils/aiControlPlan';
+  import { countLabel, formatBytes } from '../../lib/utils/format';
   import LoadingState from '../../lib/components/LoadingState.svelte';
   import Dialog from '../../lib/components/Dialog.svelte';
   import Badge from '../../lib/components/Badge.svelte';
@@ -17,7 +19,6 @@
   import TickGauge from '../../lib/components/TickGauge.svelte';
   import SegmentedTabs from '../../lib/components/SegmentedTabs.svelte';
   import Switch from '../../lib/components/Switch.svelte';
-  import { RotateCw } from '@lucide/svelte';
 
   interface Props { onNavigateTab?: (tab: DashboardRoute) => void }
   let { onNavigateTab }: Props = $props();
@@ -56,69 +57,23 @@
     }).join(' · ');
   }
 
-  // One preference save at a time: each rebuilds the snapshot and reloads
-  // settings, so a second click would race the first (#491).
-  let savingPreference = $state<'autopilot' | 'budget' | 'manual' | null>(null);
+  let budgetProblem = $state<string | null>(null);
+  let manualProblem = $state<string | null>(null);
 
-  async function guardedSave(kind: 'autopilot' | 'budget' | 'manual', save: () => Promise<void>) {
-    if (savingPreference) return;
-    savingPreference = kind;
-    try {
-      await save();
-    } finally {
-      savingPreference = null;
-    }
+  function updateAutopilot(key: keyof NonNullable<AiControlPreferences['autopilot']>, value: boolean) {
+    void aiControlStore.savePreferences({ ...preferences, autopilot: { ...preferences.autopilot, [key]: value } }, 'autopilot');
   }
 
-  async function updateAutopilot(key: keyof NonNullable<AiControlPreferences['autopilot']>, value: boolean) {
-    await guardedSave('autopilot', () => saveAutopilot(key, value));
+  function addBudget() {
+    const plan = withBudget(preferences, { provider: budgetProvider, period: budgetPeriod, limit: budgetLimit });
+    budgetProblem = 'problem' in plan ? plan.problem : null;
+    if ('preferences' in plan) void aiControlStore.savePreferences(plan.preferences, 'budget');
   }
 
-  async function saveAutopilot(key: keyof NonNullable<AiControlPreferences['autopilot']>, value: boolean) {
-    await aiControlStore.savePreferences({
-      ...preferences,
-      autopilot: { ...preferences.autopilot, [key]: value },
-    });
-    await settingsStore.load(true);
-  }
-
-  async function addBudget() {
-    await guardedSave('budget', saveBudget);
-  }
-
-  async function saveBudget() {
-    const limit = Number(budgetLimit);
-    if (!Number.isFinite(limit) || limit <= 0) return;
-    await aiControlStore.savePreferences({
-      ...preferences,
-      budgets: [
-        ...(preferences.budgets ?? []).filter((budget) => budget.provider_id !== budgetProvider || budget.period !== budgetPeriod),
-        { id: `budget-${budgetPeriod}-${budgetProvider}`, provider_id: budgetProvider, period: budgetPeriod, limit: { micros: Math.round(limit * 1_000_000), currency: 'USD' }, threshold_percents: [50, 80, 100], enabled: true },
-      ],
-    });
-    await settingsStore.load(true);
-  }
-
-  async function saveManualUsage() {
-    await guardedSave('manual', saveManualValue);
-  }
-
-  async function saveManualValue() {
-    const spent = Number(manualSpent);
-    const limit = manualLimit === '' ? null : Number(manualLimit);
-    if (!Number.isFinite(spent) || spent < 0 || (limit != null && (!Number.isFinite(limit) || limit <= 0))) return;
-    await aiControlStore.savePreferences({
-      ...preferences,
-      manual_usage: [
-        ...(preferences.manual_usage ?? []).filter((entry) => entry.provider_id !== manualProvider),
-        { provider_id: manualProvider, spent: { micros: Math.round(spent * 1_000_000), currency: 'USD' }, limit: limit == null ? null : { micros: Math.round(limit * 1_000_000), currency: 'USD' }, resets_at: null, entered_at: Math.floor(Date.now() / 1000) },
-      ],
-    });
-    await settingsStore.load(true);
-  }
-
-  async function openRecommendation(id: string) {
-    await aiControlStore.createPreview(id);
+  function saveManualUsage() {
+    const plan = withManualUsage(preferences, { provider: manualProvider, spent: manualSpent, limit: manualLimit }, Date.now());
+    manualProblem = 'problem' in plan ? plan.problem : null;
+    if ('preferences' in plan) void aiControlStore.savePreferences(plan.preferences, 'manual');
   }
 
   async function confirmRecommendation() {
@@ -137,16 +92,16 @@
   let title = $derived.by(() => {
     const snapshot = aiControlStore.snapshot;
     if (!snapshot) return 'Controls';
-    if (openFindings.length > 0) return `${openFindings.length} ${openFindings.length === 1 ? 'thing' : 'things'} to look at`;
+    if (openFindings.length > 0) return `${countLabel(openFindings.length, 'thing')} to look at`;
     const count = snapshot.resources.length;
-    return count === 0 ? 'No agent is running' : `${count} ${count === 1 ? 'agent is' : 'agents are'} running`;
+    return count === 0 ? 'No agent is running' : `${countLabel(count, 'agent is', 'agents are')} running`;
   });
 </script>
 
 <div class="space-y-6">
   <PageHeader {title} subtitle="What your agents are doing, what they may spend, and what neati may do for them." working={aiControlStore.isLoading || aiControlStore.isScanning}>
     {#snippet actions()}
-      <Button variant="ghost" size="sm" disabled={aiControlStore.isLoading} onclick={() => aiControlStore.refresh(true)}><LoadingActionContent busy={aiControlStore.isLoading} busyLabel="Refreshing…"><RotateCw size={14} strokeWidth={1.6} aria-hidden="true" />Refresh</LoadingActionContent></Button>
+      <RefreshButton busy={aiControlStore.isLoading} onclick={() => void aiControlStore.refresh(true)} />
     {/snippet}
   </PageHeader>
 
@@ -187,7 +142,7 @@
                   <p class="flex flex-wrap items-center gap-x-3">{resource.tool_name}<Badge variant={resource.mutable_actions_allowed ? 'success' : 'warning'}>{resource.mutable_actions_allowed ? 'Verified' : 'Unassigned'}</Badge></p>
                   <p class="text-meta text-muted-foreground">{resource.reason}</p>
                 </div>
-                <p class="shrink-0 text-right text-meta tabular-nums text-muted-foreground">{formatBytes(resource.memory_bytes)} · {resource.cpu_percent == null ? 'CPU —' : `CPU ${resource.cpu_percent.toFixed(1)}%`} · {resource.open_dev_ports} {resource.open_dev_ports === 1 ? 'port' : 'ports'}</p>
+                <p class="shrink-0 text-right text-meta tabular-nums text-muted-foreground">{formatBytes(resource.memory_bytes)} · {resource.cpu_percent == null ? 'CPU —' : `CPU ${resource.cpu_percent.toFixed(1)}%`} · {countLabel(resource.open_dev_ports, 'port')}</p>
               </li>
             {/each}
           </ul>
@@ -202,7 +157,7 @@
             {#each snapshot.recommendations as recommendation}
               <li class="row">
                 <div class="min-w-0 flex-1"><p>{recommendation.title}</p><p class="text-meta text-muted-foreground">{recommendation.message}</p></div>
-                {#if recommendation.action_label}<Button variant="secondary" size="sm" onclick={() => openRecommendation(recommendation.id)}>{recommendation.action_label}</Button>{/if}
+                {#if recommendation.action_label}<Button variant="secondary" size="sm" onclick={() => void aiControlStore.createPreview(recommendation.id)}>{recommendation.action_label}</Button>{/if}
               </li>
             {/each}
           </ul>
@@ -234,19 +189,21 @@
       </ul>
       <section class="space-y-3">
         <div><h3 class="text-body">Tell me when I spend this much</h3><p class="text-meta text-muted-foreground">An alert on this Mac. It does not change billing or limits at the provider.</p></div>
-        <div class="flex flex-wrap gap-2"><Select bind:value={budgetProvider} ariaLabel="Budget provider" options={[{ value: 'openai-api', label: 'OpenAI API' }, { value: 'openrouter', label: 'OpenRouter' }, { value: 'anthropic-api', label: 'Anthropic API' }, { value: 'xai-api', label: 'xAI API' }]} /><Select bind:value={budgetPeriod} ariaLabel="Budget period" options={[{ value: 'weekly', label: 'Weekly' }, { value: 'monthly', label: 'Monthly' }]} /><input bind:value={budgetLimit} aria-label={`${titleCase(budgetPeriod)} budget in USD`} inputmode="decimal" class="field h-8 w-32 px-2.5" placeholder={`${titleCase(budgetPeriod)} USD`} /><Button size="sm" class="h-8" onclick={addBudget} disabled={savingPreference !== null}><LoadingActionContent busy={savingPreference === 'budget'} busyLabel="Saving…">Save alert</LoadingActionContent></Button></div>
+        <div class="flex flex-wrap gap-2"><Select bind:value={budgetProvider} ariaLabel="Budget provider" options={[{ value: 'openai-api', label: 'OpenAI API' }, { value: 'openrouter', label: 'OpenRouter' }, { value: 'anthropic-api', label: 'Anthropic API' }, { value: 'xai-api', label: 'xAI API' }]} /><Select bind:value={budgetPeriod} ariaLabel="Budget period" options={[{ value: 'weekly', label: 'Weekly' }, { value: 'monthly', label: 'Monthly' }]} /><input bind:value={budgetLimit} aria-label={`${titleCase(budgetPeriod)} budget in USD`} inputmode="decimal" class="field h-8 w-32 px-2.5" placeholder={`${titleCase(budgetPeriod)} USD`} /><Button size="sm" class="h-8" onclick={addBudget} disabled={aiControlStore.saving !== null}><LoadingActionContent busy={aiControlStore.saving === 'budget'} busyLabel="Saving…">Save alert</LoadingActionContent></Button></div>
+        {#if budgetProblem}<InlineNotice plain variant="destructive" message={budgetProblem} />{/if}
         {#each snapshot.budget_statuses as status}<div class="space-y-1.5"><div class="flex justify-between gap-3"><span>{titleCase(status.period)} · {status.source_label}{status.mixed_sources ? ' · mixed sources' : ''}</span><span class="tabular-nums">{dollars(status.spent.micros)}<span class="text-muted-foreground">{' '}of {dollars(status.limit.micros)}</span></span></div><TickGauge value={status.used_basis_points / 100} height={14} /></div>{/each}
       </section>
       <section class="space-y-3">
         <div><h3 class="text-body">Type a value in</h3><p class="text-meta text-muted-foreground">For providers neati cannot read. Kept on this Mac and always marked Manual.</p></div>
-        <div class="flex flex-wrap gap-2"><Select bind:value={manualProvider} ariaLabel="Provider" options={[{ value: 'claude-individual', label: 'Claude individual' }, { value: 'cursor-individual', label: 'Cursor individual' }, { value: 'grok-individual', label: 'Grok individual' }, { value: 'gemini-enterprise', label: 'Gemini enterprise' }, { value: 'openai-api', label: 'OpenAI API' }]} /><input bind:value={manualSpent} aria-label="Manual spend in USD" inputmode="decimal" class="field h-8 w-32 px-2.5" placeholder="Spent USD" /><input bind:value={manualLimit} aria-label="Manual limit in USD" inputmode="decimal" class="field h-8 w-36 px-2.5" placeholder="Limit (optional)" /><Button size="sm" class="h-8" onclick={saveManualUsage} disabled={savingPreference !== null}><LoadingActionContent busy={savingPreference === 'manual'} busyLabel="Saving…">Save value</LoadingActionContent></Button></div>
+        <div class="flex flex-wrap gap-2"><Select bind:value={manualProvider} ariaLabel="Provider" options={[{ value: 'claude-individual', label: 'Claude individual' }, { value: 'cursor-individual', label: 'Cursor individual' }, { value: 'grok-individual', label: 'Grok individual' }, { value: 'gemini-enterprise', label: 'Gemini enterprise' }, { value: 'openai-api', label: 'OpenAI API' }]} /><input bind:value={manualSpent} aria-label="Manual spend in USD" inputmode="decimal" class="field h-8 w-32 px-2.5" placeholder="Spent USD" /><input bind:value={manualLimit} aria-label="Manual limit in USD" inputmode="decimal" class="field h-8 w-36 px-2.5" placeholder="Limit (optional)" /><Button size="sm" class="h-8" onclick={saveManualUsage} disabled={aiControlStore.saving !== null}><LoadingActionContent busy={aiControlStore.saving === 'manual'} busyLabel="Saving…">Save value</LoadingActionContent></Button></div>
+        {#if manualProblem}<InlineNotice plain variant="destructive" message={manualProblem} />{/if}
       </section>
     {:else if selectedSection === 'autopilot'}
       <section>
         <p class="pb-3 text-meta text-muted-foreground">Everything here is off until you turn it on. neati never quits a process, frees a port or cleans a file on its own from here.</p>
         <ul class="rows border-y border-border">
           {#each automations as [key, label, detail] (key)}
-            <li class="row justify-between"><div><p>{label}</p><p class="text-meta text-muted-foreground">{detail}</p></div><Switch checked={Boolean(preferences.autopilot?.[key])} ariaLabel={label} disabled={savingPreference !== null} onchange={(checked) => updateAutopilot(key, checked)} /></li>
+            <li class="row justify-between"><div><p>{label}</p><p class="text-meta text-muted-foreground">{detail}</p></div><Switch checked={Boolean(preferences.autopilot?.[key])} ariaLabel={label} disabled={aiControlStore.saving !== null} onchange={(checked) => updateAutopilot(key, checked)} /></li>
           {/each}
         </ul>
       </section>

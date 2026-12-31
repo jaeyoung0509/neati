@@ -166,6 +166,7 @@ fn review(
                 .fold(0u64, u64::saturating_add),
             existing_files: u32::try_from(session.files.iter().filter(|file| file.exists).count())
                 .unwrap_or(u32::MAX),
+            other_folder: session.other_folder.clone(),
         })
         .collect();
     let projects = bundle::bundle_projects(&bundle.manifest, folder_state)

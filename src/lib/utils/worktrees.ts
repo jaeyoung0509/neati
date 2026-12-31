@@ -34,6 +34,7 @@ export function worktreeStateLabel(state: WorktreeState): string {
 export function worktreeStateDetail(item: WorktreeItem, idleDays: number): string {
   switch (item.state) {
     case 'finished':
+      if (item.ignored_files.length > 0) return ignoredFilesNote(item);
       return `Everything is committed and on a branch, nothing uses it, and nobody has worked in it for ${idleDays} days.`;
     case 'recently_active':
       return `Worked on within ${idleDays} days, or a process works inside it.`;
@@ -58,6 +59,14 @@ export function worktreeStateDetail(item: WorktreeItem, idleDays: number): strin
     default:
       return 'It could not be checked safely.';
   }
+}
+
+/** Files Git ignores that go with the folder, for the row and the question. */
+export function ignoredFilesNote(item: Pick<WorktreeItem, 'ignored_files'>): string {
+  const files = item.ignored_files;
+  if (files.length === 0) return '';
+  const shown = files.slice(0, 3).join(', ');
+  return `Only here, not in Git: ${shown}${files.length > 3 ? ` and ${files.length - 3} more` : ''}`;
 }
 
 export function worktreeAgentLabel(agent: WorktreeAgent | null): string | null {

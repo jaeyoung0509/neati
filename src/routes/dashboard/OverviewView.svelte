@@ -18,7 +18,7 @@
   import { cleanupSummaryState, scanCompletionNotice } from '../../lib/utils/cleanupSummary';
   import type { CrewName } from '../../lib/utils/crew';
   import { growthHeadline } from '../../lib/utils/diskGrowth';
-  import { formatBytes } from '../../lib/utils/format';
+  import { countLabel, formatBytes } from '../../lib/utils/format';
   import { memoryPressureLabel } from '../../lib/utils/systemReadings';
   import { usageHeadline } from '../../lib/utils/usageAccounts';
   import { observeWhileVisible } from '../../lib/utils/visiblePolling';
@@ -150,7 +150,6 @@
   onMount(() => {
     void platformContextStore.load();
     let stopFreshness: (() => void) | undefined;
-    let polling = false;
     // Saved project folders feed one-button Clean (#494); scan them once.
     if (projectCleanupStore.needsRefresh && projectCleanupStore.hasSavedFolders) {
       void projectCleanupStore.refresh();
@@ -164,31 +163,12 @@
     // A timed session counts down and ends while Home is open (#549).
     const stopAwake = observeWhileVisible(() => { now = Date.now(); if (awakeAvailable) void awakeStore.refresh(); }, 30_000);
 
-    const startMetrics = () => {
-      if (polling) return;
-      if (!cpuAvailable && !batteryCapability && !memoryAvailable) return;
-      polling = true;
-      systemMetricsStore.startPolling(2500);
-      if (memoryAvailable) memoryStore.startPolling(2500);
-    };
-    const stopMetrics = () => {
-      if (!polling) return;
-      polling = false;
-      systemMetricsStore.stopPolling();
-      if (memoryAvailable) memoryStore.stopPolling();
-    };
-
-    const onVisibilityChange = () => {
-      if (document.visibilityState === 'hidden') stopMetrics();
-      else startMetrics();
-    };
-
-    if (document.visibilityState !== 'hidden') startMetrics();
-    document.addEventListener('visibilitychange', onVisibilityChange);
+    const stopSystem = cpuAvailable || batteryCapability || memoryAvailable ? systemMetricsStore.observePolling(2500) : undefined;
+    const stopMemory = memoryAvailable ? memoryStore.observePolling(2500) : undefined;
 
     return () => {
-      document.removeEventListener('visibilitychange', onVisibilityChange);
-      stopMetrics();
+      stopSystem?.();
+      stopMemory?.();
       stopFreshness?.();
       stopAwake();
       flow.dispose();
@@ -302,7 +282,7 @@
           {awake.is_active ? 'Staying awake' : 'Keep this Mac awake'}
           <span class="block text-caption text-muted-foreground">
             {#if awake.is_active}{awakeSessionLabel(awake)}{awakeRemaining ? ` · ${awakeRemaining}` : ''}
-            {:else}{awake.active_rules_count === 0 ? 'It may sleep now' : `${awake.active_rules_count} ${awake.active_rules_count === 1 ? 'rule' : 'rules'} on, nothing matches now`}{/if}
+            {:else}{awake.active_rules_count === 0 ? 'It may sleep now' : `${countLabel(awake.active_rules_count, 'rule')} on, nothing matches now`}{/if}
           </span>
         </p>
         <Button variant="ghost" size="sm" onclick={() => onNavigateTab?.('awake')} aria-label="Open Keep Awake">Rules</Button>

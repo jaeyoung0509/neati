@@ -3,18 +3,14 @@ use std::env;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// Resolves command-line tools from both the inherited PATH and common platform
-/// installation locations. Desktop-launched applications can receive a minimal
-/// PATH, so relying on `Command::new("tool")` alone makes installed tools disappear.
-pub fn command(name: &str) -> Command {
-    command_with(name, &neati_platform::PlatformEnvironment::native())
-}
-
 /// A folder that does not exist, so starting a tool stated as missing fails
 /// with `NotFound` exactly as it does on a machine without the tool.
 const ABSENT_TOOL_ROOT: &str = "/neati-absent-tool";
 
-/// Environment-aware [`command`].
+/// Resolves a command-line tool from the stated PATH and the common platform
+/// installation locations. Desktop-launched applications can receive a minimal
+/// PATH, so relying on `Command::new("tool")` alone makes installed tools
+/// disappear.
 pub fn command_with(name: &str, environment: &neati_platform::PlatformEnvironment) -> Command {
     let program = resolve_with(name, environment).unwrap_or_else(|| {
         if environment.tool(name).is_some() {
@@ -78,11 +74,6 @@ fn versioned_install_dirs(versions_dir: &Path, leaf: &str) -> Vec<PathBuf> {
         .collect()
 }
 
-/// Native tool resolution: the PATH and tool roots of the running process.
-pub fn resolve(name: &str) -> Option<PathBuf> {
-    resolve_with(name, &neati_platform::PlatformEnvironment::native())
-}
-
 /// Environment-aware tool resolution.
 ///
 /// A resolution the environment states is the authority: `Found` is returned
@@ -112,11 +103,22 @@ pub fn resolve_with(
     None
 }
 
-/// Directories consulted by [`resolve`], in priority order.
+/// Directories consulted by [`resolve_with`], in priority order.
 fn search_candidates(environment: &neati_platform::PlatformEnvironment) -> Vec<PathBuf> {
     // The stated PATH is the primary search path; the OS-owned tool roots below
     // stay host-derived, which is what "fall back to the platform search" means.
-    let mut candidates = environment.path_entries().to_vec();
+    // A relative entry would look in whatever folder neati was started from.
+    let mut candidates: Vec<PathBuf> = environment
+        .path_entries()
+        .iter()
+        .filter(|entry| {
+            neati_platform::path_algebra::is_absolute(
+                &entry.to_string_lossy(),
+                environment.flavor(),
+            )
+        })
+        .cloned()
+        .collect();
 
     // One shared root set for discovery. `tool_search_locations` reads
     // ProgramW6432/ProgramFiles(x86), package-manager environment variables,
@@ -236,6 +238,19 @@ mod tests {
     }
 
     #[test]
+    fn a_relative_path_entry_is_never_searched() {
+        let environment =
+            PlatformEnvironment::simulated(neati_platform::path_algebra::PathFlavor::Posix)
+                .with_path_entry("")
+                .with_path_entry(".")
+                .with_path_entry("node_modules/.bin")
+                .with_path_entry("/usr/bin");
+        let searched = super::search_candidates(&environment);
+        assert_eq!(searched[0], std::path::Path::new("/usr/bin"));
+        assert!(!searched.contains(&"node_modules/.bin".into()));
+    }
+
+    #[test]
     fn a_stated_tool_resolution_is_the_authority() {
         use neati_platform::path_algebra::PathFlavor;
         use std::path::PathBuf;
@@ -256,7 +271,7 @@ mod tests {
 
         // The host resolves this tool; the environment states it is absent.
         assert!(
-            super::resolve(HOST_TOOL).is_some(),
+            super::resolve_with(HOST_TOOL, &PlatformEnvironment::native()).is_some(),
             "the host is expected to provide {HOST_TOOL}"
         );
         let missing =

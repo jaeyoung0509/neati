@@ -1,9 +1,10 @@
 <script lang="ts">
+  import RefreshButton from '../RefreshButton.svelte';
   import type { ProcessMemory } from '../../models/types';
   import ConfirmDialog from '../ConfirmDialog.svelte';
   import { memoryStore } from '../../stores/memory.svelte';
   import { platformCapabilitiesStore } from '../../stores/platformCapabilities.svelte';
-  import { formatBytes, formatTimeAgo } from '../../utils/format';
+  import { countLabel, formatBytes, formatTimeAgo } from '../../utils/format';
   import { withMinimumDuration } from '../../utils/async';
   import { filterProcesses } from '../../utils/memory';
   import { memoryPressureLabel } from '../../utils/systemReadings';
@@ -18,7 +19,6 @@
   import EmptyState from '../EmptyState.svelte';
   import SearchField from '../SearchField.svelte';
   import ToolLogo from '../ToolLogo.svelte';
-  import { RotateCw } from '@lucide/svelte';
 
   let { compact = false }: { compact?: boolean } = $props();
   let returnFocus: HTMLElement | null = null;
@@ -133,11 +133,7 @@
           </p>
           {#if pressureAdvice}<p class="mt-1 text-meta">{pressureAdvice}</p>{/if}
         </div>
-        <Button variant="ghost" size="sm" disabled={isRefreshing || memoryStore.isLoading} onclick={handleRefresh}>
-          <LoadingActionContent busy={isRefreshing || memoryStore.isLoading} busyLabel="Refreshing…">
-            <RotateCw size={14} strokeWidth={1.6} aria-hidden="true" /><span>Refresh</span>
-          </LoadingActionContent>
-        </Button>
+        <RefreshButton busy={isRefreshing || memoryStore.isLoading} onclick={handleRefresh} />
       </div>
       <TickGauge value={(memory.used_bytes / memory.total_bytes) * 100} height={18} />
       <!-- Supporting facts only: no second verdict. -->
@@ -209,7 +205,7 @@
         : forceAuthorized
           ? 'It was asked to quit and is still running. Forcing it stops it at once, and unsaved work is lost.'
           : 'It is asked to quit. Save your work first: open downloads and running tasks stop.'}
-      items={[{ id: 'process', name: pendingProcess.name, detail: `${pendingProcess.process_count} ${pendingProcess.process_count === 1 ? 'process' : 'processes'}`, size: formatBytes(pendingProcess.memory_bytes), logo: pendingProcess.name }]}
+      items={[{ id: 'process', name: pendingProcess.name, detail: `${countLabel(pendingProcess.process_count, 'process', 'processes')}`, size: formatBytes(pendingProcess.memory_bytes), logo: pendingProcess.name }]}
       itemsLabel="What this quits"
       tone={forceAuthorized ? 'destructive' : 'default'} confirmLabel={forceAuthorized ? 'Force quit' : 'Quit'}
       returnFocusTarget={() => returnFocus}

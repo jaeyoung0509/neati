@@ -1,7 +1,6 @@
 import { api, isTauri, refusalForPreview } from '../api';
 import { storageApi } from '../api/storage';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { Channel, invoke } from '@tauri-apps/api/core';
 import type { TemporaryReviewConsent, TemporaryReviewPreview, TemporaryStorageEvent, TemporaryStorageInventory } from '../models/types';
 import type {
   AiProviderUsage,
@@ -108,30 +107,20 @@ import type {
 
 export { isTauri, refusalForPreview };
 
-/** The temporary review's browser fixtures load on first use (#540). */
-const temporaryStoragePreview = () =>
-  import('../api/mocks/temporaryStorage').then((module) => module.temporaryStorageMock);
-
-export async function tauriStartTemporaryStorageScan(onEvent: (event: TemporaryStorageEvent) => void): Promise<TemporaryStorageInventory> {
-  if (!isTauri()) return (await temporaryStoragePreview()).scan(onEvent);
-  const channel = new Channel<TemporaryStorageEvent>(); channel.onmessage = onEvent;
-  return invoke('start_temporary_storage_scan', { onEvent: channel });
+export function tauriStartTemporaryStorageScan(onEvent: (event: TemporaryStorageEvent) => void): Promise<TemporaryStorageInventory> {
+  return api.startTemporaryStorageScan(onEvent);
 }
-export async function tauriCancelTemporaryStorageScan(scanId: string): Promise<void> {
-  if (!isTauri()) return (await temporaryStoragePreview()).cancelScan(scanId);
-  return invoke('cancel_temporary_storage_scan', { scanId });
+export function tauriCancelTemporaryStorageScan(scanId: string): Promise<void> {
+  return api.cancelTemporaryStorageScan(scanId);
 }
-export async function tauriPrepareTemporaryStorageReview(scanId: string, selectedOptionIds: string[]): Promise<TemporaryReviewPreview> {
-  if (!isTauri()) return (await temporaryStoragePreview()).prepare(scanId, selectedOptionIds);
-  return invoke('prepare_temporary_storage_review', { scanId, selectedOptionIds });
+export function tauriPrepareTemporaryStorageReview(scanId: string, selectedOptionIds: string[]): Promise<TemporaryReviewPreview> {
+  return api.prepareTemporaryStorageReview(scanId, selectedOptionIds);
 }
-export async function tauriExecuteTemporaryStorageReview(planId: string, consent: TemporaryReviewConsent): Promise<RemovalResult> {
-  if (!isTauri()) return (await temporaryStoragePreview()).execute(planId, consent);
-  return invoke('execute_temporary_storage_review', { planId, consent });
+export function tauriExecuteTemporaryStorageReview(planId: string, consent: TemporaryReviewConsent): Promise<RemovalResult> {
+  return api.executeTemporaryStorageReview(planId, consent);
 }
-export async function tauriCancelTemporaryStorageReview(planId: string): Promise<void> {
-  if (!isTauri()) return (await temporaryStoragePreview()).cancelExecution(planId);
-  return invoke('cancel_temporary_storage_review', { planId });
+export function tauriCancelTemporaryStorageReview(planId: string): Promise<void> {
+  return api.cancelTemporaryStorageReview(planId);
 }
 
 let latestScanDiscovery: ScanDiscovery = { status: 'exhausted' };
@@ -424,6 +413,11 @@ export function tauriOpenLogsFolder(): Promise<void> {
 
 export function tauriGetCleanupHistory(): Promise<CleanupHistoryEntry[]> {
   return api.getCleanupHistory();
+}
+
+/** The configuration folder of another account, chosen in the system dialog; `null` when it was closed. */
+export function tauriPickAiToolProfile(): Promise<string | null> {
+  return api.pickAiToolProfile();
 }
 
 export function tauriSuggestAiToolProfiles(): Promise<AiToolProfileSuggestion[]> {

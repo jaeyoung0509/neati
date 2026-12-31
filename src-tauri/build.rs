@@ -83,6 +83,7 @@ fn main() {
         "check_for_update",
         "get_launch_at_login",
         "suggest_ai_tool_profiles",
+        "pick_ai_tool_profile",
         "get_cleanup_history",
         "set_launch_at_login",
         "install_update",

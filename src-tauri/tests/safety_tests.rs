@@ -11,7 +11,7 @@ use neati_lib::safety::{
     Blacklist, RevalidationOutcome, SafeTreeDeleter, SafetyPlanner, SafetyValidator, SymlinkGuard,
     ToctouGuard, ValidatedTarget,
 };
-use neati_lib::scanner::{ScanEngine, SizeCalculator};
+use neati_lib::scanner::{ScanEngine, ScanSources, SizeCalculator};
 use neati_lib::signatures::SignatureRegistry;
 use neati_platform::path_algebra::PathFlavor;
 use neati_platform::paths::SimulatedPaths;
@@ -70,7 +70,6 @@ fn validated_filesystem_target(
     environment: &PlatformEnvironment,
 ) -> ValidatedTarget {
     let target = DeleteTarget {
-        deletion_disposition: None,
         item_id: "test-target".into(),
         signature_id: "test.signature".into(),
         name: "Test target".into(),
@@ -104,7 +103,6 @@ fn present_filesystem_target_without_identity_fails_closed() {
     let target_path = fixture.path().join("cache");
     fs::create_dir(&target_path).expect("create target");
     let target = DeleteTarget {
-        deletion_disposition: None,
         item_id: "missing-identity".into(),
         signature_id: "test.signature".into(),
         name: "Missing identity".into(),
@@ -462,7 +460,12 @@ fn test_safety_planner_rejects_unknown_signatures() {
         1,
     );
 
-    let plan_res = SafetyPlanner::create_plan(&[fake_item], &registry, &no_owner_providers());
+    let plan_res = SafetyPlanner::create_plan(
+        &[fake_item],
+        &registry,
+        &neati_platform::PlatformEnvironment::native(),
+        &no_owner_providers(),
+    );
     assert!(plan_res.is_err());
     match plan_res {
         Err(NeatiError::SignatureMismatch(_)) => {}
@@ -479,7 +482,6 @@ fn test_safety_planner_rejects_path_outside_signature_scope() {
     fs::create_dir(&forged_path).unwrap();
     fs::create_dir(&authorized_path).unwrap();
     registry.register(Signature {
-        deletion_disposition: None,
         id: "test.scope".into(),
         name: "Scope fixture".into(),
         category: Category::System,
@@ -517,7 +519,12 @@ fn test_safety_planner_rejects_path_outside_signature_scope() {
     );
     forged_item.unit = CleanupUnit::fixed_path(forged_path.to_string_lossy().into_owned());
 
-    let result = SafetyPlanner::create_plan(&[forged_item], &registry, &no_owner_providers());
+    let result = SafetyPlanner::create_plan(
+        &[forged_item],
+        &registry,
+        &neati_platform::PlatformEnvironment::native(),
+        &no_owner_providers(),
+    );
     assert!(matches!(result, Err(NeatiError::SignatureMismatch(_))));
 }
 
@@ -542,7 +549,6 @@ fn test_cleaner_delete_contents_preserves_root_directory() {
 
     let mut registry = SignatureRegistry::load_embedded().unwrap();
     registry.register(Signature {
-        deletion_disposition: None,
         id: "test.delete-contents".into(),
         name: "Test cache".into(),
         category: Category::Developer,
@@ -579,8 +585,13 @@ fn test_cleaner_delete_contents_preserves_root_directory() {
         2,
     );
 
-    let plan = SafetyPlanner::create_plan(&[scan_item], &registry, &no_owner_providers())
-        .expect("create plan");
+    let plan = SafetyPlanner::create_plan(
+        &[scan_item],
+        &registry,
+        &neati_platform::PlatformEnvironment::native(),
+        &no_owner_providers(),
+    )
+    .expect("create plan");
     assert_eq!(plan.targets.len(), 1);
 
     let clean_res = CleanExecutor::execute(
@@ -588,7 +599,6 @@ fn test_cleaner_delete_contents_preserves_root_directory() {
         &PlatformEnvironment::native(),
         &neati_lib::cleaner::LifecycleProviderRegistry::new(Vec::new()),
         &neati_lib::cleaner::OwnerProviderRegistry::new(Vec::new()),
-        &neati_platform::MockTrashBackend::new(),
         |_| {},
     );
     assert_eq!(clean_res.items.len(), 1);
@@ -818,7 +828,6 @@ fn manual_strategy_never_enters_generic_cleaner() {
     fs::create_dir(&model_root).unwrap();
     let mut registry = SignatureRegistry::load_embedded().unwrap();
     registry.register(Signature {
-        deletion_disposition: None,
         id: "test.manual-model".into(),
         name: "Manual model".into(),
         category: Category::Model,
@@ -857,7 +866,7 @@ fn manual_strategy_never_enters_generic_cleaner() {
 
     assert!(
         matches!(
-            SafetyPlanner::create_plan(&[item], &registry, &no_owner_providers()),
+            SafetyPlanner::create_plan(&[item], &registry, &neati_platform::PlatformEnvironment::native(), &no_owner_providers()),
             Err(NeatiError::RefusedSelection(refusals))
                 if refusals[0].reason == neati_lib::models::CleanFailureReason::OwnerManaged
         ),
@@ -896,7 +905,13 @@ fn npm_cache_selection_plans_provider_cleanup_without_deleting_fixture() {
         .expect("the npm entry is in the catalog")
         .ownership();
     item.is_selected = true;
-    let plan = SafetyPlanner::create_plan(&[item], &registry, &no_owner_providers()).unwrap();
+    let plan = SafetyPlanner::create_plan(
+        &[item],
+        &registry,
+        &neati_platform::PlatformEnvironment::native(),
+        &no_owner_providers(),
+    )
+    .unwrap();
     assert_eq!(plan.targets.len(), 1);
     assert_eq!(plan.targets[0].strategy, CleanStrategy::ExternalCommand);
     assert!(plan.targets[0].identity.is_some());
@@ -914,7 +929,6 @@ fn external_command_strategy_never_falls_back_to_filesystem_deletion() {
     let mut registry = SignatureRegistry::new();
     registry.register(Signature {
         discovery: Default::default(),
-        deletion_disposition: None,
         unit: None,
         owner: String::new(),
         priority: 0,
@@ -958,13 +972,18 @@ fn external_command_strategy_never_falls_back_to_filesystem_deletion() {
         .expect("the fixture signature is registered")
         .ownership();
     item.is_selected = true;
-    let plan = SafetyPlanner::create_plan(&[item], &registry, &no_owner_providers()).unwrap();
+    let plan = SafetyPlanner::create_plan(
+        &[item],
+        &registry,
+        &neati_platform::PlatformEnvironment::native(),
+        &no_owner_providers(),
+    )
+    .unwrap();
     let result = CleanExecutor::execute(
         plan,
         &PlatformEnvironment::native(),
         &neati_lib::cleaner::LifecycleProviderRegistry::new(Vec::new()),
         &neati_lib::cleaner::OwnerProviderRegistry::new(Vec::new()),
-        &neati_platform::MockTrashBackend::new(),
         |_| {},
     );
     assert!(!result.items[0].success);
@@ -991,7 +1010,6 @@ fn recursive_delete_refuses_a_unit_with_nested_protected_state() {
     let exclusions = vec![excluded.to_string_lossy().into_owned()];
     let environment = PlatformEnvironment::native();
     let target = DeleteTarget {
-        deletion_disposition: None,
         item_id: "protected-cache".into(),
         signature_id: "test.protected-cache".into(),
         name: "Protected cache".into(),
@@ -1155,8 +1173,13 @@ fn test_docker_prune_target_can_create_plan() {
         "docker://buildkit/cache".to_string(),
     );
 
-    let plan = SafetyPlanner::create_plan(&[docker_item], &registry, &no_owner_providers())
-        .expect("DockerPrune target must successfully create a plan");
+    let plan = SafetyPlanner::create_plan(
+        &[docker_item],
+        &registry,
+        &neati_platform::PlatformEnvironment::native(),
+        &no_owner_providers(),
+    )
+    .expect("DockerPrune target must successfully create a plan");
     assert_eq!(plan.targets.len(), 1);
     assert_eq!(plan.targets[0].strategy, CleanStrategy::DockerPrune);
 }
@@ -1173,7 +1196,6 @@ fn test_stale_temp_toctou_recheck_aborts_on_new_file() {
 
     let mut registry = SignatureRegistry::load_embedded().unwrap();
     registry.register(Signature {
-        deletion_disposition: None,
         id: "test.stale_temp".into(),
         name: "Test stale temp".into(),
         category: Category::Developer,
@@ -1214,8 +1236,13 @@ fn test_stale_temp_toctou_recheck_aborts_on_new_file() {
         temp_child.to_string_lossy().into_owned(),
     );
 
-    let plan = SafetyPlanner::create_plan(&[scan_item], &registry, &no_owner_providers())
-        .expect("create plan");
+    let plan = SafetyPlanner::create_plan(
+        &[scan_item],
+        &registry,
+        &neati_platform::PlatformEnvironment::native(),
+        &no_owner_providers(),
+    )
+    .expect("create plan");
     assert_eq!(plan.targets[0].min_age_days, Some(3));
 
     let clean_res = CleanExecutor::execute(
@@ -1223,7 +1250,6 @@ fn test_stale_temp_toctou_recheck_aborts_on_new_file() {
         &PlatformEnvironment::native(),
         &neati_lib::cleaner::LifecycleProviderRegistry::new(Vec::new()),
         &neati_lib::cleaner::OwnerProviderRegistry::new(Vec::new()),
-        &neati_platform::MockTrashBackend::new(),
         |_| {},
     );
     assert_eq!(clean_res.items.len(), 1);
@@ -1625,6 +1651,7 @@ fn test_partial_scan_byte_semantics_and_cleanup_gate() {
     let unavailable_plan_res = SafetyPlanner::create_plan(
         std::slice::from_ref(&unavailable_item),
         &registry,
+        &neati_platform::PlatformEnvironment::native(),
         &no_owner_providers(),
     );
     assert!(
@@ -1914,7 +1941,6 @@ fn replaying_a_plan_skips_targets_instead_of_deleting_replacements() {
 
     let mut registry = SignatureRegistry::new();
     registry.register(Signature {
-        deletion_disposition: None,
         id: "test.replay".into(),
         name: "Replay cache".into(),
         category: Category::Developer,
@@ -1957,6 +1983,7 @@ fn replaying_a_plan_skips_targets_instead_of_deleting_replacements() {
     let plan = SafetyPlanner::create_plan(
         std::slice::from_ref(&item),
         &registry,
+        &neati_platform::PlatformEnvironment::native(),
         &no_owner_providers(),
     )
     .expect("the first plan is authorized");
@@ -1965,7 +1992,6 @@ fn replaying_a_plan_skips_targets_instead_of_deleting_replacements() {
         &PlatformEnvironment::native(),
         &neati_lib::cleaner::LifecycleProviderRegistry::new(Vec::new()),
         &neati_lib::cleaner::OwnerProviderRegistry::new(Vec::new()),
-        &neati_platform::MockTrashBackend::new(),
         |_| {},
     );
     assert_eq!(
@@ -1982,7 +2008,6 @@ fn replaying_a_plan_skips_targets_instead_of_deleting_replacements() {
         &PlatformEnvironment::native(),
         &neati_lib::cleaner::LifecycleProviderRegistry::new(Vec::new()),
         &neati_lib::cleaner::OwnerProviderRegistry::new(Vec::new()),
-        &neati_platform::MockTrashBackend::new(),
         |_| {},
     );
     assert_eq!(
@@ -2009,7 +2034,6 @@ fn a_target_outside_its_authorizing_unit_is_refused() {
     fs::create_dir(&outside).unwrap();
 
     let mut target = DeleteTarget {
-        deletion_disposition: None,
         item_id: "test.outside".into(),
         signature_id: "test.signature".into(),
         name: "Outside target".into(),
@@ -2061,7 +2085,6 @@ fn structured_state_is_refused_by_the_execution_guard() {
         fs::write(&path, b"state").unwrap();
 
         let target = DeleteTarget {
-            deletion_disposition: None,
             item_id: format!("test.structured.{name}"),
             signature_id: "test.signature".into(),
             name: name.to_string(),
@@ -2112,7 +2135,6 @@ fn the_planner_refuses_a_structured_target() {
 
     let mut registry = SignatureRegistry::new();
     registry.register(Signature {
-        deletion_disposition: None,
         id: "test.aged-structured".into(),
         name: "Aged namespace".into(),
         category: Category::System,
@@ -2155,8 +2177,13 @@ fn the_planner_refuses_a_structured_target() {
         database.to_string_lossy().into_owned(),
     );
 
-    let error = SafetyPlanner::create_plan(&[item], &registry, &no_owner_providers())
-        .expect_err("structured state is never plannable");
+    let error = SafetyPlanner::create_plan(
+        &[item],
+        &registry,
+        &neati_platform::PlatformEnvironment::native(),
+        &no_owner_providers(),
+    )
+    .expect_err("structured state is never plannable");
     let NeatiError::RefusedSelection(refusals) = error else {
         panic!("the structured target must be an item-scoped refusal");
     };
@@ -2209,7 +2236,6 @@ fn an_unreadable_root_is_reported_with_its_reason() {
 
     let mut registry = SignatureRegistry::new();
     registry.register(Signature {
-        deletion_disposition: None,
         id: "test.unreadable".into(),
         name: "Unreadable root".into(),
         category: Category::System,
@@ -2287,7 +2313,6 @@ fn a_running_owner_keeps_its_cache_out_of_the_default_selection() {
 
     let mut registry = SignatureRegistry::new();
     registry.register(Signature {
-        deletion_disposition: None,
         id: "test.running-owner".into(),
         name: "Third-party caches".into(),
         category: Category::System,
@@ -2442,15 +2467,26 @@ fn the_shipped_explorer_cache_entry_scans_and_plans() {
     let mut forged = outside.clone();
     forged.is_selected = true;
     assert!(
-        SafetyPlanner::create_plan(&[forged], &registry, &no_owner_providers()).is_err(),
+        SafetyPlanner::create_plan(
+            &[forged],
+            &registry,
+            &neati_platform::PlatformEnvironment::native(),
+            &no_owner_providers()
+        )
+        .is_err(),
         "observation cannot grant authority even with a forged selection"
     );
 
     // Discovery is not the claim: the plan must be buildable too.
     let mut selected = cache_item.clone();
     selected.is_selected = true;
-    let plan = SafetyPlanner::create_plan(&[selected], &registry, &no_owner_providers())
-        .expect("the cache container is plannable");
+    let plan = SafetyPlanner::create_plan(
+        &[selected],
+        &registry,
+        &neati_platform::PlatformEnvironment::native(),
+        &no_owner_providers(),
+    )
+    .expect("the cache container is plannable");
     assert_eq!(plan.targets.len(), 1);
     assert_eq!(plan.targets[0].path, thumbcache);
     assert!(thumbcache.exists(), "planning does not mutate");
@@ -2504,13 +2540,19 @@ fn generic_rules_that_disagree_about_one_location_do_not_authorize_each_other() 
     ] {
         let scan = |intensive: bool| {
             ScanEngine::scan(
-                &registry,
-                &neati_lib::cleaner::LifecycleProviderRegistry::new(Vec::new()),
-                &neati_lib::cleaner::OwnerProviderRegistry::new(Vec::new()),
-                Some(&order),
-                &[],
-                intensive,
-                &PlatformEnvironment::native(),
+                &ScanSources {
+                    registry: &registry,
+                    lifecycle_providers: &neati_lib::cleaner::LifecycleProviderRegistry::new(
+                        Vec::new(),
+                    ),
+                    owner_providers: &neati_lib::cleaner::OwnerProviderRegistry::new(Vec::new()),
+                    environment: &PlatformEnvironment::native(),
+                },
+                &neati_lib::models::ScanRequest {
+                    categories: Some(order.clone()),
+                    excluded_signatures: Vec::new(),
+                    intensive_cleanup: intensive,
+                },
                 &neati_lib::models::NeverCancelled,
                 |_| {},
             )
@@ -2552,6 +2594,7 @@ fn generic_rules_that_disagree_about_one_location_do_not_authorize_each_other() 
             SafetyPlanner::create_plan(
                 std::slice::from_ref(&surviving),
                 &registry,
+                &neati_platform::PlatformEnvironment::native(),
                 &no_owner_providers()
             )
             .is_err(),
@@ -2614,7 +2657,6 @@ fn a_mixed_age_cache_namespace_reports_and_prunes_its_stale_remainder() {
 
     let mut registry = SignatureRegistry::new();
     registry.register(Signature {
-        deletion_disposition: None,
         id: "test.stale-namespace".into(),
         name: "App cache".into(),
         category: Category::System,
@@ -2678,15 +2720,19 @@ fn a_mixed_age_cache_namespace_reports_and_prunes_its_stale_remainder() {
 
     let mut selected = item.clone();
     selected.is_selected = true;
-    let plan =
-        SafetyPlanner::create_plan(&[selected], &registry, &no_owner_providers()).expect("plan");
+    let plan = SafetyPlanner::create_plan(
+        &[selected],
+        &registry,
+        &neati_platform::PlatformEnvironment::native(),
+        &no_owner_providers(),
+    )
+    .expect("plan");
     assert_eq!(plan.expected_reclaim_bytes, cleanable);
     let result = CleanExecutor::execute(
         plan.clone(),
         &PlatformEnvironment::native(),
         &neati_lib::cleaner::LifecycleProviderRegistry::new(Vec::new()),
         &neati_lib::cleaner::OwnerProviderRegistry::new(Vec::new()),
-        &neati_platform::MockTrashBackend::new(),
         |_| {},
     );
 
@@ -2719,7 +2765,6 @@ fn a_mixed_age_cache_namespace_reports_and_prunes_its_stale_remainder() {
         &PlatformEnvironment::native(),
         &neati_lib::cleaner::LifecycleProviderRegistry::new(Vec::new()),
         &neati_lib::cleaner::OwnerProviderRegistry::new(Vec::new()),
-        &neati_platform::MockTrashBackend::new(),
         |_| {},
     );
     assert_eq!(
@@ -2732,14 +2777,6 @@ fn a_mixed_age_cache_namespace_reports_and_prunes_its_stale_remainder() {
 
 #[test]
 fn stale_file_and_directory_units_execute_with_matching_estimates() {
-    // Exercise a real move without touching the user's system Trash.
-    struct FixtureTrash(std::path::PathBuf);
-    impl neati_platform::TrashBackend for FixtureTrash {
-        fn move_to_trash(&self, path: &Path) -> Result<(), String> {
-            fs::rename(path, self.0.join(path.file_name().unwrap()))
-                .map_err(|error| error.to_string())
-        }
-    }
     for risk in [RiskTier::Safe, RiskTier::Rebuild] {
         let fixture = tempdir().unwrap();
         let root = fixture.path().join("cache-root");
@@ -2791,18 +2828,20 @@ fn stale_file_and_directory_units_execute_with_matching_estimates() {
                 item
             })
             .collect();
-        let plan = SafetyPlanner::create_plan(&selected, &registry, &no_owner_providers()).unwrap();
+        let plan = SafetyPlanner::create_plan(
+            &selected,
+            &registry,
+            &neati_platform::PlatformEnvironment::native(),
+            &no_owner_providers(),
+        )
+        .unwrap();
         assert_eq!(plan.targets.len(), 2);
         let estimate = plan.expected_reclaim_bytes;
-        let trash_root = fixture.path().join("fixture-trash");
-        fs::create_dir(&trash_root).unwrap();
-        let backend = FixtureTrash(trash_root.clone());
         let result = CleanExecutor::execute(
             plan,
             &environment,
             &neati_lib::cleaner::LifecycleProviderRegistry::new(Vec::new()),
             &no_owner_providers(),
-            &backend,
             |_| {},
         );
         assert_eq!(result.failed_count, 0, "{result:?}");
@@ -2811,19 +2850,13 @@ fn stale_file_and_directory_units_execute_with_matching_estimates() {
             .items
             .iter()
             .all(|item| item.status == neati_lib::models::CleanStatus::Success));
-        assert_eq!(
-            result.total_reclaimed_bytes + result.total_moved_to_trash_bytes,
-            estimate
-        );
         assert!(!standalone.exists());
         assert!(!payload.exists());
-        assert_eq!(fs::read_dir(&trash_root).unwrap().count(), 0);
-        assert_eq!(result.total_moved_to_trash_bytes, 0);
         assert_eq!(result.total_reclaimed_bytes, estimate);
         assert!(root.is_dir());
         eprintln!(
-            "fixture {risk:?}: estimated={estimate}, removed={}, moved={}",
-            result.total_reclaimed_bytes, result.total_moved_to_trash_bytes
+            "fixture {risk:?}: estimated={estimate}, removed={}",
+            result.total_reclaimed_bytes
         );
         assert!(namespace.is_dir());
         assert!(recent.exists());
@@ -2850,7 +2883,6 @@ fn a_non_mutating_plan_is_refused_by_the_executor() {
         refusals: Vec::new(),
         owner_authorizations: Vec::new(),
         targets: vec![DeleteTarget {
-            deletion_disposition: None,
             item_id: "preview-target".into(),
             signature_id: "test.preview".into(),
             name: "Preview cache".into(),
@@ -2889,24 +2921,16 @@ fn a_non_mutating_plan_is_refused_by_the_executor() {
     );
     assert!(!text.contains("strategy"));
 
-    for mode in [CleanupMode::Preview, CleanupMode::Trash] {
-        let mut refused_plan = plan.clone();
-        refused_plan.mode = mode;
-        let result = CleanExecutor::execute(
-            refused_plan,
-            &native_environment(),
-            &neati_lib::cleaner::LifecycleProviderRegistry::new(Vec::new()),
-            &neati_lib::cleaner::OwnerProviderRegistry::new(Vec::new()),
-            &neati_platform::MockTrashBackend::new(),
-            |_| {},
-        );
-        assert_eq!(result.failed_count, 1, "{mode:?} must be refused");
-        assert_eq!(result.total_reclaimed_bytes, 0);
-        assert!(
-            cache.join("payload.bin").exists(),
-            "{mode:?} mutated the target"
-        );
-    }
+    let result = CleanExecutor::execute(
+        plan,
+        &native_environment(),
+        &neati_lib::cleaner::LifecycleProviderRegistry::new(Vec::new()),
+        &neati_lib::cleaner::OwnerProviderRegistry::new(Vec::new()),
+        |_| {},
+    );
+    assert_eq!(result.failed_count, 1, "a preview must be refused");
+    assert_eq!(result.total_reclaimed_bytes, 0);
+    assert!(cache.join("payload.bin").exists());
 }
 
 #[test]
@@ -2921,7 +2945,6 @@ fn nested_structured_state_skips_the_whole_cleanup_unit_before_mutation() {
 
     let mut registry = SignatureRegistry::new();
     registry.register(Signature {
-        deletion_disposition: None,
         id: "test.nested-structured".into(),
         name: "Ordinary cache".into(),
         category: Category::System,
@@ -2960,6 +2983,7 @@ fn nested_structured_state_skips_the_whole_cleanup_unit_before_mutation() {
     let error = SafetyPlanner::create_plan(
         std::slice::from_ref(&item),
         &registry,
+        &neati_platform::PlatformEnvironment::native(),
         &no_owner_providers(),
     )
     .expect_err("nested structured state must be rejected before confirmation");
@@ -2977,7 +3001,6 @@ fn nested_structured_state_skips_the_whole_cleanup_unit_before_mutation() {
     fs::create_dir(&ordinary).unwrap();
     fs::write(ordinary.join("payload.bin"), b"cleanable").unwrap();
     registry.register(Signature {
-        deletion_disposition: None,
         id: "test.plain-cache".into(),
         name: "Plain cache".into(),
         category: Category::System,
@@ -3013,9 +3036,13 @@ fn nested_structured_state_skips_the_whole_cleanup_unit_before_mutation() {
         1,
     );
     ordinary_item.is_selected = true;
-    let mixed_plan =
-        SafetyPlanner::create_plan(&[ordinary_item, item], &registry, &no_owner_providers())
-            .expect("a refused item must not discard an independently safe target");
+    let mixed_plan = SafetyPlanner::create_plan(
+        &[ordinary_item, item],
+        &registry,
+        &neati_platform::PlatformEnvironment::native(),
+        &no_owner_providers(),
+    )
+    .expect("a refused item must not discard an independently safe target");
     assert_eq!(mixed_plan.targets.len(), 1);
     assert_eq!(mixed_plan.refusals.len(), 1);
     assert_eq!(
@@ -3029,7 +3056,6 @@ fn nested_structured_state_skips_the_whole_cleanup_unit_before_mutation() {
         refusals: Vec::new(),
         owner_authorizations: Vec::new(),
         targets: vec![DeleteTarget {
-            deletion_disposition: None,
             item_id: "ordinary-cache".into(),
             signature_id: "test.nested-structured".into(),
             name: "Ordinary cache".into(),
@@ -3059,7 +3085,6 @@ fn nested_structured_state_skips_the_whole_cleanup_unit_before_mutation() {
         &native_environment(),
         &neati_lib::cleaner::LifecycleProviderRegistry::new(Vec::new()),
         &neati_lib::cleaner::OwnerProviderRegistry::new(Vec::new()),
-        &neati_platform::MockTrashBackend::new(),
         |_| {},
     );
     assert_eq!(result.skipped_count, 1);
@@ -3108,7 +3133,6 @@ fn a_file_replaced_by_a_symlink_between_scan_and_clean_is_skipped() {
     symlink(&outside, &target).unwrap();
 
     let plan_target = DeleteTarget {
-        deletion_disposition: None,
         item_id: "race-file".into(),
         signature_id: "test.signature".into(),
         name: "Cached blob".into(),
@@ -3158,7 +3182,6 @@ fn a_directory_replaced_by_a_symlink_between_scan_and_clean_is_skipped() {
     symlink(&outside, &target).unwrap();
 
     let plan_target = DeleteTarget {
-        deletion_disposition: None,
         item_id: "race-directory".into(),
         signature_id: "test.signature".into(),
         name: "Cache namespace".into(),
@@ -3206,7 +3229,6 @@ fn a_target_that_changed_kind_between_scan_and_clean_is_skipped() {
     fs::write(&target, b"now a file").unwrap();
 
     let plan_target = DeleteTarget {
-        deletion_disposition: None,
         item_id: "kind-change".into(),
         signature_id: "test.signature".into(),
         name: "Cache entry".into(),
@@ -3246,7 +3268,6 @@ fn stale_cleanup_requires_identity_at_revalidation() {
     fs::write(target.join("old.bin"), b"data").unwrap();
 
     let plan_target = DeleteTarget {
-        deletion_disposition: None,
         item_id: "stale-no-identity".into(),
         signature_id: "test.stale".into(),
         name: "Stale cache".into(),
@@ -3304,7 +3325,6 @@ fn stale_cleanup_allows_mtime_change_with_same_entity() {
     fs::write(target.join("fresh.bin"), b"fresh").unwrap();
 
     let plan_target = DeleteTarget {
-        deletion_disposition: None,
         item_id: "stale-mtime".into(),
         signature_id: "test.stale".into(),
         name: "Stale cache".into(),
@@ -3349,7 +3369,6 @@ fn stale_cleanup_refuses_replaced_directory_at_revalidation() {
     age_entry(&old, 30);
 
     let plan_target = DeleteTarget {
-        deletion_disposition: None,
         item_id: "stale-replaced".into(),
         signature_id: "test.stale".into(),
         name: "Stale cache".into(),
@@ -3401,7 +3420,6 @@ fn stale_cleanup_refuses_incomplete_directory_tree_at_revalidation() {
     fs::set_permissions(&sub, fs::Permissions::from_mode(0o000)).unwrap();
 
     let plan_target = DeleteTarget {
-        deletion_disposition: None,
         item_id: "stale-incomplete".into(),
         signature_id: "test.stale".into(),
         name: "Stale cache".into(),
@@ -3665,13 +3683,9 @@ fn cargo_package_stores_are_inventoried_and_never_plannable() {
         // selected it is what a plan is built from.
         item.is_selected = item.is_pre_selectable() || item.disposition.is_cleanable();
 
-        let error = SafetyPlanner::create_plan_with_environment(
-            &[item],
-            &registry,
-            &environment,
-            &no_owner_providers(),
-        )
-        .expect_err("an owner-managed store is never a generic filesystem target");
+        let error =
+            SafetyPlanner::create_plan(&[item], &registry, &environment, &no_owner_providers())
+                .expect_err("an owner-managed store is never a generic filesystem target");
         assert!(
             matches!(error, NeatiError::RefusedSelection(_)),
             "the refusal names the item and the provider this build lacks: {error}"
@@ -3704,8 +3718,13 @@ fn an_item_that_cannot_name_its_unit_is_refused_at_planning() {
     item.is_selected = true;
     item.unit = CleanupUnit::default();
 
-    let error = SafetyPlanner::create_plan(&[item], &registry, &no_owner_providers())
-        .expect_err("an undeclared unit is not plannable");
+    let error = SafetyPlanner::create_plan(
+        &[item],
+        &registry,
+        &neati_platform::PlatformEnvironment::native(),
+        &no_owner_providers(),
+    )
+    .expect_err("an undeclared unit is not plannable");
     assert!(matches!(error, NeatiError::ChangedSinceScan(_)));
 }
 
@@ -3832,7 +3851,12 @@ fn test_nested_protected_app_bundle_fails_closed() {
     // Planning even if forced selected must fail closed
     item.is_selected = true;
     let registry = SignatureRegistry::load_embedded().unwrap();
-    let plan_res = SafetyPlanner::create_plan(&[item], &registry, &no_owner_providers());
+    let plan_res = SafetyPlanner::create_plan(
+        &[item],
+        &registry,
+        &neati_platform::PlatformEnvironment::native(),
+        &no_owner_providers(),
+    );
     assert!(
         matches!(plan_res, Err(NeatiError::ChangedSinceScan(_))),
         "Planning must reject items that do not allow cleanup"

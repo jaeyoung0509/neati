@@ -1,4 +1,4 @@
-use crate::git::{read_capped, CappedRead, GitInspection};
+use crate::git::{read_capped, CappedRead, GitInspection, NESTED_REPOSITORIES_UNREAD};
 use crate::models::ProjectIdentity;
 use neati_platform::path_algebra::{self, PathFlavor};
 use neati_platform::PlatformEnvironment;
@@ -206,7 +206,7 @@ fn check_git_dirty(inspection: &GitInspection) -> bool {
         // here the state is simply not read.
         return false;
     };
-    cmd.args(["status", "--porcelain=v1", "-z"]);
+    cmd.args(["status", NESTED_REPOSITORIES_UNREAD, "--porcelain=v1", "-z"]);
     match neati_platform::subprocess::run_with_timeout(cmd, Duration::from_millis(800)) {
         Ok(output) if output.status.success() => !output.stdout.is_empty(),
         // A failure is not "no changes": `is_dirty` is a boolean, so the reason

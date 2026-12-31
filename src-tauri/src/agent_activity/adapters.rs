@@ -118,12 +118,7 @@ pub fn adapter_for_process(
     // Windows-style fixtures keep backslashes when parsed on Unix hosts, so
     // take the last component for either separator.
     let exe_name = exe_name.rsplit(['/', '\\']).next().unwrap_or(exe_name);
-    let exe_base =
-        if exe_name.len() >= 4 && exe_name[exe_name.len() - 4..].eq_ignore_ascii_case(".exe") {
-            &exe_name[..exe_name.len() - 4]
-        } else {
-            exe_name
-        };
+    let exe_base = neati_core::text::without_suffix(exe_name, ".exe").unwrap_or(exe_name);
     if exe_base.eq_ignore_ascii_case("node") || exe_base.eq_ignore_ascii_case("bun") {
         // A generic runtime only identifies the hosted CLI through its package
         // marker; the bare executable alias is deliberately excluded.
@@ -331,13 +326,10 @@ const WINDOWS_USER_ROOTS: &[&str] = &[
     "scoop/apps",
 ];
 
-pub fn health(observed_ids: &std::collections::HashSet<&str>) -> Vec<AgentAdapterHealth> {
-    health_with_integrations(observed_ids, &std::collections::HashSet::new())
-}
-
 pub fn health_with_integrations(
     observed_ids: &std::collections::HashSet<&str>,
     active_integrations: &std::collections::HashSet<&str>,
+    environment: &neati_platform::PlatformEnvironment,
 ) -> Vec<AgentAdapterHealth> {
     ADAPTERS
         .iter()
@@ -348,7 +340,7 @@ pub fn health_with_integrations(
                 || adapter
                     .executables
                     .iter()
-                    .any(|executable| crate::tooling::resolve(executable).is_some());
+                    .any(|executable| crate::tooling::resolve_with(executable, environment).is_some());
             let state = if integration_active {
                 AgentAdapterState::Connected
             } else if installed && adapter.integration_available {

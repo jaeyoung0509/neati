@@ -182,8 +182,14 @@ impl DeveloperTools {
             .into_iter()
             .find(|(toolchain, _)| toolchain.name == name)
             .ok_or(OLD_LIST)?;
-        if used_by != ToolchainUse::Free {
-            return Err(format!("{name} is in use now, so it stays."));
+        match used_by {
+            ToolchainUse::Free => {}
+            ToolchainUse::Unknown => {
+                return Err(format!(
+                    "Not every project could be checked for {name}, so it stays."
+                ))
+            }
+            _ => return Err(format!("{name} is in use now, so it stays.")),
         }
         let outcome = self.rustup.uninstall(&name);
         if toolchain.path.exists() {
@@ -220,7 +226,8 @@ impl DeveloperTools {
             return Ok(Vec::new());
         };
         let mut wanted = self.rustup.overrides()?;
-        wanted.extend(self.projects_asking());
+        let (asking, all_looked_at) = self.projects_asking();
+        wanted.extend(asking);
         Ok(toolchains
             .into_iter()
             .map(|toolchain| {
@@ -238,21 +245,23 @@ impl DeveloperTools {
                             |name| name.to_string_lossy().into_owned(),
                         ),
                     }
-                } else {
+                } else if all_looked_at {
                     ToolchainUse::Free
+                } else {
+                    ToolchainUse::Unknown
                 };
                 (toolchain, used_by)
             })
             .collect())
     }
 
-    /// Projects in the saved folders whose own file names a toolchain.
-    fn projects_asking(&self) -> Vec<(PathBuf, String)> {
-        let saved = self
-            .settings
-            .snapshot()
-            .map(|settings| settings.project_folders)
-            .unwrap_or_default();
+    /// Projects in the saved folders whose own file names a toolchain, and
+    /// whether every folder was looked at.
+    fn projects_asking(&self) -> (Vec<(PathBuf, String)>, bool) {
+        let Ok(settings) = self.settings.snapshot() else {
+            return (Vec::new(), false);
+        };
+        let saved = settings.project_folders;
         let home = self.environment.user_home();
         let mut waiting: Vec<(PathBuf, usize)> = saved
             .iter()
@@ -266,7 +275,7 @@ impl DeveloperTools {
         while let Some((folder, depth)) = waiting.pop() {
             looked += 1;
             if looked > MOST_FOLDERS {
-                break;
+                return (found, false);
             }
             if let Some(channel) = asked_for_in(&folder) {
                 found.push((folder.clone(), channel));
@@ -275,7 +284,7 @@ impl DeveloperTools {
                 waiting.extend(subfolders(&folder).map(|folder| (folder, depth + 1)));
             }
         }
-        found
+        (found, true)
     }
 }
 

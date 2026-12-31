@@ -9,6 +9,7 @@ pub(in crate::temporary_storage) fn verify_framework(
 ) -> Result<String, String> {
     use neati_core::domain::storage::FrameworkGeneratedKind;
     use std::io::Read;
+    use std::rc::Rc;
     if kind.is_whole() {
         return verify_whole_framework(environment, path, kind, cancel);
     }
@@ -26,11 +27,18 @@ pub(in crate::temporary_storage) fn verify_framework(
         return Err(reason);
     }
     let fingerprint = crate::digest_hex(tree.hash.finalize());
-    let mut pending = vec![(root, PathBuf::new())];
+    // Folders wait by name under their open parent. Holding each one open
+    // would run out of descriptors in a project with many routes.
+    let mut pending: Vec<(Rc<File>, Option<std::ffi::OsString>, PathBuf)> =
+        vec![(Rc::new(root), None, PathBuf::new())];
     let mut checked = 0usize;
     let mut positive_types = 0usize;
     let started = Instant::now();
-    while let Some((directory, relative)) = pending.pop() {
+    while let Some((parent, own_name, relative)) = pending.pop() {
+        let directory = match own_name {
+            Some(name) => Rc::new(open_child(&parent, &name, true)?),
+            None => parent,
+        };
         let (children, truncated) = names(&directory, 8192)?;
         if truncated {
             return Err("The generated-format inspection reached its entry budget.".into());
@@ -46,7 +54,8 @@ pub(in crate::temporary_storage) fn verify_framework(
                 .metadata()
                 .map_err(|_| "Generated entry unavailable")?;
             let child_relative = relative.join(&name);
-            let name = name.to_string_lossy();
+            let own_name = name;
+            let name = own_name.to_string_lossy();
             if metadata.is_dir() {
                 if child_relative.components().count() > 32 {
                     return Err("The generated layout is deeper than the verified contract.".into());
@@ -68,7 +77,7 @@ pub(in crate::temporary_storage) fn verify_framework(
                         "The Webpack cache layout is unverified; cleanup is unavailable.".into(),
                     );
                 }
-                pending.push((child, child_relative));
+                pending.push((directory.clone(), Some(own_name.clone()), child_relative));
                 continue;
             }
             checked += 1;

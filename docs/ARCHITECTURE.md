@@ -1,7 +1,6 @@
 Current deletion policy (#416, October 9, 2026): all production removal flows
-permanently delete their exact authorized units. Legacy Trash/mixed enums and
-result fields remain readable for historical cleanup data; new catalog entries
-requesting Trash are rejected. General cleanup uses its existing protected-state
+permanently delete their exact authorized units. Moving to the Trash is not a
+value a plan, a catalog entry or a result can hold (#620). General cleanup uses its existing protected-state
 walker, while owner/reviewed workflows use the identity-bound `removal.rs` port.
 
 # Architecture
@@ -100,7 +99,7 @@ Does it express neati product semantics or a use case?
 Platform-specific behavior is selected behind Rust service boundaries instead
 of being spread through route components. `crates/neati-platform` owns the
 runtime platform contract — native probing, path resolution, process control,
-system actions, atomic file replacement, and the Trash adapter — and its
+system actions, atomic file replacement and system dialogs — and its
 `PlatformCapabilitiesProvider` exposes a typed, read-only snapshot through
 `get_platform_capabilities`. The frontend loads the snapshot independently in
 each WebView and uses it to hide or disable actions that are unavailable on the
@@ -256,8 +255,8 @@ because no other crate has to name them.
   `path_algebra.rs` owns the flavor-parameterized path rules, `process.rs` and
   `subprocess.rs` own process termination and bounded child execution,
   `system_actions.rs` opens and reveals paths, `file_ops.rs` replaces files
-  atomically, `capabilities.rs` composes the capability snapshot, and `trash.rs`
-  retains the legacy Trash adapter for compatibility tests; current reviewed flows use `removal.rs`.
+  atomically, `capabilities.rs` composes the capability snapshot, and `dialogs.rs`
+  asks for files and folders; reviewed removal uses `removal.rs`.
 - `src-tauri/src/scanner`: signature-driven discovery and size measurement. The
   traversal owns symlink policy, depth bounds, error classification,
   measurement completeness, and cancellation; progress and cancellation arrive
@@ -318,9 +317,9 @@ because no other crate has to name them.
 - `src-tauri/src/dev_ports`: bounded TCP-listener discovery, conservative
   development/testing-tool classification, opaque lease storage, TOCTOU validation,
   and exact-process graceful/force signaling.
-- `src-tauri/src/ai_usage`: provider-specific usage collection and OAuth entry points.
+- `src-tauri/src/ai_providers`: provider-specific usage collection, credentials and OAuth entry points.
 - `src-tauri/src/agent_activity`: canonical project and Git worktree discovery, cross-tool AI agent process observation (8 adapters), truthful status matrix, dev port and cached artifact correlation, opaque 30s stop leases, and safe graceful termination with PID-reuse protection. Vendor hooks remain disabled until a verified event bridge exists. See [PROJECT_COCKPIT.md](PROJECT_COCKPIT.md).
-- `src/lib/utils/tauri.ts`: frontend command wrappers — the single `invoke` boundary for all Tauri commands. The dedicated storage-management workflows (Large Files and App Uninstaller) are the sanctioned exception: their native and browser-preview split lives in `src/lib/api/storage.ts` and reuses the shared `isTauri()` from `src/lib/api/index.ts` to decide at runtime. New generic commands belong in `utils/tauri.ts`; new storage commands belong in `api/storage.ts`.
+- `src/lib/utils/tauri.ts`: frontend command wrappers over `src/lib/api`, whose native side calls the generated `commands`. The dedicated storage-management workflows (Large Files and App Uninstaller) are the sanctioned exception: their native and browser-preview split lives in `src/lib/api/storage.ts` and reuses the shared `isTauri()` from `src/lib/api/index.ts` to decide at runtime. New generic commands belong in `utils/tauri.ts`; new storage commands belong in `api/storage.ts`.
 - `src/lib/stores`: Svelte state and lifecycle orchestration.
 - `src/routes/dashboard` and `src/routes/quick`: the two window surfaces. The
   main window loads views other than Caches and Overview on first use (see

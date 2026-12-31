@@ -8,7 +8,7 @@ use crate::models::{
 };
 use crate::safety::{Blacklist, SymlinkGuard};
 use crate::scanner::{
-    PathMeasurement, RootProgressSink, ScanLimits, SizeCalculator, TraversalCounters,
+    NoRootProgress, PathMeasurement, ScanLimits, SizeCalculator, TraversalCounters, WalkContext,
 };
 use crate::signatures::SignatureRegistry;
 use crate::tooling;
@@ -17,8 +17,7 @@ use neati_platform::path_algebra::{self, PathFlavor};
 use neati_platform::PlatformEnvironment;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::{Duration, SystemTime};
-use sysinfo::{ProcessesToUpdate, System};
+use std::time::Duration;
 
 const PROVIDER_TIMEOUT: Duration = Duration::from_secs(15);
 /// uv coordinates cache access through its own lock. Its documented lock wait
@@ -77,16 +76,11 @@ pub(crate) struct CacheProviderScan {
 }
 
 pub(crate) trait CacheProviderScanner: Send + Sync {
-    #[allow(clippy::too_many_arguments)]
     fn scan_items(
         &self,
         registry: &SignatureRegistry,
         excluded_signatures: &[String],
-        environment: &PlatformEnvironment,
-        cancellation: &dyn CancellationProbe,
-        limits: ScanLimits,
-        counters: &TraversalCounters,
-        progress: &dyn RootProgressSink,
+        context: &WalkContext<'_>,
     ) -> CacheProviderScan;
 }
 
@@ -118,24 +112,19 @@ trait ProviderCommandRunner: Send + Sync {
 }
 
 trait ProviderMeasurer: Send + Sync {
-    #[allow(clippy::too_many_arguments)]
-    fn measure(
-        &self,
-        path: &Path,
-        environment: &PlatformEnvironment,
-        cancellation: &dyn CancellationProbe,
-        limits: ScanLimits,
-        counters: &TraversalCounters,
-    ) -> PathMeasurement;
+    fn measure(&self, path: &Path, context: &WalkContext<'_>) -> PathMeasurement;
 
     fn measure_for_prune(&self, path: &Path, environment: &PlatformEnvironment) -> PathMeasurement {
         let counters = TraversalCounters::default();
         self.measure(
             path,
-            environment,
-            &crate::models::NeverCancelled,
-            ScanLimits::default(),
-            &counters,
+            &WalkContext::new(
+                environment,
+                &crate::models::NeverCancelled,
+                ScanLimits::default(),
+                &counters,
+                &NoRootProgress,
+            ),
         )
     }
 }
@@ -199,15 +188,8 @@ impl ProviderCommandRunner for NativeProviderCommandRunner {
 struct NativeProviderMeasurer;
 
 impl ProviderMeasurer for NativeProviderMeasurer {
-    fn measure(
-        &self,
-        path: &Path,
-        environment: &PlatformEnvironment,
-        cancellation: &dyn CancellationProbe,
-        limits: ScanLimits,
-        counters: &TraversalCounters,
-    ) -> PathMeasurement {
-        SizeCalculator::measure_path_bounded(path, &[], environment, cancellation, limits, counters)
+    fn measure(&self, path: &Path, context: &WalkContext<'_>) -> PathMeasurement {
+        SizeCalculator::measure_path_in(path, &[], None, context)
     }
 }
 
@@ -221,38 +203,24 @@ impl CacheProviderRegistry {
     /// facts and the discovered caches are approved against the environment's
     /// home, so a redirected or simulated environment cannot be answered by the
     /// runner's own profile.
-    #[allow(clippy::too_many_arguments)]
     pub(crate) fn scan_items(
         registry: &SignatureRegistry,
         excluded_signatures: &[String],
-        environment: &PlatformEnvironment,
-        cancellation: &dyn CancellationProbe,
-        limits: ScanLimits,
-        counters: &TraversalCounters,
-        progress: &dyn RootProgressSink,
+        context: &WalkContext<'_>,
     ) -> CacheProviderScan {
         Self::scan_items_with(
             registry,
             excluded_signatures,
-            environment,
-            cancellation,
-            limits,
-            counters,
-            progress,
+            context,
             &NativeProviderCommandRunner,
             &NativeProviderMeasurer,
         )
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn scan_items_with(
         registry: &SignatureRegistry,
         excluded_signatures: &[String],
-        environment: &PlatformEnvironment,
-        cancellation: &dyn CancellationProbe,
-        limits: ScanLimits,
-        counters: &TraversalCounters,
-        progress: &dyn RootProgressSink,
+        context: &WalkContext<'_>,
         runner: &dyn ProviderCommandRunner,
         measurer: &dyn ProviderMeasurer,
     ) -> CacheProviderScan {
@@ -261,7 +229,7 @@ impl CacheProviderRegistry {
         // at once would make a user stop incapable of preventing later probes,
         // while these bounded lookups do not justify that lifecycle ambiguity.
         for provider in ProviderKind::ALL {
-            if cancellation.is_cancelled() {
+            if context.cancellation.is_cancelled() {
                 result.cancelled = true;
                 break;
             }
@@ -274,11 +242,7 @@ impl CacheProviderRegistry {
             match Self::scan_provider(
                 provider,
                 registry,
-                environment,
-                cancellation,
-                limits,
-                counters,
-                progress,
+                context,
                 runner,
                 measurer,
                 &mut result.spans,
@@ -301,7 +265,7 @@ impl CacheProviderRegistry {
                     result.failures.push(failure);
                 }
             }
-            if cancellation.is_cancelled() {
+            if context.cancellation.is_cancelled() {
                 result.cancelled = true;
                 break;
             }
@@ -309,15 +273,10 @@ impl CacheProviderRegistry {
         result
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn scan_provider(
         provider: ProviderKind,
         registry: &SignatureRegistry,
-        environment: &PlatformEnvironment,
-        cancellation: &dyn CancellationProbe,
-        limits: ScanLimits,
-        counters: &TraversalCounters,
-        progress: &dyn RootProgressSink,
+        context: &WalkContext<'_>,
         runner: &dyn ProviderCommandRunner,
         measurer: &dyn ProviderMeasurer,
         spans: &mut Vec<neati_core::domain::scan::ScanSpan>,
@@ -339,7 +298,7 @@ impl CacheProviderRegistry {
             return Ok(None);
         }
         let discovery_started = std::time::Instant::now();
-        let command = runner.discover(provider, environment, cancellation);
+        let command = runner.discover(provider, context.environment, context.cancellation);
         spans.push(neati_core::domain::scan::ScanSpan {
             source_id: format!("{signature_id}.discovery"),
             duration_ms: discovery_started
@@ -396,18 +355,19 @@ impl CacheProviderRegistry {
                         let remainder = parsed.as_path().strip_prefix(ancestor).ok()?;
                         Some(canonical.join(remainder))
                     });
-                    let approved_default = environment
+                    let approved_default = context
+                        .environment
                         .user_home()
                         .and_then(|home| std::fs::canonicalize(home).ok())
                         .zip(resolved_candidate)
                         .is_some_and(|(home, candidate)| {
-                            cache_location_approved(&candidate, &home, environment.flavor())
+                            cache_location_approved(&candidate, &home, context.environment.flavor())
                         });
                     if approved_default {
                         return Ok(None);
                     }
                 }
-                validate_cache_path(parsed, environment).map_err(|reason| {
+                validate_cache_path(parsed, context.environment).map_err(|reason| {
                     CacheProviderFailure::new(
                         ScanGapKind::Unknown,
                         format!("{}: {reason}", provider.executable()),
@@ -415,9 +375,9 @@ impl CacheProviderRegistry {
                 })?
             }
         };
-        progress.root_started(signature, &path);
+        context.progress.root_started(signature, &path);
         let measurement_started = std::time::Instant::now();
-        let measurement = measurer.measure(&path, environment, cancellation, limits, counters);
+        let measurement = measurer.measure(&path, context);
         spans.push(neati_core::domain::scan::ScanSpan {
             source_id: format!("{signature_id}.measurement"),
             duration_ms: measurement_started
@@ -440,9 +400,7 @@ impl CacheProviderRegistry {
         };
         let last_modified = std::fs::metadata(&path)
             .ok()
-            .and_then(|metadata| metadata.modified().ok())
-            .and_then(|modified| modified.duration_since(SystemTime::UNIX_EPOCH).ok())
-            .map(|duration| duration.as_secs());
+            .and_then(|metadata| neati_platform::modified_seconds(&metadata));
         let cache_metadata = CacheMetadata {
             provider: provider.executable().to_string(),
             management_mode: CacheManagementMode::ToolManaged,
@@ -607,21 +565,9 @@ impl CacheProviderScanner for CacheProviderRegistry {
         &self,
         registry: &SignatureRegistry,
         excluded_signatures: &[String],
-        environment: &PlatformEnvironment,
-        cancellation: &dyn CancellationProbe,
-        limits: ScanLimits,
-        counters: &TraversalCounters,
-        progress: &dyn RootProgressSink,
+        context: &WalkContext<'_>,
     ) -> CacheProviderScan {
-        Self::scan_items(
-            registry,
-            excluded_signatures,
-            environment,
-            cancellation,
-            limits,
-            counters,
-            progress,
-        )
+        Self::scan_items(registry, excluded_signatures, context)
     }
 }
 
@@ -718,7 +664,15 @@ fn configure_provider_command(
         // Script shims commonly use `/usr/bin/env node` or `/usr/bin/env php`.
         // Give them only the verified runtime directories plus the OS command
         // roots needed by `env`; never forward an arbitrary inherited PATH.
-        dependency_dirs.extend([PathBuf::from("/usr/bin"), PathBuf::from("/bin")]);
+        // On Windows `/usr/bin` would be a folder anyone may create.
+        match environment.flavor() {
+            neati_platform::path_algebra::PathFlavor::Posix => {
+                dependency_dirs.extend([PathBuf::from("/usr/bin"), PathBuf::from("/bin")]);
+            }
+            neati_platform::path_algebra::PathFlavor::Windows => {
+                dependency_dirs.extend(environment.system_root().map(|root| root.join("System32")));
+            }
+        }
         let path = std::env::join_paths(dependency_dirs)
             .map_err(|_| "Could not construct the provider runtime PATH".to_string())?;
         command.env("PATH", path);
@@ -1089,8 +1043,8 @@ fn paths_match(left: &Path, right: &Path) -> bool {
 }
 
 fn matching_process_is_active(provider: ProviderKind) -> Option<bool> {
-    let mut system = System::new();
-    system.refresh_processes(ProcessesToUpdate::All, true);
+    // Most of these tools are scripts: only the command line names them.
+    let system = crate::process_list::read(crate::process_list::Detail::CommandLine);
     let processes: Vec<_> = system.processes().values().collect();
     process_table_activity(&processes, |process| {
         process_matches_provider(provider, process.name(), process.cmd())

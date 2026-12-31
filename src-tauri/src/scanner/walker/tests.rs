@@ -396,7 +396,6 @@ fn a_namespace_larger_than_one_page_is_inventoried_completely() {
 
 fn child_signature(root: &std::path::Path, min_age_days: u32) -> Signature {
     Signature {
-        deletion_disposition: None,
         id: "system.test.aged".into(),
         name: "Test aged caches".into(),
         category: Category::System,
@@ -477,7 +476,7 @@ fn aged_tree_measurement_honors_cancellation_before_reading_a_file() {
         &super::super::observation::NoRootProgress,
     );
 
-    let stats = DirectoryScanner::measure_tree_stats(&context, &file, &[], 0, None);
+    let stats = DirectoryScanner::measure_tree_stats(&context, &file, &[], None);
 
     assert!(!stats.complete);
     assert_eq!(
@@ -509,13 +508,7 @@ fn prepared_tree_observation_keeps_fresh_payload_and_age_facts() {
     );
     let stale_policy = Some(crate::safety::StaleEntryPolicy::from_days(3));
 
-    let old = DirectoryScanner::measure_tree_stats_with_policy(
-        &context,
-        &cache,
-        &policy,
-        0,
-        stale_policy,
-    );
+    let old = super::TreeStatsWalk::new(&context, &policy).measure(&cache, stale_policy);
     assert!(old.complete);
     assert_eq!(old.logical, 4096);
     assert_eq!(old.file_count, 1);
@@ -529,13 +522,7 @@ fn prepared_tree_observation_keeps_fresh_payload_and_age_facts() {
     std::fs::create_dir_all(cache.join(".git")).unwrap();
     std::fs::write(cache.join(".git/config"), b"protected metadata").unwrap();
 
-    let fresh = DirectoryScanner::measure_tree_stats_with_policy(
-        &context,
-        &cache,
-        &policy,
-        0,
-        stale_policy,
-    );
+    let fresh = super::TreeStatsWalk::new(&context, &policy).measure(&cache, stale_policy);
     assert!(fresh.complete);
     assert_eq!(
         fresh.logical, 12_288,
@@ -1134,7 +1121,6 @@ fn aged_child_scan_excludes_protected_prefixes_and_symlinks() {
     }
 
     let signature = Signature {
-        deletion_disposition: None,
         id: "system.test.intensive".into(),
         name: "Test intensive caches".into(),
         category: Category::System,
@@ -1223,7 +1209,7 @@ fn windows_flavor_tree_stats_report_the_stated_boundaries() {
         },
     );
     let stats =
-        DirectoryScanner::measure_tree_stats(&test_context(&windows), &candidate, &[], 0, None);
+        DirectoryScanner::measure_tree_stats(&test_context(&windows), &candidate, &[], None);
 
     assert_eq!(stats.file_count, 1);
     assert_eq!(stats.logical, 4_096);
@@ -1244,8 +1230,7 @@ fn windows_flavor_tree_stats_report_the_stated_boundaries() {
             "/neati-fixture-home"
         },
     );
-    let stats =
-        DirectoryScanner::measure_tree_stats(&test_context(&posix), &candidate, &[], 0, None);
+    let stats = DirectoryScanner::measure_tree_stats(&test_context(&posix), &candidate, &[], None);
     assert_eq!(stats.skipped_entries, 1, "only `.git` is a POSIX boundary");
     assert_eq!(
         stats.logical,
@@ -1273,7 +1258,6 @@ fn aged_scan_fails_closed_for_trees_containing_app_bundles() {
     std::fs::write(standalone.join("tool"), vec![1u8; 4096]).unwrap();
 
     let signature = Signature {
-        deletion_disposition: None,
         id: "system.test.bundles".into(),
         name: "Test bundle guard".into(),
         category: Category::System,
@@ -1349,15 +1333,10 @@ fn aged_scan_fails_closed_for_trees_containing_app_bundles() {
 
     // The guard must also fail closed at delete-time TOCTOU re-verification.
     let stats =
-        DirectoryScanner::measure_tree_stats(&test_context(&environment()), &nested, &[], 0, None);
+        DirectoryScanner::measure_tree_stats(&test_context(&environment()), &nested, &[], None);
     assert!(!stats.complete);
-    let mixed_case_stats = DirectoryScanner::measure_tree_stats(
-        &test_context(&environment()),
-        &mixed_case,
-        &[],
-        0,
-        None,
-    );
+    let mixed_case_stats =
+        DirectoryScanner::measure_tree_stats(&test_context(&environment()), &mixed_case, &[], None);
     assert!(!mixed_case_stats.complete);
 }
 
@@ -1401,13 +1380,8 @@ fn a_junction_inside_a_candidate_is_never_traversed() {
         "the test needs a junction to state the boundary it asserts"
     );
 
-    let stats = DirectoryScanner::measure_tree_stats(
-        &test_context(&environment()),
-        &candidate,
-        &[],
-        0,
-        None,
-    );
+    let stats =
+        DirectoryScanner::measure_tree_stats(&test_context(&environment()), &candidate, &[], None);
 
     assert!(
         stats.complete,
@@ -1506,7 +1480,6 @@ fn aged_child_scan_drops_excluded_namespaces_case_insensitively() {
     }
 
     let signature = Signature {
-        deletion_disposition: None,
         id: "system.test.namespaces".into(),
         name: "Test cache namespaces".into(),
         category: Category::System,
@@ -1572,7 +1545,6 @@ fn stale_entry_description_formats_bytes_correctly() {
     age_entry(&app, 30);
 
     let signature = Signature {
-        deletion_disposition: None,
         id: "system.test.stale_desc".into(),
         name: "Test stale desc".into(),
         category: Category::System,
@@ -1634,7 +1606,6 @@ fn inaccessible_selector_pattern_produces_unavailable_item() {
     std::fs::set_permissions(&containers, std::fs::Permissions::from_mode(0o000)).unwrap();
 
     let signature = Signature {
-        deletion_disposition: None,
         id: "system.test.containers".into(),
         name: "Sandboxed Application Cache".into(),
         category: Category::System,

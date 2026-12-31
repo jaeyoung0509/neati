@@ -1312,6 +1312,9 @@ fn saved_project_folder_list_is_bounded_and_absolute() {
     assert!(validate_saved_project_folders(&too_many).is_err());
 }
 
+/// What Cargo writes into every `target` it makes.
+const CARGO_TAG: &str = "Signature: 8a477f597d28d172789f06886806bc55\n";
+
 #[test]
 fn only_idle_verified_build_output_is_preselected() {
     use neati_platform::open_files::OpenFileState;
@@ -1322,6 +1325,12 @@ fn only_idle_verified_build_output_is_preselected() {
     fs::create_dir_all(rust.join("target/debug")).unwrap();
     fs::write(rust.join("Cargo.toml"), "[package]\nname='fixture'\n").unwrap();
     fs::write(rust.join("target/debug/app"), [7u8; 64]).unwrap();
+    fs::write(rust.join("target/CACHEDIR.TAG"), CARGO_TAG).unwrap();
+    // Cargo did not make this one, whatever the file beside it says.
+    let drawings = root.join("drawings");
+    fs::create_dir_all(drawings.join("target")).unwrap();
+    fs::write(drawings.join("Cargo.toml"), "").unwrap();
+    fs::write(drawings.join("target/plan.txt"), "drawn by hand").unwrap();
     let node = root.join("web-app");
     fs::create_dir_all(node.join("node_modules/pkg")).unwrap();
     fs::write(node.join("package.json"), "{}").unwrap();
@@ -1350,11 +1359,18 @@ fn only_idle_verified_build_output_is_preselected() {
             inventory
                 .records
                 .values()
+                .filter(|record| !record.path.starts_with(&drawings))
                 .find(|record| record.artifact.kind == kind)
                 .unwrap_or_else(|| panic!("{kind:?} is reported"))
                 .artifact
                 .clone()
         };
+        let by_hand = inventory
+            .records
+            .values()
+            .find(|record| record.path.starts_with(&drawings))
+            .expect("it is still reported");
+        assert!(!by_hand.artifact.selected_by_default);
         let target = find(DeveloperArtifactKind::CargoTarget);
         assert_eq!(target.status, DeveloperArtifactStatus::Complete);
         assert_eq!(target.selected_by_default, expected, "{state:?}");
@@ -1420,6 +1436,7 @@ mod cleanup_rules {
         fs::create_dir_all(rust.join("target/debug")).unwrap();
         fs::write(rust.join("Cargo.toml"), "[package]\nname='fixture'\n").unwrap();
         fs::write(rust.join("target/debug/app"), [7u8; 64]).unwrap();
+        fs::write(rust.join("target/CACHEDIR.TAG"), CARGO_TAG).unwrap();
         Fixture {
             _temp: temp,
             home,
@@ -1637,6 +1654,32 @@ mod cleanup_rules {
         assert!(!inventory.is_current_for(&CleanupRules::default()));
     }
 
+    /// A one-time scan of the home folder is a look, not a standing choice.
+    #[test]
+    fn clean_reuses_a_scan_of_exactly_the_saved_folders() {
+        let fixture = fixture(true);
+        let environment = environment_with_home(&fixture.home);
+        let store = Mutex::new(HashMap::new());
+        let saved = vec![fixture.root.to_string_lossy().into_owned()];
+        let id = |folders: &[String]| -> Vec<String> {
+            restore_workspaces(&environment, folders, &store)
+                .workspaces
+                .into_iter()
+                .map(|workspace| workspace.id)
+                .collect()
+        };
+        let project = id(&saved);
+        assert_eq!(project.len(), 1);
+        assert!(covers_exactly(&project, &saved, &store));
+
+        let home = register_home_workspace(&environment, &store).unwrap().id;
+        assert!(!covers_exactly(std::slice::from_ref(&home), &saved, &store));
+        assert!(!covers_exactly(&[project[0].clone(), home], &saved, &store));
+        assert!(!covers_exactly(&project, &[], &store));
+        assert!(!covers_exactly(&[], &saved, &store));
+        assert!(!covers_exactly(&["gone".to_string()], &saved, &store));
+    }
+
     #[test]
     fn dependency_stores_and_their_lockfiles() {
         use preselection::{checks_use_before_removal, is_dependency_store, lockfiles};
@@ -1723,6 +1766,7 @@ mod superseded_cargo_units {
         let target = project.join("target");
         unit(&target, "aaaaaaaaaaaaaaaa", 0);
         unit(&target, "bbbbbbbbbbbbbbbb", 10);
+        fs::write(target.join("CACHEDIR.TAG"), CARGO_TAG).unwrap();
         Fixture {
             _temp: temp,
             home,

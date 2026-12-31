@@ -216,10 +216,6 @@ fn may_use(process: &ObservedProcess, session: &DiscoveredSession) -> bool {
 
 fn modified(path: &Path) -> Option<u64> {
     std::fs::symlink_metadata(path)
-        .ok()?
-        .modified()
-        .ok()?
-        .duration_since(std::time::UNIX_EPOCH)
         .ok()
-        .map(|elapsed| elapsed.as_secs())
+        .and_then(|found| neati_platform::modified_seconds(&found))
 }

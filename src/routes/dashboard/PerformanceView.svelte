@@ -35,22 +35,12 @@
 
   /** Readings are taken only while someone can see them. */
   onMount(() => {
-    let polling = false;
-    const sync = () => {
-      const visible = document.visibilityState === 'visible';
-      if (visible === polling) return;
-      polling = visible;
-      if (wantsSystem) visible ? systemMetricsStore.startPolling(2500) : systemMetricsStore.stopPolling();
-      if (wantsMemory) visible ? memoryStore.startPolling(2500) : memoryStore.stopPolling();
-    };
+    const stopSystem = wantsSystem ? systemMetricsStore.observePolling(2500) : undefined;
+    const stopMemory = wantsMemory ? memoryStore.observePolling(2500) : undefined;
     if (!reading) void memoryStore.refreshDisk();
-    sync();
-    document.addEventListener('visibilitychange', sync);
     return () => {
-      document.removeEventListener('visibilitychange', sync);
-      if (!polling) return;
-      if (wantsSystem) systemMetricsStore.stopPolling();
-      if (wantsMemory) memoryStore.stopPolling();
+      stopSystem?.();
+      stopMemory?.();
     };
   });
 </script>

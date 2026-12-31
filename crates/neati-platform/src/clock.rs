@@ -11,6 +11,18 @@ pub fn unix_timestamp() -> u64 {
         .as_secs()
 }
 
+/// `time` in whole seconds since the Unix epoch; `None` before 1970.
+pub fn unix_seconds(time: SystemTime) -> Option<u64> {
+    time.duration_since(UNIX_EPOCH)
+        .ok()
+        .map(|elapsed| elapsed.as_secs())
+}
+
+/// When an entry was last modified, in seconds since the Unix epoch.
+pub fn modified_seconds(metadata: &std::fs::Metadata) -> Option<u64> {
+    metadata.modified().ok().and_then(unix_seconds)
+}
+
 /// Time on a clock that never goes back and keeps counting while the machine
 /// sleeps.
 ///

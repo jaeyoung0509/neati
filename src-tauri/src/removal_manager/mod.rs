@@ -19,7 +19,6 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
-use sysinfo::{ProcessesToUpdate, System};
 use uuid::Uuid;
 
 mod executor;

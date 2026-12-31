@@ -3,8 +3,8 @@ use crate::models::{AiProviderUsage, ProviderId, UsageSummary, UsageSupport, Usa
 use crate::tooling;
 use serde_json::Value;
 
-pub fn command_exists(command: &str) -> bool {
-    tooling::resolve(command).is_some()
+pub fn command_exists(command: &str, environment: &neati_platform::PlatformEnvironment) -> bool {
+    tooling::resolve_with(command, environment).is_some()
 }
 
 pub fn base_provider(id: ProviderId, name: &str, auth_label: &str) -> AiProviderUsage {

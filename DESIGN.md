@@ -397,8 +397,7 @@ to close them as Caches. A place that was never checked never reads as empty. A 
 - Tool-managed pruning without a reclaim estimate reads `Not estimated`, with
   the tool's role explained. Mixed selections explicitly count actions without
   estimates; measured bytes never imply that those actions reclaim zero.
-- Current cleanup results report permanently removed bytes; historical Trash
-  movement remains separately labelled. Only a measured free-space delta
+- Current cleanup results report permanently removed bytes. Only a measured free-space delta
   describes a disk reading. Policy-preserved entries are reported as
   kept. Long diagnostic paths wrap within one scrolling result dialog.
 - The result states each reason once with the items it applies to; file paths and
@@ -683,8 +682,7 @@ graceful quit flow. A previous scan stays visibly marked as previous.
 Observed storage uses a range when containment or shared physical storage cannot
 be resolved. Explain that row amounts are upper bounds in that case. Unknown
 locations remain visible without contributing an invented zero or cleanup authority.
-Results show permanently removed bytes; historical Trash movement stays
-separate when displaying older results. Disk free-space change is a separate signed reading, including
+Results show permanently removed bytes. Disk free-space change is a separate signed reading, including
 zero and negative changes; other activity can affect it.
 
 ## Inspection diagnostics

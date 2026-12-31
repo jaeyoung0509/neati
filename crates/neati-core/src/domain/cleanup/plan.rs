@@ -8,30 +8,12 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use uuid::Uuid;
 
-/// A mutation channel, independent of the cost of rebuilding a cache.
-/// Unlike an aggregate CleanupMode it cannot represent preview or mixed work.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
-#[serde(rename_all = "snake_case")]
-pub enum DeletionDisposition {
-    PermanentDelete,
-    Trash,
-}
-
-impl DeletionDisposition {
-    pub fn mode(self) -> CleanupMode {
-        match self {
-            Self::PermanentDelete => CleanupMode::PermanentDelete,
-            Self::Trash => CleanupMode::Trash,
-        }
-    }
-}
-
 /// What a plan authorizes doing to its targets.
 ///
 /// Preview and mutation are separate values rather than a flag on a mutation,
-/// and permanent deletion is separate from a move to Trash, because "the user
-/// looked at a projection of this plan" and "the bytes are gone" are different
-/// claims. A plan that reaches a mutation primitive carrying [`Self::Preview`]
+/// because "the user looked at a projection of this plan" and "the bytes are
+/// gone" are different claims. Cleanup never moves a target to the Trash
+/// (#416), so there is no value for it. A plan that reaches a mutation primitive carrying [`Self::Preview`]
 /// is a bug in the caller, and the executor refuses it rather than guessing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "snake_case")]
@@ -41,24 +23,18 @@ pub enum CleanupMode {
     /// Targets are removed from the filesystem.
     #[default]
     PermanentDelete,
-    /// Targets are moved to the platform's recoverable location.
-    Trash,
-    /// Some targets are permanently removed and others are recoverable.
-    Mixed,
 }
 
 impl CleanupMode {
     /// Whether this mode authorizes a destructive filesystem operation.
     pub fn is_mutating(&self) -> bool {
-        matches!(self, Self::PermanentDelete | Self::Trash | Self::Mixed)
+        matches!(self, Self::PermanentDelete)
     }
 
     pub fn display_name(&self) -> &'static str {
         match self {
             Self::Preview => "Preview only",
             Self::PermanentDelete => "Permanently deletes",
-            Self::Trash => "Moves to Trash",
-            Self::Mixed => "Permanently deletes some items and moves others to Trash",
         }
     }
 }
@@ -166,8 +142,6 @@ impl RunningProcessPolicy {
 /// the process table rather than trusting the plan.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DeleteTarget {
-    /// Explicit catalog policy; absent entries retain the legacy risk default.
-    pub deletion_disposition: Option<DeletionDisposition>,
     pub item_id: String,
     pub signature_id: String,
     pub name: String,
@@ -197,30 +171,6 @@ pub struct DeleteTarget {
     /// Whether this target's provider contract requires explicit user
     /// confirmation before execution.
     pub requires_confirmation: bool,
-}
-
-impl DeleteTarget {
-    /// The mutation channel this target requires.
-    ///
-    /// Only generic filesystem strategies can be made recoverable by moving
-    /// their entries to Trash. Tool- and owner-managed actions retain their
-    /// reviewed adapter semantics even when their risk tier is Rebuild.
-    /// An explicit filesystem disposition takes precedence; absent policies
-    /// use permanent removal independently of rebuilding cost.
-    pub fn execution_mode(&self) -> CleanupMode {
-        let filesystem_strategy = matches!(
-            self.strategy,
-            CleanStrategy::DeleteContents
-                | CleanStrategy::DeleteDirectory
-                | CleanStrategy::DeleteStaleContents
-        );
-        if filesystem_strategy {
-            if let Some(disposition) = self.deletion_disposition {
-                return disposition.mode();
-            }
-        }
-        CleanupMode::PermanentDelete
-    }
 }
 
 /// Backend-private authorization state for one cleanup run.
@@ -260,36 +210,6 @@ pub struct DeletePlan {
 }
 
 impl DeletePlan {
-    /// Derives the only mutation mode that matches these backend-owned
-    /// authorities. The executor checks this again so a malformed internal
-    /// plan cannot route a target through a different mutation channel.
-    pub fn mode_for(
-        targets: &[DeleteTarget],
-        owner_authorizations: &[OwnerProviderAuthorization],
-    ) -> CleanupMode {
-        let has_trash_targets = owner_authorizations
-            .iter()
-            .any(|authorization| authorization.deletion_disposition == DeletionDisposition::Trash)
-            || targets
-                .iter()
-                .any(|target| target.execution_mode() == CleanupMode::Trash);
-        let has_permanent_targets = owner_authorizations.iter().any(|authorization| {
-            authorization.deletion_disposition == DeletionDisposition::PermanentDelete
-        }) || targets
-            .iter()
-            .any(|target| target.execution_mode() == CleanupMode::PermanentDelete);
-
-        match (has_permanent_targets, has_trash_targets) {
-            (true, true) => CleanupMode::Mixed,
-            (false, true) => CleanupMode::Trash,
-            _ => CleanupMode::PermanentDelete,
-        }
-    }
-
-    pub fn expected_mode(&self) -> CleanupMode {
-        Self::mode_for(&self.targets, &self.owner_authorizations)
-    }
-
     /// Whether any target or provider authorization in this plan requires an
     /// explicit confirmation token at the destructive boundary.
     pub fn requires_confirmation(&self) -> bool {

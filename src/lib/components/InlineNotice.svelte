@@ -34,7 +34,7 @@
 
   const marks = {
     info: 'text-muted-foreground',
-    warning: 'text-[hsl(var(--warning-fill))]',
+    warning: 'text-warning-fill',
     destructive: 'text-destructive',
     success: 'text-success',
   };

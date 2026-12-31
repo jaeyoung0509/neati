@@ -449,5 +449,6 @@
         </Button>
       {/if}
     </section>
+    {#if awakeStore.error}<InlineNotice plain variant="destructive" message={awakeStore.error} />{/if}
   {/if}
 {/snippet}

@@ -57,10 +57,6 @@ fn complete_coupled_download_cache_moves_to_fixture_trash_and_preserves_installe
         )
         .unwrap();
     assert!(!plan.requires_confirmation);
-    assert_eq!(
-        plan.deletion_disposition,
-        neati_core::domain::cleanup::DeletionDisposition::PermanentDelete
-    );
     let result = provider.execute(&env, &plan);
     assert_eq!(result.units.len(), 1);
     assert!(!root.exists());

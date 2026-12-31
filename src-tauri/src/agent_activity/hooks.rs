@@ -133,6 +133,7 @@ impl Hooks {
         let edits = self
             .files()
             .map(|file| {
+                self.refuse_link_out_of_profile(&file)?;
                 Edit::of(&file, |config| {
                     if config.get("disableAllHooks").and_then(Value::as_bool) == Some(true) {
                         return Err(format!(
@@ -149,11 +150,38 @@ impl Hooks {
         Ok(self.result(format!("{} is connected.", self.tool.display_name())))
     }
 
+    /// An extra profile is a folder the person confirmed; a file elsewhere
+    /// that its settings link to is not. The tool's own folder may link to a
+    /// dotfiles folder.
+    fn refuse_link_out_of_profile(&self, file: &Path) -> Result<(), String> {
+        let Some(folder) = self
+            .folders
+            .iter()
+            .skip(1)
+            .find(|folder| file.starts_with(folder))
+        else {
+            return Ok(());
+        };
+        let inside = match (file.canonicalize(), folder.canonicalize()) {
+            (Ok(file), Ok(folder)) => file.starts_with(folder),
+            _ => !file.is_symlink(),
+        };
+        if inside {
+            Ok(())
+        } else {
+            Err(format!(
+                "The settings file of an extra {} profile links to another folder, so neati did not change it.",
+                self.tool.display_name()
+            ))
+        }
+    }
+
     pub fn disconnect(&self) -> Result<AgentIntegrationResult, String> {
         let edits = self
             .files()
             .filter(|file| file.exists())
             .map(|file| {
+                self.refuse_link_out_of_profile(&file)?;
                 Edit::of(&file, |config| {
                     remove_ours(config, self.tool);
                     Ok(())
@@ -440,7 +468,9 @@ fn atomic_write_json(path: &Path, value: &Value) -> Result<(), String> {
         .map_err(|e| format!("Failed to read config permissions: {e}"))?
         .permissions();
     let temp_path = path.with_extension(format!("tmp-{}", uuid::Uuid::new_v4()));
-    if let Err(error) = std::fs::write(&temp_path, serialized) {
+    let written = neati_platform::file_ops::create_private(&temp_path)
+        .and_then(|mut file| std::io::Write::write_all(&mut file, serialized.as_bytes()));
+    if let Err(error) = written {
         let _ = std::fs::remove_file(&temp_path);
         return Err(format!("Failed to write temporary config: {error}"));
     }
@@ -478,6 +508,31 @@ mod tests {
 
     fn read(file: &Path) -> Value {
         serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap()
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_extra_profile_never_changes_a_file_outside_its_folder() {
+        let (home, own) = home_with(HookedTool::Claude, None);
+        let dotfiles = home.path().join("dotfiles");
+        std::fs::create_dir(&dotfiles).unwrap();
+        let linked = dotfiles.join("claude.json");
+        std::fs::write(&linked, "{}\n").unwrap();
+        std::os::unix::fs::symlink(&linked, &own).unwrap();
+        // The tool's own folder may keep its settings elsewhere.
+        let hooks = Hooks::new(HookedTool::Claude, home.path(), []);
+        hooks.connect(Path::new(PROGRAM)).unwrap();
+        hooks.disconnect().unwrap();
+
+        let extra = home.path().join("claude-work");
+        std::fs::create_dir(&extra).unwrap();
+        let other = home.path().join("other.json");
+        std::fs::write(&other, "{}\n").unwrap();
+        std::os::unix::fs::symlink(&other, extra.join("settings.json")).unwrap();
+        let hooks = Hooks::new(HookedTool::Claude, home.path(), [extra]);
+        assert!(hooks.connect(Path::new(PROGRAM)).is_err());
+        assert_eq!(std::fs::read_to_string(&other).unwrap(), "{}\n");
+        assert!(!is_connected(&own, HookedTool::Claude));
     }
 
     #[test]

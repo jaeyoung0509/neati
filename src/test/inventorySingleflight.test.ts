@@ -4,6 +4,7 @@ import { DockerStore } from '../lib/stores/docker.svelte';
 import { DevelopmentPortsStore } from '../lib/stores/developmentPorts.svelte';
 import * as tauri from '../lib/utils/tauri';
 import type { DockerStatus, LocalModelInventory } from '../lib/models/types';
+import { visiblePage } from './visiblePage';
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -20,6 +21,7 @@ const docker: DockerStatus = {
 };
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
   vi.useRealTimers();
 });
@@ -86,6 +88,7 @@ describe('concurrent inventory readers', () => {
 
   it('releases only its own development-listener polling subscription', async () => {
     vi.useFakeTimers();
+    visiblePage();
     const read = vi.spyOn(tauri, 'tauriListDevelopmentListeners').mockResolvedValue([]);
     const store = new DevelopmentPortsStore();
     expect(vi.getTimerCount()).toBe(0);

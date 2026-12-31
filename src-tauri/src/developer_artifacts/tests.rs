@@ -1654,6 +1654,32 @@ mod cleanup_rules {
         assert!(!inventory.is_current_for(&CleanupRules::default()));
     }
 
+    /// A one-time scan of the home folder is a look, not a standing choice.
+    #[test]
+    fn clean_reuses_a_scan_of_exactly_the_saved_folders() {
+        let fixture = fixture(true);
+        let environment = environment_with_home(&fixture.home);
+        let store = Mutex::new(HashMap::new());
+        let saved = vec![fixture.root.to_string_lossy().into_owned()];
+        let id = |folders: &[String]| -> Vec<String> {
+            restore_workspaces(&environment, folders, &store)
+                .workspaces
+                .into_iter()
+                .map(|workspace| workspace.id)
+                .collect()
+        };
+        let project = id(&saved);
+        assert_eq!(project.len(), 1);
+        assert!(covers_exactly(&project, &saved, &store));
+
+        let home = register_home_workspace(&environment, &store).unwrap().id;
+        assert!(!covers_exactly(std::slice::from_ref(&home), &saved, &store));
+        assert!(!covers_exactly(&[project[0].clone(), home], &saved, &store));
+        assert!(!covers_exactly(&project, &[], &store));
+        assert!(!covers_exactly(&[], &saved, &store));
+        assert!(!covers_exactly(&["gone".to_string()], &saved, &store));
+    }
+
     #[test]
     fn dependency_stores_and_their_lockfiles() {
         use preselection::{checks_use_before_removal, is_dependency_store, lockfiles};

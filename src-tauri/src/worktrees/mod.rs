@@ -505,7 +505,8 @@ pub fn scan(
             if records.len() >= MAX_WORKTREES || is_cancelled() {
                 break 'repositories;
             }
-            if !seen.insert(entry.path.clone()) {
+            // Longer than any path that can exist: a record, not a folder.
+            if entry.path.as_os_str().len() > 4096 || !seen.insert(entry.path.clone()) {
                 continue;
             }
             let mut item = base_item(environment, repository, entry);

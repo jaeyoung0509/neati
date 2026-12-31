@@ -17,8 +17,8 @@
 //! directory is inside the project is checked separately by the caller.
 use super::*;
 
-/// Entries examined per project before the observation stops.
-pub(super) const ACTIVITY_ENTRY_BUDGET: usize = 4096;
+/// Entries examined per project; one that holds more has unknown activity.
+pub(super) const ACTIVITY_ENTRY_BUDGET: usize = 16_384;
 
 /// Files Finder writes when a folder is merely viewed.
 const VIEW_ONLY_NAMES: &[&str] = &[".DS_Store"];
@@ -44,10 +44,27 @@ fn modified_secs(metadata: &fs::Metadata) -> Option<u64> {
         .map(|duration| duration.as_secs())
 }
 
+/// The entries of `folder`, or `None` when some of them stay unseen: the
+/// folder cannot be read, or it holds more than the budget has left.
+fn entries_within(folder: &Path, budget: &mut usize) -> Option<Vec<fs::DirEntry>> {
+    let entries = match fs::read_dir(folder) {
+        Ok(entries) => entries,
+        // It went away since it was listed, so nobody works in it.
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Some(Vec::new()),
+        Err(_) => return None,
+    };
+    let mut seen = Vec::new();
+    for entry in entries {
+        *budget = budget.checked_sub(1)?;
+        seen.push(entry.ok()?);
+    }
+    Some(seen)
+}
+
 /// The newest work signal under `project_root`, in seconds since the epoch.
 ///
-/// `None` when the project folder itself cannot be read; a caller treats that
-/// as unknown activity, never as inactivity.
+/// `None` when part of what would tell stays unseen; a caller treats that as
+/// unknown activity, never as inactivity.
 pub fn project_last_activity(
     environment: &PlatformEnvironment,
     project_root: &Path,
@@ -65,48 +82,32 @@ pub fn project_last_activity(
     };
 
     let mut subfolders = Vec::new();
-    if let Ok(entries) = fs::read_dir(project_root) {
-        for entry in entries.flatten() {
-            if budget == 0 {
-                break;
-            }
-            budget -= 1;
-            let name = entry.file_name();
-            let name = name.to_string_lossy();
-            if VIEW_ONLY_NAMES.contains(&name.as_ref()) {
-                continue;
-            }
-            let Ok(metadata) = fs::symlink_metadata(entry.path()) else {
-                continue;
-            };
-            observe(&metadata);
-            if metadata.is_dir()
-                && name != ".git"
-                && !is_artifact_folder_name(&name)
-                && !SymlinkGuard::is_symlink(&entry.path())
-            {
-                subfolders.push(entry.path());
-            }
+    for entry in entries_within(project_root, &mut budget)? {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if VIEW_ONLY_NAMES.contains(&name.as_ref()) {
+            continue;
+        }
+        let Ok(metadata) = fs::symlink_metadata(entry.path()) else {
+            continue;
+        };
+        observe(&metadata);
+        if metadata.is_dir()
+            && name != ".git"
+            && !is_artifact_folder_name(&name)
+            && !SymlinkGuard::is_symlink(&entry.path())
+        {
+            subfolders.push(entry.path());
         }
     }
     for folder in subfolders {
-        let Ok(entries) = fs::read_dir(&folder) else {
-            continue;
-        };
-        for entry in entries.flatten() {
-            if budget == 0 {
-                break;
-            }
-            budget -= 1;
+        for entry in entries_within(&folder, &mut budget)? {
             if VIEW_ONLY_NAMES.contains(&entry.file_name().to_string_lossy().as_ref()) {
                 continue;
             }
             if let Ok(metadata) = fs::symlink_metadata(entry.path()) {
                 observe(&metadata);
             }
-        }
-        if budget == 0 {
-            break;
         }
     }
 
@@ -250,6 +251,34 @@ mod tests {
         set_age(&root.join("src"), now, 40);
         let activity = project_last_activity(&environment(temp.path()), &root);
         assert_eq!(age_days(activity), 0);
+    }
+
+    #[test]
+    fn a_project_that_could_not_be_seen_whole_has_unknown_activity() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("app");
+        aged_project(&root, 40);
+        let mut enough = 3;
+        assert_eq!(
+            entries_within(&root.join("src"), &mut enough).map(|seen| seen.len() + enough),
+            Some(3)
+        );
+        assert!(entries_within(&root, &mut 1).is_none());
+        assert_eq!(
+            entries_within(&root.join("gone"), &mut 1).map(|seen| seen.len()),
+            Some(0)
+        );
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let closed = root.join("closed");
+            fs::create_dir(&closed).unwrap();
+            fs::set_permissions(&closed, fs::Permissions::from_mode(0o000)).unwrap();
+            let activity = project_last_activity(&environment(temp.path()), &root);
+            fs::set_permissions(&closed, fs::Permissions::from_mode(0o755)).unwrap();
+            assert_eq!(activity, None);
+        }
     }
 
     #[test]

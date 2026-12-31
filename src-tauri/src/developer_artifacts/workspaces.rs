@@ -372,6 +372,28 @@ pub fn restore_workspaces(
     restore
 }
 
+/// Whether `workspace_ids` are the saved folders that exist now, no more and
+/// no fewer.
+pub fn covers_exactly(
+    workspace_ids: &[String],
+    saved: &[String],
+    workspaces_store: &Mutex<HashMap<String, DeveloperWorkspaceRecord>>,
+) -> bool {
+    let wanted: HashSet<PathBuf> = saved
+        .iter()
+        .take(MAX_SAVED_PROJECT_FOLDERS)
+        .filter_map(|folder| fs::canonicalize(folder).ok())
+        .collect();
+    let workspaces = workspaces_store
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    workspace_ids
+        .iter()
+        .map(|id| workspaces.get(id).map(|record| record.path.clone()))
+        .collect::<Option<HashSet<_>>>()
+        .is_some_and(|scanned| scanned == wanted)
+}
+
 /// The saved list must be absolute paths within the bound; each is validated
 /// in full when it is used, because a folder may come and go between saves.
 pub fn validate_saved_project_folders(folders: &[String]) -> Result<(), String> {

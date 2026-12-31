@@ -600,19 +600,30 @@ impl StorageService {
         .await
     }
 
-    /// The last developer-artifact inventory while it is still fresh enough
-    /// to plan from, as the result the scan returned.
+    /// The last inventory of exactly the saved project folders, while it is
+    /// still fresh enough to plan from, as the result the scan returned.
+    ///
+    /// The Projects view can also scan a folder, or the whole home folder,
+    /// that is not saved. Clean never acts on what such a scan found.
     pub fn current_developer_artifacts(&self) -> Option<DeveloperArtifactScanResult> {
         // Inclusion was decided with the rules in force at scan time. After
         // the person changes a rule, Clean must scan again rather than act on
         // the old decision (#504).
         let rules = self.cleanup_rules().ok()?;
+        let saved = self.saved_project_folders().ok()?;
         self.state
             .developer_artifact_inventory
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .as_ref()
             .filter(|inventory| inventory.is_current_for(&rules))
+            .filter(|inventory| {
+                crate::developer_artifacts::covers_exactly(
+                    &inventory.workspace_ids,
+                    &saved,
+                    &self.state.workspaces,
+                )
+            })
             .map(crate::developer_artifacts::result_from_inventory)
     }
 

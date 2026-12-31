@@ -98,6 +98,14 @@ pub fn validate_profile(
     if !meta.is_dir() {
         return Err(ProfileRefusal::NotADirectory);
     }
+    // A link anywhere on the way leads out of the folder that was checked.
+    let real = |path: &Path| {
+        std::fs::canonicalize(path)
+            .map_err(|error| ProfileRefusal::Unreadable(error.kind().to_string()))
+    };
+    if real(&path)? != real(&home)?.join(relative) {
+        return Err(ProfileRefusal::IsALink);
+    }
     Ok(path)
 }
 

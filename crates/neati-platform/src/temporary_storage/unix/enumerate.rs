@@ -8,7 +8,6 @@ pub(in crate::temporary_storage) fn enumerate(
     roots.sort_by_key(|root| root.components().count());
     let mut seen = Vec::<(PathBuf, FileIdentity)>::new();
     let mut found = TemporaryCandidates::default();
-    let mut entries_left = MAX_ROOT_ENTRIES;
     for root in roots {
         if seen.iter().any(|(parent, _)| root.starts_with(parent)) {
             continue;
@@ -30,7 +29,9 @@ pub(in crate::temporary_storage) fn enumerate(
             continue;
         }
         seen.push((root.clone(), entity));
-        let children = match names(&directory, entries_left) {
+        // Its own budget: another account can fill the shared folder, and
+        // that must not hide what is in the person's own.
+        let children = match names(&directory, MAX_ROOT_ENTRIES) {
             Ok((children, truncated)) => {
                 found.partial |= truncated;
                 children
@@ -40,17 +41,24 @@ pub(in crate::temporary_storage) fn enumerate(
                 continue;
             }
         };
-        entries_left = entries_left.saturating_sub(children.len());
         for name in children {
             if let Some(scratch) = open_agent_scratch(environment, &directory, &name) {
-                match agent_units(&scratch, &root.join(&name), &root, entries_left) {
+                match agent_units(&scratch, &root.join(&name), &root, MAX_ROOT_ENTRIES) {
                     Ok(units) => {
-                        entries_left = entries_left.saturating_sub(units.len());
                         found.units.extend(units);
                         continue;
                     }
-                    // Unreadable as sessions: review it whole, as before.
-                    Err(reason) => found.miss(&root.join(&name), &reason),
+                    // Running sessions may be inside, so it is shown whole and
+                    // never offered.
+                    Err(reason) => {
+                        found.miss(&root.join(&name), &reason);
+                        found.units.push(TemporaryCandidate {
+                            path: root.join(&name),
+                            root: root.clone(),
+                            kind: TemporaryCandidateKind::AgentShared,
+                        });
+                        continue;
+                    }
                 }
             }
             if holds_bytes(&directory, &name) {

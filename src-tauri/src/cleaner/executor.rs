@@ -12,22 +12,18 @@ use std::time::SystemTime;
 
 pub struct CleanExecutor;
 
-/// The diagnostics line for one target that did not fully clean.
-fn incomplete_item_message(result: &CleanItemResult) -> String {
-    let reason = result
-        .error_message
-        .as_deref()
-        .unwrap_or("no reason reported");
-    if result.status == CleanStatus::Partial {
-        format!(
-            "Target `{}` ({}) did not fully clean: {reason}",
-            result.name, result.path
-        )
+/// The diagnostics line for one target that did not fully clean: the catalog
+/// entry and the kind of failure. Names and paths stay out of the log, which
+/// people attach to reports.
+fn incomplete_item_message(signature_id: &str, result: &CleanItemResult) -> String {
+    let outcome = if result.status == CleanStatus::Partial {
+        "did not fully clean"
     } else {
-        format!(
-            "Target `{}` ({}) failed: {reason}",
-            result.name, result.path
-        )
+        "failed"
+    };
+    match result.failure_reason {
+        Some(reason) => format!("Target {signature_id} {outcome}: {reason:?}"),
+        None => format!("Target {signature_id} {outcome}: no reason reported"),
     }
 }
 
@@ -316,7 +312,10 @@ impl CleanExecutor {
                 CleanStatus::Failed => total_failed_bytes += target.expected_bytes,
             }
             if result.status != CleanStatus::Success {
-                crate::diagnostics::log_error("cleanup", &incomplete_item_message(&result));
+                crate::diagnostics::log_error(
+                    "cleanup",
+                    &incomplete_item_message(&target.signature_id, &result),
+                );
             }
 
             on_event(CleanEvent::ItemFinished {
@@ -379,7 +378,10 @@ impl CleanExecutor {
                         }
                     }
                     if result.status != CleanStatus::Success {
-                        crate::diagnostics::log_error("cleanup", &incomplete_item_message(&result));
+                        crate::diagnostics::log_error(
+                            "cleanup",
+                            &incomplete_item_message(&authorization.signature_id, &result),
+                        );
                     }
                     on_event(CleanEvent::ItemFinished {
                         item_id: result.item_id.clone(),
@@ -950,20 +952,20 @@ mod tests {
         assert_eq!(count_incomplete_items(&[]), (0, 0, 0));
     }
 
-    /// Both incomplete shapes reach the log with the target named; a partial
-    /// item is the one the old summary line could not report at all.
+    /// Both incomplete shapes reach the log, without the target's name, path or
+    /// message: people attach that log to reports.
     #[test]
-    fn incomplete_item_message_names_partial_and_failed_targets() {
+    fn the_log_names_the_catalog_entry_and_the_failure_only() {
         let mut partial = item_with_status(CleanStatus::Partial);
-        partial.error_message = Some("2 file(s) could not be removed: busy".to_string());
+        partial.error_message = Some("/Users/someone/private could not be removed".to_string());
+        partial.failure_reason = Some(CleanFailureReason::PermissionDenied);
         assert_eq!(
-            incomplete_item_message(&partial),
-            "Target `Cache` (/tmp/cache) did not fully clean: 2 file(s) could not be removed: busy"
+            incomplete_item_message("test.cache", &partial),
+            "Target test.cache did not fully clean: PermissionDenied"
         );
-
         assert_eq!(
-            incomplete_item_message(&item_with_status(CleanStatus::Failed)),
-            "Target `Cache` (/tmp/cache) failed: no reason reported"
+            incomplete_item_message("test.cache", &item_with_status(CleanStatus::Failed)),
+            "Target test.cache failed: no reason reported"
         );
     }
 

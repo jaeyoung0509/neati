@@ -74,10 +74,16 @@ impl LocalModelManager {
         models: &'a [LocalModelItem],
         model_id: &str,
     ) -> Result<&'a LocalModelItem, NeatiError> {
-        models
-            .iter()
-            .find(|model| model.id == model_id)
-            .ok_or_else(|| NeatiError::PathNotAllowed(format!("unknown model id: {model_id}")))
+        let mut named = models.iter().filter(|model| model.id == model_id);
+        match (named.next(), named.next()) {
+            (Some(model), None) => Ok(model),
+            (None, _) => Err(NeatiError::PathNotAllowed(format!(
+                "unknown model id: {model_id}"
+            ))),
+            (Some(_), Some(_)) => Err(NeatiError::PathNotAllowed(format!(
+                "more than one model is called {model_id}"
+            ))),
+        }
     }
 
     /// Deletes one model through the owning CLI.

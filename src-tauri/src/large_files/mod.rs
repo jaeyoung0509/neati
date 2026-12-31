@@ -254,7 +254,10 @@ impl LargeFileScanner {
                             .parent()
                             .map(|parent| parent.to_string_lossy().to_string())
                             .unwrap_or_default(),
-                        logical_size: meta.len(),
+                        // A sparse file can claim more than a number in the
+                        // interface can hold, and one such file must not cost
+                        // the whole list.
+                        logical_size: meta.len().min(crate::ipc_numeric::MAX_SAFE_INTEGER),
                         allocated_size,
                         modified_at: modified_secs(&meta),
                         kind: classify(extension.as_deref()),

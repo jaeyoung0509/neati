@@ -21,6 +21,10 @@ enum AgedSlot {
     Measure(AgedChild),
 }
 
+/// Children of one root that become rows. Every account can write to the shared
+/// temporary folder, so its size is not ours to trust.
+const CHILD_LIMIT: usize = 16_384;
+
 /// A classified child whose tree is measured before its item is built.
 struct AgedChild {
     path: std::path::PathBuf,
@@ -159,6 +163,13 @@ impl RootScan<'_> {
         let mut listed = Enumeration::default();
         for entry in entries {
             if self.context.cancellation.is_cancelled() {
+                break;
+            }
+            if listed.slots.len() >= CHILD_LIMIT {
+                listed.failure = Some(format!(
+                    "{} holds more than {CHILD_LIMIT} matching items; the rest were not read",
+                    self.root.display()
+                ));
                 break;
             }
             let started = Instant::now();

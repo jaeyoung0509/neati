@@ -29,27 +29,42 @@ pub(super) fn discover(
             }
             Ok(_) => {}
         }
-        SymlinkGuard::validate_anchored_path(&root, env).map_err(|e| e.to_string())?;
-        let started = std::time::Instant::now();
-        for entry in fs::read_dir(&root).map_err(|e| e.to_string())? {
-            if units.len() >= 512 || started.elapsed() > Duration::from_secs(5) {
-                return Err("Node cache discovery exceeded its bounded budget".into());
-            }
-            let entry = entry.map_err(|e| e.to_string())?;
-            let supported = entry
-                .file_name()
-                .to_str()
-                .is_some_and(|name| supported_node_group(name, uid));
-            units.push((
-                entry.path(),
-                (!supported).then(|| {
-                    "Unverified Node cache version, user or layout; kept for inspection only".into()
-                }),
-            ));
+        // Another account can put anything here in the shared folder. That
+        // blocks this root only, never the person's own.
+        match groups_in(&root, uid, env) {
+            Ok(found) => units.extend(found),
+            Err(reason) => units.push((root, Some(reason))),
         }
     }
     units.sort_by(|a, b| a.0.cmp(&b.0));
     units.dedup_by(|a, b| a.0 == b.0);
+    Ok(units)
+}
+
+fn groups_in(
+    root: &Path,
+    uid: u32,
+    env: &PlatformEnvironment,
+) -> Result<Vec<(PathBuf, Option<String>)>, String> {
+    SymlinkGuard::validate_anchored_path(root, env).map_err(|e| e.to_string())?;
+    let started = std::time::Instant::now();
+    let mut units = Vec::new();
+    for entry in fs::read_dir(root).map_err(|e| e.to_string())? {
+        if units.len() >= 512 || started.elapsed() > Duration::from_secs(5) {
+            return Err("Node cache discovery exceeded its bounded budget".into());
+        }
+        let entry = entry.map_err(|e| e.to_string())?;
+        let supported = entry
+            .file_name()
+            .to_str()
+            .is_some_and(|name| supported_node_group(name, uid));
+        units.push((
+            entry.path(),
+            (!supported).then(|| {
+                "Unverified Node cache version, user or layout; kept for inspection only".into()
+            }),
+        ));
+    }
     Ok(units)
 }
 

@@ -37,9 +37,15 @@ impl RootScan<'_> {
         if self.signature.paths.len() > 1 || self.key.is_some() {
             id.push_str(&format!(".{}", self.index));
         }
-        for part in [self.key, child].into_iter().flatten() {
+        if let Some(key) = self.key {
             id.push('.');
-            id.push_str(part);
+            id.push_str(key);
+        }
+        if let Some(child) = child {
+            // Names hold dots, never a slash: `a` with `b.c` and `a.b` with
+            // `c` must not become one item.
+            id.push(if self.key.is_some() { '/' } else { '.' });
+            id.push_str(child);
         }
         id
     }

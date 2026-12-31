@@ -42,6 +42,17 @@ enum OllamaSizeObservation {
 
 pub struct LocalModelScanner;
 
+/// The name `ollama` knows a model by. Only its own library is implied, so a
+/// model of another publisher keeps the publisher's name: `ollama rm` with the
+/// short one would remove the library's model instead.
+fn ollama_reference(registry: &str, namespace: &str, model: &str, tag: &str) -> String {
+    match (registry, namespace) {
+        ("registry.ollama.ai", "library") => format!("{model}:{tag}"),
+        ("registry.ollama.ai", _) => format!("{namespace}/{model}:{tag}"),
+        _ => format!("{registry}/{namespace}/{model}:{tag}"),
+    }
+}
+
 impl LocalModelScanner {
     /// Resolves one model search root through the environment's own path rules.
     /// Distinguishes normal absence (NotFound) from access/permission errors and symlinks,
@@ -317,7 +328,12 @@ impl LocalModelScanner {
                         };
 
                         let tag_name = tag.file_name().to_string_lossy().to_string();
-                        let full_name = format!("{}:{}", model_name, tag_name);
+                        let full_name = ollama_reference(
+                            &reg.file_name().to_string_lossy(),
+                            &ns.file_name().to_string_lossy(),
+                            &model_name,
+                            &tag_name,
+                        );
 
                         // Read manifest JSON to calculate layer sizes
                         let size_observation = Self::compute_ollama_model_size(&path);
@@ -913,5 +929,14 @@ mod tests {
         assert_eq!(sink.skipped_entries, 0);
         assert!(sink.incomplete_reasons.is_empty());
         assert_eq!(sink.observed_scopes, 1);
+    }
+
+    #[test]
+    fn a_model_of_another_publisher_keeps_its_publisher() {
+        let named =
+            |registry, namespace| super::ollama_reference(registry, namespace, "llama3", "8b");
+        assert_eq!(named("registry.ollama.ai", "library"), "llama3:8b");
+        assert_eq!(named("registry.ollama.ai", "someone"), "someone/llama3:8b");
+        assert_eq!(named("hf.co", "library"), "hf.co/library/llama3:8b");
     }
 }

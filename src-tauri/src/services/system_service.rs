@@ -23,7 +23,8 @@ use crate::docker::adapter::ContainerHost;
 use crate::docker::DockerAdapter;
 use crate::execution_budget::ExecutionBudgets;
 use crate::metrics::{
-    CpuSampler, DiskMetricsCollector, MemoryInspector, MemorySampler, MemoryTerminationStore,
+    CpuSampler, DiskMetricsCollector, HeatSampler, MemoryInspector, MemorySampler,
+    MemoryTerminationStore,
 };
 use crate::models::{
     AwakeBehavior, AwakeState, BatteryMetrics, CapabilityAccess, CpuMetrics, DevelopmentListener,
@@ -99,6 +100,7 @@ pub struct SystemService {
     memory_sampler: Arc<MemorySampler>,
     memory_leases: Arc<Mutex<MemoryTerminationStore>>,
     cpu_sampler: Arc<CpuSampler>,
+    heat_sampler: Arc<HeatSampler>,
     battery_provider: Arc<dyn BatteryProvider>,
     awake: Arc<KeepAwakeManager>,
     docker_status: Arc<DockerStatusCache>,
@@ -119,6 +121,7 @@ pub(crate) struct SystemServiceDeps {
     pub memory_sampler: Arc<MemorySampler>,
     pub memory_leases: Arc<Mutex<MemoryTerminationStore>>,
     pub cpu_sampler: Arc<CpuSampler>,
+    pub heat_sampler: Arc<HeatSampler>,
     pub battery_provider: Arc<dyn BatteryProvider>,
     pub awake: Arc<KeepAwakeManager>,
     pub docker_status: Arc<DockerStatusCache>,
@@ -138,6 +141,7 @@ impl SystemService {
             memory_sampler,
             memory_leases,
             cpu_sampler,
+            heat_sampler,
             battery_provider,
             awake,
             docker_status,
@@ -154,6 +158,7 @@ impl SystemService {
             memory_sampler,
             memory_leases,
             cpu_sampler,
+            heat_sampler,
             battery_provider,
             awake,
             docker_status,
@@ -275,15 +280,24 @@ impl SystemService {
         Ok(observation.mint_metrics_with_leases(&self.memory_leases))
     }
 
-    /// One observation of the system-wide CPU share.
+    /// One observation of the system-wide CPU share, and of the heat beside it.
     ///
     /// The platform read is synchronous, so it runs on a blocking worker like
     /// the other native probes. The sampler owns the interval state between
     /// observations, so nothing here caches a reading or invents a second one.
     pub async fn cpu_metrics(&self) -> Result<CpuMetrics, String> {
         let sampler = self.cpu_sampler.clone();
-        crate::blocking::run_blocking(move || Ok(sampler.observe()), "CPU metrics worker panicked")
-            .await
+        let heat = self.heat_sampler.clone();
+        crate::blocking::run_blocking(
+            move || {
+                Ok(CpuMetrics {
+                    heat: heat.observe(),
+                    ..sampler.observe()
+                })
+            },
+            "CPU metrics worker panicked",
+        )
+        .await
     }
 
     /// One observation of the machine's battery.
@@ -774,6 +788,7 @@ mod tests {
             memory_sampler: Arc::new(MemorySampler::new()),
             memory_leases: Arc::new(Mutex::new(MemoryTerminationStore::default())),
             cpu_sampler: Arc::new(CpuSampler::new()),
+            heat_sampler: Arc::new(HeatSampler::new()),
             battery_provider: Arc::new(crate::power::SystemBatteryProvider::new()),
             awake: Arc::new(KeepAwakeManager::new()),
             docker_status: Arc::new(DockerStatusCache::new()),
@@ -795,6 +810,7 @@ mod tests {
             memory_sampler: Arc::new(MemorySampler::new()),
             memory_leases: Arc::new(Mutex::new(MemoryTerminationStore::default())),
             cpu_sampler: Arc::new(CpuSampler::new()),
+            heat_sampler: Arc::new(HeatSampler::new()),
             battery_provider: provider,
             awake: Arc::new(KeepAwakeManager::new()),
             docker_status: Arc::new(DockerStatusCache::new()),
@@ -982,6 +998,7 @@ mod tests {
             memory_sampler: Arc::new(MemorySampler::new()),
             memory_leases: Arc::new(Mutex::new(MemoryTerminationStore::default())),
             cpu_sampler: Arc::new(CpuSampler::new()),
+            heat_sampler: Arc::new(HeatSampler::new()),
             battery_provider: Arc::new(crate::power::SystemBatteryProvider::new()),
             awake: Arc::new(KeepAwakeManager::new()),
             docker_status: Arc::new(DockerStatusCache::new()),

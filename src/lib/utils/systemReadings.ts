@@ -1,4 +1,5 @@
-import type { BatteryChargeState, BatteryPresence, CpuSampleState, MemoryPressure } from '../models/types';
+import type { BatteryChargeState, BatteryPresence, CpuMetrics, CpuSampleState, HeatLevel, HeatReading, MemoryMetrics, MemoryPressure } from '../models/types';
+import { formatBytes } from './format';
 
 /**
  * Presentation copy for the read-only system readings. Every state the backend
@@ -73,6 +74,83 @@ export function memoryPressureLabel(pressure: MemoryPressure): string {
     case 'critical':
       return 'Critical';
   }
+}
+
+/** The system's own verdict on heat. A temperature never decides this word. */
+export function heatLabel(level: HeatLevel): string {
+  switch (level) {
+    case 'normal':
+      return 'Normal heat';
+    case 'warm':
+      return 'Warm';
+    case 'hot':
+      return 'Hot';
+    case 'critical':
+      return 'Very hot';
+  }
+}
+
+export function heatDescription(level: HeatLevel): string {
+  switch (level) {
+    case 'normal':
+      return 'macOS isn’t slowing anything down.';
+    case 'warm':
+      return 'macOS may hold back work in the background.';
+    case 'hot':
+      return 'macOS is slowing work down to cool this Mac.';
+    case 'critical':
+      return 'macOS is slowing this Mac a lot. Close something or let it rest.';
+  }
+}
+
+export function isTooHot(heat: HeatReading | null | undefined): boolean {
+  return heat?.level === 'hot' || heat?.level === 'critical';
+}
+
+export function heatTone(heat: HeatReading | null | undefined): 'default' | 'warning' | 'critical' {
+  return heat?.level === 'critical' ? 'critical' : heat?.level === 'hot' ? 'warning' : 'default';
+}
+
+function chipTemperature(heat: HeatReading | null | undefined): string | null {
+  return heat?.chip_celsius == null ? null : `${Math.round(heat.chip_celsius)}°C`;
+}
+
+/** `Hot · 98°C on the chip`, or the part that is known. */
+export function heatReading(heat: HeatReading | null | undefined): string | null {
+  const temperature = chipTemperature(heat);
+  const parts = [heat?.level ? heatLabel(heat.level) : null, temperature ? `${temperature} on the chip` : null];
+  return parts.filter(Boolean).join(' · ') || null;
+}
+
+/** `12% · 48°C`. Once macOS reports heat, its word takes the number's place. */
+export function cpuReading(cpu: Pick<CpuMetrics, 'usage_percent' | 'heat'>): string {
+  const { level } = cpu.heat ?? {};
+  const heat = level && level !== 'normal' ? heatLabel(level) : chipTemperature(cpu.heat);
+  return [`${Math.round(cpu.usage_percent ?? 0)}%`, heat].filter(Boolean).join(' · ');
+}
+
+const APPS_NAMED = 5;
+
+/** The apps that hold the most memory, largest first. */
+export function largestApps(memory: MemoryMetrics): { name: string; amount: string }[] {
+  return memory.top_processes.slice(0, APPS_NAMED).map((app) => ({ name: app.name, amount: formatBytes(app.memory_bytes) }));
+}
+
+/** The apps that do the most work, or `null` while that is not measured yet. */
+export function busiestApps(memory: MemoryMetrics | null): { name: string; amount: string }[] | null {
+  return memory?.busiest_apps?.map((app) => ({ name: app.name, amount: `${Math.max(1, Math.round(app.percent ?? 0))}%` })) ?? null;
+}
+
+/** An app below this share does not explain a hot Mac. */
+const EXPLAINS_HEAT_PERCENT = 10;
+
+/** One line for the top of Home, and only while the system says it is too hot. */
+export function heatHeadline(heat: HeatReading | null | undefined, memory: MemoryMetrics | null): string | null {
+  if (!isTooHot(heat)) return null;
+  const app = memory?.busiest_apps?.[0];
+  return app && (app.percent ?? 0) >= EXPLAINS_HEAT_PERCENT
+    ? `This Mac is hot. ${app.name} uses ${Math.round(app.percent ?? 0)}% of the processor.`
+    : 'This Mac is hot, so macOS is slowing it down.';
 }
 
 /**

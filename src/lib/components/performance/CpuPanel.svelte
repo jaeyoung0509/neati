@@ -1,14 +1,18 @@
 <script lang="ts">
   import type { CpuSampleState } from '../../models/types';
   import { systemMetricsStore } from '../../stores/systemMetrics.svelte';
-  import { cpuStateDescription, cpuStateLabel } from '../../utils/systemReadings';
+  import { memoryStore } from '../../stores/memory.svelte';
+  import { busiestApps, cpuStateDescription, cpuStateLabel, heatDescription, heatReading, isTooHot } from '../../utils/systemReadings';
   import { countLabel, formatTimeAgo } from '../../utils/format';
   import MetricSparkline from '../metrics/MetricSparkline.svelte';
   import AnimatedValue from '../AnimatedValue.svelte';
   import InlineNotice from '../InlineNotice.svelte';
+  import AppUseList from './AppUseList.svelte';
 
   let cpu = $derived(systemMetricsStore.cpu);
   let history = $derived(systemMetricsStore.cpuHistory);
+  let heat = $derived(heatReading(cpu?.heat));
+  let busiest = $derived(busiestApps(memoryStore.memory));
 
   /**
    * A missing reading with a failed probe is a failure, not a warm-up; every
@@ -49,6 +53,7 @@
       {/if}
     </div>
     {#if readingState !== 'fresh'}<p class="mt-1 text-meta text-muted-foreground">{stateNote}</p>{/if}
+    {#if heat}<p class="mt-1 text-meta {isTooHot(cpu?.heat) ? 'text-warning' : 'text-muted-foreground'}">{heat}{#if cpu?.heat?.level}. {heatDescription(cpu.heat.level)}{/if}</p>{/if}
   </div>
 
   <div>
@@ -59,10 +64,18 @@
     </p>
   </div>
 
+  {#if busiest}
+    <section aria-labelledby="busiest-apps">
+      <h2 id="busiest-apps" class="text-body">Busiest apps</h2>
+      {#if busiest.length > 0}<AppUseList class="mt-3" label="Busiest apps" apps={busiest} />
+      {:else}<p class="mt-1 text-meta text-muted-foreground">No app is busy right now.</p>{/if}
+    </section>
+  {/if}
+
   <dl class="rows border-y border-border">
     {#each [['Logical cores', cpu ? String(cpu.cores) : '—'], ['Sampling window', samplingWindow], ['Last reading', sampledAgo ?? 'No reading yet']] as [name, value] (name)}
       <div class="row justify-between"><dt>{name}</dt><dd class="tabular-nums text-muted-foreground">{value}</dd></div>
     {/each}
   </dl>
-  <p class="text-meta text-muted-foreground">The share covers all logical cores over one sampling window, so it is not the sum of per-process values.</p>
+  <p class="text-meta text-muted-foreground">Every share is of the whole processor, and an app counts with its helpers. Programs macOS runs for itself aren’t listed, so the apps can add up to less.</p>
 </div>

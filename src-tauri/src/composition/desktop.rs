@@ -68,6 +68,7 @@ pub fn desktop_state_with_catalog(
     // inside the service so the observation interval it keeps between two
     // reads survives across every command that asks for it.
     let cpu_sampler = Arc::new(crate::metrics::CpuSampler::new());
+    let heat_sampler = Arc::new(crate::metrics::HeatSampler::new());
     let battery_provider: Arc<dyn crate::power::BatteryProvider> =
         Arc::new(crate::power::SystemBatteryProvider::new());
     let dev_port_store = Arc::new(Mutex::new(crate::dev_ports::DevelopmentPortStore::default()));
@@ -196,6 +197,7 @@ pub fn desktop_state_with_catalog(
             memory_sampler,
             memory_leases: memory_termination_store,
             cpu_sampler,
+            heat_sampler,
             battery_provider,
             awake: awake_manager,
             docker_status,

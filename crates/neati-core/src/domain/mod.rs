@@ -16,6 +16,7 @@
 //! - [`startup`] — what starts by itself, and what a person may do about it
 //! - [`agent_waits`] — which agents wait for the person
 //! - [`disk_map`] — what fills the disk, folder by folder
+//! - [`heat`] — whether the machine is too hot, in the system's own words
 //! - [`app_updates`] — which installed apps have a newer version
 //! - [`platform`] — what this platform can do, and what it calls things
 //! - [`risk`] — how much consequence a cleanup carries
@@ -30,6 +31,7 @@ pub mod category;
 pub mod cleanup;
 pub mod disk_map;
 pub mod error;
+pub mod heat;
 pub mod identity;
 pub mod lease;
 pub mod observation;
@@ -46,6 +48,7 @@ pub use cleanup::{
     CleanStrategy, CleanupMode, DeletePlan, DeleteTarget, EntryKind, StructuredStateKind,
 };
 pub use error::{NeatiError, NeatiResult};
+pub use heat::HeatLevel;
 pub use identity::{CleanupIdentity, FileIdentity, ModifiedStamp, ReviewedFileIdentity};
 pub use lease::LeaseStore;
 pub use observation::{is_within_window, ObservationQuality};

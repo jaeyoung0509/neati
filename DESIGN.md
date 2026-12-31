@@ -329,13 +329,23 @@ line; the friend steps aside in a narrow window.
 ### Home
 
 The free space as the headline, what the crew found in one line per friend, the
-project folders when there are any, disk / memory / CPU as three gauges, and Keep
-Awake. The action is always `Clean everything` with a review, `Scan` when there
+disk / memory / CPU as three gauges right under them, the project folders when
+there are any, and Keep Awake. The action is always `Clean everything` with a review, `Scan` when there
 is no current estimate, or `Open Caches` for a paused scan. Pointing at a line
 wakes its friend. Under the lines, and only when there is something to do: the
 folder neati thinks holds the person's code, with **Add** beside it, while no
 project folder is saved; and the space open apps hold, with the same reviewed way
 to close them as Caches. A place that was never checked never reads as empty. A reading that could not be taken says so.
+
+- **A gauge says what is behind it** (#624). Pointing at or focusing one opens a
+  card (`ReadingCard`): the apps that hold the most memory, the busiest apps, or
+  what grew on the disk. Pressing it opens the page. A card names at most five
+  and has no buttons; a gauge with nothing behind it opens no card.
+- **CPU says how warm the chip is**, `12% · 48°C`. Once macOS reports heat, its
+  word takes the number's place (`91% · Hot`) and the ticks turn amber. The word
+  is the system's verdict; a number of degrees never becomes one.
+- While it is hot, one line under the headline names the app that does most of
+  the work. It takes the place of the line about what grew: one line at most.
 
 ### Usage
 
@@ -621,6 +631,11 @@ preview states that permission checks require the desktop application.
   (fewer than two readings), stale (older than the freshness budget),
   unavailable (no adapter), and failed (probe error) are explicit states; a
   percentage is only ever reported from a real pair of readings.
+- **Heat**: macOS's own thermal pressure level, plus the warmest sensor on the
+  chip, read at most once in 10 seconds. Unknown is stated as nothing, never as
+  normal.
+- **Busiest apps**: a share of the whole processor per app with its helpers,
+  from the pass that reads memory, and only between two passes close together.
 - **Memory**: pressure first, used/total and swap as supporting facts. Health is
   never inferred from a single usage ratio and incompatible categories are
   never summed.

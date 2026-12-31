@@ -24,8 +24,13 @@ export const machineMock = {
         { pid: 102, pids: [102, 106, 107, 108], name: 'Google Chrome', memory_bytes: 6.9 * 1024 * 1024 * 1024, process_count: 109, can_terminate: true, termination_lease_id: 'mock-lease-chrome' },
         { pid: 101, pids: [101, 109], name: 'Cursor', memory_bytes: 2.8 * 1024 * 1024 * 1024, process_count: 14, can_terminate: true, termination_lease_id: 'mock-lease-cursor' },
         { pid: 103, pids: [103, 110, 111, 112], name: 'Docker Desktop', memory_bytes: 1.6 * 1024 * 1024 * 1024, process_count: 4, can_terminate: true, termination_lease_id: 'mock-lease-docker' },
-        { pid: 104, pids: [104, 113], name: 'Claude', memory_bytes: 840 * 1024 * 1024, process_count: 2, can_terminate: true, termination_lease_id: 'mock-lease-claude' },
         { pid: 105, pids: [105, 114, 115], name: 'Xcode', memory_bytes: 1.4 * 1024 * 1024 * 1024, process_count: 6, can_terminate: true, termination_lease_id: 'mock-lease-xcode' },
+        { pid: 104, pids: [104, 113], name: 'Claude', memory_bytes: 840 * 1024 * 1024, process_count: 2, can_terminate: true, termination_lease_id: 'mock-lease-claude' },
+      ],
+      busiest_apps: [
+        { name: 'Xcode', percent: 9.4, process_count: 6 },
+        { name: 'Google Chrome', percent: 5.2, process_count: 109 },
+        { name: 'Claude', percent: 2.6, process_count: 2 },
       ],
       timestamp: Math.floor(Date.now() / 1000),
     };
@@ -44,6 +49,7 @@ export const machineMock = {
       stale_after_ms: 3000,
       cores: 8,
       reason: null,
+      heat: { level: 'normal', chip_celsius: Math.round(52 + wave * 6) },
     };
   },
 

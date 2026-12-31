@@ -30,6 +30,11 @@ Part of the [engineering guide](../../AGENTS.md). Read before adding or moving R
 - A check that asks which programs run reads `process_list` and states the
   detail it needs. `sysinfo`'s plain refresh leaves command lines out, and one
   reading never tells CPU use: a rate needs two (`AgentActivityStore::cpu_percents`).
+- Heat is `neati_platform::heat` for the system's verdict and
+  `metrics::HeatSampler` for the chip's temperature (#624). Keep the whole
+  `sysinfo::Components` list alive while reading from it: a sensor taken out of
+  it ends the process when it is read again. Busy apps come from the memory
+  pass; do not add a second pass over the processes.
 - `neati-core` must not depend on `tauri`, `tauri-build`, `tauri-plugin-*`,
   `windows-sys`, `security-framework`, or `rfd`, directly or transitively, and
   `neati-platform` must never reach `tauri`. Neither crate may depend on

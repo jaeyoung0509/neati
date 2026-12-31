@@ -133,26 +133,38 @@ fn skipped(
     target: &DeleteTarget,
     reason: CleanFailureReason,
     message: impl Into<String>,
-) -> RevalidationOutcome {
-    RevalidationOutcome::Skipped(outcome(
+) -> Box<RevalidationOutcome> {
+    Box::new(RevalidationOutcome::Skipped(outcome(
         target,
         CleanStatus::Skipped,
         Some(reason),
         Some(message.into()),
-    ))
+    )))
 }
 
 fn failed(
     target: &DeleteTarget,
     reason: CleanFailureReason,
     message: impl Into<String>,
-) -> RevalidationOutcome {
-    RevalidationOutcome::Failed(outcome(
+) -> Box<RevalidationOutcome> {
+    Box::new(RevalidationOutcome::Failed(outcome(
         target,
         CleanStatus::Failed,
         Some(reason),
         Some(message.into()),
-    ))
+    )))
+}
+
+/// A path that no longer exists is already what the person asked for.
+fn already_absent(target: &DeleteTarget) -> Box<RevalidationOutcome> {
+    skipped(
+        target,
+        CleanFailureReason::NotFound,
+        format!(
+            "{} was already absent before cleanup",
+            target.path.display()
+        ),
+    )
 }
 
 /// The entry kind the filesystem states right now.
@@ -235,6 +247,9 @@ pub(crate) fn structured_descendant_with_policy(
 
 pub struct SafetyValidator;
 
+/// One execution-time check: it holds, or the outcome it ends the target with.
+type Check = Result<(), Box<RevalidationOutcome>>;
+
 impl SafetyValidator {
     /// Revalidates a planned delete target against all runtime invariants:
     /// unit containment, presence, lexical and canonical blacklist, symlink and
@@ -245,24 +260,44 @@ impl SafetyValidator {
         target: &DeleteTarget,
         environment: &PlatformEnvironment,
     ) -> RevalidationOutcome {
-        let path = &target.path;
+        match Self::check(target, environment) {
+            Ok(()) => RevalidationOutcome::Validated(ValidatedTarget::from_planned(target)),
+            Err(refusal) => *refusal,
+        }
+    }
 
+    /// Every check, in the order a refusal is reported. The first one that does
+    /// not hold is the target's outcome.
+    fn check(target: &DeleteTarget, environment: &PlatformEnvironment) -> Check {
+        Self::unit(target)?;
+        let kind = entry_kind_of(&Self::presence(target, environment)?);
+        Self::identity_recorded(target)?;
+        Self::boundaries(target, environment)?;
+        Self::same_object(target, kind)?;
+        Self::no_structured_state(target, kind)?;
+        Self::strategy_fits(target, kind)?;
+        Self::not_newest(target)?;
+        Self::still_stale(target, environment, kind)
+    }
+
+    fn unit(target: &DeleteTarget) -> Check {
+        let path = &target.path;
         // 0. The plan states which unit authorized this path. A target that
         //    cannot name it, or names a path other than the one it deletes, is
         //    not a target this guard can reason about.
         if !target.unit.is_declared() {
-            return failed(
+            return Err(failed(
                 target,
                 CleanFailureReason::Unknown,
                 format!(
                     "Target {} does not name the cleanup unit that authorized it; refusing to mutate",
                     path.display()
                 ),
-            );
+            ));
         }
         let unit_path = Path::new(&target.unit.path);
         if unit_path != path || !path.starts_with(Path::new(&target.unit.root)) {
-            return failed(
+            return Err(failed(
                 target,
                 CleanFailureReason::ChangedSinceScan,
                 format!(
@@ -270,22 +305,25 @@ impl SafetyValidator {
                     path.display(),
                     target.unit.path
                 ),
-            );
+            ));
         }
+        Ok(())
+    }
 
+    fn presence(
+        target: &DeleteTarget,
+        environment: &PlatformEnvironment,
+    ) -> Result<std::fs::Metadata, Box<RevalidationOutcome>> {
+        let path = &target.path;
         // 1. Presence probe. A path that no longer exists is already absent.
-        let metadata = match std::fs::symlink_metadata(path) {
-            Ok(metadata) => metadata,
+        match std::fs::symlink_metadata(path) {
+            Ok(metadata) => Ok(metadata),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                return skipped(
-                    target,
-                    CleanFailureReason::NotFound,
-                    format!("{} was already absent before cleanup", path.display()),
-                );
+                Err(already_absent(target))
             }
             Err(error) => {
                 let error_str = error.to_string();
-                return failed(
+                Err(failed(
                     target,
                     CleanFailureReason::PermissionDenied,
                     neati_platform::environment::describe_access_refusal(
@@ -293,10 +331,13 @@ impl SafetyValidator {
                         path,
                         &error_str,
                     ),
-                );
+                ))
             }
-        };
+        }
+    }
 
+    fn identity_recorded(target: &DeleteTarget) -> Check {
+        let path = &target.path;
         // Every present filesystem target must carry the identity captured by
         // the planner. Absence is handled above, while provider-backed
         // strategies never reach a filesystem mutation primitive.
@@ -307,29 +348,39 @@ impl SafetyValidator {
                 | CleanStrategy::DeleteStaleContents
         ) && target.identity.is_none()
         {
-            return failed(
+            return Err(failed(
                 target,
                 CleanFailureReason::ChangedSinceScan,
                 format!(
                     "Filesystem identity is missing for {}; refusing to mutate",
                     path.display()
                 ),
-            );
+            ));
         }
+        Ok(())
+    }
 
+    /// The location is still one cleanup may delete at: not blacklisted, not
+    /// reached or replaced through a link, and on its parent's volume.
+    fn boundaries(target: &DeleteTarget, environment: &PlatformEnvironment) -> Check {
+        let path = &target.path;
         // 2. Blacklist check (lexical & canonical, fail closed on mutation)
         if let Err(e) = Blacklist::validate_with(path, environment) {
-            return skipped(target, CleanFailureReason::Blacklisted, e.to_string());
+            return Err(skipped(
+                target,
+                CleanFailureReason::Blacklisted,
+                e.to_string(),
+            ));
         }
         if let Err(e) = SymlinkGuard::validate_canonical_blacklist_strict(path, environment) {
             if crate::safety::is_already_absent(&e) {
-                return skipped(
-                    target,
-                    CleanFailureReason::NotFound,
-                    format!("{} was already absent before cleanup", path.display()),
-                );
+                return Err(already_absent(target));
             }
-            return skipped(target, CleanFailureReason::Blacklisted, e.to_string());
+            return Err(skipped(
+                target,
+                CleanFailureReason::Blacklisted,
+                e.to_string(),
+            ));
         }
 
         // 3. Symlink, junction, mount point, or unknown reparse point: a
@@ -337,38 +388,43 @@ impl SafetyValidator {
         match SymlinkGuard::is_symlink_strict(path) {
             Ok(false) => {}
             Ok(true) => {
-                return skipped(
+                return Err(skipped(
                     target,
                     CleanFailureReason::SafetyBoundary,
                     format!(
                         "{} is a link, junction, or mount point; cleanup does not delete through it",
                         path.display()
                     ),
-                );
+                ));
             }
             Err(e) if crate::safety::is_already_absent(&e) => {
-                return skipped(
-                    target,
-                    CleanFailureReason::NotFound,
-                    format!("{} was already absent before cleanup", path.display()),
-                );
+                return Err(already_absent(target));
             }
             Err(e) => {
-                return failed(target, CleanFailureReason::ChangedSinceScan, e.to_string());
+                return Err(failed(
+                    target,
+                    CleanFailureReason::ChangedSinceScan,
+                    e.to_string(),
+                ));
             }
         }
 
         if crosses_mount_boundary(path) {
-            return skipped(
+            return Err(skipped(
                 target,
                 CleanFailureReason::SafetyBoundary,
                 format!(
                     "{} sits on a different volume than its parent; cleanup does not cross a mount boundary",
                     path.display()
                 ),
-            );
+            ));
         }
+        Ok(())
+    }
 
+    /// The object there is the one the scan approved.
+    fn same_object(target: &DeleteTarget, kind: EntryKind) -> Check {
+        let path = &target.path;
         // 4. TOCTOU identity verification
         if let Some(expected_identity) = &target.identity {
             let verify_result = if target.strategy == CleanStrategy::DeleteStaleContents {
@@ -378,194 +434,203 @@ impl SafetyValidator {
             };
             if let Err(e) = verify_result {
                 if crate::safety::is_already_absent(&e) {
-                    return skipped(
-                        target,
-                        CleanFailureReason::NotFound,
-                        format!("{} was already absent before cleanup", path.display()),
-                    );
+                    return Err(already_absent(target));
                 }
-                return skipped(target, CleanFailureReason::ChangedSinceScan, e.to_string());
+                return Err(skipped(
+                    target,
+                    CleanFailureReason::ChangedSinceScan,
+                    e.to_string(),
+                ));
             }
         }
 
         // 5. The entry kind the scan approved must still hold: a directory that
         //    became a file (or the reverse) is no longer the approved object.
-        let current_kind = entry_kind_of(&metadata);
-        if current_kind != target.target_kind {
-            return skipped(
+        if kind != target.target_kind {
+            return Err(skipped(
                 target,
                 CleanFailureReason::ChangedSinceScan,
                 format!(
                     "{} was a {:?} when it was scanned and is a {:?} now; refusing to mutate",
                     path.display(),
                     target.target_kind,
-                    current_kind
+                    kind
                 ),
-            );
+            ));
         }
+        Ok(())
+    }
 
+    fn no_structured_state(target: &DeleteTarget, kind: EntryKind) -> Check {
+        let path = &target.path;
         // 6. Structured state is never generic cleanup's to remove, even when a
         //    discovery rule produced the target.
-        if let Some((kind, _)) = crate::safety::validator::structured_state_at(path) {
-            if !target.structured_state_policy.permits(kind) {
-                return skipped(
+        if let Some((state, _)) = structured_state_at(path) {
+            if !target.structured_state_policy.permits(state) {
+                return Err(skipped(
                     target,
                     CleanFailureReason::StructuredStore,
                     format!(
                         "{} is {}; generic cleanup does not remove structured state",
                         path.display(),
-                        kind.display_name()
+                        state.display_name()
                     ),
-                );
+                ));
             }
         }
 
         // A target with a harmless basename may contain structured state.
         // Finish the full walk before allowing any mutation of this unit.
-        if current_kind == EntryKind::Directory
+        if kind == EntryKind::Directory
             && matches!(
                 target.strategy,
                 CleanStrategy::DeleteContents | CleanStrategy::DeleteDirectory
             )
         {
             match structured_descendant_with_policy(path, target.structured_state_policy) {
-                Ok(Some((nested, kind))) => {
-                    return skipped(
+                Ok(Some((nested, state))) => {
+                    return Err(skipped(
                         target,
                         CleanFailureReason::StructuredStore,
                         format!(
                             "{} contains {} ({}); generic cleanup leaves the entire unit untouched",
                             path.display(),
                             nested.display(),
-                            kind.display_name()
+                            state.display_name()
                         ),
-                    );
+                    ));
                 }
                 Err(error) => {
-                    return skipped(
+                    return Err(skipped(
                         target,
                         CleanFailureReason::SafetyBoundary,
                         format!(
                             "Could not inspect the whole unit {} before cleanup: {error}",
                             path.display()
                         ),
-                    );
+                    ));
                 }
                 Ok(None) => {}
             }
         }
+        Ok(())
+    }
 
+    fn strategy_fits(target: &DeleteTarget, kind: EntryKind) -> Check {
+        let path = &target.path;
         // 7. The strategy must still fit the object it would act on.
-        if target.strategy == CleanStrategy::DeleteContents && current_kind != EntryKind::Directory
-        {
-            return skipped(
+        if target.strategy == CleanStrategy::DeleteContents && kind != EntryKind::Directory {
+            return Err(skipped(
                 target,
                 CleanFailureReason::ChangedSinceScan,
                 format!(
                     "{} is no longer a directory, so there are no contents to remove",
                     path.display()
                 ),
-            );
+            ));
         }
+        Ok(())
+    }
 
+    fn not_newest(target: &DeleteTarget) -> Check {
+        let path = &target.path;
         // 7b. A keep-newest signature (#480) keeps the unit its siblings show
         //     to be newest at this moment: a newer set that Xcode or the
         //     person removed after the plan was built makes an older one the
         //     newest.
         if crate::models::retains_newest_version(&target.signature_id) {
             if let Some(reason) = crate::scanner::retention::retention_of(path) {
-                return skipped(
+                return Err(skipped(
                     target,
                     CleanFailureReason::ChangedSinceScan,
                     reason.explanation(),
-                );
+                ));
             }
         }
+        Ok(())
+    }
 
+    fn still_stale(
+        target: &DeleteTarget,
+        environment: &PlatformEnvironment,
+        kind: EntryKind,
+    ) -> Check {
+        let path = &target.path;
         // 8. Stale temp directory TOCTOU: re-verify the freshness invariant
         //    against the same age rule the scan applied.
-        if let Some(days) = target.min_age_days {
-            if current_kind == EntryKind::Directory {
-                // The execution-time age re-check is not part of a
-                // cancellable scan: it must observe the whole tree before a
-                // deletion is allowed, so it runs to completion.
-                let stale_policy = (target.strategy == CleanStrategy::DeleteStaleContents)
-                    .then(|| crate::safety::StaleEntryPolicy::from_days(days));
-                let counters = crate::scanner::TraversalCounters::default();
-                let context = crate::scanner::WalkContext::new(
-                    environment,
-                    &crate::models::NeverCancelled,
-                    crate::scanner::ScanLimits::default(),
-                    &counters,
-                    &crate::scanner::NoRootProgress,
-                )
-                .for_structured_state_policy(target.structured_state_policy);
-                let stats = crate::scanner::DirectoryScanner::measure_tree_stats(
-                    &context,
-                    path,
-                    &target.exclusions,
-                    stale_policy,
-                );
-                if !stats.complete {
-                    if let Err(error) = std::fs::symlink_metadata(path) {
-                        if error.kind() == std::io::ErrorKind::NotFound {
-                            return skipped(
-                                target,
-                                CleanFailureReason::NotFound,
-                                format!("{} was already absent before cleanup", path.display()),
-                            );
-                        }
-                    }
-                    return skipped(
-                        target,
-                        CleanFailureReason::ChangedSinceScan,
-                        "Directory structure could not be fully verified; aborted to protect active files",
-                    );
-                }
-
-                // A stale-entry target is allowed to be recent as a whole: what
-                // it authorizes is the entries inside it that are not. The
-                // measurement above counted them, and the primitive counts them
-                // again for every file it touches.
-                if stale_policy.is_some() {
-                    if stats.stale_bytes == 0 {
-                        return skipped(
-                            target,
-                            CleanFailureReason::NotFound,
-                            format!(
-                                "Nothing under {} has been inactive for {days} days",
-                                path.display()
-                            ),
-                        );
-                    }
-                    return RevalidationOutcome::Validated(ValidatedTarget::from_planned(target));
-                }
-                let newest = stats.newest_mtime.and_then(|modified| {
-                    modified
-                        .duration_since(std::time::SystemTime::UNIX_EPOCH)
-                        .ok()
-                        .map(|elapsed| elapsed.as_secs())
-                });
-                let now = std::time::SystemTime::now()
-                    .duration_since(std::time::SystemTime::UNIX_EPOCH)
-                    .unwrap_or_default()
-                    .as_secs();
-                // One age rule for the scan and the execution boundary: the
-                // same evaluation that produced the item's verdict.
-                let age = crate::models::AgeObservation::evaluate(days, newest, now);
-                if !age.satisfied {
-                    return skipped(
-                        target,
-                        CleanFailureReason::ChangedSinceScan,
-                        format!(
-                            "Directory contains files modified within the last {days} days; aborted cleanup to protect active processes"
-                        ),
-                    );
+        let Some(days) = target.min_age_days.filter(|_| kind == EntryKind::Directory) else {
+            return Ok(());
+        };
+        // The execution-time age re-check is not part of a
+        // cancellable scan: it must observe the whole tree before a
+        // deletion is allowed, so it runs to completion.
+        let stale_policy = (target.strategy == CleanStrategy::DeleteStaleContents)
+            .then(|| crate::safety::StaleEntryPolicy::from_days(days));
+        let counters = crate::scanner::TraversalCounters::default();
+        let context = crate::scanner::WalkContext::new(
+            environment,
+            &crate::models::NeverCancelled,
+            crate::scanner::ScanLimits::default(),
+            &counters,
+            &crate::scanner::NoRootProgress,
+        )
+        .for_structured_state_policy(target.structured_state_policy);
+        let stats = crate::scanner::DirectoryScanner::measure_tree_stats(
+            &context,
+            path,
+            &target.exclusions,
+            stale_policy,
+        );
+        if !stats.complete {
+            if let Err(error) = std::fs::symlink_metadata(path) {
+                if error.kind() == std::io::ErrorKind::NotFound {
+                    return Err(already_absent(target));
                 }
             }
+            return Err(skipped(
+                target,
+                CleanFailureReason::ChangedSinceScan,
+                "Directory structure could not be fully verified; aborted to protect active files",
+            ));
         }
 
-        RevalidationOutcome::Validated(ValidatedTarget::from_planned(target))
+        // A stale-entry target is allowed to be recent as a whole: what
+        // it authorizes is the entries inside it that are not. The
+        // measurement above counted them, and the primitive counts them
+        // again for every file it touches.
+        if stale_policy.is_some() {
+            if stats.stale_bytes == 0 {
+                return Err(skipped(
+                    target,
+                    CleanFailureReason::NotFound,
+                    format!(
+                        "Nothing under {} has been inactive for {days} days",
+                        path.display()
+                    ),
+                ));
+            }
+            return Ok(());
+        }
+        let seconds = |time: std::time::SystemTime| {
+            time.duration_since(std::time::SystemTime::UNIX_EPOCH)
+                .ok()
+                .map(|elapsed| elapsed.as_secs())
+        };
+        let newest = stats.newest_mtime.and_then(seconds);
+        let now = seconds(std::time::SystemTime::now()).unwrap_or_default();
+        // One age rule for the scan and the execution boundary: the
+        // same evaluation that produced the item's verdict.
+        let age = crate::models::AgeObservation::evaluate(days, newest, now);
+        if !age.satisfied {
+            return Err(skipped(
+                target,
+                CleanFailureReason::ChangedSinceScan,
+                format!(
+                    "Directory contains files modified within the last {days} days; aborted cleanup to protect active processes"
+                ),
+            ));
+        }
+        Ok(())
     }
 }
 

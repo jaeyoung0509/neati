@@ -235,8 +235,11 @@ impl SystemActionProvider for NativeSystemActions {
         #[cfg(target_os = "windows")]
         {
             // Try Windows Terminal (wt.exe) first
+            // The folder is the working directory, not an argument: Windows
+            // Terminal reads `;` in an argument as the start of a new command.
             let wt_result = Command::new("wt.exe")
-                .args(["-d", &path.to_string_lossy()])
+                .args(["-d", "."])
+                .current_dir(path)
                 .spawn();
 
             if wt_result.is_ok() {

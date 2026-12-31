@@ -106,7 +106,7 @@
       <p class="text-meta text-muted-foreground">
         Found a problem? Copy diagnostics, then
         <a class="link" href={issueUrl} target="_blank" rel="noreferrer noopener" title="Opens a new GitHub issue in your browser">open an issue</a>
-        and paste it. Diagnostics contain no file names from your cleanups; review them before posting.
+        and paste it. Recent errors can name folders and files; read them before posting.
       </p>
     {/if}
 

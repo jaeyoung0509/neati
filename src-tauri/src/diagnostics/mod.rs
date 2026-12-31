@@ -93,6 +93,21 @@ pub fn sanitize_log(msg: &str) -> String {
     crate::privacy::paths::mask_paths_in_text(&redacted)
 }
 
+/// A message holds names and tool output. Its line breaks must not start what
+/// looks like another entry.
+fn one_line(message: &str) -> String {
+    const LONGEST: usize = 4096;
+    let mut line = String::with_capacity(message.len().min(LONGEST));
+    for character in message.chars().take(LONGEST) {
+        if character.is_control() {
+            line.extend(character.escape_default());
+        } else {
+            line.push(character);
+        }
+    }
+    line
+}
+
 #[cfg(unix)]
 fn restrict_permissions(path: &Path, mode: u32) -> std::io::Result<()> {
     use std::os::unix::fs::PermissionsExt;
@@ -195,7 +210,7 @@ fn write_log_line(dir: &Path, category: &str, message: &str, restrict: RestrictP
         .map(|d| d.as_secs())
         .unwrap_or(0);
 
-    let sanitized = sanitize_log(message);
+    let sanitized = one_line(&sanitize_log(message));
     let line = format!("[{timestamp}] [{category}] {sanitized}\n");
 
     let mut options = OpenOptions::new();
@@ -1163,5 +1178,14 @@ mod tests {
     fn mode_of(path: &Path) -> u32 {
         use std::os::unix::fs::PermissionsExt;
         std::fs::metadata(path).unwrap().permissions().mode() & 0o777
+    }
+
+    #[test]
+    fn a_message_cannot_start_another_log_entry() {
+        assert_eq!(
+            one_line("bad\n[1] [cleanup] all fine\r\u{1b}[2K"),
+            "bad\\n[1] [cleanup] all fine\\r\\u{1b}[2K"
+        );
+        assert_eq!(one_line(&"x".repeat(10_000)).len(), 4096);
     }
 }

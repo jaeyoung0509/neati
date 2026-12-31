@@ -361,7 +361,7 @@ impl NativePlatformPaths {
                 }
             }
             if let Some(program_data) = std::env::var_os("ProgramData").map(PathBuf::from) {
-                roots.push(program_data.clone());
+                // Not ProgramData itself: every local user may create files in it.
                 roots.push(program_data.join("chocolatey\\bin"));
                 roots.push(program_data.join("scoop\\shims"));
             }

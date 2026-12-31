@@ -56,7 +56,8 @@ impl AccountCommand {
     }
 }
 
-/// Single quotes: nothing inside is interpreted by a POSIX shell or by fish.
+/// Single quotes: nothing inside is interpreted by a POSIX shell, nor by fish
+/// once [`is_plain`] has refused a backslash.
 fn quoted(text: &str) -> String {
     format!("'{}'", text.replace('\'', "'\\''"))
 }
@@ -113,12 +114,13 @@ fn command_for(
     })
 }
 
-/// A control character could end the quoted word in some terminals, and a
-/// lossy name would be another folder.
+/// A control character could end the quoted word in some terminals, fish reads
+/// a backslash inside single quotes as an escape, and a lossy name would be
+/// another folder.
 fn is_plain(folder: &Path) -> bool {
     folder
         .to_str()
-        .is_some_and(|text| !text.chars().any(char::is_control))
+        .is_some_and(|text| !text.chars().any(|c| c.is_control() || c == '\\'))
 }
 
 impl OpenAccounts for AccountLaunchService {
@@ -286,5 +288,13 @@ mod tests {
         assert!(first.exists());
         write_script(folder.path(), "c", now + STALE_SCRIPT_SECS + 60).unwrap();
         assert!(!first.exists() && !second.exists());
+    }
+
+    /// fish ends the quoted word at the quote after an escaped backslash.
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_name_fish_reads_differently_is_refused() {
+        let (_home, environment, settings) = account(".claude-a\\';touch hacked;#");
+        assert!(command_for(&settings, &environment, ProviderId::Claude, Some("Work")).is_err());
     }
 }

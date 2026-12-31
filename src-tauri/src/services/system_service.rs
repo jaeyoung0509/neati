@@ -635,6 +635,10 @@ fn expand_display_path(path: &str, environment: &PlatformEnvironment) -> Result<
     } else {
         normalized
     };
+    // Asking about a network place would contact it.
+    if !crate::agent_sessions::folder_may_be_checked(&expanded.to_string_lossy()) {
+        return Err("neati only opens folders on this computer.".to_string());
+    }
     let canonical = expanded
         .canonicalize()
         .map_err(|error| format!("Path is no longer available: {error}"))?;

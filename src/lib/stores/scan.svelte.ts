@@ -13,6 +13,7 @@ import {
 } from '../utils/tauri';
 import { cleanableBytes, isActionable, isAutoCleanable, isBulkSelectable, isProviderBacked } from '../utils/cleanup';
 import { IDLE_CLEAN_PROGRESS, reduceCleanProgress, type CleanProgress } from '../utils/cleanProgress';
+import { SharedSubscription } from '../utils/sharedSubscription';
 
 /** How the in-flight (or most recent) scan was started. Drives auto-refresh copy. */
 export type ScanTrigger = 'auto' | 'manual';
@@ -57,42 +58,33 @@ export class ScanStore {
   private invalidated = $state(false);
   private generation = 0;
   private scanRequest: Promise<ScanResult | null> | null = null;
-  private freshnessSubscribers = 0;
+  private readonly freshnessWatch = new SharedSubscription(() => this.watchFreshness());
   private revalidating = false;
-  private stopFreshness: (() => void) | null = null;
 
   observeFreshness(): () => void {
-    this.freshnessSubscribers++;
-    if (this.freshnessSubscribers === 1) {
-      let timer: ReturnType<typeof setInterval> | undefined;
-      const activate = () => {
-        if (timer !== undefined) clearInterval(timer);
-        timer = undefined;
-        if (document.visibilityState !== 'visible') return;
-        this.updateFreshness();
-        void this.init();
-        // Visible-only auto-rescan (#128): when the TTL lapses while the
-        // surface stays open, refresh automatically instead of leaving a
-        // stale warning for a manual click. Hidden panels never scan.
-        timer = setInterval(() => this.tickFreshness(), 1000);
-      };
-      window.addEventListener('focus', activate);
-      document.addEventListener('visibilitychange', activate);
-      activate();
-      this.stopFreshness = () => {
-        if (timer !== undefined) clearInterval(timer);
-        window.removeEventListener('focus', activate);
-        document.removeEventListener('visibilitychange', activate);
-      };
-    }
-    let disposed = false;
+    return this.freshnessWatch.hold();
+  }
+
+  private watchFreshness(): () => void {
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const activate = () => {
+      if (timer !== undefined) clearInterval(timer);
+      timer = undefined;
+      if (document.visibilityState !== 'visible') return;
+      this.updateFreshness();
+      void this.init();
+      // Visible-only auto-rescan (#128): when the TTL lapses while the
+      // surface stays open, refresh automatically instead of leaving a
+      // stale warning for a manual click. Hidden panels never scan.
+      timer = setInterval(() => this.tickFreshness(), 1000);
+    };
+    window.addEventListener('focus', activate);
+    document.addEventListener('visibilitychange', activate);
+    activate();
     return () => {
-      if (disposed) return;
-      disposed = true;
-      if (--this.freshnessSubscribers === 0) {
-        this.stopFreshness?.();
-        this.stopFreshness = null;
-      }
+      if (timer !== undefined) clearInterval(timer);
+      window.removeEventListener('focus', activate);
+      document.removeEventListener('visibilitychange', activate);
     };
   }
 
@@ -165,7 +157,7 @@ export class ScanStore {
     const generation = this.generation;
     const canContinue = () => generation === this.generation
       && !this.isScanning && !this.isCleaning
-      && this.freshnessSubscribers > 0
+      && this.freshnessWatch.active
       && (typeof document === 'undefined' || document.visibilityState === 'visible');
     try {
       try {

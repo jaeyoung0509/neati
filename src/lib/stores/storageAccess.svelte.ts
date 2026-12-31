@@ -2,6 +2,7 @@ import { describeError } from '../utils/errors';
 import { isTauri } from '../api';
 import { tauriOpenFullDiskAccessSettings } from '../utils/tauri';
 import { scanStore } from './scan.svelte';
+import { SharedSubscription } from '../utils/sharedSubscription';
 
 type AccessPhase = 'idle' | 'opening' | 'waiting' | 'queued' | 'checking' | 'checked' | 'failed';
 
@@ -16,8 +17,7 @@ interface AccessRecoveryPorts {
 export class StorageAccessStore {
   phase = $state<AccessPhase>('idle');
   error = $state<string | null>(null);
-  private subscribers = 0;
-  private disposeEvents: (() => void) | null = null;
+  private readonly watching = new SharedSubscription(() => this.watchReturn());
   private generation = 0;
   private leftApp = false;
   private returnedToApp = false;
@@ -25,50 +25,46 @@ export class StorageAccessStore {
   constructor(private readonly ports: AccessRecoveryPorts) {}
 
   subscribe(): () => void {
-    this.subscribers++;
-    if (this.subscribers === 1 && typeof window !== 'undefined') {
-      const leave = () => {
-        if (this.phase === 'opening' || this.phase === 'waiting') this.leftApp = true;
-      };
-      const activate = () => {
-        if (document.visibilityState === 'hidden') return;
-        if (this.phase === 'queued') {
-          void this.check();
-          return;
-        }
-        if (this.leftApp) {
-          this.returnedToApp = true;
-          if (this.phase === 'waiting') {
-            this.phase = 'queued';
-            void this.check();
-          }
-        }
-      };
-      const visibility = () => {
-        if (document.visibilityState === 'hidden') leave();
-        else activate();
-      };
-      window.addEventListener('blur', leave);
-      window.addEventListener('focus', activate);
-      document.addEventListener('visibilitychange', visibility);
-      this.disposeEvents = () => {
-        window.removeEventListener('blur', leave);
-        window.removeEventListener('focus', activate);
-        document.removeEventListener('visibilitychange', visibility);
-      };
-    }
-    let disposed = false;
-    return () => {
-      if (disposed) return;
-      disposed = true;
-      if (--this.subscribers === 0) {
-        this.disposeEvents?.();
-        this.disposeEvents = null;
-        this.generation++;
-        this.phase = 'idle';
-        this.leftApp = false;
-        this.error = null;
+    return this.watching.hold();
+  }
+
+  private watchReturn(): () => void {
+    const forget = () => {
+      this.generation++;
+      this.phase = 'idle';
+      this.leftApp = false;
+      this.error = null;
+    };
+    if (typeof window === 'undefined') return forget;
+    const leave = () => {
+      if (this.phase === 'opening' || this.phase === 'waiting') this.leftApp = true;
+    };
+    const activate = () => {
+      if (document.visibilityState === 'hidden') return;
+      if (this.phase === 'queued') {
+        void this.check();
+        return;
       }
+      if (this.leftApp) {
+        this.returnedToApp = true;
+        if (this.phase === 'waiting') {
+          this.phase = 'queued';
+          void this.check();
+        }
+      }
+    };
+    const visibility = () => {
+      if (document.visibilityState === 'hidden') leave();
+      else activate();
+    };
+    window.addEventListener('blur', leave);
+    window.addEventListener('focus', activate);
+    document.addEventListener('visibilitychange', visibility);
+    return () => {
+      window.removeEventListener('blur', leave);
+      window.removeEventListener('focus', activate);
+      document.removeEventListener('visibilitychange', visibility);
+      forget();
     };
   }
 

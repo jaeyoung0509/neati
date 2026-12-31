@@ -10,6 +10,7 @@ import {
 } from '../utils/tauri';
 import { observeWhileVisible } from '../utils/visiblePolling';
 import { settingsStore } from './settings.svelte';
+import { SharedSubscription } from '../utils/sharedSubscription';
 
 /** While something waits, how often to see whether it still does. */
 const RECHECK_MS = 10_000;
@@ -24,8 +25,7 @@ export class AgentWaitsStore {
   connecting = $state(false);
   connectError = $state<string | null>(null);
 
-  private watchers = 0;
-  private stop: (() => void) | null = null;
+  private readonly watching = new SharedSubscription(() => this.start());
 
   /** Tools that can tell neati they wait. */
   get connectable(): AgentIntegrationInfo[] {
@@ -42,20 +42,10 @@ export class AgentWaitsStore {
    * timer asks nothing while the list is empty.
    */
   observe(): () => void {
-    this.watchers += 1;
-    if (this.watchers === 1) this.start();
-    let released = false;
-    return () => {
-      if (released) return;
-      released = true;
-      this.watchers -= 1;
-      if (this.watchers > 0) return;
-      this.stop?.();
-      this.stop = null;
-    };
+    return this.watching.hold();
   }
 
-  private start() {
+  private start(): () => void {
     let ended = false;
     let unlisten: (() => void) | null = null;
     void this.refresh();
@@ -64,7 +54,7 @@ export class AgentWaitsStore {
       else unlisten = stop;
     }).catch(() => undefined);
     const stopTimer = observeWhileVisible(() => { if (this.waits.length > 0) void this.refresh(); }, RECHECK_MS);
-    this.stop = () => {
+    return () => {
       ended = true;
       unlisten?.();
       stopTimer();

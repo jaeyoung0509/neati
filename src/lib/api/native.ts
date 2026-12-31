@@ -1,6 +1,11 @@
 import { Channel } from '@tauri-apps/api/core';
 import { commands } from '../bindings/tauri';
 import type {
+  RemovalResult,
+  TemporaryReviewConsent,
+  TemporaryReviewPreview,
+  TemporaryStorageEvent,
+  TemporaryStorageInventory,
   AiProviderUsage,
   AiUsageSnapshot,
   AiControlCenterSnapshot,
@@ -641,6 +646,36 @@ export const nativeApi = {
 
   async stopFileShare(): Promise<void> {
     await unwrap(commands.stopFileShare());
+  },
+
+  async startTemporaryStorageScan(
+    onEvent: (event: TemporaryStorageEvent) => void
+  ): Promise<TemporaryStorageInventory> {
+    const channel = new Channel<TemporaryStorageEvent>();
+    channel.onmessage = onEvent;
+    return await unwrap(commands.startTemporaryStorageScan(channel));
+  },
+
+  async cancelTemporaryStorageScan(scanId: string): Promise<void> {
+    await unwrap(commands.cancelTemporaryStorageScan(scanId));
+  },
+
+  async prepareTemporaryStorageReview(
+    scanId: string,
+    selectedOptionIds: string[]
+  ): Promise<TemporaryReviewPreview> {
+    return await unwrap(commands.prepareTemporaryStorageReview(scanId, selectedOptionIds));
+  },
+
+  async executeTemporaryStorageReview(
+    planId: string,
+    consent: TemporaryReviewConsent
+  ): Promise<RemovalResult> {
+    return await unwrap(commands.executeTemporaryStorageReview(planId, consent));
+  },
+
+  async cancelTemporaryStorageReview(planId: string): Promise<void> {
+    await unwrap(commands.cancelTemporaryStorageReview(planId));
   },
 
   async setLaunchAtLogin(enabled: boolean): Promise<LaunchAtLogin> {

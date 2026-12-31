@@ -7,6 +7,7 @@
   import RevealButton from './RevealButton.svelte';
   import ToolLogo from './ToolLogo.svelte';
   import Checkbox from './Checkbox.svelte';
+  import StatusMark from './StatusMark.svelte';
 
   interface Props {
     item: ScanItem;
@@ -73,7 +74,7 @@
     <p class="break-words">{item.name}</p>
     {#if refusalReason ?? item.disposition?.reason ?? item.incomplete_reason}
       {@const reason = refusalReason ?? item.disposition?.reason ?? item.incomplete_reason}
-      <p class="line-clamp-1 text-meta" title={reason}><i class="status-mark mr-1.5 mb-0.5 text-warning-fill" aria-hidden="true"></i>{reason}</p>
+      <p class="line-clamp-1 text-meta" title={reason}><StatusMark />{reason}</p>
     {/if}
     <p class="truncate text-meta text-muted-foreground" title={item.path}>
       {#if item.risk === 'rebuild' && cleanable && !refusalReason}May download or build again{' · '}{/if}{item.path}{#if item.file_count > 0}{' · '}{item.file_count.toLocaleString()} {item.file_count === 1 ? 'file' : 'files'}{/if}{#if item.last_modified}{' · '}modified {formatTimeAgo(item.last_modified)}{/if}

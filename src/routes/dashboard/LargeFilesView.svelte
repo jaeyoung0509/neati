@@ -12,10 +12,10 @@
   import PageHeader from '../../lib/components/PageHeader.svelte';
   import InlineNotice from '../../lib/components/InlineNotice.svelte';
   import RemovalOutcomeCard from '../../lib/components/RemovalOutcomeCard.svelte';
+  import VirtualList from '../../lib/components/VirtualList.svelte';
   import LoadingState from '../../lib/components/LoadingState.svelte';
   import { countLabel, formatBytes, formatTimeAgo } from '../../lib/utils/format';
   import { planSizeLabel } from '../../lib/utils/removalPlan';
-  import { getVirtualWindow } from '../../lib/utils/virtualList';
   import {
     LARGE_FILE_DEFAULT_THRESHOLD_BYTES,
     INSTALLER_FILE_MIN_BYTES,
@@ -46,12 +46,6 @@
   let error = $derived(review.error ?? revealError);
 
   const RESULT_ROW_HEIGHT = 52;
-  let resultsScrollTop = $state(0);
-  let resultsViewportHeight = $state(480);
-  let resultWindow = $derived(
-    getVirtualWindow(review.items.length, RESULT_ROW_HEIGHT, resultsScrollTop, resultsViewportHeight)
-  );
-  let visibleItems = $derived(review.items.slice(resultWindow.start, resultWindow.end));
   let plannedRows = $derived(review.plannedItems.map((item) => ({
     id: item.id,
     name: item.name,
@@ -75,13 +69,11 @@
       ? INSTALLER_FILE_MIN_BYTES / MIB
       : LARGE_FILE_DEFAULT_THRESHOLD_BYTES / MIB;
     revealError = null;
-    resultsScrollTop = 0;
     review.clear();
   }
 
   function scanFiles() {
     revealError = null;
-    resultsScrollTop = 0;
     void review.scan({ roots: selectedRoots, min_size_bytes: thresholdBytes, filter: scanFilter });
   }
 </script>
@@ -161,33 +153,21 @@
           <Button variant="ghost" size="xs" class="text-muted-foreground" onclick={() => review.deselectAll()} disabled={review.busy || review.selectedIds.length === 0}>Clear</Button>
         </span>
       </div>
-      <!-- svelte-ignore a11y_no_noninteractive_tabindex (keyboard users must be able to scroll the virtualized region) -->
-      <div
-        class="max-h-[min(60vh,640px)] overflow-y-auto border-y border-border scroll-stable focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        bind:clientHeight={resultsViewportHeight}
-        onscroll={(event) => (resultsScrollTop = event.currentTarget.scrollTop)}
-        role="region"
-        aria-label="Large file results"
-        tabindex="0"
-      >
-        <div style={`height: ${resultWindow.offsetTop}px`}></div>
-        <ul class="rows">
-          {#each visibleItems as item (item.id)}
-            <li class="row h-[52px]">
-              <Checkbox checked={review.selectedIdSet.has(item.id)} onchange={() => review.toggle(item.id)} disabled={review.busy} ariaLabel={`Select ${item.name}`} />
-              <div class="min-w-0 flex-1">
-                <p class="truncate">{item.name}</p>
-                <p class="truncate text-meta text-muted-foreground" title={item.display_parent}>{largeFileKindLabel(item.kind)} · {item.display_parent}{item.modified_at ? ` · ${formatTimeAgo(item.modified_at)}` : ''}</p>
-              </div>
-              <span class="shrink-0 text-right tabular-nums" title={item.logical_size !== item.allocated_size ? `${formatBytes(item.logical_size)} logical` : undefined}>{formatBytes(item.allocated_size)}</span>
-              <span class="row-tools">
-                <RevealButton name={item.name} reveal={() => tauriRevealLargeFile(item.id)} onerror={(message) => (revealError = message)} />
-              </span>
-            </li>
-          {/each}
-        </ul>
-        <div style={`height: ${resultWindow.offsetBottom}px`}></div>
-      </div>
+      <VirtualList items={review.items} rowHeight={RESULT_ROW_HEIGHT} label="Large file results" listClass="rows" class="max-h-[min(60vh,640px)] border-y border-border scroll-stable">
+        {#snippet row(item)}
+          <li class="row h-[52px]">
+            <Checkbox checked={review.selectedIdSet.has(item.id)} onchange={() => review.toggle(item.id)} disabled={review.busy} ariaLabel={`Select ${item.name}`} />
+            <div class="min-w-0 flex-1">
+              <p class="truncate">{item.name}</p>
+              <p class="truncate text-meta text-muted-foreground" title={item.display_parent}>{largeFileKindLabel(item.kind)} · {item.display_parent}{item.modified_at ? ` · ${formatTimeAgo(item.modified_at)}` : ''}</p>
+            </div>
+            <span class="shrink-0 text-right tabular-nums" title={item.logical_size !== item.allocated_size ? `${formatBytes(item.logical_size)} logical` : undefined}>{formatBytes(item.allocated_size)}</span>
+            <span class="row-tools">
+              <RevealButton name={item.name} reveal={() => tauriRevealLargeFile(item.id)} onerror={(message) => (revealError = message)} />
+            </span>
+          </li>
+        {/snippet}
+      </VirtualList>
     </section>
   {:else if review.phase === 'loading'}
     <!-- No match yet is not "no files matched" until the scan finishes (#491). -->

@@ -2,11 +2,10 @@
   import NeatiWordmark from '../../lib/components/NeatiWordmark.svelte';
   import { onMount, tick } from 'svelte';
   import { navigationInbox } from '../../lib/utils/navigationInbox';
-  import type { CategoryResult, DashboardRoute, DashboardTab, PlatformCapabilities } from '../../lib/models/types';
   import { scanStore } from '../../lib/stores/scan.svelte';
   import { projectCleanupStore } from '../../lib/stores/projectCleanup.svelte';
   import { worktreeStore } from '../../lib/stores/worktrees.svelte';
-  import { agentActivityStore } from '../../lib/stores/agentActivity.svelte';
+  import { DashboardNavigation } from '../../lib/stores/dashboardNavigation.svelte';
   import { awakeStore } from '../../lib/stores/awake.svelte';
   import { settingsStore } from '../../lib/stores/settings.svelte';
   import { settingsPageStore } from '../../lib/stores/settingsPage.svelte';
@@ -21,9 +20,8 @@
   import OverviewView from './OverviewView.svelte';
   import LazyView from '../../lib/components/LazyView.svelte';
   import { lazyCategoryDetailView, lazyDashboardViews } from './dashboardViews';
-  import { APP_VERSION, formatVersion } from '../../lib/utils/version';
   import { formatBytes } from '../../lib/utils/format';
-  import { routeEntry, sectionForRoute, sectionRouteLabel, sectionTabForRoute, sectionTabs, sectionEntryRoute, dashboardStage, dashboardViewForRoute, BETA_NOTE, initialDashboardRoute, normalizeDashboardTab, type SectionDef, type SectionId } from '../../lib/utils/dashboardNavigation';
+  import { routeEntry, sectionForRoute, sectionRouteLabel, sectionTabForRoute, sectionTabs, dashboardStage, dashboardViewForRoute, BETA_NOTE, type SectionId } from '../../lib/utils/dashboardNavigation';
   import { providePageHeaderSlot } from '../../lib/utils/pageHeaderSlot.svelte';
   import MorePages from '../../lib/components/MorePages.svelte';
   import SegmentedTabs from '../../lib/components/SegmentedTabs.svelte';
@@ -32,36 +30,9 @@
   import Button from '../../lib/components/Button.svelte';
   import { ChevronLeft, RotateCw } from '@lucide/svelte';
 
-  /** Routes the shell can show: persisted routes plus the views only it opens. */
-  type Tab =
-    | DashboardRoute
-    | 'large-files'
-    | 'disk-map'
-    | 'identical-files'
-    | 'applications'
-    | 'app-updates'
-    | 'developer-tools'
-    | 'startup-items'
-    | 'developer-artifacts'
-    | 'disks'
-    | 'temporary'
-    | 'worktrees'
-    | 'cpu'
-    | 'battery'
-    | 'sessions'
-    | 'workspaces';
-
-  let currentTab = $state<Tab>('overview');
-  let selectedCategory = $state<CategoryResult | null>(null);
-  // SSR has no side effects, so render the existing dashboard shape for
-  // snapshot tests. Browser mounts wait for the backend capability response
-  // before mounting any platform-sensitive child route.
-  let capabilitiesReady = $state(typeof window === 'undefined');
-  // Derived from the store rather than a local flag so a failed query and an
-  // unsupported platform can never be confused with each other.
-  let capabilitiesFailed = $derived(
-    platformCapabilitiesStore.error !== null && platformCapabilitiesStore.capabilities === null
-  );
+  const nav = new DashboardNavigation();
+  let currentTab = $derived(nav.tab);
+  let selectedCategory = $derived(nav.category);
   let disposed = false;
   let workflowsMounted = false;
   let stopFreshness: (() => void) | undefined;
@@ -71,10 +42,6 @@
   // pixels below it.
   let overlayTitleBar = $derived(platformContextStore.overlayTitleBar);
 
-  type DashboardCapability = keyof Omit<PlatformCapabilities, 'platform'>;
-
-  /** The tab each section last showed, so returning to it resumes there. */
-  let lastRouteBySection = $state<Partial<Record<SectionId, string>>>({});
   /** The scrolling content column; a new view always starts at its top. */
   let contentColumn = $state<HTMLElement>();
   // Runs after the new view is in the DOM, so the old view's scroll offset is
@@ -88,20 +55,7 @@
   let currentSection = $derived(sectionForRoute(currentTab));
   let currentSectionTab = $derived(sectionTabForRoute(currentTab));
   let currentPage = $derived(routeEntry(currentTab));
-  /** Where the open page was opened from, when that is not its own tab. */
-  let openedFrom = $state<Tab | null>(null);
-  // A page under a tab, a cache category or a workspace shows one Back control
-  // where the tabs were, so there is never more than one row to choose from.
-  let back = $derived.by((): { label: string; leave: () => void } | null => {
-    if (selectedCategory) return { label: sectionRouteLabel(currentTab), leave: () => (selectedCategory = null) };
-    if (!currentPage?.under) return null;
-    if (currentTab === 'workspaces' && agentActivityStore.selectedProject) {
-      return { label: currentPage.label, leave: () => agentActivityStore.selectProject(null) };
-    }
-    // Never a way back to a tab this system cannot open; the tabs show instead.
-    const target = [openedFrom, currentPage.under].find((route) => route && isRouteAvailable(route));
-    return target ? { label: sectionRouteLabel(target), leave: () => leavePage(target) } : null;
-  });
+  let back = $derived(nav.back(leavePage));
   let backButton = $state<HTMLElement>();
   const headerSlot = providePageHeaderSlot();
   $effect.pre(() => {
@@ -111,8 +65,8 @@
   let tabs = $derived(sectionTabs(currentSection).map((entry) => ({
     id: entry.route,
     label: entry.label,
-    disabled: !isRouteAvailable(entry.route),
-    title: routeUnavailableReason(entry.route) ?? (dashboardStage(entry.route) === 'beta' ? BETA_NOTE : undefined),
+    disabled: !nav.isAvailable(entry.route),
+    title: nav.closedReason(entry.route) ?? (dashboardStage(entry.route) === 'beta' ? BETA_NOTE : undefined),
   })));
 
   /** What each crew member has found, beside its name. */
@@ -131,72 +85,6 @@
   });
 
   /**
-   * One capability per destination. A route whose adapter is missing stays
-   * closed, and `memory` shares the Performance page's adapter because it is
-   * that page's Memory detail.
-   */
-  const routeCapabilities: Record<string, DashboardCapability | null> = {
-    overview: null,
-    settings: null,
-    storage: 'cleanup',
-    'large-files': 'cleanup',
-    'disk-map': 'cleanup',
-    'identical-files': 'cleanup',
-    applications: 'cleanup',
-    'app-updates': 'cleanup',
-    'developer-tools': 'cleanup',
-    'startup-items': 'cleanup',
-    'developer-artifacts': 'developer_artifacts',
-    disks: 'cleanup',
-    temporary: 'cleanup',
-    worktrees: 'developer_artifacts',
-    performance: 'memory_metrics',
-    memory: 'memory_metrics',
-    cpu: 'cpu_metrics',
-    battery: 'battery_metrics',
-    docker: 'docker',
-    models: 'local_models',
-    development_servers: 'development_ports',
-    projects: 'ai_integrations',
-    usage: 'ai_integrations',
-    sessions: 'ai_integrations',
-    ai_control: 'ai_integrations',
-    workspaces: 'ai_integrations',
-    awake: 'keep_awake',
-    share: 'file_share',
-  };
-
-  /** Pages about the installed apps, which need that list to be readable. */
-  const APP_ROUTES: ReadonlySet<string> = new Set(['applications', 'app-updates', 'developer-tools', 'startup-items']);
-
-  /** Whether a destination can run on this platform right now. */
-  function isRouteAvailable(route: string): boolean {
-    if (!capabilitiesReady || capabilitiesFailed) return false;
-    if (APP_ROUTES.has(route) && !platformCapabilitiesStore.isInspectable('installed_apps')) return false;
-    const page = normalizeDashboardTab(route);
-    if (!Object.hasOwn(routeCapabilities, page)) return false;
-    const capability = routeCapabilities[page];
-    return !capability || platformCapabilitiesStore.isAvailable(capability);
-  }
-
-  /** Why a route is closed on this platform, when it is. */
-  function routeUnavailableReason(route: string): string | undefined {
-    if (isRouteAvailable(route)) return undefined;
-    const capabilityName = APP_ROUTES.has(route) ? 'installed_apps' : routeCapabilities[normalizeDashboardTab(route)];
-    const reason = capabilityName ? platformCapabilitiesStore.feature(capabilityName)?.reason : undefined;
-    return reason ?? 'Unavailable on this platform';
-  }
-
-  function isSectionAvailable(section: SectionDef): boolean {
-    return section.routes.some((entry) => isRouteAvailable(entry.route));
-  }
-
-  function selectSection(section: SectionDef) {
-    const route = sectionEntryRoute(section, lastRouteBySection[section.id], isRouteAvailable);
-    if (route) selectTab(route);
-  }
-
-  /**
    * Loads the backend capability matrix and, once it is known, mounts the
    * platform-sensitive workflows. Retrying after a failure repeats the same
    * path, so a transient IPC error cannot leave the dashboard permanently
@@ -206,8 +94,8 @@
     await platformCapabilitiesStore.load(force);
     if (disposed) return;
 
-    capabilitiesReady = true;
-    if (capabilitiesFailed || workflowsMounted) return;
+    nav.ready = true;
+    if (nav.failed || workflowsMounted) return;
     workflowsMounted = true;
 
     const cleanupAvailable = platformCapabilitiesStore.isAvailable('cleanup');
@@ -226,7 +114,7 @@
     // A persisted tab may have become unavailable after an upgrade or on a
     // different platform. Start on the first available tab instead of
     // mounting an unsupported route.
-    currentTab = initialDashboardRoute(isRouteAvailable) as Tab;
+    nav.start();
   }
 
   onMount(() => {
@@ -256,31 +144,17 @@
     };
   });
 
-  /** The page Settings was opened from; leaving Settings returns there. */
-  let beforeSettings: Tab = 'overview';
-
   /** Settings on its Updates page (#598). */
   function openUpdates() {
     settingsPageStore.current = 'updates';
-    selectTab('settings');
+    nav.open('settings');
   }
 
-  function selectTab(tab: Tab | string) {
-    if (tab === 'updates') {
-      // "Check for Updates…" in the menu bar menu is the person's own check.
-      openUpdates();
-      void updateStore.checkNow();
-      return;
-    }
-    tab = normalizeDashboardTab(tab);
-    if (!isRouteAvailable(tab)) return;
-    if (tab === 'settings' && currentTab !== 'settings') beforeSettings = currentTab;
-    // A page remembers who opened it: Memory goes back to Home from Home and to
-    // This Mac from This Mac. One page opening another goes back to that page.
-    if (tab !== currentTab) openedFrom = routeEntry(tab)?.under && currentTab !== 'settings' ? currentTab : null;
-    currentTab = tab as Tab;
-    selectedCategory = null;
-    lastRouteBySection[sectionForRoute(tab).id] = sectionTabForRoute(tab);
+  function selectTab(tab: string) {
+    if (tab !== 'updates') return nav.open(tab);
+    // "Check for Updates…" in the menu bar menu is the person's own check.
+    openUpdates();
+    void updateStore.checkNow();
   }
 
   /** Opens a page from its row, and hands the keyboard to the way back. */
@@ -293,8 +167,7 @@
   /** Returns to where the page was opened from, on the row that opened it. */
   async function leavePage(target: string) {
     const left = currentTab;
-    selectTab(target);
-    openedFrom = null;
+    nav.returnTo(target);
     await tick();
     contentColumn?.querySelector<HTMLElement>(`[data-page="${left}"]`)?.focus({ preventScroll: true });
   }
@@ -307,7 +180,7 @@
   }
 </script>
 
-{#snippet more()}<MorePages tab={currentTab} heading={currentTab === 'storage' ? 'Not in this list' : undefined} onOpen={openPage} closedReason={routeUnavailableReason} />{/snippet}
+{#snippet more()}<MorePages tab={currentTab} heading={currentTab === 'storage' ? 'Not in this list' : undefined} onOpen={openPage} closedReason={nav.closedReason} />{/snippet}
 
 <div class="dashboard-shell relative flex h-screen w-full overflow-hidden bg-secondary font-sans text-foreground select-none">
   <aside class="liquid-sidebar flex w-53 shrink-0 flex-col" aria-label="neati">
@@ -319,13 +192,13 @@
     ><NeatiWordmark /></div>
     <Sidebar
       current={currentSection.id}
-      isAvailable={isSectionAvailable}
+      isAvailable={nav.isSectionAvailable}
       {notes}
       {working}
       updateVersion={updateStore.available?.version}
       onOpenUpdate={openUpdates}
-      onSelect={selectSection}
-      onBack={() => selectTab(beforeSettings)}
+      onSelect={nav.openSection}
+      onBack={nav.leaveSettings}
     />
   </aside>
 
@@ -335,7 +208,7 @@
     class="flex h-12 shrink-0 items-center gap-4 pr-3 pl-4 {overlayTitleBar ? 'titlebar-drag-region' : ''}"
     onmousedown={overlayTitleBar ? handleWindowDrag : undefined}
   >
-    {#if capabilitiesReady && !capabilitiesFailed && back}
+    {#if nav.ready && !nav.failed && back}
       <button
         bind:this={backButton}
         type="button"
@@ -343,7 +216,7 @@
         aria-label={`Back to ${back.label}`}
         onclick={back.leave}
       ><ChevronLeft size={16} strokeWidth={1.6} class="transition-transform duration-fast group-hover:-translate-x-0.5" aria-hidden="true" />{back.label}</button>
-    {:else if capabilitiesReady && !capabilitiesFailed && tabs.length > 1}
+    {:else if nav.ready && !nav.failed && tabs.length > 1}
       <SegmentedTabs
         {tabs}
         activeTab={currentSectionTab}
@@ -359,9 +232,9 @@
   </header>
 
   <main bind:this={contentColumn} class="@container min-h-0 w-full flex-1 overflow-y-auto scroll-stable scroll-pb-24">
-    {#if !capabilitiesReady}
+    {#if !nav.ready}
       <div class="flex h-full items-center justify-center text-body text-muted-foreground p-4 @2xl:p-6">Loading platform capabilities…</div>
-    {:else if capabilitiesFailed}
+    {:else if nav.failed}
       <div class="flex h-full items-center justify-center p-4 @2xl:p-6">
         <div class="max-w-md space-y-3 text-center">
           <div class="space-y-1">
@@ -395,7 +268,7 @@
                 {#snippet children(CategoryDetailView)}
                   <CategoryDetailView
                     categoryResult={scanStore.lastScan?.categories.find((category) => category.category === selectedCategory?.category) ?? { ...selectedCategory!, items: [], total_bytes: 0, safe_bytes: 0, rebuild_bytes: 0, manual_bytes: 0 }}
-                    onBack={() => (selectedCategory = null)}
+                    onBack={() => (nav.category = null)}
                     onNavigateTab={(tab) => selectTab(tab)}
                   />
                 {/snippet}
@@ -403,7 +276,7 @@
             {:else if currentView === 'overview'}
               <OverviewView onNavigateTab={openPage} />
             {:else if currentView === 'storage'}
-              <StorageView {more} onNavigateTab={selectTab} onSelectCategory={(category) => (selectedCategory = category)} />
+              <StorageView {more} onNavigateTab={selectTab} onSelectCategory={(category) => nav.openCategory(category)} />
             {:else if currentView === 'temporary'}
               <LazyView view={lazyDashboardViews.temporary}>
                 {#snippet children(TemporaryStorageView)}<TemporaryStorageView />{/snippet}
@@ -447,7 +320,7 @@
             {:else if currentView === 'disks'}
               <LazyView view={lazyDashboardViews.disks}>
                 {#snippet children(DiskView)}
-                  <DiskView onOpenMap={() => selectTab('disk-map')} onReviewCategory={(category) => { selectTab('storage'); selectedCategory = category; }} />
+                  <DiskView onOpenMap={() => selectTab('disk-map')} onReviewCategory={(category) => nav.openCategory(category)} />
                 {/snippet}
               </LazyView>
             {:else if currentView === 'performance'}
@@ -457,7 +330,7 @@
                     {more}
                     reading={currentTab === 'cpu' || currentTab === 'memory' || currentTab === 'battery' ? currentTab : undefined}
                     onNavigateTab={openPage}
-                    closedReason={routeUnavailableReason}
+                    closedReason={nav.closedReason}
                   />
                 {/snippet}
               </LazyView>
@@ -494,7 +367,7 @@
             {:else if currentView === 'settings'}
               <LazyView view={lazyDashboardViews.settings}>
                 {#snippet children(SettingsView)}
-                  <SettingsView onCategory={(category) => { selectTab('storage'); selectedCategory = category; }} onNavigate={selectTab} />
+                  <SettingsView onCategory={(category) => nav.openCategory(category)} onNavigate={selectTab} />
                 {/snippet}
               </LazyView>
             {/if}

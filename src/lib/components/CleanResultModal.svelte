@@ -8,6 +8,7 @@
   import { X } from '@lucide/svelte';
   import CrewMember from './CrewMember.svelte';
   import Dialog from './Dialog.svelte';
+  import StatusMark from './StatusMark.svelte';
 
   interface Props {
     result: CleanResult;
@@ -166,7 +167,7 @@
     <!-- Partial Items -->
     {#if partialItems.length > 0}
       <div class="space-y-1.5">
-        <p><i class="status-mark mr-2 mb-0.5 text-warning-fill" aria-hidden="true"></i>{countLabel(partialCount, 'item needs', 'items need')} attention</p>
+        <p><StatusMark class="mr-2" />{countLabel(partialCount, 'item needs', 'items need')} attention</p>
         <CleanResultGroups items={partialItems} fallback="Some files were locked or in use" />
       </div>
     {/if}

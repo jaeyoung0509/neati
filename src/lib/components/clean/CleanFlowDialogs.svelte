@@ -12,11 +12,18 @@
     regionId: string;
     /** Receives focus when the result closes. */
     returnFocusId?: string;
+    /** Called when the person closes the result. */
+    onResultClose?: () => void;
   }
 
-  let { flow, regionId, returnFocusId }: Props = $props();
+  let { flow, regionId, returnFocusId, onResultClose }: Props = $props();
 
   const focusRegion = () => document.getElementById(regionId)?.focus({ preventScroll: true });
+
+  function closeResult() {
+    flow.showResult = false;
+    onResultClose?.();
+  }
 
   function confirm() {
     // The trigger becomes disabled during cleanup. Focus the page region while
@@ -42,7 +49,7 @@
   <CleanResultModal
     result={scanStore.lastCleanResult}
     projects={flow.projectOutcome}
-    onClose={() => (flow.showResult = false)}
+    onClose={closeResult}
     returnFocusTargetId={returnFocusId}
   />
 {/if}

@@ -11,6 +11,7 @@ import { settingsStore } from './settings.svelte';
 import { observeWhileVisible } from '../utils/visiblePolling';
 import { loadFailed, loadStarted, type LoadPhase } from '../utils/loadPhase';
 import type { OpenRouterAction } from '../utils/providerSignIn';
+import { SharedSubscription } from '../utils/sharedSubscription';
 
 const USAGE_CACHE_TTL_MS = 60_000;
 const USAGE_RECHECK_INTERVAL_MS = 10_000;
@@ -93,8 +94,8 @@ export class UsageStore {
   /** One OpenRouter sign-in or disconnect at a time, with when it started. */
   openRouterAction = $state<{ kind: OpenRouterAction; startedAt: number } | null>(null);
   private refreshPromise: Promise<void> | null = null;
-  private autoRefreshSubscribers = 0;
-  private stopAutoRefresh: (() => void) | null = null;
+  private readonly autoRefresh = new SharedSubscription((ttlMs: number, intervalMs: number) =>
+    observeWhileVisible(() => { if (!this.error) void this.refreshIfStale(ttlMs); }, intervalMs));
   private providerReceivedAt = $state<Partial<Record<ProviderId, number>>>({});
 
   /**
@@ -103,23 +104,7 @@ export class UsageStore {
    * Failed snapshots stay manual until the user retries explicitly.
    */
   observeAutoRefresh(ttlMs = USAGE_CACHE_TTL_MS, intervalMs = USAGE_RECHECK_INTERVAL_MS): () => void {
-    this.autoRefreshSubscribers++;
-    if (this.autoRefreshSubscribers === 1) {
-      const tick = () => {
-        if (this.error) return;
-        void this.refreshIfStale(ttlMs);
-      };
-      this.stopAutoRefresh = observeWhileVisible(tick, intervalMs);
-    }
-    let disposed = false;
-    return () => {
-      if (disposed) return;
-      disposed = true;
-      if (--this.autoRefreshSubscribers === 0) {
-        this.stopAutoRefresh?.();
-        this.stopAutoRefresh = null;
-      }
-    };
+    return this.autoRefresh.hold(ttlMs, intervalMs);
   }
 
   get providers(): AiProviderUsage[] {

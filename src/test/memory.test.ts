@@ -4,8 +4,10 @@ import { filterProcesses } from '../lib/utils/memory';
 import type { MemoryMetrics, ProcessMemory } from '../lib/models/types';
 import { MemoryStore, memoryStore } from '../lib/stores/memory.svelte';
 import MemoryPanel from '../lib/components/performance/MemoryPanel.svelte';
+import { visiblePage } from './visiblePage';
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   vi.useRealTimers();
   memoryStore.memory = null;
 });
@@ -13,6 +15,7 @@ afterEach(() => {
 describe('MemoryStore polling lifecycle', () => {
   it('releases a panel subscription once without stopping another visible consumer', async () => {
     vi.useFakeTimers();
+    visiblePage();
     const store = new MemoryStore();
     const refresh = vi.spyOn(store, 'refreshMemory').mockResolvedValue(undefined);
     const releasePanel = store.observePolling(1000);
@@ -40,18 +43,19 @@ describe('MemoryStore polling lifecycle', () => {
 
   it('polls only while at least one visible subscriber is active', async () => {
     vi.useFakeTimers();
+    visiblePage();
     const store = new MemoryStore();
     const refresh = vi.spyOn(store, 'refreshMemory').mockResolvedValue(undefined);
 
-    store.startPolling(1000);
-    store.startPolling(1000);
+    const first = store.observePolling(1000);
+    const second = store.observePolling(1000);
     expect(refresh).toHaveBeenCalledTimes(1);
 
-    store.stopPolling();
+    first();
     await vi.advanceTimersByTimeAsync(1000);
     expect(refresh).toHaveBeenCalledTimes(2);
 
-    store.stopPolling();
+    second();
     await vi.advanceTimersByTimeAsync(3000);
     expect(refresh).toHaveBeenCalledTimes(2);
     expect(store.isPolling).toBe(false);

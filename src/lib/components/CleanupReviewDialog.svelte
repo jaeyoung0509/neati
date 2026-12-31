@@ -9,7 +9,7 @@
   let { plan, items = [], projects = [], disabled = false, onCancel, onConfirm, returnFocusTarget }: {
     /** Null when the confirmation covers project folders only. */
     plan: PlanPreview | null;
-    items?: ScanItem[];
+    items?: readonly ScanItem[];
     /** Project build output the same confirmation deletes (#547). */
     projects?: DeveloperArtifact[];
     disabled?: boolean;

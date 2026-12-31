@@ -86,9 +86,10 @@ describe('redesign interaction semantics', () => {
       fileURLToPath(new URL('../routes/dashboard/CategoryDetailView.svelte', import.meta.url)),
       'utf8'
     );
-    expect(source).toContain('CleanupReviewDialog');
-    expect(source).toContain('confirmCleanup');
-    expect(source).not.toContain('function cleanSelected() {\n    scanStore.cleanItems(categoryResult.items)');
+    // The shared flow owns the review; the page only names its own items.
+    expect(source).toContain("new CleanFlow('caches', () => categoryResult.items)");
+    expect(source).toContain('CleanFlowDialogs');
+    expect(source).not.toContain('executePreparedPlan');
   });
 
   it('explains rebuild consequences and blocks execution after scan invalidation', () => {

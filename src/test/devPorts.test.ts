@@ -9,26 +9,29 @@ import { mockApi } from '../lib/api/mock';
 import type { DevelopmentListener } from '../lib/models/types';
 import fs from 'node:fs';
 import path from 'node:path';
+import { visiblePage } from './visiblePage';
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 
 describe('DevelopmentPortsStore polling lifecycle', () => {
   it('deduplicates subscribers and stops at zero subscribers', async () => {
     vi.useFakeTimers();
+    visiblePage();
     const store = new DevelopmentPortsStore();
     const refresh = vi.spyOn(store, 'refresh').mockResolvedValue(undefined);
 
-    store.startPolling(1000);
-    store.startPolling(1000);
+    const first = store.observePolling(1000);
+    const second = store.observePolling(1000);
     expect(refresh).toHaveBeenCalledTimes(1);
 
-    store.stopPolling();
+    first();
     await vi.advanceTimersByTimeAsync(1000);
     expect(refresh).toHaveBeenCalledTimes(2);
 
-    store.stopPolling();
+    second();
     await vi.advanceTimersByTimeAsync(3000);
     expect(refresh).toHaveBeenCalledTimes(2);
   });

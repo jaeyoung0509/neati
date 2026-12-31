@@ -26,6 +26,7 @@ import { agentActivityMock } from './mocks/agentActivity';
 import { machineMock } from './mocks/machine';
 import { keepAwakeMock } from './mocks/keepAwake';
 import { settingsMock } from './mocks/settings';
+import { temporaryStorageMock } from './mocks/temporaryStorage';
 import { diagnosticsMock } from './mocks/diagnostics';
 
 type NeatiApi = typeof nativeApi;
@@ -139,6 +140,11 @@ export const mockApi = {
     // No-op in browser mock
   },
 
+  startTemporaryStorageScan: temporaryStorageMock.scan,
+  cancelTemporaryStorageScan: temporaryStorageMock.cancelScan,
+  prepareTemporaryStorageReview: temporaryStorageMock.prepare,
+  executeTemporaryStorageReview: temporaryStorageMock.execute,
+  cancelTemporaryStorageReview: temporaryStorageMock.cancelExecution,
   getFileShareStatus: fileShareMock.status,
   chooseShareFiles: fileShareMock.choose,
   prepareFileShare: fileShareMock.prepare,

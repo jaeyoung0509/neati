@@ -2,6 +2,7 @@
   import type { Snippet } from 'svelte';
   import Card from './Card.svelte';
   import CrewMember from './CrewMember.svelte';
+  import StatusMark from './StatusMark.svelte';
   import type { RemovalResult } from '../models/types';
   import { formatBytes } from '../utils/format';
   import { usePageHeaderSlot } from '../utils/pageHeaderSlot.svelte';
@@ -36,7 +37,7 @@
   <div class="flex items-center gap-3" role="status">
     {#if slot?.crew}<CrewMember who={slot.crew} size={44} class="-my-1.5 -ml-1" />{/if}
     <p class="min-w-0 flex-1">
-      <i class="status-mark mr-1.5 mb-0.5 {outcome.keptCount > 0 ? 'text-warning-fill' : 'text-success'}" aria-hidden="true"></i>{outcome.headline}
+      <StatusMark tone={outcome.keptCount > 0 ? 'warning' : 'success'} />{outcome.headline}
     </p>
     <span class="shrink-0 text-meta tabular-nums text-muted-foreground">{result.size_is_lower_bound ? '≥ ' : ''}{formatBytes(result.removed_allocated_size)} removed{sizeNote ? ` · ${sizeNote}` : ''}</span>
   </div>

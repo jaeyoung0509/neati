@@ -2,7 +2,7 @@ import type { DeveloperArtifact, PlanTargetPreview, ScanItem } from '../models/t
 import { developerArtifactKindLabel } from './developerArtifactKinds';
 import { formatBytes } from './format';
 
-export function summarizeCleanupReview(targets: readonly PlanTargetPreview[], items: ScanItem[] = []) {
+export function summarizeCleanupReview(targets: readonly PlanTargetPreview[], items: readonly ScanItem[] = []) {
   const byId = new Map(items.map(item => [item.id, item]));
   const groups = new Map<string, {
     label: string; consequence: string;

@@ -10,6 +10,8 @@ import type {
   ReleaseDevelopmentListenerResult,
 } from '../models/types';
 import { memoryStore } from './memory.svelte';
+import { SharedSubscription } from '../utils/sharedSubscription';
+import { observeWhileVisible } from '../utils/visiblePolling';
 
 export class DevelopmentPortsStore {
   listeners = $state<DevelopmentListener[]>([]);
@@ -21,8 +23,8 @@ export class DevelopmentPortsStore {
   lastAction = $state<string | null>(null);
 
   private inFlightRefresh: Promise<void> | null = null;
-  private pollInterval: ReturnType<typeof setInterval> | null = null;
-  private subscriberCount = 0;
+  private readonly polling = new SharedSubscription((intervalMs: number) =>
+    observeWhileVisible(() => void this.refresh(), intervalMs));
 
   async refresh(): Promise<void> {
     if (this.inFlightRefresh) {
@@ -102,33 +104,9 @@ export class DevelopmentPortsStore {
     this.lastAction = null;
   }
 
-  startPolling(intervalMs = 15000): void {
-    this.subscriberCount++;
-    if (this.subscriberCount === 1) {
-      void this.refresh();
-      this.pollInterval = setInterval(() => {
-        void this.refresh();
-      }, intervalMs);
-    }
-  }
-
-  /** One mounted consumer owns exactly one release. */
-  observePolling(intervalMs = 15000): () => void {
-    this.startPolling(intervalMs);
-    let subscribed = true;
-    return () => {
-      if (!subscribed) return;
-      subscribed = false;
-      this.stopPolling();
-    };
-  }
-
-  stopPolling(): void {
-    this.subscriberCount = Math.max(0, this.subscriberCount - 1);
-    if (this.subscriberCount === 0 && this.pollInterval) {
-      clearInterval(this.pollInterval);
-      this.pollInterval = null;
-    }
+  /** Reads the listeners while the window can be seen and someone holds this. */
+  observePolling(intervalMs = 15_000): () => void {
+    return this.polling.hold(intervalMs);
   }
 }
 

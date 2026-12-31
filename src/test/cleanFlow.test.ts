@@ -78,3 +78,46 @@ describe('one Clean, from the button to its result', () => {
     expect(flow.projectOutcome).toBeNull();
   });
 });
+
+/** Each kind of cache has its own page, and that page's Clean stops there. */
+describe('a Clean from one kind of cache', () => {
+  const item = (id: string) => ({
+    id, exists: true, risk: 'safe', size: { logical: 10, allocated: 10 }, owner_running: false,
+    disposition: { eligibility: 'auto_cleanable', reason: null, cleanable_bytes: 10 },
+  });
+  const node = [item('node-1'), item('node-2')];
+  const browser = [item('browser-1')];
+  const preparePlan = vi.fn();
+
+  beforeEach(() => {
+    preparePlan.mockReset().mockResolvedValue(plan(['node-1']));
+    scanStore.lastScan = { scan_id: 'scan-1', categories: [{ items: node }, { items: browser }] } as never;
+    scanStore.selectedMap = { 'node-1': true, 'node-2': false, 'browser-1': true };
+    vi.spyOn(scanStore, 'canClean', 'get').mockReturnValue(true);
+    vi.spyOn(scanStore, 'prepareCleanup').mockImplementation(preparePlan);
+    vi.spyOn(scanStore, 'executePreparedPlan').mockResolvedValue({ items: [] } as never);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    scanStore.lastScan = null;
+    scanStore.selectedMap = {};
+  });
+
+  const planned = () => preparePlan.mock.calls.map(([items]) => items.map((entry: { id: string }) => entry.id));
+
+  it('leaves what is selected in every other kind', async () => {
+    await new CleanFlow('caches', () => node as never).start();
+    expect(planned()).toEqual([['node-1']]);
+  });
+
+  it('asks for nothing when only another kind has a selection', async () => {
+    scanStore.selectedMap = { 'browser-1': true };
+    await new CleanFlow('caches', () => node as never).start();
+    expect(preparePlan).not.toHaveBeenCalled();
+  });
+
+  it('takes the whole selection from the Caches page itself', async () => {
+    await new CleanFlow('caches').start();
+    expect(planned()).toEqual([['node-1', 'browser-1']]);
+  });
+});

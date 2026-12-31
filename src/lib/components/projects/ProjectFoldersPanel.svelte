@@ -9,6 +9,7 @@
   import InlineNotice from '../InlineNotice.svelte';
   import LoadingActionContent from '../LoadingActionContent.svelte';
   import LoadingIndicator from '../LoadingIndicator.svelte';
+  import StatusMark from '../StatusMark.svelte';
 
   interface Props {
     folders: ProjectFoldersStore;
@@ -104,7 +105,7 @@
       <ul class="rows border-y border-border" role="status">
         {#each folders.refusals as refusal (refusal.path)}
           <li class="row">
-            <div class="min-w-0 flex-1"><p class="break-all"><i class="status-mark mr-2 mb-0.5 text-warning-fill" aria-hidden="true"></i>{refusal.path}</p><p class="text-meta text-muted-foreground">{refusal.reason}</p></div>
+            <div class="min-w-0 flex-1"><p class="break-all"><StatusMark class="mr-2" />{refusal.path}</p><p class="text-meta text-muted-foreground">{refusal.reason}</p></div>
             <Button variant="ghost" size="sm" onclick={() => folders.forgetRefused(refusal.path)}>Forget</Button>
           </li>
         {/each}

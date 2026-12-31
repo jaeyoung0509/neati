@@ -2,6 +2,8 @@ import { describeError } from '../utils/errors';
 import type { BatteryMetrics, CpuMetrics } from '../models/types';
 import { tauriGetBatteryMetrics, tauriGetCpuMetrics } from '../utils/tauri';
 import { CPU_HISTORY_EXPECTED_INTERVAL_MS, recentCpuSamples, type CpuSample } from '../utils/cpuHistory';
+import { SharedSubscription } from '../utils/sharedSubscription';
+import { observeWhileVisible } from '../utils/visiblePolling';
 export type { CpuSample } from '../utils/cpuHistory';
 
 export class SystemMetricsStore {
@@ -13,10 +15,16 @@ export class SystemMetricsStore {
   cpuHistoryEndAt = $state(Date.now());
   cpuError = $state<string | null>(null);
   batteryError = $state<string | null>(null);
-  isPolling = $state(false);
 
-  /** Cancels the shared timer; keeps the handle type out of this contract. */
-  private stopTimer: (() => void) | null = null;
+  private readonly polling = new SharedSubscription((intervalMs: number, batteryIntervalMs: number) => {
+    let nextBatteryAt = 0;
+    return observeWhileVisible(() => {
+      void this.refreshCpu();
+      if (Date.now() < nextBatteryAt) return;
+      nextBatteryAt = Date.now() + batteryIntervalMs;
+      void this.refreshBattery();
+    }, intervalMs);
+  });
   private getCpuFn: typeof tauriGetCpuMetrics;
   private getBatteryFn: typeof tauriGetBatteryMetrics;
 
@@ -27,7 +35,6 @@ export class SystemMetricsStore {
     this.getCpuFn = getCpuFn;
     this.getBatteryFn = getBatteryFn;
   }
-  private subscriberCount = 0;
   private cpuRequest: Promise<void> | null = null;
   private batteryRequest: Promise<void> | null = null;
 
@@ -107,48 +114,15 @@ export class SystemMetricsStore {
    * is read on the first tick and then once per `batteryIntervalMs` instead of
    * re-probing the power source at the CPU rate.
    */
-  startPolling(intervalMs: number = CPU_HISTORY_EXPECTED_INTERVAL_MS, batteryIntervalMs: number = 30_000): void {
-    this.subscriberCount++;
-    if (this.subscriberCount !== 1) return;
-
-    this.isPolling = true;
-    void this.refresh();
-    let sinceBatteryMs = 0;
-    const handle = globalThis.setInterval(() => {
-      void this.refreshCpu();
-      sinceBatteryMs += intervalMs;
-      if (sinceBatteryMs >= batteryIntervalMs) {
-        sinceBatteryMs = 0;
-        void this.refreshBattery();
-      }
-    }, intervalMs);
-    this.stopTimer = () => globalThis.clearInterval(handle);
+  observePolling(intervalMs = CPU_HISTORY_EXPECTED_INTERVAL_MS, batteryIntervalMs = 30_000): () => void {
+    return this.polling.hold(intervalMs, batteryIntervalMs);
   }
 
-  observePolling(intervalMs: number = CPU_HISTORY_EXPECTED_INTERVAL_MS, batteryIntervalMs: number = 30_000): () => void {
-    this.startPolling(intervalMs, batteryIntervalMs);
-    let subscribed = true;
-    return () => {
-      if (!subscribed) return;
-      subscribed = false;
-      this.stopPolling();
-    };
-  }
-
-  stopPolling(): void {
-    this.subscriberCount = Math.max(0, this.subscriberCount - 1);
-    if (this.subscriberCount === 0 && this.stopTimer) {
-      this.stopTimer();
-      this.stopTimer = null;
-      this.isPolling = false;
-    }
+  get isPolling(): boolean {
+    return this.polling.active;
   }
 
   reset(): void {
-    this.stopTimer?.();
-    this.stopTimer = null;
-    this.subscriberCount = 0;
-    this.isPolling = false;
     this.cpu = null;
     this.battery = null;
     this.cpuHistory = [];

@@ -19,6 +19,7 @@
   import ToolLogo from '../../lib/components/ToolLogo.svelte';
   import AgentLeftovers from '../../lib/components/AgentLeftovers.svelte';
   import EmptyState from '../../lib/components/EmptyState.svelte';
+  import StatusMark from '../../lib/components/StatusMark.svelte';
   import { RotateCw } from '@lucide/svelte';
 
   let searchQuery = $state('');
@@ -48,25 +49,7 @@
   /** Who can reach a listener, in the words of someone sharing a network. */
   const reach = { all_interfaces: 'Open to your network', network: 'Open to your network', loopback: 'This Mac only' } as const;
 
-  onMount(() => {
-    let stopPolling: (() => void) | null = null;
-    function updatePolling() {
-      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
-        stopPolling ??= developmentPortsStore.observePolling(15000);
-      } else {
-        stopPolling?.();
-        stopPolling = null;
-      }
-    }
-
-    updatePolling();
-    document.addEventListener('visibilitychange', updatePolling);
-
-    return () => {
-      document.removeEventListener('visibilitychange', updatePolling);
-      stopPolling?.();
-    };
-  });
+  onMount(() => developmentPortsStore.observePolling());
 
   async function handleRefresh() {
     if (isRefreshing) return;
@@ -160,7 +143,7 @@
           <div class="min-w-0 flex-1">
             <p class="truncate">{listener.server_name}{#if listener.project_name}<span class="text-muted-foreground">{' '}in {listener.project_name}</span>{/if}</p>
             <p class="truncate text-meta text-muted-foreground" title={`${listener.bind_address} · PID ${listener.pid}${listener.working_directory ? ` · ${listener.working_directory}` : ''}`}>
-              {#if listener.exposure !== 'loopback'}<i class="status-mark mr-1.5 mb-0.5 text-warning-fill" aria-hidden="true"></i>{/if}{reach[listener.exposure]} · {formatProcessAge(listener.started_at)} · PID {listener.pid}
+              {#if listener.exposure !== 'loopback'}<StatusMark />{/if}{reach[listener.exposure]} · {formatProcessAge(listener.started_at)} · PID {listener.pid}
             </p>
           </div>
           <span class="shrink-0 tabular-nums">{listener.port}</span>

@@ -15,11 +15,15 @@ interface Review {
   projects: DeveloperArtifact[];
 }
 
+const everyScannedItem = (): ScanItem[] =>
+  scanStore.lastScan?.categories.flatMap((category) => category.items) ?? [];
+
 /**
  * One Clean, from the button to its result (#579). Home cleans caches and
- * project build output together and always names them first; Caches cleans the
- * caches selected on its own page. Either way a run deletes exactly what was
- * frozen when the person asked (#547), never the selection at a later moment.
+ * project build output together and always names them first; Caches, and each
+ * kind of cache, clean what is selected on their own page. Either way a run
+ * deletes exactly what was frozen when the person asked (#547), never the
+ * selection at a later moment.
  */
 export class CleanFlow {
   review = $state<Review | null>(null);
@@ -36,10 +40,17 @@ export class CleanFlow {
   isPreviewingQuit = $state(false);
   private quitCancelled = false;
 
-  constructor(private readonly scope: 'everything' | 'caches') {}
+  /**
+   * `reach` names the items this flow may touch. A page that shows part of the
+   * scan passes its own, so a selection made elsewhere never joins its run.
+   */
+  constructor(
+    private readonly scope: 'everything' | 'caches',
+    private readonly reach: () => readonly ScanItem[] = everyScannedItem
+  ) {}
 
-  get items(): ScanItem[] {
-    return scanStore.lastScan?.categories.flatMap((category) => category.items) ?? [];
+  get items(): readonly ScanItem[] {
+    return this.reach();
   }
 
   /** The cache items this run would remove. */

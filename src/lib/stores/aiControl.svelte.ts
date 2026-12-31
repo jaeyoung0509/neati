@@ -18,6 +18,7 @@ import {
 } from '../utils/tauri';
 import { observeWhileVisible } from '../utils/visiblePolling';
 import { settingsStore } from './settings.svelte';
+import { SharedSubscription } from '../utils/sharedSubscription';
 
 const RUNTIME_HEALTH_INTERVAL_MS = 5_000;
 
@@ -34,8 +35,10 @@ export class AiControlStore {
   saving = $state<ControlSetting | null>(null);
   error = $state<string | null>(null);
   private runtimeHealthRefresh: Promise<void> | null = null;
-  private runtimeHealthSubscribers = 0;
-  private stopRuntimeHealthPolling: (() => void) | null = null;
+  // Keep the last known record if the lightweight read itself fails; polling
+  // must not create an unhandled rejection or hide the snapshot.
+  private readonly runtimeHealthPolling = new SharedSubscription((intervalMs: number) =>
+    observeWhileVisible(() => void this.refreshRuntimeHealth().catch(() => {}), intervalMs));
 
   async refresh(force = false) {
     if (this.isLoading) return;
@@ -65,25 +68,7 @@ export class AiControlStore {
 
   /** Polls only while at least one Control Center view is mounted. */
   observeRuntimeHealth(intervalMs = RUNTIME_HEALTH_INTERVAL_MS): () => void {
-    this.runtimeHealthSubscribers++;
-    if (this.runtimeHealthSubscribers === 1) {
-      const tick = () => {
-        // Keep the last known record if the lightweight read itself fails;
-        // polling must not create an unhandled rejection or hide the snapshot.
-        void this.refreshRuntimeHealth().catch(() => {});
-      };
-      this.stopRuntimeHealthPolling = observeWhileVisible(tick, intervalMs);
-    }
-
-    let disposed = false;
-    return () => {
-      if (disposed) return;
-      disposed = true;
-      if (--this.runtimeHealthSubscribers === 0) {
-        this.stopRuntimeHealthPolling?.();
-        this.stopRuntimeHealthPolling = null;
-      }
-    };
+    return this.runtimeHealthPolling.hold(intervalMs);
   }
 
   /** Runs what a button asked for, and says so on the page when it fails. */

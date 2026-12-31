@@ -1,3 +1,4 @@
+import type { PlatformCapabilities } from '../models/types';
 import type { CrewName } from './crew';
 
 /**
@@ -23,7 +24,16 @@ export interface SectionRoute {
   note?: string;
   /** Who works on this page, when it is not the section's own member. */
   crew?: CrewName;
+  /**
+   * The capability this page cannot work without; a page without one always
+   * opens. `memory` needs what This Mac needs, because it is that page's detail.
+   */
+  needs?: PageCapability;
+  /** What must also be readable, for the pages about installed apps. */
+  reads?: PageCapability;
 }
+
+type PageCapability = keyof Omit<PlatformCapabilities, 'platform'>;
 
 export interface SectionDef {
   id: SectionId;
@@ -39,7 +49,7 @@ export const SECTIONS: readonly SectionDef[] = [
     label: 'Home',
     routes: [
       { route: 'overview', label: 'Home' },
-      { route: 'share', label: 'Send files', under: 'overview', crew: 'bricks' },
+      { route: 'share', label: 'Send files', under: 'overview', crew: 'bricks', needs: 'file_share' },
     ],
   },
   {
@@ -47,10 +57,10 @@ export const SECTIONS: readonly SectionDef[] = [
     label: 'Caches',
     crew: { who: 'dusty', name: 'Dusty' },
     routes: [
-      { route: 'storage', label: 'Caches' },
-      { route: 'docker', label: 'Containers', under: 'storage', note: 'Images and volumes Docker keeps' },
-      { route: 'models', label: 'Models', under: 'storage', note: 'AI models downloaded to this Mac' },
-      { route: 'temporary', label: 'Temporary folders', under: 'storage', note: 'What tools and agents left behind' },
+      { route: 'storage', label: 'Caches', needs: 'cleanup' },
+      { route: 'docker', label: 'Containers', under: 'storage', note: 'Images and volumes Docker keeps', needs: 'docker' },
+      { route: 'models', label: 'Models', under: 'storage', note: 'AI models downloaded to this Mac', needs: 'local_models' },
+      { route: 'temporary', label: 'Temporary folders', under: 'storage', note: 'What tools and agents left behind', needs: 'cleanup' },
     ],
   },
   {
@@ -58,14 +68,14 @@ export const SECTIONS: readonly SectionDef[] = [
     label: 'Apps & projects',
     crew: { who: 'bricks', name: 'Bricks' },
     routes: [
-      { route: 'applications', label: 'Apps' },
-      { route: 'app-updates', label: 'Updates', under: 'applications', note: 'Which apps have a newer version' },
-      { route: 'developer-tools', label: 'Developer tools', under: 'applications', note: 'Command-line tools and Rust versions' },
-      { route: 'startup-items', label: 'Opens at login', under: 'applications', note: 'What starts by itself, and turning it off' },
-      { route: 'developer-artifacts', label: 'Projects' },
-      { route: 'large-files', label: 'Large files' },
-      { route: 'disk-map', label: 'Disk map', under: 'large-files', note: 'What fills this Mac, folder by folder' },
-      { route: 'identical-files', label: 'Identical files', under: 'large-files', note: 'Copies that can share one place on the disk' },
+      { route: 'applications', label: 'Apps', needs: 'cleanup', reads: 'installed_apps' },
+      { route: 'app-updates', label: 'Updates', under: 'applications', note: 'Which apps have a newer version', needs: 'cleanup', reads: 'installed_apps' },
+      { route: 'developer-tools', label: 'Developer tools', under: 'applications', note: 'Command-line tools and Rust versions', needs: 'cleanup', reads: 'installed_apps' },
+      { route: 'startup-items', label: 'Opens at login', under: 'applications', note: 'What starts by itself, and turning it off', needs: 'cleanup', reads: 'installed_apps' },
+      { route: 'developer-artifacts', label: 'Projects', needs: 'developer_artifacts' },
+      { route: 'large-files', label: 'Large files', needs: 'cleanup' },
+      { route: 'disk-map', label: 'Disk map', under: 'large-files', note: 'What fills this Mac, folder by folder', needs: 'cleanup' },
+      { route: 'identical-files', label: 'Identical files', under: 'large-files', note: 'Copies that can share one place on the disk', needs: 'cleanup' },
     ],
   },
   {
@@ -73,8 +83,8 @@ export const SECTIONS: readonly SectionDef[] = [
     label: 'Worktrees',
     crew: { who: 'twig', name: 'Twig' },
     routes: [
-      { route: 'worktrees', label: 'Worktrees' },
-      { route: 'sessions', label: 'Sessions' },
+      { route: 'worktrees', label: 'Worktrees', needs: 'developer_artifacts' },
+      { route: 'sessions', label: 'Sessions', needs: 'ai_integrations' },
     ],
   },
   {
@@ -82,16 +92,16 @@ export const SECTIONS: readonly SectionDef[] = [
     label: 'Usage',
     crew: { who: 'tally', name: 'Tally' },
     routes: [
-      { route: 'projects', label: 'Usage' },
-      { route: 'performance', label: 'This Mac' },
-      { route: 'workspaces', label: 'Workspaces', under: 'projects', note: 'Projects your agents worked in' },
-      { route: 'ai_control', label: 'Controls', under: 'projects', note: 'Budgets, alerts and safety checks' },
-      { route: 'cpu', label: 'CPU', under: 'performance' },
-      { route: 'memory', label: 'Memory', under: 'performance' },
-      { route: 'battery', label: 'Battery', under: 'performance' },
-      { route: 'disks', label: 'Disks', under: 'performance' },
-      { route: 'development_servers', label: 'Ports', under: 'performance', note: 'Servers still listening, and what started them' },
-      { route: 'awake', label: 'Keep awake', under: 'performance', note: 'Rules that stop this Mac from sleeping' },
+      { route: 'projects', label: 'Usage', needs: 'ai_integrations' },
+      { route: 'performance', label: 'This Mac', needs: 'memory_metrics' },
+      { route: 'workspaces', label: 'Workspaces', under: 'projects', note: 'Projects your agents worked in', needs: 'ai_integrations' },
+      { route: 'ai_control', label: 'Controls', under: 'projects', note: 'Budgets, alerts and safety checks', needs: 'ai_integrations' },
+      { route: 'cpu', label: 'CPU', under: 'performance', needs: 'cpu_metrics' },
+      { route: 'memory', label: 'Memory', under: 'performance', needs: 'memory_metrics' },
+      { route: 'battery', label: 'Battery', under: 'performance', needs: 'battery_metrics' },
+      { route: 'disks', label: 'Disks', under: 'performance', needs: 'cleanup' },
+      { route: 'development_servers', label: 'Ports', under: 'performance', note: 'Servers still listening, and what started them', needs: 'development_ports' },
+      { route: 'awake', label: 'Keep awake', under: 'performance', note: 'Rules that stop this Mac from sleeping', needs: 'keep_awake' },
     ],
   },
   { id: 'settings', label: 'Settings', routes: [{ route: 'settings', label: 'Settings' }] },

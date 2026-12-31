@@ -6,6 +6,8 @@ import {
   tauriGetMemoryMetrics,
   tauriTerminateMemoryGroup,
 } from '../utils/tauri';
+import { SharedSubscription } from '../utils/sharedSubscription';
+import { observeWhileVisible } from '../utils/visiblePolling';
 
 export class MemoryStore {
   memory = $state<MemoryMetrics | null>(null);
@@ -13,13 +15,12 @@ export class MemoryStore {
   volumes = $state<DiskVolume[]>([]);
   isLoading = $state(false);
   isDiskLoading = $state(false);
-  isPolling = $state(false);
   error = $state<string | null>(null);
   terminating = $state<string | null>(null);
   lastAction = $state<string | null>(null);
 
-  private timer: ReturnType<typeof setInterval> | null = null;
-  private subscriberCount = 0;
+  private readonly polling = new SharedSubscription((intervalMs: number) =>
+    observeWhileVisible(() => void this.refreshMemory(), intervalMs));
   private diskRequest: Promise<void> | null = null;
   private memoryRequest: Promise<void> | null = null;
 
@@ -109,35 +110,13 @@ export class MemoryStore {
     }
   }
 
-  startPolling(intervalMs: number = 2500) {
-    this.subscriberCount++;
-    if (this.subscriberCount === 1) {
-      this.isPolling = true;
-      this.refreshMemory();
-      this.timer = globalThis.setInterval(() => {
-        this.refreshMemory();
-      }, intervalMs);
-    }
+  get isPolling(): boolean {
+    return this.polling.active;
   }
 
-  /** One consumer owns one idempotent release, regardless of later preferences. */
-  observePolling(intervalMs: number = 2500): () => void {
-    this.startPolling(intervalMs);
-    let subscribed = true;
-    return () => {
-      if (!subscribed) return;
-      subscribed = false;
-      this.stopPolling();
-    };
-  }
-
-  stopPolling() {
-    this.subscriberCount = Math.max(0, this.subscriberCount - 1);
-    if (this.subscriberCount === 0 && this.timer !== null) {
-      clearInterval(this.timer);
-      this.timer = null;
-      this.isPolling = false;
-    }
+  /** Reads memory while the window can be seen and someone holds this. */
+  observePolling(intervalMs = 2500): () => void {
+    return this.polling.hold(intervalMs);
   }
 }
 

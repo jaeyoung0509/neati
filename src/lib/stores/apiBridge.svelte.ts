@@ -1,4 +1,5 @@
 import { apiBridgeSnapshot, subscribeApiBridge, type ApiBridgeSnapshot } from '../api';
+import { SharedSubscription } from '../utils/sharedSubscription';
 
 /**
  * Reactive view of the native/preview data source decision. The bridge itself
@@ -11,28 +12,15 @@ import { apiBridgeSnapshot, subscribeApiBridge, type ApiBridgeSnapshot } from '.
  */
 export class ApiBridgeStore {
   snapshot = $state<ApiBridgeSnapshot>(apiBridgeSnapshot());
-  private subscriberCount = 0;
-  private unsubscribe: (() => void) | null = null;
+  private readonly mirror = new SharedSubscription(() => {
+    this.snapshot = apiBridgeSnapshot();
+    return subscribeApiBridge((snapshot) => {
+      this.snapshot = snapshot;
+    });
+  });
 
   subscribe(): () => void {
-    this.subscriberCount += 1;
-    if (this.subscriberCount === 1) {
-      this.snapshot = apiBridgeSnapshot();
-      this.unsubscribe = subscribeApiBridge((snapshot) => {
-        this.snapshot = snapshot;
-      });
-    }
-
-    let active = true;
-    return () => {
-      if (!active) return;
-      active = false;
-      this.subscriberCount -= 1;
-      if (this.subscriberCount === 0) {
-        this.unsubscribe?.();
-        this.unsubscribe = null;
-      }
-    };
+    return this.mirror.hold();
   }
 }
 

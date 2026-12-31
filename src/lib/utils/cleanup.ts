@@ -86,7 +86,7 @@ export function isBulkSelectable(item: ScanItem): boolean {
 }
 
 /** Explain the estimate using backend facts, not reason-text matching. */
-export function cleanupAvailability(items: ScanItem[]) {
+export function cleanupAvailability(items: readonly ScanItem[]) {
   let ready = 0;
   let running = 0;
   let review = 0;

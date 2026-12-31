@@ -150,7 +150,6 @@
   onMount(() => {
     void platformContextStore.load();
     let stopFreshness: (() => void) | undefined;
-    let polling = false;
     // Saved project folders feed one-button Clean (#494); scan them once.
     if (projectCleanupStore.needsRefresh && projectCleanupStore.hasSavedFolders) {
       void projectCleanupStore.refresh();
@@ -164,31 +163,12 @@
     // A timed session counts down and ends while Home is open (#549).
     const stopAwake = observeWhileVisible(() => { now = Date.now(); if (awakeAvailable) void awakeStore.refresh(); }, 30_000);
 
-    const startMetrics = () => {
-      if (polling) return;
-      if (!cpuAvailable && !batteryCapability && !memoryAvailable) return;
-      polling = true;
-      systemMetricsStore.startPolling(2500);
-      if (memoryAvailable) memoryStore.startPolling(2500);
-    };
-    const stopMetrics = () => {
-      if (!polling) return;
-      polling = false;
-      systemMetricsStore.stopPolling();
-      if (memoryAvailable) memoryStore.stopPolling();
-    };
-
-    const onVisibilityChange = () => {
-      if (document.visibilityState === 'hidden') stopMetrics();
-      else startMetrics();
-    };
-
-    if (document.visibilityState !== 'hidden') startMetrics();
-    document.addEventListener('visibilitychange', onVisibilityChange);
+    const stopSystem = cpuAvailable || batteryCapability || memoryAvailable ? systemMetricsStore.observePolling(2500) : undefined;
+    const stopMemory = memoryAvailable ? memoryStore.observePolling(2500) : undefined;
 
     return () => {
-      document.removeEventListener('visibilitychange', onVisibilityChange);
-      stopMetrics();
+      stopSystem?.();
+      stopMemory?.();
       stopFreshness?.();
       stopAwake();
       flow.dispose();

@@ -29,6 +29,7 @@
   import InlineNotice from '../../lib/components/InlineNotice.svelte';
   import LoadingActionContent from '../../lib/components/LoadingActionContent.svelte';
   import LoadingState from '../../lib/components/LoadingState.svelte';
+  import StatusMark from '../../lib/components/StatusMark.svelte';
 
   /**
    * Agent sessions (#508, #509, #588): Claude Code and Codex sessions by
@@ -281,7 +282,7 @@
     >
       {#if findings.length > 0}
         <div class="inset-surface space-y-2 rounded-xl p-3.5" role="alert">
-          <p class="text-body"><i class="status-mark mr-2 mb-0.5 text-warning-fill" aria-hidden="true"></i>Likely secrets in these sessions</p>
+          <p class="text-body"><StatusMark class="mr-2" />Likely secrets in these sessions</p>
           <ul class="list-disc pl-5">
             {#each findingLines(findings) as line (line)}<li>{line}</li>{/each}
           </ul>

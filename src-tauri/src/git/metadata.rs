@@ -27,6 +27,10 @@ pub(crate) enum CappedRead {
 /// a file that grows between the check and the read cannot exceed the cap: the
 /// read stops one byte past it and reports the oversized case.
 pub(crate) fn read_capped(path: &Path) -> CappedRead {
+    // Opening a pipe would wait for a writer that never comes.
+    if std::fs::symlink_metadata(path).is_ok_and(|entry| !entry.is_file()) {
+        return CappedRead::Unreadable;
+    }
     match SymlinkGuard::is_symlink_metadata(path) {
         Ok(true) => {
             // A link or Windows reparse point is not read: its content would be
@@ -39,7 +43,7 @@ pub(crate) fn read_capped(path: &Path) -> CappedRead {
         }
         Err(_) => return CappedRead::Unreadable,
     }
-    let file = match std::fs::File::open(path) {
+    let file = match neati_platform::file_ops::open_without_waiting(path) {
         Ok(file) => file,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             return CappedRead::Absent;
@@ -119,6 +123,18 @@ pub(crate) fn core_config_value(contents: &str, key: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The folder belongs to someone else, and a pipe in it has no writer.
+    #[cfg(unix)]
+    #[test]
+    fn a_pipe_in_place_of_a_metadata_file_is_refused_at_once() {
+        let directory = tempfile::tempdir().unwrap();
+        let pipe = directory.path().join(".git");
+        let name = std::ffi::CString::new(pipe.to_str().unwrap()).unwrap();
+        // SAFETY: the name is a valid C string for the whole call.
+        assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0);
+        assert!(matches!(read_capped(&pipe), CappedRead::Unreadable));
+    }
 
     #[test]
     fn a_capped_read_reports_absent_and_oversized_files() {

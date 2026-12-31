@@ -19,6 +19,7 @@
 //! repository are never touched. Discovery never implies permission: every
 //! worktree is reported with its state, and only `Finished` is removable.
 
+mod ignored;
 pub mod removal;
 #[cfg(test)]
 mod tests;
@@ -313,6 +314,29 @@ impl WorktreeScan {
     }
 }
 
+/// Outside the home folder, protected, or a link: never removable.
+fn is_out_of_bounds(environment: &PlatformEnvironment, path: &Path) -> bool {
+    let inside_home = environment.user_home().is_some_and(|home| {
+        path != home
+            && path_algebra::contains(
+                &home.to_string_lossy(),
+                &path.to_string_lossy(),
+                path_algebra::PathFlavor::current(),
+            )
+    });
+    SymlinkGuard::is_symlink(path)
+        || !inside_home
+        || Blacklist::is_blacklisted_with(path, environment)
+}
+
+/// What the check learned on the way, also when it ends in a refusal.
+#[derive(Default)]
+pub(crate) struct Observed {
+    pub last_activity: Option<u64>,
+    /// Ignored files that exist only in this checkout.
+    pub ignored_files: Vec<String>,
+}
+
 /// Every fact except current use. `Ok` means the worktree is a candidate for
 /// the exact open-file check; `Err` carries its state and an optional reason.
 pub(crate) fn pre_use_verdict(
@@ -321,26 +345,14 @@ pub(crate) fn pre_use_verdict(
     listed: &ListedWorktree,
     observation: &Observation<'_>,
     working: &mut Option<Vec<PathBuf>>,
-    last_activity: &mut Option<u64>,
+    observed: &mut Observed,
 ) -> Result<(), (WorktreeState, Option<String>)> {
     let path = &listed.path;
     let metadata = fs::symlink_metadata(path);
     if listed.prunable || !metadata.as_ref().map(|m| m.is_dir()).unwrap_or(false) {
         return Err((WorktreeState::Missing, None));
     }
-    let home = environment.user_home();
-    let inside_home = home.as_ref().is_some_and(|home| {
-        path != home
-            && path_algebra::contains(
-                &home.to_string_lossy(),
-                &path.to_string_lossy(),
-                path_algebra::PathFlavor::current(),
-            )
-    });
-    if SymlinkGuard::is_symlink(path)
-        || !inside_home
-        || Blacklist::is_blacklisted_with(path, environment)
-    {
+    if is_out_of_bounds(environment, path) {
         return Err((
             WorktreeState::Refused,
             Some("It is outside the home folder or in a protected location.".into()),
@@ -361,13 +373,27 @@ pub(crate) fn pre_use_verdict(
             os(crate::git::NESTED_REPOSITORIES_UNREAD),
             os("--porcelain=v1"),
             os("--untracked-files=all"),
+            os("--ignored=matching"),
             os("-z"),
         ],
         STATUS_TIMEOUT,
     )
     .map_err(|reason| (WorktreeState::Refused, Some(reason)))?;
-    if !status.is_empty() {
+    let ignored::Status::Ignored(ignored) = ignored::parse(&status) else {
         return Err((WorktreeState::HasChanges, None));
+    };
+    observed.ignored_files = ignored::only_here(repository, path, ignored);
+    let compared = match crate::git::git_directory(path, environment) {
+        crate::git::GitDirectory::Resolved { git_dir, .. } => {
+            crate::git::index_flags::every_file_is_compared(&git_dir, path)
+        }
+        _ => false,
+    };
+    if !compared {
+        return Err((
+            WorktreeState::Refused,
+            Some("Git skips some files here, so edits in them would not show.".into()),
+        ));
     }
     if listed.branch.is_none() {
         let head = listed
@@ -399,8 +425,8 @@ pub(crate) fn pre_use_verdict(
     if crate::developer_artifacts::has_working_process(path, working) {
         return Err((WorktreeState::RecentlyActive, None));
     }
-    *last_activity = (observation.activity)(path);
-    let Some(last) = *last_activity else {
+    observed.last_activity = (observation.activity)(path);
+    let Some(last) = observed.last_activity else {
         return Err((WorktreeState::ActivityUnknown, None));
     };
     let idle_for = observation.now.saturating_sub(last);
@@ -442,6 +468,7 @@ fn base_item(
         last_activity: None,
         state: WorktreeState::Refused,
         reason: None,
+        ignored_files: Vec::new(),
         selected_by_default: false,
     }
 }
@@ -457,6 +484,8 @@ pub fn scan(
     let mut records = Vec::new();
     let mut working = None;
     let mut candidates = Vec::new();
+    // Git repeats a folder that several of its records name.
+    let mut seen = HashSet::new();
     'repositories: for repository in &repositories {
         if is_cancelled() {
             break;
@@ -476,17 +505,21 @@ pub fn scan(
             if records.len() >= MAX_WORKTREES || is_cancelled() {
                 break 'repositories;
             }
+            if !seen.insert(entry.path.clone()) {
+                continue;
+            }
             let mut item = base_item(environment, repository, entry);
-            let mut last_activity = None;
+            let mut observed = Observed::default();
             let verdict = pre_use_verdict(
                 environment,
                 repository,
                 entry,
                 observation,
                 &mut working,
-                &mut last_activity,
+                &mut observed,
             );
-            item.last_activity = last_activity;
+            item.last_activity = observed.last_activity;
+            item.ignored_files = observed.ignored_files;
             match verdict {
                 Ok(()) => candidates.push(records.len()),
                 Err((state, reason)) => {
@@ -494,7 +527,9 @@ pub fn scan(
                     item.reason = reason;
                 }
             }
-            if item.state != WorktreeState::Missing {
+            // The repository names the path, so it can be any folder. One that
+            // can never be removed is not worth a walk through all of it.
+            if item.state != WorktreeState::Missing && !is_out_of_bounds(environment, &entry.path) {
                 let measurement = crate::scanner::size::SizeCalculator::measure_path_full(
                     &entry.path,
                     &[],
@@ -540,8 +575,10 @@ pub fn scan(
         }
     }
     for record in &mut records {
-        record.item.selected_by_default =
-            observation.rules.worktrees.enabled && record.item.state == WorktreeState::Finished;
+        record.item.selected_by_default = observation.rules.worktrees.enabled
+                && record.item.state == WorktreeState::Finished
+                // One-button Clean has no place to ask about them.
+                && record.item.ignored_files.is_empty();
     }
 
     let scan_id = uuid::Uuid::new_v4().to_string();

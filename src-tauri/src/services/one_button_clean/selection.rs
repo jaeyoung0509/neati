@@ -42,7 +42,7 @@ pub fn cache_candidates(scan: &ScanResult, chosen_ids: &[String]) -> Vec<Candida
         .flat_map(|category| category.items.iter())
         .filter(|item| chosen.contains(&item.id))
         .map(|item| Candidate {
-            reference: item.id.clone(),
+            reference: cache_reference(&item.id),
             source: Source::Cache,
             name: item.name.clone(),
             kind: category_label(item.category).to_string(),
@@ -51,6 +51,23 @@ pub fn cache_candidates(scan: &ScanResult, chosen_ids: &[String]) -> Vec<Candida
             backend_id: item.id.clone(),
         })
         .collect()
+}
+
+/// The name of a cache unit on a command line. An id ends in the name of the
+/// folder it stands for, and any program may name a folder: what a shell would
+/// interpret is replaced, because an agent pastes references into commands, and
+/// a digest of the real id keeps two units apart.
+pub fn cache_reference(id: &str) -> String {
+    let plain = |c: char| c.is_ascii_alphanumeric() || "._:/@+-".contains(c);
+    if !id.starts_with('-') && id.chars().all(plain) {
+        return id.to_string();
+    }
+    let shown: String = id
+        .trim_start_matches('-')
+        .chars()
+        .map(|c| if plain(c) { c } else { '_' })
+        .collect();
+    format!("{shown}~{}", &crate::hash::sha256_hex(id.as_bytes())[..8])
 }
 
 /// The build output the backend preselected, without nested duplicates: when
@@ -236,6 +253,33 @@ mod tests {
         // A mistyped --skip must not quietly remove what it meant to keep.
         let refused = narrow(vec![candidate("a"), candidate("b")], &[], &["bb".into()]);
         assert_eq!(refused.expect_err("unknown skip"), ["bb"]);
+    }
+
+    #[test]
+    fn a_cache_reference_holds_nothing_a_shell_interprets() {
+        let plain = "system.intensive.user_app_caches/com.example.app";
+        assert_eq!(cache_reference(plain), plain);
+        for name in [
+            "x/$(id)",
+            "x/a b",
+            "x/`id`",
+            "x/a;id",
+            "x/a'b",
+            "x/a\nb",
+            "-x",
+            "x/\u{202e}b",
+        ] {
+            let reference = cache_reference(name);
+            assert!(reference.starts_with('x'), "{reference}");
+            assert!(
+                reference
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || "/_~".contains(c)),
+                "{reference}"
+            );
+            assert_eq!(reference, cache_reference(name));
+        }
+        assert_ne!(cache_reference("x/a b"), cache_reference("x/a  b"));
     }
 
     #[test]

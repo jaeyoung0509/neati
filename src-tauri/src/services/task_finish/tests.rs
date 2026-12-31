@@ -57,6 +57,7 @@ impl TaskWorktrees for Port {
                 last_activity: None,
                 state: WorktreeState::RecentlyActive,
                 reason: None,
+                ignored_files: Vec::new(),
                 selected_by_default: false,
             },
             repository: "/Users/me/app".into(),

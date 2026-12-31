@@ -26,6 +26,7 @@ function fixtureItems(now: number): WorktreeItem[] {
       last_activity: now - 41 * DAY,
       state: 'finished',
       reason: null,
+      ignored_files: [],
       selected_by_default: false,
     },
     {
@@ -42,6 +43,7 @@ function fixtureItems(now: number): WorktreeItem[] {
       last_activity: now - 73 * DAY,
       state: 'finished',
       reason: null,
+      ignored_files: ['.env.local'],
       selected_by_default: false,
     },
     {
@@ -58,6 +60,7 @@ function fixtureItems(now: number): WorktreeItem[] {
       last_activity: now - 44 * DAY,
       state: 'has_changes',
       reason: null,
+      ignored_files: [],
       selected_by_default: false,
     },
     {
@@ -74,6 +77,7 @@ function fixtureItems(now: number): WorktreeItem[] {
       last_activity: now - 1 * DAY,
       state: 'locked',
       reason: null,
+      ignored_files: [],
       selected_by_default: false,
     },
     {
@@ -90,6 +94,7 @@ function fixtureItems(now: number): WorktreeItem[] {
       last_activity: null,
       state: 'missing',
       reason: null,
+      ignored_files: [],
       selected_by_default: false,
     },
   ];

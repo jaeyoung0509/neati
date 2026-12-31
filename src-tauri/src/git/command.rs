@@ -236,7 +236,10 @@ fn root_refusal(root: &Path, directory: &GitDirectory) -> Option<GitRefusal> {
     match directory {
         GitDirectory::Resolved { git_dir, .. } => repository_refusal(root, git_dir),
         GitDirectory::Refused(reason) => Some(GitRefusal::GitDirectory(reason.clone())),
-        GitDirectory::Absent => None,
+        // Nothing was inspected, so whatever Git would find was not either.
+        GitDirectory::Absent => Some(GitRefusal::GitDirectory(
+            "This folder is not a git checkout".to_string(),
+        )),
     }
 }
 

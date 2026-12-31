@@ -9,7 +9,7 @@
   import { taskFinishStore } from '../../lib/stores/taskFinish.svelte';
   import { finishSummary } from '../../lib/utils/agentAftermath';
   import { formatBytes, formatTimeAgo } from '../../lib/utils/format';
-  import { worktreeAgentLabel, worktreeStateDetail, worktreeStateLabel } from '../../lib/utils/worktrees';
+  import { ignoredFilesNote, worktreeAgentLabel, worktreeStateDetail, worktreeStateLabel } from '../../lib/utils/worktrees';
   import AnimatedValue from '../../lib/components/AnimatedValue.svelte';
   import Button from '../../lib/components/Button.svelte';
   import Checkbox from '../../lib/components/Checkbox.svelte';
@@ -37,6 +37,7 @@
   let removing = $derived(store.phase === 'removing' && !store.isForgetting);
   let busy = $derived(store.phase === 'scanning' || store.phase === 'removing');
   let finished = $derived(store.finished.length);
+  let onlyHere = $derived(store.finished.filter((item) => item.ignored_files.length > 0).length);
   let kept = $derived(store.items.filter((item) => item.state !== 'finished' && item.state !== 'missing'));
 
   onMount(() => {
@@ -61,6 +62,7 @@
     <span class="block truncate text-caption text-muted-foreground">
       {[worktreeAgentLabel(item.agent), item.branch ?? `No branch, at ${item.head}`, item.last_activity ? formatTimeAgo(item.last_activity) : null].filter(Boolean).join(' · ')}
     </span>
+    {#if item.ignored_files.length > 0}<span class="block truncate text-caption text-warning" title={item.ignored_files.join('\n')}>{ignoredFilesNote(item)}</span>{/if}
   </span>
 {/snippet}
 
@@ -81,7 +83,7 @@
   {#snippet detail()}
     {#if busy && store.startedAt}<p role="status" aria-live="polite">{removing ? 'Git removes each checkout; branches and commits stay' : 'Asking Git about the repositories in your project folders'} · <ElapsedTime since={store.startedAt} /></p>
     {:else if !store.inventory && !projectCleanupStore.hasSavedFolders}<p>Add the folder that holds your projects. Agents leave a checkout behind for every task.</p>
-    {:else if finished > 0}<p>Everything in them is saved to Git. Branches and commits stay.</p>
+    {:else if finished > 0}<p>{onlyHere > 0 ? `${onlyHere} ${onlyHere === 1 ? 'has files' : 'have files'} that Git ignores and that go with the folder.` : 'Everything in them is saved to Git.'} Branches and commits stay.</p>
     {:else}<p>One is finished when its work is on a branch, nothing uses it, and nobody has touched it for {idleDays} days.</p>{/if}
   {/snippet}
   {#snippet actions()}
@@ -215,8 +217,8 @@
   {@const asked = store.preview?.items ?? store.selectedItems}
   <ConfirmDialog
     title={asked.length === 1 ? `Remove ${asked[0].name}?` : `Remove ${asked.length} worktrees?`}
-    detail={`This frees ${formatBytes(store.preview?.total_bytes ?? 0)}. The folders are deleted permanently. Their branches and commits stay, so you can check them out again.`}
-    items={asked.map((item) => ({ id: item.id, name: item.name, detail: item.branch ?? `Detached at ${item.head}`, size: formatBytes(item.allocated_bytes) }))}
+    detail={`This frees ${formatBytes(store.preview?.total_bytes ?? 0)}. The folders are deleted permanently. Their branches and commits stay, so you can check them out again.${asked.some((item) => item.ignored_files.length > 0) ? ' Files that Git ignores are not saved anywhere else.' : ''}`}
+    items={asked.map((item) => ({ id: item.id, name: item.name, detail: ignoredFilesNote(item) || (item.branch ?? `Detached at ${item.head}`), size: formatBytes(item.allocated_bytes) }))}
     itemsLabel="Worktrees this removes"
     tone="destructive" confirmLabel="Remove"
     onCancel={() => store.cancelReview()} onConfirm={() => void store.remove()}

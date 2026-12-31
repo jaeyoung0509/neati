@@ -161,8 +161,15 @@ fn the_scan_reads_a_windows_shaped_checkout_the_same_way() {
 /// The configuration the constructor carries, read off a real command.
 #[test]
 fn the_constructor_replaces_the_fixed_program_keys_and_keeps_the_users_own_configuration() {
-    let command = neati_lib::git::git_command(Path::new("/workspace/project"), &environment())
-        .expect("a directory without a repository is not refused");
+    let empty = tempfile::tempdir().expect("a folder");
+    assert!(
+        neati_lib::git::git_command(empty.path(), &environment()).is_err(),
+        "nothing was inspected there, so git does not run there"
+    );
+    let checkout = tempfile::tempdir().expect("a folder");
+    fixture_git_or_panic(checkout.path(), &["init", "-q"]);
+    let command = neati_lib::git::git_command(checkout.path(), &environment())
+        .expect("an ordinary checkout is not refused");
     let args = command
         .get_args()
         .map(|argument| argument.to_string_lossy().to_string())
@@ -204,7 +211,7 @@ fn the_constructor_replaces_the_fixed_program_keys_and_keeps_the_users_own_confi
     // process's own working directory.
     assert!(args
         .windows(2)
-        .any(|pair| pair == ["-C", "/workspace/project"]));
+        .any(|pair| pair[0] == "-C" && Path::new(&pair[1]) == checkout.path()));
 
     // The machine's and the user's own configuration stay in force: they decide
     // what a checkout looks like (`core.autocrlf` on Windows is one of them),

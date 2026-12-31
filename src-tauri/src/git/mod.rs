@@ -28,6 +28,6 @@ mod command;
 pub(crate) mod metadata;
 mod repository;
 
-pub use command::{git_command, GitInspection, GitRefusal};
+pub use command::{git_command, GitInspection, GitRefusal, NESTED_REPOSITORIES_UNREAD};
 pub(crate) use metadata::{read_capped, CappedRead};
 pub use repository::{git_directory, GitDirectory};

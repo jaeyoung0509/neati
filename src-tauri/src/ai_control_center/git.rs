@@ -1,4 +1,4 @@
-use crate::git::{GitDirectory, GitInspection, GitRefusal};
+use crate::git::{GitDirectory, GitInspection, GitRefusal, NESTED_REPOSITORIES_UNREAD};
 use crate::models::GitChangeSummary;
 use neati_platform::PlatformEnvironment;
 use sha2::{Digest, Sha256};
@@ -311,7 +311,13 @@ fn read_head(inspection: &GitInspection) -> Result<Option<String>, String> {
 fn read_status(inspection: &GitInspection) -> Result<(HashMap<String, String>, bool), String> {
     let output = run_git(
         inspection,
-        &["status", "--porcelain=v1", "-z", "--untracked-files=all"],
+        &[
+            "status",
+            NESTED_REPOSITORIES_UNREAD,
+            "--porcelain=v1",
+            "-z",
+            "--untracked-files=all",
+        ],
     )?;
     if output.code != Some(0) {
         return Err(format!(
@@ -324,7 +330,13 @@ fn read_status(inspection: &GitInspection) -> Result<(HashMap<String, String>, b
     }
     let output = run_git(
         inspection,
-        &["status", "--porcelain=v1", "-z", "--untracked-files=no"],
+        &[
+            "status",
+            NESTED_REPOSITORIES_UNREAD,
+            "--porcelain=v1",
+            "-z",
+            "--untracked-files=no",
+        ],
     )?;
     if output.code != Some(0) {
         return Err(format!(
@@ -526,7 +538,15 @@ fn committed_entries(
     }
     let output = run_git(
         inspection,
-        &["diff", "--name-status", "-z", base, head, "--"],
+        &[
+            "diff",
+            NESTED_REPOSITORIES_UNREAD,
+            "--name-status",
+            "-z",
+            base,
+            head,
+            "--",
+        ],
     )?;
     if output.code != Some(0) {
         return Err(format!(
@@ -663,7 +683,7 @@ pub fn explicit_diff(
     let mut combined_diff = String::new();
 
     // 1. Try git diff HEAD for tracked modifications
-    let mut head_args = vec!["diff"];
+    let mut head_args = vec!["diff", NESTED_REPOSITORIES_UNREAD];
     head_args.push(baseline_head.unwrap_or("HEAD"));
     head_args.extend(["--no-ext-diff", "--no-textconv", "--no-color", "--"]);
     for p in paths {
@@ -673,7 +693,14 @@ pub fn explicit_diff(
         combined_diff.push_str(&tracked_diff);
     } else {
         // Fallback for fresh repos before initial commit
-        let mut empty_args = vec!["diff", "--no-ext-diff", "--no-textconv", "--no-color", "--"];
+        let mut empty_args = vec![
+            "diff",
+            NESTED_REPOSITORIES_UNREAD,
+            "--no-ext-diff",
+            "--no-textconv",
+            "--no-color",
+            "--",
+        ];
         for p in paths {
             empty_args.push(p);
         }

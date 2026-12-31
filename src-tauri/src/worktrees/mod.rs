@@ -357,9 +357,10 @@ pub(crate) fn pre_use_verdict(
         path,
         &[
             os("status"),
+            // `git worktree remove` refuses a worktree that has submodules.
+            os(crate::git::NESTED_REPOSITORIES_UNREAD),
             os("--porcelain=v1"),
             os("--untracked-files=all"),
-            os("--ignore-submodules=none"),
             os("-z"),
         ],
         STATUS_TIMEOUT,

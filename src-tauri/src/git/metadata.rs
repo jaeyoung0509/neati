@@ -62,8 +62,11 @@ pub(crate) fn read_capped(path: &Path) -> CappedRead {
 }
 
 /// A path recorded in a Git metadata file, resolved against `base`.
+///
+/// Only the line ending is removed, as Git does. Trimming other whitespace
+/// would name a different directory than the one Git goes on to use.
 pub(crate) fn recorded_path(base: &Path, raw: &str) -> Option<PathBuf> {
-    let value = raw.trim();
+    let value = raw.trim_end_matches(['\n', '\r']);
     if value.is_empty() {
         return None;
     }
@@ -75,9 +78,10 @@ pub(crate) fn recorded_path(base: &Path, raw: &str) -> Option<PathBuf> {
     })
 }
 
-/// The path a `gitdir:` pointer file names, resolved against `root`.
+/// The path a `gitdir: ` pointer file names, resolved against `root`. Git
+/// accepts the prefix only with its one space.
 pub(crate) fn gitfile_target(root: &Path, contents: &str) -> Option<PathBuf> {
-    recorded_path(root, contents.trim().strip_prefix("gitdir:")?)
+    recorded_path(root, contents.strip_prefix("gitdir: ")?)
 }
 
 /// The first `key = value` entry in the `[core]` section of a Git configuration
@@ -141,6 +145,20 @@ mod tests {
         let oversized = directory.path().join("oversized");
         std::fs::write(&oversized, "x".repeat(MAX_GIT_METADATA_BYTES as usize + 1)).unwrap();
         assert!(matches!(read_capped(&oversized), CappedRead::OverCap));
+    }
+
+    /// Git keeps the space, so a trimmed answer would name another directory
+    /// than the one it uses.
+    #[test]
+    fn a_pointer_is_read_exactly_as_git_reads_it() {
+        let root = Path::new("/workspace");
+        assert_eq!(
+            gitfile_target(root, "gitdir: real \r\n"),
+            Some(root.join("real "))
+        );
+        assert_eq!(gitfile_target(root, " gitdir: real\n"), None);
+        assert_eq!(gitfile_target(root, "gitdir:real\n"), None);
+        assert_eq!(recorded_path(root, "\n"), None);
     }
 
     #[test]

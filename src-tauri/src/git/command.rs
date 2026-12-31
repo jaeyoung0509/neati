@@ -50,6 +50,16 @@ const MAX_PROGRAM_PROBE_BYTES: usize = 256 * 1024;
 /// IPC and reaches the diagnostics log.
 const MAX_KEY_BYTES: usize = 128;
 
+/// Keeps a status or a diff out of nested repositories.
+///
+/// Git starts a second `git status` inside every populated submodule, and that
+/// child reads the submodule's own configuration, which nothing here
+/// inspected. With this flag Git compares only the commit the submodule has
+/// checked out. `submodule.<name>.ignore` outranks the matching configuration
+/// key, so it has to be an argument of every status and diff call;
+/// `tests/git_boundary_tests.rs` checks each of them.
+pub const NESTED_REPOSITORIES_UNREAD: &str = "--ignore-submodules=dirty";
+
 /// Timeout for the configuration probe: a repository's own configuration file
 /// is normally kilobytes, so an answer that takes longer is refused.
 const CONFIG_PROBE_TIMEOUT: Duration = Duration::from_secs(3);
@@ -108,11 +118,7 @@ impl GitInspection {
     /// Inspects `root` once.
     pub fn open(root: &Path, environment: &PlatformEnvironment) -> Self {
         let directory = git_directory(root, environment);
-        let refusal = match &directory {
-            GitDirectory::Resolved { git_dir, .. } => repository_refusal(root, git_dir),
-            GitDirectory::Refused(reason) => Some(GitRefusal::GitDirectory(reason.clone())),
-            GitDirectory::Absent => None,
-        };
+        let refusal = root_refusal(root, &directory);
         Self {
             root: root.to_path_buf(),
             directory,
@@ -170,12 +176,10 @@ impl GitInspection {
         // made stale merely by adding a driver definition or info/attributes
         // after `open`. The command-line overrides remain the final protection
         // for the fixed program-naming keys.
-        if let GitDirectory::Resolved { git_dir, .. } = &self.directory {
-            if let Some(refusal) = repository_refusal(&self.root, git_dir) {
-                return Err(refusal);
-            }
+        match root_refusal(&self.root, &self.directory) {
+            Some(refusal) => Err(refusal),
+            None => Ok(neutralized_command(&self.root)),
         }
-        Ok(neutralized_command(&self.root))
     }
 }
 
@@ -215,16 +219,36 @@ impl GitInspection {
 /// ran the same configuration probe twice in a row (#581); only a held
 /// inspection can go stale, so only that one repeats it.
 pub fn git_command(root: &Path, environment: &PlatformEnvironment) -> Result<Command, GitRefusal> {
-    match git_directory(root, environment) {
-        GitDirectory::Resolved { git_dir, .. } => {
-            if let Some(refusal) = repository_refusal(root, &git_dir) {
-                return Err(refusal);
-            }
-        }
-        GitDirectory::Refused(reason) => return Err(GitRefusal::GitDirectory(reason)),
-        GitDirectory::Absent => {}
+    match root_refusal(root, &git_directory(root, environment)) {
+        Some(refusal) => Err(refusal),
+        None => Ok(neutralized_command(root)),
     }
-    Ok(neutralized_command(root))
+}
+
+/// Why no `git` may run in `root`, whose git directory is `directory`.
+fn root_refusal(root: &Path, directory: &GitDirectory) -> Option<GitRefusal> {
+    if discovery_ceiling(root).is_none() {
+        return Some(GitRefusal::GitDirectory(
+            "The project's location contains the character that separates paths in a list, so git cannot be kept to this folder"
+                .to_string(),
+        ));
+    }
+    match directory {
+        GitDirectory::Resolved { git_dir, .. } => repository_refusal(root, git_dir),
+        GitDirectory::Refused(reason) => Some(GitRefusal::GitDirectory(reason.clone())),
+        GitDirectory::Absent => None,
+    }
+}
+
+/// The folder Git may not look in for a repository: the one above `root`.
+///
+/// Git skips a `.git` it considers invalid and searches the folders above it.
+/// The repository it then uses is not the one inspected here, so the search
+/// ends at `root`. `None` when the value cannot be written as a path list.
+fn discovery_ceiling(root: &Path) -> Option<std::ffi::OsString> {
+    let absolute = std::path::absolute(root).ok()?;
+    let above = absolute.parent().unwrap_or(&absolute);
+    std::env::join_paths([above]).ok()
 }
 
 /// The command line and environment every invocation carries.
@@ -240,6 +264,12 @@ fn neutralized_command(root: &Path) -> Command {
         "core.pager=".to_string(),
         format!("core.sshCommand={DISABLED_SSH_COMMAND}"),
         "diff.external=".to_string(),
+        // A project folder that is itself laid out as a bare repository is
+        // found before the folder above it, and nothing inspected it.
+        "safe.bareRepository=explicit".to_string(),
+        // `log`-type diffs of a submodule run `git diff` inside it.
+        "diff.submodule=short".to_string(),
+        "protocol.allow=never".to_string(),
     ] {
         command.arg("-c").arg(entry);
     }
@@ -256,6 +286,16 @@ fn neutralized_command(root: &Path) -> Command {
         .env_remove("GIT_INDEX_FILE")
         .env_remove("GIT_OBJECT_DIRECTORY")
         .env_remove("GIT_ALTERNATE_OBJECT_DIRECTORIES")
+        .env(
+            "GIT_CEILING_DIRECTORIES",
+            discovery_ceiling(root).unwrap_or_default(),
+        )
+        // A partial clone fetches a missing object on demand, from a remote
+        // whose transport program the repository names. neati reads what is
+        // there: no fetch, over no protocol.
+        .env("GIT_NO_LAZY_FETCH", "1")
+        .env("GIT_ALLOW_PROTOCOL", "")
+        .env("GIT_TERMINAL_PROMPT", "0")
         // Reading state must not write to the user's repository: an index
         // refresh is a mutation the user did not ask for.
         .env("GIT_OPTIONAL_LOCKS", "0")
@@ -279,7 +319,7 @@ fn repository_refusal(root: &Path, git_dir: &Path) -> Option<GitRefusal> {
     if let Some(refusal) = info_attributes_refusal(git_dir, &common) {
         return Some(refusal);
     }
-    repository_program_refusal(root, git_dir, &common)
+    repository_program_refusal(root)
 }
 
 /// The directory that holds the repository's shared configuration and
@@ -357,53 +397,34 @@ fn info_attributes_refusal(git_dir: &Path, common: &Path) -> Option<GitRefusal> 
 
 /// The refusal for a driver program the repository's own configuration defines.
 ///
-/// The shared configuration file lives in the common directory — which is the
-/// git directory itself for the ordinary checkout and the submodule, and the
-/// directory `commondir` names for a linked worktree or a directory-shaped
-/// checkout — and a worktree may add a worktree-scoped file beside its own
-/// `HEAD`. Both are repository content, and both are read through Git's own
-/// parser (`--file` plus `--includes`), because a hand-written parser would be a
-/// second answer to what Git actually reads: values can be quoted, escaped, and
-/// split across lines, and an `include` directive pulls in another file.
-fn repository_program_refusal(root: &Path, git_dir: &Path, common: &Path) -> Option<GitRefusal> {
-    let mut files = vec![common.join("config")];
-    let worktree_config = git_dir.join("config.worktree");
-    if worktree_config != files[0] {
-        files.push(worktree_config);
+/// Git is asked for the configuration it would use in `root`, in one call: the
+/// shared file, a worktree-scoped file when the repository enables one, and
+/// everything they include. Asking about one file at a time missed an include
+/// that applies only because of a value in another file
+/// (`includeIf "hasconfig:remote.*.url:…"`). A definition counts when its scope
+/// is the repository's (`local` or `worktree`); the machine's and the person's
+/// own drivers, such as Git LFS, are theirs.
+fn repository_program_refusal(root: &Path) -> Option<GitRefusal> {
+    match repository_program(root) {
+        Ok(None) => None,
+        Ok(Some((key, origin))) => Some(GitRefusal::RepositorySuppliesProgram {
+            key: bounded_key(&key),
+            file: bounded_key(&origin),
+        }),
+        Err(reason) => Some(GitRefusal::RepositoryConfigurationUnreadable(reason)),
     }
-    for file in files {
-        if !file.is_file() {
-            continue;
-        }
-        let file_display = mask_paths_in_text(&file.display().to_string());
-        match config_names_a_program(root, &file) {
-            Ok(Some(key)) => {
-                return Some(GitRefusal::RepositorySuppliesProgram {
-                    key: bounded_key(&key),
-                    file: file_display,
-                })
-            }
-            Ok(None) => {}
-            Err(reason) => {
-                return Some(GitRefusal::RepositoryConfigurationUnreadable(format!(
-                    "{file_display}: {reason}"
-                )))
-            }
-        }
-    }
-    None
 }
 
-/// The first driver definition `file` supplies, through Git's own parser.
+/// The first driver definition with the repository's scope, and where it is.
 ///
 /// Exit code 1 is Git's answer for "no key matched" and is not a failure; any
 /// other non-zero exit leaves the answer unknown, which the caller refuses.
-fn config_names_a_program(root: &Path, file: &Path) -> Result<Option<String>, String> {
+fn repository_program(root: &Path) -> Result<Option<(String, String)>, String> {
     let mut command = neutralized_command(root);
     command.args([
         "config",
-        "--file",
-        &file.to_string_lossy(),
+        "--show-scope",
+        "--show-origin",
         "--includes",
         "-z",
         "--get-regexp",
@@ -414,12 +435,8 @@ fn config_names_a_program(root: &Path, file: &Path) -> Result<Option<String>, St
     match output.status.code() {
         Some(0) => {}
         Some(1) => return Ok(None),
-        _ => {
-            return Err(match output.status.code() {
-                Some(code) => format!("git config exited with {code}"),
-                None => "git config was terminated by a signal".to_string(),
-            })
-        }
+        Some(code) => return Err(format!("git config exited with {code}")),
+        None => return Err("git config was terminated by a signal".to_string()),
     }
     if output.stdout.len() >= MAX_PROGRAM_PROBE_BYTES {
         return Err(format!(
@@ -427,15 +444,19 @@ fn config_names_a_program(root: &Path, file: &Path) -> Result<Option<String>, St
         ));
     }
     let text = String::from_utf8_lossy(&output.stdout);
-    // `-z` separates entries as `key\nvalue`; only the key is reported, and the
-    // listing cannot be truncated here because its size was just bounded.
-    let key = text
-        .split('\0')
-        .find(|entry| !entry.is_empty())
-        .and_then(|entry| entry.split('\n').next())
-        .unwrap_or_default()
-        .to_string();
-    Ok(Some(key))
+    let mut fields = text.split('\0');
+    // Each entry is `scope NUL origin NUL key LF value NUL`.
+    while let Some(scope) = fields.next().filter(|scope| !scope.is_empty()) {
+        let (Some(origin), Some(entry)) = (fields.next(), fields.next()) else {
+            return Err("git config answered in an unexpected form".to_string());
+        };
+        if !matches!(scope, "system" | "global" | "command") {
+            let key = entry.split('\n').next().unwrap_or_default();
+            let origin = origin.strip_prefix("file:").unwrap_or(origin);
+            return Ok(Some((key.to_string(), origin.to_string())));
+        }
+    }
+    Ok(None)
 }
 
 /// A repository-supplied key, bounded before it is quoted in a message.

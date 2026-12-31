@@ -26,6 +26,7 @@ const memory = (busiest_apps: MemoryMetrics['busiest_apps']): MemoryMetrics => (
 afterEach(() => {
   systemMetricsStore.reset();
   memoryStore.memory = null;
+  memoryStore.disk = null;
   diskGrowthStore.growth = null;
   platformCapabilitiesStore.reset();
 });
@@ -75,24 +76,44 @@ describe('Home readings (#624)', () => {
     expect(body).toContain('data-tone="warning"');
   });
 
+  it('shows the first app without pointing at anything, and says it', () => {
+    memoryStore.memory = memory([{ name: 'Xcode', percent: 62, process_count: 3 }]);
+    systemMetricsStore.cpu = cpu(91, heat('normal', 60));
+    const body = render(HomeReadings, { props }).body;
+    expect(body).toContain('App 1 7 GB, Open memory details"');
+    expect(body).toContain('Xcode 62%, Open CPU details"');
+    // The rest waits in the card.
+    expect(body).not.toContain('App 2');
+  });
+
+  it('says that no app is busy, and nothing while that is not known', () => {
+    systemMetricsStore.cpu = cpu(3, heat('normal', 40));
+    memoryStore.memory = memory(null);
+    expect(render(HomeReadings, { props }).body).not.toContain('No busy app');
+    memoryStore.memory = memory([]);
+    expect(render(HomeReadings, { props }).body).toContain('No busy app');
+  });
+
   it('offers a card only when there is something behind the reading', () => {
     const cards = () => render(HomeReadings, { props }).body.match(/aria-haspopup/g)?.length ?? 0;
     expect(cards()).toBe(0);
+    memoryStore.memory = memory(null);
     systemMetricsStore.cpu = cpu(12, heat('normal', 40));
     expect(cards()).toBe(1);
     memoryStore.memory = memory([]);
     expect(cards()).toBe(2);
   });
 
-  it('puts one line at the top of Home while it is hot', () => {
+  it('names what grew under Disk, and heat at the top only while it is hot', () => {
     platformCapabilitiesStore.capabilities = goldenCapabilitiesByPlatform.macos;
     memoryStore.memory = memory([{ name: 'Xcode', percent: 62, process_count: 3 }]);
+    memoryStore.disk = { total_bytes: 2e11, used_bytes: 1e11, available_bytes: 1e11, percent_used: 50 } as unknown as typeof memoryStore.disk;
     diskGrowthStore.growth = { days: 7, free_before: 0, free_after: 0, grown: [{ name: 'Xcode DerivedData', grown_by: 6e9 }] } as unknown as typeof diskGrowthStore.growth;
     systemMetricsStore.cpu = cpu(50, heat('normal', 60));
-    expect(render(OverviewView).body).toContain('Xcode DerivedData grew');
+    const calm = render(OverviewView).body;
+    expect(calm).toMatch(/Xcode DerivedData \+[\d.]+ GB, Open disk details/);
+    expect(calm).not.toContain('This Mac is hot');
     systemMetricsStore.cpu = cpu(91, heat('hot', 98));
-    const hot = render(OverviewView).body;
-    expect(hot).toContain('This Mac is hot. Xcode uses 62% of the processor.');
-    expect(hot).not.toContain('Xcode DerivedData grew');
+    expect(render(OverviewView).body).toContain('This Mac is hot. Xcode uses 62% of the processor.');
   });
 });

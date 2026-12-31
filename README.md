@@ -87,8 +87,8 @@ What those sections cover:
   system-wide share of all logical cores busy over the sampling window, and
   warm-up, stale, unavailable and failed readings are named rather than drawn as
   zero. The heat state macOS reports and the chip's temperature stand beside it,
-  with the apps that keep the processor busy; Home shows the same in a card when
-  you point at a gauge. Memory pressure leads and stays distinct from the used ratio. Battery
+  with the apps that keep the processor busy; Home names the first app under
+  each gauge and lists the rest when you point at it. Memory pressure leads and stays distinct from the used ratio. Battery
   shows a proportional 2D outline with the actual charge state, and the row
   disappears on a Mac without a battery.
 - Memory pressure, compression, swap, and per-application usage. Installed user

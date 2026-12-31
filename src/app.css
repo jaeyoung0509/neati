@@ -97,6 +97,9 @@
 @keyframes enter-fade { from { opacity: 0; } }
 @utility enter-page { animation: enter-page var(--duration-page) var(--ease-out-cubic) backwards; }
 @utility enter-menu { animation: enter-menu var(--duration-overlay) var(--ease-spring) backwards; }
+/* A line that grows into the list below it: only the edge moves, never the text. */
+@keyframes enter-grow { from { clip-path: inset(-40px -40px calc(100% - 36px) -40px round 12px); } to { clip-path: inset(-40px); } }
+@utility enter-grow { animation: enter-grow var(--duration-overlay) var(--ease-out-cubic) backwards; }
 @utility enter-bar { animation: enter-bar var(--duration-page) var(--ease-out-cubic) 100ms backwards; }
 @utility enter-reveal { animation: enter-reveal var(--duration-fast) var(--ease-out-cubic) backwards; }
 @utility enter-fade { animation: enter-fade var(--duration-fast) var(--ease-out-cubic) backwards; }

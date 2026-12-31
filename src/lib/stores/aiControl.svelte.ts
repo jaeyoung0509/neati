@@ -17,8 +17,11 @@ import {
   tauriSaveAiControlPreferences,
 } from '../utils/tauri';
 import { observeWhileVisible } from '../utils/visiblePolling';
+import { settingsStore } from './settings.svelte';
 
 const RUNTIME_HEALTH_INTERVAL_MS = 5_000;
+
+export type ControlSetting = 'autopilot' | 'budget' | 'manual';
 
 export class AiControlStore {
   snapshot = $state<AiControlCenterSnapshot | null>(null);
@@ -27,6 +30,8 @@ export class AiControlStore {
   gitDiff = $state<string | null>(null);
   isLoading = $state(false);
   isScanning = $state(false);
+  /** The setting being saved. */
+  saving = $state<ControlSetting | null>(null);
   error = $state<string | null>(null);
   private runtimeHealthRefresh: Promise<void> | null = null;
   private runtimeHealthSubscribers = 0;
@@ -81,9 +86,34 @@ export class AiControlStore {
     };
   }
 
-  async savePreferences(preferences: AiControlPreferences) {
-    await tauriSaveAiControlPreferences(preferences);
-    await this.refresh(true);
+  /** Runs what a button asked for, and says so on the page when it fails. */
+  private async attempt(work: () => Promise<void>, failed: string): Promise<boolean> {
+    this.error = null;
+    try {
+      await work();
+      return true;
+    } catch (error) {
+      this.error = describeError(error, failed);
+      return false;
+    }
+  }
+
+  /**
+   * One save at a time: each rebuilds the snapshot and reloads settings, so a
+   * second click would race the first (#491).
+   */
+  async savePreferences(preferences: AiControlPreferences, setting: ControlSetting): Promise<boolean> {
+    if (this.saving) return false;
+    this.saving = setting;
+    try {
+      return await this.attempt(async () => {
+        await tauriSaveAiControlPreferences(preferences);
+        await this.refresh(true);
+        await settingsStore.load(true);
+      }, 'That could not be saved.');
+    } finally {
+      this.saving = null;
+    }
   }
 
   async scanSafety() {
@@ -109,39 +139,45 @@ export class AiControlStore {
     }
   }
 
-  async dismissFinding(findingId: string) {
-    await tauriDismissAiSafetyFinding(findingId);
-    if (this.snapshot) {
-      const updatedFindings = this.snapshot.safety.findings.map((finding) =>
+  async dismissFinding(findingId: string): Promise<boolean> {
+    return this.attempt(async () => {
+      await tauriDismissAiSafetyFinding(findingId);
+      if (!this.snapshot) return;
+      const findings = this.snapshot.safety.findings.map((finding) =>
         finding.id === findingId ? { ...finding, dismissed: true } : finding
       );
       this.snapshot = {
         ...this.snapshot,
-        safety: {
-          ...this.snapshot.safety,
-          findings: updatedFindings,
-        },
+        safety: { ...this.snapshot.safety, findings },
         quick_summary: {
           ...this.snapshot.quick_summary,
-          safety_findings: updatedFindings.filter((f) => !f.dismissed).length,
+          safety_findings: findings.filter((finding) => !finding.dismissed).length,
         },
       };
-    }
+    }, 'That could not be dismissed.');
   }
 
-  async createPreview(recommendationId: string) {
-    this.preview = await tauriPreviewAiRecommendation(recommendationId);
+  async createPreview(recommendationId: string): Promise<boolean> {
+    return this.attempt(async () => {
+      this.preview = await tauriPreviewAiRecommendation(recommendationId);
+    }, 'That suggestion could not be opened.');
   }
 
   async consumePreview(): Promise<DashboardRoute | null> {
-    if (!this.preview) return null;
-    const consumed = await tauriConsumeAiRecommendationPreview(this.preview.id);
+    const preview = this.preview;
+    if (!preview) return null;
     this.preview = null;
-    return consumed.destination;
+    let destination: DashboardRoute | null = null;
+    await this.attempt(async () => {
+      destination = (await tauriConsumeAiRecommendationPreview(preview.id)).destination;
+    }, 'That suggestion could not be opened.');
+    return destination;
   }
 
-  async loadGitDiff(projectId: string) {
-    this.gitDiff = await tauriGetAiControlGitDiff(projectId);
+  async loadGitDiff(projectId: string): Promise<boolean> {
+    return this.attempt(async () => {
+      this.gitDiff = await tauriGetAiControlGitDiff(projectId);
+    }, 'The changes could not be read.');
   }
 
   clearGitDiff() {

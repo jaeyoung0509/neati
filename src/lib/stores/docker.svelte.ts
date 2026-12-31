@@ -5,7 +5,8 @@ import { refusalForPreview, tauriGetDockerStatus, tauriPruneDocker } from '../ut
 export class DockerStore {
   status = $state<DockerStatus | null>(null);
   isLoading = $state(false);
-  isPruning = $state(false);
+  /** What is being pruned, by the id of its row's action. */
+  pruning = $state<string | null>(null);
   error = $state<string | null>(null);
 
   private refreshPromise: Promise<void> | null = null;
@@ -42,7 +43,7 @@ export class DockerStore {
       this.error = refusal;
       return 0;
     }
-    this.isPruning = true;
+    this.pruning = signatureId;
     this.error = null;
     try {
       const reclaimed = await tauriPruneDocker(signatureId);
@@ -52,7 +53,7 @@ export class DockerStore {
       this.error = describeError(e, 'Failed to prune Docker target');
       return 0;
     } finally {
-      this.isPruning = false;
+      this.pruning = null;
     }
   }
 }

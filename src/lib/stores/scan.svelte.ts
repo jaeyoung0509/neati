@@ -370,7 +370,7 @@ export class ScanStore {
     } catch (error) {
       if (generation !== this.generation || this.isScanning || this.isCleaning) return;
       this.invalidate();
-      this.error = `Could not be checked scan. Scan again before cleaning. ${describeError(error)}`;
+      this.error = `The last scan could not be read. Scan again before cleaning. ${describeError(error)}`;
     }
   }
 

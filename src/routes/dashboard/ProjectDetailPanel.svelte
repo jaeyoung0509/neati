@@ -1,5 +1,6 @@
 <script lang="ts">
   import InlineNotice from '../../lib/components/InlineNotice.svelte';
+  import { describeError } from '../../lib/utils/errors';
   import { onDestroy } from 'svelte';
   import { FolderOpen, RotateCw, Terminal } from '@lucide/svelte';
   import type { ProjectContext } from '../../lib/models/types';
@@ -29,7 +30,7 @@
     forcedStop: () => isWindows,
   });
   onDestroy(() => stops.dispose());
-  let revealError = $state<string | null>(null);
+  let openError = $state<string | null>(null);
 
   let facts = $derived([
     project.identity.branch ?? (project.identity.is_detached ? 'No branch' : null),
@@ -39,12 +40,17 @@
   ].filter(Boolean).join(' · '));
 
   function handleShowInFileManager(path: string) {
-    revealError = null;
-    void runReveal(() => tauriShowInFileManager(path), (message) => (revealError = message));
+    openError = null;
+    void runReveal(() => tauriShowInFileManager(path), (message) => (openError = message));
   }
 
-  function handleOpenInTerminal() {
-    void agentActivityStore.openProjectInTerminal(project.identity.id);
+  async function handleOpenInTerminal() {
+    openError = null;
+    try {
+      await agentActivityStore.openProjectInTerminal(project.identity.id);
+    } catch (cause) {
+      openError = describeError(cause, 'Terminal could not be opened.');
+    }
   }
 </script>
 
@@ -58,7 +64,7 @@
   </PageHeader>
 
   {#if stops.feedback}<InlineNotice variant="info" message={stops.feedback} />{/if}
-  {#if revealError}<InlineNotice variant="destructive" message={revealError} />{/if}
+  {#if openError}<InlineNotice variant="destructive" message={openError} />{/if}
 
   <div class="flex flex-wrap gap-2">
     <Button variant="secondary" size="sm" onclick={handleOpenInTerminal}><Terminal size={14} strokeWidth={1.6} aria-hidden="true" />Open in Terminal</Button>

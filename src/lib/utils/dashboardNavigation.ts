@@ -166,12 +166,16 @@ export function dashboardStage(tab: string): DashboardStage {
   return BETA_ROUTES.has(normalizeDashboardTab(tab)) ? 'beta' : 'core';
 }
 
-/**
- * Normalizes a persisted dashboard tab id: `disk` predates Disks, so it keeps
- * working for saved settings and deep links.
- */
+/** Names the backend and saved settings use for a page that has another id here. */
+const ROUTE_ALIASES: Readonly<Record<string, string>> = {
+  disk: 'disks',
+  developer_artifacts: 'developer-artifacts',
+  large_files: 'large-files',
+};
+
+/** The id of the page a backend route, saved tab or deep link names. */
 export function normalizeDashboardTab(tab: string): string {
-  return tab === 'disk' ? 'disks' : tab;
+  return Object.hasOwn(ROUTE_ALIASES, tab) ? ROUTE_ALIASES[tab] : tab;
 }
 
 /** Home first; otherwise the first tab this platform can open, then any page. */

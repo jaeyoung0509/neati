@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { render } from 'svelte/server';
+import type { DashboardRoute } from '../lib/models/types';
 import Dashboard from '../routes/dashboard/Dashboard.svelte';
 import PerformanceView from '../routes/dashboard/PerformanceView.svelte';
 import { scanStore } from '../lib/stores/scan.svelte';
@@ -8,7 +9,7 @@ import { platformCapabilitiesStore } from '../lib/stores/platformCapabilities.sv
 import { platformContextStore } from '../lib/stores/platformContext.svelte';
 import { goldenCapabilitiesByPlatform } from '../lib/models/platformCapabilities';
 import { mockApi } from '../lib/api/mock';
-import { SECTIONS, initialDashboardRoute, pagesListedUnder, routeEntry, sectionEntryRoute, sectionForRoute, sectionTabForRoute, sectionTabs } from '../lib/utils/dashboardNavigation';
+import { SECTIONS, dashboardViewForRoute, initialDashboardRoute, normalizeDashboardTab, pagesListedUnder, routeEntry, sectionEntryRoute, sectionForRoute, sectionTabForRoute, sectionTabs } from '../lib/utils/dashboardNavigation';
 
 beforeEach(() => {
   scanStore.lastScan = {
@@ -193,6 +194,23 @@ describe('Crew navigation', () => {
     // A route remembered for another section is not this section's entry.
     expect(sectionEntryRoute(caches, 'awake', () => true)).toBe('storage');
     expect(sectionEntryRoute(caches, undefined, () => false)).toBeNull();
+  });
+});
+
+describe('Routes the backend can send', () => {
+  // A `Record`, so a new route fails the type check until it is listed here.
+  const routes: Record<DashboardRoute, true> = {
+    overview: true, disk: true, storage: true, memory: true, performance: true, cpu: true, battery: true,
+    docker: true, models: true, projects: true, development_servers: true, usage: true, ai_control: true,
+    awake: true, developer_artifacts: true, large_files: true, applications: true, settings: true, updates: true,
+  };
+
+  it('opens a page for every one of them', () => {
+    // Updates is a page of Settings, which the dashboard opens itself.
+    for (const route of Object.keys(routes).filter((route) => route !== 'updates')) {
+      expect(dashboardViewForRoute(normalizeDashboardTab(route)), route).not.toBeNull();
+      expect(routeEntry(route), route).toBeDefined();
+    }
   });
 });
 

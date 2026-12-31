@@ -173,7 +173,9 @@
   function isRouteAvailable(route: string): boolean {
     if (!capabilitiesReady || capabilitiesFailed) return false;
     if (APP_ROUTES.has(route) && !platformCapabilitiesStore.isInspectable('installed_apps')) return false;
-    const capability = routeCapabilities[normalizeDashboardTab(route)] ?? null;
+    const page = normalizeDashboardTab(route);
+    if (!Object.hasOwn(routeCapabilities, page)) return false;
+    const capability = routeCapabilities[page];
     return !capability || platformCapabilitiesStore.isAvailable(capability);
   }
 
@@ -270,9 +272,9 @@
       void updateStore.checkNow();
       return;
     }
+    tab = normalizeDashboardTab(tab);
     if (!isRouteAvailable(tab)) return;
     if (tab === 'settings' && currentTab !== 'settings') beforeSettings = currentTab;
-    tab = normalizeDashboardTab(tab);
     // A page remembers who opened it: Memory goes back to Home from Home and to
     // This Mac from This Mac. One page opening another goes back to that page.
     if (tab !== currentTab) openedFrom = routeEntry(tab)?.under && currentTab !== 'settings' ? currentTab : null;

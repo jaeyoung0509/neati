@@ -31,12 +31,13 @@
 
   async function pruneVolumes() {
     confirmVolumePrune = false;
-    await dockerStore.pruneTarget('container.docker.unused_volumes');
+    await dockerStore.pruneTarget(VOLUMES);
   }
 
   let danglingImages = $derived(status?.images?.filter((i) => i.is_dangling) ?? []);
   let danglingBytes = $derived(danglingImages.reduce((sum, i) => sum + i.size_bytes, 0));
 
+  const VOLUMES = 'container.docker.unused_volumes';
   const RISKS = {
     safe: { label: 'Safe to remove', tone: '' },
     rebuild: { label: 'Rebuilt when needed', tone: '' },
@@ -53,26 +54,28 @@
     amount: string;
     ready: boolean;
     action: string;
+    /** The id of what the action prunes. */
+    target: string;
     onclean: () => void;
   }
 
   let groups = $derived.by((): StorageGroup[] => {
     if (!overview) return [];
     const { build_cache, images, containers, volumes } = overview;
-    const prune = (target: string) => () => void dockerStore.pruneTarget(target);
+    const pruned = (target: string) => ({ target, onclean: () => void dockerStore.pruneTarget(target) });
     const sized = (bytes: number) => ({ bytes, amount: formatBytes(bytes), ready: bytes > 0 });
     return [
-      { id: 'build-cache', name: 'Build cache', detail: 'Unused BuildKit layers', icon: Layers, risk: RISKS.safe, ...sized(build_cache.reclaimable_bytes), action: 'Prune', onclean: prune('container.docker.builder') },
+      { id: 'build-cache', name: 'Build cache', detail: 'Unused BuildKit layers', icon: Layers, risk: RISKS.safe, ...sized(build_cache.reclaimable_bytes), action: 'Prune', ...pruned('container.docker.builder') },
       {
         id: 'dangling', name: 'Dangling images', detail: 'Untagged layers', icon: Container, risk: RISKS.safe,
         bytes: danglingBytes,
         amount: danglingBytes === 0 && danglingImages.length > 0 ? `${danglingImages.length} images` : formatBytes(danglingBytes),
         ready: danglingImages.length > 0,
-        action: 'Prune', onclean: prune('container.docker.dangling_images'),
+        action: 'Prune', ...pruned('container.docker.dangling_images'),
       },
-      { id: 'images', name: 'Unused images', detail: 'No container uses them', icon: Container, risk: RISKS.rebuild, ...sized(images.reclaimable_bytes), action: 'Remove', onclean: prune('container.docker.unused_images') },
-      { id: 'containers', name: 'Stopped containers', detail: 'Exited container data', icon: Server, risk: RISKS.rebuild, ...sized(containers.reclaimable_bytes), action: 'Prune', onclean: prune('container.docker.stopped_containers') },
-      { id: 'volumes', name: 'Unused volumes', detail: `of ${formatBytes(volumes.total_bytes)} total`, icon: HardDrive, risk: RISKS.data, ...sized(volumes.reclaimable_bytes), action: 'Prune…', onclean: () => (confirmVolumePrune = true) },
+      { id: 'images', name: 'Unused images', detail: 'No container uses them', icon: Container, risk: RISKS.rebuild, ...sized(images.reclaimable_bytes), action: 'Remove', ...pruned('container.docker.unused_images') },
+      { id: 'containers', name: 'Stopped containers', detail: 'Exited container data', icon: Server, risk: RISKS.rebuild, ...sized(containers.reclaimable_bytes), action: 'Prune', ...pruned('container.docker.stopped_containers') },
+      { id: 'volumes', name: 'Unused volumes', detail: `of ${formatBytes(volumes.total_bytes)} total`, icon: HardDrive, risk: RISKS.data, ...sized(volumes.reclaimable_bytes), action: 'Prune…', target: VOLUMES, onclean: () => (confirmVolumePrune = true) },
     ];
   });
 
@@ -97,12 +100,12 @@
 </script>
 
 <div class="space-y-6">
-  <PageHeader {title} subtitle={status?.is_running && status.version ? `Running · ${status.version}` : 'Build cache, images, containers and volumes that Docker keeps.'} working={dockerStore.isPruning || dockerStore.isLoading}>
+  <PageHeader {title} subtitle={status?.is_running && status.version ? `Running · ${status.version}` : 'Build cache, images, containers and volumes that Docker keeps.'} working={dockerStore.pruning !== null || dockerStore.isLoading}>
     {#snippet actions()}
       <Button
         variant="ghost"
         size="sm"
-        disabled={isRefreshing || dockerStore.isLoading || dockerStore.isPruning}
+        disabled={isRefreshing || dockerStore.isLoading || dockerStore.pruning !== null}
         onclick={handleRefresh}
       >
         <LoadingActionContent busy={isRefreshing || dockerStore.isLoading} busyLabel="Refreshing…">
@@ -145,12 +148,12 @@
           <Button
             variant="secondary"
             size="sm"
-            disabled={dockerStore.isPruning || !group.ready}
+            disabled={dockerStore.pruning !== null || !group.ready}
             onclick={group.onclean}
             class="min-w-[84px] shrink-0 {group.id === 'volumes' ? 'danger' : ''}"
             aria-label={`${group.action} ${group.name.toLowerCase()}`}
           >
-            <LoadingActionContent busy={dockerStore.isPruning} busyLabel="Pruning…" word="cleaning">
+            <LoadingActionContent busy={dockerStore.pruning === group.target} busyLabel="Pruning…" word="cleaning">
               {group.action}
             </LoadingActionContent>
           </Button>

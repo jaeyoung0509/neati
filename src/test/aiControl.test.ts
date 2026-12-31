@@ -510,6 +510,26 @@ describe('AiControlStore logic and transitions', () => {
     expect(store.preview).toBeNull();
   });
 
+  it('shows why a button did nothing', async () => {
+    const tauriModule = await import('../lib/utils/tauri');
+    const refuse = () => Promise.reject(new Error('the disk is full'));
+    vi.spyOn(tauriModule, 'tauriSaveAiControlPreferences').mockImplementationOnce(refuse);
+    vi.spyOn(tauriModule, 'tauriDismissAiSafetyFinding').mockImplementationOnce(refuse);
+    vi.spyOn(tauriModule, 'tauriPreviewAiRecommendation').mockImplementationOnce(refuse);
+    vi.spyOn(tauriModule, 'tauriGetAiControlGitDiff').mockImplementationOnce(refuse);
+    for (const press of [
+      (store: AiControlStore) => store.savePreferences({} as never, 'budget'),
+      (store: AiControlStore) => store.dismissFinding('finding-1'),
+      (store: AiControlStore) => store.createPreview('rec-1'),
+      (store: AiControlStore) => store.loadGitDiff('project-1'),
+    ]) {
+      const store = new AiControlStore();
+      expect(await press(store)).toBe(false);
+      expect(store.error).toContain('the disk is full');
+      expect(store.saving).toBeNull();
+    }
+  });
+
   it('loads and clears ephemeral git diff', async () => {
     const store = new AiControlStore();
     expect(store.gitDiff).toBeNull();

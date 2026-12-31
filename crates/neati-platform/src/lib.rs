@@ -57,7 +57,6 @@ pub mod shared_blocks;
 pub mod subprocess;
 pub mod system_actions;
 pub mod temporary_storage;
-pub mod trash;
 pub use capabilities::NativePlatformCapabilities;
 pub use clock::{continuous_now, unix_timestamp};
 pub use description::{
@@ -80,7 +79,6 @@ pub use subprocess::{
     run_with_timeout, run_with_timeout_cancellable, set_error_sink, SubprocessError,
 };
 pub use system_actions::{NativeSystemActions, SystemActionProvider};
-pub use trash::{MockTrashBackend, NativeTrashBackend, TrashBackend};
 
 use neati_core::domain::platform::PlatformCapabilities;
 

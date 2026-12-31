@@ -147,14 +147,7 @@ fn disposable_cleanup_fixture_reports_verified_reclaim() {
 
     let plan = SafetyPlanner::create_plan(&items, &registry, &owners).expect("fixture plan");
     let started = Instant::now();
-    let execution = CleanExecutor::execute(
-        plan,
-        &environment,
-        &lifecycle,
-        &owners,
-        &neati_platform::MockTrashBackend::new(),
-        |_| {},
-    );
+    let execution = CleanExecutor::execute(plan, &environment, &lifecycle, &owners, |_| {});
     let elapsed_ms = started.elapsed().as_millis();
     let remaining = std::fs::read_dir(&cache)
         .expect("cache root retained")
@@ -183,7 +176,6 @@ fn disposable_cleanup_fixture_reports_verified_reclaim() {
 #[ignore = "local repeated fixture benchmark; never cleans real caches"]
 fn repeated_cleanup_shapes_report_verified_accounting() {
     let _measurement = isolate_fixture_measurement();
-    use neati_core::domain::cleanup::DeletionDisposition;
     use neati_platform::PathFlavor;
     let lifecycle = LifecycleProviderRegistry::new(vec![]);
     let owners = OwnerProviderRegistry::new(vec![]);
@@ -221,7 +213,6 @@ fn repeated_cleanup_shapes_report_verified_accounting() {
                 CleanStrategy::DeleteContents,
             );
             entry.risk = RiskTier::Rebuild;
-            entry.deletion_disposition = Some(DeletionDisposition::PermanentDelete);
             registry.register(entry);
             let environment = PlatformEnvironment::simulated(PathFlavor::current())
                 .with_home(fixture.path())
@@ -263,19 +254,11 @@ fn repeated_cleanup_shapes_report_verified_accounting() {
             .unwrap();
             let plan_us = plan_started.elapsed().as_micros();
             let execute_started = Instant::now();
-            let result = CleanExecutor::execute(
-                plan,
-                &environment,
-                &lifecycle,
-                &owners,
-                &neati_platform::MockTrashBackend::new(),
-                |_| {},
-            );
+            let result = CleanExecutor::execute(plan, &environment, &lifecycle, &owners, |_| {});
             let execute_us = execute_started.elapsed().as_micros();
             assert_eq!(result.total_reclaimed_bytes, allocated_bytes);
             assert_eq!(result.items.len(), 1);
             assert!(result.items[0].success);
-            assert_eq!(result.items[0].moved_to_trash_bytes, 0);
             assert_eq!(std::fs::read_dir(&cache).unwrap().count(), 0);
             assert_eq!(
                 std::fs::read_to_string(&sentinel).unwrap(),
@@ -885,7 +868,6 @@ fn signature(
     strategy: CleanStrategy,
 ) -> Signature {
     Signature {
-        deletion_disposition: None,
         id: id.to_string(),
         name: name.to_string(),
         category,

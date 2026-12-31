@@ -948,10 +948,6 @@ impl OwnerScopedProvider for ChromiumCacheProvider {
         self.kind.needs_confirmation()
     }
 
-    fn deletion_disposition(&self) -> neati_core::domain::cleanup::DeletionDisposition {
-        neati_core::domain::cleanup::DeletionDisposition::PermanentDelete
-    }
-
     fn unit_label(&self, unit: &OwnerUnitObservation) -> String {
         let key = unit.unit_key.split('@').next().unwrap_or(&unit.unit_key);
         let (browser_key, profile) = key

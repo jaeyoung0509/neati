@@ -353,8 +353,6 @@ impl SafetyPlanner {
             .unwrap_or_default()
             .as_secs();
 
-        let mode = DeletePlan::mode_for(&targets, &owner_authorizations);
-
         Ok(DeletePlan {
             id: Uuid::new_v4(),
             scan_id: String::new(),
@@ -364,7 +362,7 @@ impl SafetyPlanner {
             expected_reclaim_bytes,
             risk: risk_summary,
             created_at: now,
-            mode,
+            mode: crate::models::CleanupMode::PermanentDelete,
         })
     }
 }
@@ -795,7 +793,6 @@ mod tests {
 
         fn provider_signature(provider_id: Option<&str>) -> Signature {
             Signature {
-                deletion_disposition: None,
                 id: "test.stated.store".to_string(),
                 name: "Stated Store".to_string(),
                 category: Category::System,
@@ -909,7 +906,6 @@ mod tests {
             ),
         ] {
             registry.register(Signature {
-                deletion_disposition: None,
                 id: id.into(),
                 name: name.into(),
                 category: Category::System,
@@ -1002,7 +998,6 @@ mod tests {
             ("test.child", "Nested cache", child.clone()),
         ] {
             registry.register(Signature {
-                deletion_disposition: None,
                 id: id.into(),
                 name: name.into(),
                 category: Category::System,
@@ -1114,7 +1109,6 @@ mod tests {
             ("test.second", "Second cache", second.clone()),
         ] {
             registry.register(Signature {
-                deletion_disposition: None,
                 id: id.into(),
                 name: name.into(),
                 category: Category::System,
@@ -1185,7 +1179,6 @@ mod tests {
 
         let mut registry = SignatureRegistry::new();
         registry.register(Signature {
-            deletion_disposition: None,
             id: "test.broad-root".into(),
             name: "Broad root".into(),
             category: Category::System,

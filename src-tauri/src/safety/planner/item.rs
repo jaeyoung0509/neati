@@ -217,7 +217,6 @@ impl ItemPlanner<'_> {
         };
 
         Ok(ItemDecision::Target(Box::new(DeleteTarget {
-            deletion_disposition: signature.deletion_disposition,
             item_id: item.id.clone(),
             signature_id: item.signature_id.clone(),
             name: item.name.clone(),

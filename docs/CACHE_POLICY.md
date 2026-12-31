@@ -342,8 +342,7 @@ The headline and category metrics show **ready now** bytes. Review-required and
 running-owner candidates appear separately; neither is presented as immediately
 executable or as freed disk space. The selection footer continues to show the
 actual selection. Current actions permanently remove their exact units. Removed
-file data is reported separately from measured disk free-space change; historical
-Trash movements remain labelled when showing older results.
+file data is reported separately from measured disk free-space change.
 
 mise doctor may omit default settings. Its command adapter accepts an empty
 settings object, retains strict root validation, and disables update checks,

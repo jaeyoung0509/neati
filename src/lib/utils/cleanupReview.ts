@@ -5,7 +5,7 @@ import { formatBytes } from './format';
 export function summarizeCleanupReview(targets: readonly PlanTargetPreview[], items: ScanItem[] = []) {
   const byId = new Map(items.map(item => [item.id, item]));
   const groups = new Map<string, {
-    label: string; consequence: string; mode: PlanTargetPreview['mode'];
+    label: string; consequence: string;
     targets: PlanTargetPreview[]; bytes: number; unestimated: number;
   }>();
   for (const target of targets) {
@@ -13,10 +13,9 @@ export function summarizeCleanupReview(targets: readonly PlanTargetPreview[], it
     const label = item?.cache_metadata?.provider?.trim()
       || item?.ownership?.owner?.trim() || 'Other selected items';
     const consequence = item?.cache_metadata?.consequence?.trim() || '';
-    // Presentation only: never infer the execution mode from risk or a path.
-    const key = JSON.stringify([label, consequence, target.mode, target.risk]);
+    const key = JSON.stringify([label, consequence, target.risk]);
     const group = groups.get(key) ?? {
-      label, consequence, mode: target.mode, targets: [], bytes: 0, unestimated: 0,
+      label, consequence, targets: [], bytes: 0, unestimated: 0,
     };
     group.targets.push(target);
     group.bytes += target.expected_bytes;
@@ -27,14 +26,13 @@ export function summarizeCleanupReview(targets: readonly PlanTargetPreview[], it
   return {
     groups: values,
     unestimated: values.reduce((sum, group) => sum + group.unestimated, 0),
-    deletedBytes: values.filter(group => group.mode === 'permanent_delete').reduce((sum, group) => sum + group.bytes, 0),
-    trashBytes: values.filter(group => group.mode === 'trash').reduce((sum, group) => sum + group.bytes, 0),
+    deletedBytes: values.reduce((sum, group) => sum + group.bytes, 0),
   };
 }
 
 /** Every item one confirmation covers, largest first, each by its name and place. */
 export function cleanupReviewRows(
-  targets: readonly PlanTargetPreview[], items: readonly ScanItem[], projects: readonly DeveloperArtifact[], trashLabel: string,
+  targets: readonly PlanTargetPreview[], items: readonly ScanItem[], projects: readonly DeveloperArtifact[],
 ) {
   const byId = new Map(items.map((item) => [item.id, item]));
   return [
@@ -42,7 +40,7 @@ export function cleanupReviewRows(
       const item = byId.get(target.item_id);
       return {
         id: target.item_id, name: target.name, bytes: target.expected_bytes,
-        detail: target.mode === 'trash' ? `Moves to ${trashLabel} · ${target.path}` : target.path,
+        detail: target.path,
         size: target.expected_bytes > 0 ? formatBytes(target.expected_bytes) : 'No size yet',
         logo: item?.cache_metadata?.provider ?? item?.ownership?.owner ?? null,
       };

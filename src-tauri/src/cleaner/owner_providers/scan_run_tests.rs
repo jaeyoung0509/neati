@@ -180,7 +180,6 @@ fn catalog(ids: &[&'static str]) -> SignatureRegistry {
     let mut registry = SignatureRegistry::new();
     for (index, id) in ids.iter().enumerate() {
         registry.register(Signature {
-            deletion_disposition: None,
             id: format!("test.{id}"),
             name: format!("Store {id}"),
             category: Category::Developer,

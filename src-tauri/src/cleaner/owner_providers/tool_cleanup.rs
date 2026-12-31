@@ -1762,10 +1762,6 @@ mod tests {
             };
             let plan = provider.prepare(&environment, &guard, &[selected]).unwrap();
             assert!(plan.requires_confirmation);
-            assert_eq!(
-                plan.deletion_disposition,
-                neati_core::domain::cleanup::DeletionDisposition::PermanentDelete
-            );
             struct Busy;
             impl RunningProcessProbe for Busy {
                 fn running(&self, _: &RunningProcessPolicy) -> Option<Vec<String>> {

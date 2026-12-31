@@ -1733,12 +1733,6 @@ export type CleanItemResult_Deserialize = {
 	estimated_bytes?: number,
 	/**  What this run actually reclaimed, measured after the mutation. */
 	bytes_reclaimed: number,
-	/**
-	 *  Bytes moved out of their reviewed location into the platform's
-	 *  recoverable Trash. These bytes are not reclaimed disk space until the
-	 *  user empties Trash, so they never contribute to `bytes_reclaimed`.
-	 */
-	moved_to_trash_bytes?: number,
 	failure_reason: CleanFailureReason | null,
 	error_message: string | null,
 };
@@ -1756,12 +1750,6 @@ export type CleanItemResult_Serialize = {
 	estimated_bytes: number,
 	/**  What this run actually reclaimed, measured after the mutation. */
 	bytes_reclaimed: number,
-	/**
-	 *  Bytes moved out of their reviewed location into the platform's
-	 *  recoverable Trash. These bytes are not reclaimed disk space until the
-	 *  user empties Trash, so they never contribute to `bytes_reclaimed`.
-	 */
-	moved_to_trash_bytes: number,
 	failure_reason: CleanFailureReason | null,
 	error_message: string | null,
 };
@@ -1773,12 +1761,6 @@ export type CleanResult_Deserialize = {
 	started_at: number,
 	finished_at: number,
 	total_reclaimed_bytes: number,
-	/**
-	 *  Bytes moved to the recoverable Trash during this run. Kept separate
-	 *  from reclaimed bytes so the interface does not claim free space that
-	 *  the filesystem still occupies.
-	 */
-	total_moved_to_trash_bytes?: number,
 	total_failed_bytes: number,
 	/**
 	 *  Targets that reclaimed some bytes but were not fully cleaned. They keep
@@ -1802,12 +1784,6 @@ export type CleanResult_Serialize = {
 	started_at: number,
 	finished_at: number,
 	total_reclaimed_bytes: number,
-	/**
-	 *  Bytes moved to the recoverable Trash during this run. Kept separate
-	 *  from reclaimed bytes so the interface does not claim free space that
-	 *  the filesystem still occupies.
-	 */
-	total_moved_to_trash_bytes: number,
 	total_failed_bytes: number,
 	/**
 	 *  Targets that reclaimed some bytes but were not fully cleaned. They keep
@@ -1984,20 +1960,16 @@ export type CleanupHistoryEntry_Serialize = {
  *  What a plan authorizes doing to its targets.
  *
  *  Preview and mutation are separate values rather than a flag on a mutation,
- *  and permanent deletion is separate from a move to Trash, because "the user
- *  looked at a projection of this plan" and "the bytes are gone" are different
- *  claims. A plan that reaches a mutation primitive carrying [`Self::Preview`]
+ *  because "the user looked at a projection of this plan" and "the bytes are
+ *  gone" are different claims. Cleanup never moves a target to the Trash
+ *  (#416), so there is no value for it. A plan that reaches a mutation primitive carrying [`Self::Preview`]
  *  is a bug in the caller, and the executor refuses it rather than guessing.
  */
 export type CleanupMode =
 /**  Nothing is mutated: the plan is a projection the user reviews. */
 "preview" |
 /**  Targets are removed from the filesystem. */
-"permanent_delete" |
-/**  Targets are moved to the platform's recoverable location. */
-"trash" |
-/**  Some targets are permanently removed and others are recoverable. */
-"mixed";
+"permanent_delete";
 
 /**
  *  One other catalog rule that named the same location.

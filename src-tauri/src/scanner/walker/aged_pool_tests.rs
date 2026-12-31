@@ -19,7 +19,6 @@ fn backdate(path: &Path, days: u64) {
 
 fn aged_signature(root: &Path, strategy: CleanStrategy) -> Signature {
     Signature {
-        deletion_disposition: None,
         id: "system.test.pooled".into(),
         name: "Pooled aged caches".into(),
         category: Category::System,

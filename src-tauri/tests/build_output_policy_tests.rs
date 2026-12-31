@@ -162,7 +162,6 @@ fn derived_data_with_objects_bundles_and_index_databases_is_cleaned_by_content()
         &env,
         &LifecycleProviderRegistry::new(Vec::new()),
         &owner_providers,
-        &neati_platform::MockTrashBackend::new(),
         &machine::idle(),
         |_| {},
     );
@@ -218,7 +217,6 @@ fn a_running_compiler_blocks_the_plan_and_an_earlier_plan() {
         &env,
         &LifecycleProviderRegistry::new(Vec::new()),
         &owner_providers,
-        &neati_platform::MockTrashBackend::new(),
         &compiling,
         |_| {},
     );
@@ -349,7 +347,6 @@ fn an_old_device_support_symbol_set_is_removed_as_one_named_unit() {
         &env,
         &LifecycleProviderRegistry::new(Vec::new()),
         &owner_providers,
-        &neati_platform::MockTrashBackend::new(),
         &machine::idle(),
         |_| {},
     );

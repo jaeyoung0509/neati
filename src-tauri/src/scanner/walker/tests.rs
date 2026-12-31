@@ -396,7 +396,6 @@ fn a_namespace_larger_than_one_page_is_inventoried_completely() {
 
 fn child_signature(root: &std::path::Path, min_age_days: u32) -> Signature {
     Signature {
-        deletion_disposition: None,
         id: "system.test.aged".into(),
         name: "Test aged caches".into(),
         category: Category::System,
@@ -1122,7 +1121,6 @@ fn aged_child_scan_excludes_protected_prefixes_and_symlinks() {
     }
 
     let signature = Signature {
-        deletion_disposition: None,
         id: "system.test.intensive".into(),
         name: "Test intensive caches".into(),
         category: Category::System,
@@ -1260,7 +1258,6 @@ fn aged_scan_fails_closed_for_trees_containing_app_bundles() {
     std::fs::write(standalone.join("tool"), vec![1u8; 4096]).unwrap();
 
     let signature = Signature {
-        deletion_disposition: None,
         id: "system.test.bundles".into(),
         name: "Test bundle guard".into(),
         category: Category::System,
@@ -1483,7 +1480,6 @@ fn aged_child_scan_drops_excluded_namespaces_case_insensitively() {
     }
 
     let signature = Signature {
-        deletion_disposition: None,
         id: "system.test.namespaces".into(),
         name: "Test cache namespaces".into(),
         category: Category::System,
@@ -1549,7 +1545,6 @@ fn stale_entry_description_formats_bytes_correctly() {
     age_entry(&app, 30);
 
     let signature = Signature {
-        deletion_disposition: None,
         id: "system.test.stale_desc".into(),
         name: "Test stale desc".into(),
         category: Category::System,
@@ -1611,7 +1606,6 @@ fn inaccessible_selector_pattern_produces_unavailable_item() {
     std::fs::set_permissions(&containers, std::fs::Permissions::from_mode(0o000)).unwrap();
 
     let signature = Signature {
-        deletion_disposition: None,
         id: "system.test.containers".into(),
         name: "Sandboxed Application Cache".into(),
         category: Category::System,

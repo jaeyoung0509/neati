@@ -124,9 +124,6 @@ impl OwnerScopedProvider for ReviewedCacheProvider {
     fn requires_confirmation(&self) -> bool {
         self.kind.requires_confirmation()
     }
-    fn deletion_disposition(&self) -> neati_core::domain::cleanup::DeletionDisposition {
-        neati_core::domain::cleanup::DeletionDisposition::PermanentDelete
-    }
     fn scan(&self, env: &PlatformEnvironment, _: &RunningProcessPolicy) -> OwnerStoreObservation {
         self.port(env).inventory(self.kind)
     }

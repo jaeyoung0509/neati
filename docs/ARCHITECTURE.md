@@ -1,7 +1,6 @@
 Current deletion policy (#416, October 9, 2026): all production removal flows
-permanently delete their exact authorized units. Legacy Trash/mixed enums and
-result fields remain readable for historical cleanup data; new catalog entries
-requesting Trash are rejected. General cleanup uses its existing protected-state
+permanently delete their exact authorized units. Moving to the Trash is not a
+value a plan, a catalog entry or a result can hold (#620). General cleanup uses its existing protected-state
 walker, while owner/reviewed workflows use the identity-bound `removal.rs` port.
 
 # Architecture
@@ -100,7 +99,7 @@ Does it express neati product semantics or a use case?
 Platform-specific behavior is selected behind Rust service boundaries instead
 of being spread through route components. `crates/neati-platform` owns the
 runtime platform contract — native probing, path resolution, process control,
-system actions, atomic file replacement, and the Trash adapter — and its
+system actions, atomic file replacement and system dialogs — and its
 `PlatformCapabilitiesProvider` exposes a typed, read-only snapshot through
 `get_platform_capabilities`. The frontend loads the snapshot independently in
 each WebView and uses it to hide or disable actions that are unavailable on the
@@ -256,8 +255,8 @@ because no other crate has to name them.
   `path_algebra.rs` owns the flavor-parameterized path rules, `process.rs` and
   `subprocess.rs` own process termination and bounded child execution,
   `system_actions.rs` opens and reveals paths, `file_ops.rs` replaces files
-  atomically, `capabilities.rs` composes the capability snapshot, and `trash.rs`
-  retains the legacy Trash adapter for compatibility tests; current reviewed flows use `removal.rs`.
+  atomically, `capabilities.rs` composes the capability snapshot, and `dialogs.rs`
+  asks for files and folders; reviewed removal uses `removal.rs`.
 - `src-tauri/src/scanner`: signature-driven discovery and size measurement. The
   traversal owns symlink policy, depth bounds, error classification,
   measurement completeness, and cancellation; progress and cancellation arrive

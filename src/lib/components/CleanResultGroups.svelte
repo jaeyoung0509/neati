@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { CleanItemResult } from '../models/types';
-  import { cleanItemAmounts, groupByReason } from '../utils/cleanResult';
+  import { groupByReason } from '../utils/cleanResult';
   import { formatBytes } from '../utils/format';
 
   /** Targets a run did not fully remove, one entry per reason (#574). */
@@ -17,14 +17,10 @@
   {#each groups as group (group.reason)}
     <div class="space-y-1 py-2.5 text-meta">
       {#each group.items as item (item.item_id)}
-        {@const amounts = cleanItemAmounts(item)}
         <div class="flex items-center justify-between gap-2">
           <span class="min-w-0 break-words text-body text-foreground">{item.name}</span>
-          {#if amounts.removed > 0 || amounts.moved > 0}
-            <span class="shrink-0 text-right tabular-nums text-muted-foreground">
-              {#if amounts.removed > 0}<span class="block">{formatBytes(amounts.removed)} removed</span>{/if}
-              {#if amounts.moved > 0}<span class="block">{formatBytes(amounts.moved)} moved</span>{/if}
-            </span>
+          {#if item.bytes_reclaimed > 0}
+            <span class="shrink-0 text-right tabular-nums text-muted-foreground">{formatBytes(item.bytes_reclaimed)} removed</span>
           {/if}
         </div>
       {/each}

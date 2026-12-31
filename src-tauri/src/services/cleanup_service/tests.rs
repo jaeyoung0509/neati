@@ -186,7 +186,6 @@ fn isolated_scan_service() -> Arc<CleanupService> {
         Arc::new(DockerStatusCache::new()),
         lifecycle,
         owners,
-        Arc::new(neati_platform::MockTrashBackend::new()),
         Arc::new(TestCapabilitiesProvider(PlatformCapabilities::current())),
     ))
 }
@@ -755,7 +754,6 @@ async fn resumed_developer_scan_keeps_the_original_provider_exclusions() {
         Arc::new(DockerStatusCache::new()),
         lifecycle,
         owners,
-        Arc::new(neati_platform::MockTrashBackend::new()),
         Arc::new(TestCapabilitiesProvider(PlatformCapabilities::current())),
     );
     let progress: Arc<dyn ScanProgressSink> = Arc::new(|_: ScanEvent| {});
@@ -840,7 +838,6 @@ async fn cancelling_a_running_scan_stops_it_and_the_result_says_so() {
         ("test.cancel.second", "Second cache", second_root),
     ] {
         registry.register(Signature {
-            deletion_disposition: None,
             id: id.to_string(),
             name: name.to_string(),
             category: Category::Developer,
@@ -886,7 +883,6 @@ async fn cancelling_a_running_scan_stops_it_and_the_result_says_so() {
         Arc::new(DockerStatusCache::new()),
         providers,
         owner_providers,
-        Arc::new(neati_platform::MockTrashBackend::new()),
         Arc::new(TestCapabilitiesProvider(PlatformCapabilities::current())),
     ));
 
@@ -955,7 +951,6 @@ async fn a_bounded_scan_resumes_forward_and_publishes_one_merged_snapshot() {
         Arc::new(DockerStatusCache::new()),
         lifecycle,
         owners,
-        Arc::new(neati_platform::MockTrashBackend::new()),
         Arc::new(TestCapabilitiesProvider(PlatformCapabilities::current())),
     );
     let progress: Arc<dyn ScanProgressSink> = Arc::new(|_: ScanEvent| {});
@@ -1044,7 +1039,6 @@ async fn cleanup_service_plan_and_execution_lifecycle() {
         docker_cache,
         Arc::new(crate::cleaner::LifecycleProviderRegistry::new(Vec::new())),
         owner_providers,
-        Arc::new(neati_platform::MockTrashBackend::new()),
         capabilities,
     );
 
@@ -1077,7 +1071,6 @@ async fn a_confirmation_required_provider_cannot_execute_without_confirmation() 
     );
     let mut registry = SignatureRegistry::new();
     registry.register(Signature {
-        deletion_disposition: None,
         id: "test.stated.store".to_string(),
         name: "Stated Store".to_string(),
         category: Category::System,
@@ -1126,7 +1119,6 @@ async fn a_confirmation_required_provider_cannot_execute_without_confirmation() 
         Arc::new(DockerStatusCache::new()),
         providers.clone(),
         owner_providers,
-        Arc::new(neati_platform::MockTrashBackend::new()),
         Arc::new(TestCapabilitiesProvider(PlatformCapabilities::current())),
     );
 
@@ -1193,7 +1185,6 @@ async fn a_consumed_plan_cannot_be_replayed_through_the_service() {
     );
     let mut registry = SignatureRegistry::new();
     registry.register(Signature {
-        deletion_disposition: None,
         id: "test_sig".to_string(),
         name: "Fixture cache".to_string(),
         category: Category::System,
@@ -1240,7 +1231,6 @@ async fn a_consumed_plan_cannot_be_replayed_through_the_service() {
         Arc::new(DockerStatusCache::new()),
         Arc::new(crate::cleaner::LifecycleProviderRegistry::new(Vec::new())),
         owner_providers,
-        Arc::new(neati_platform::MockTrashBackend::new()),
         Arc::new(TestCapabilitiesProvider(PlatformCapabilities::current())),
     );
 
@@ -1314,7 +1304,6 @@ async fn quick_clean_executes_verified_items_from_a_partial_scan() {
     );
     let mut registry = SignatureRegistry::new();
     registry.register(Signature {
-        deletion_disposition: None,
         id: "test_sig".to_string(),
         name: "Fixture cache".to_string(),
         category: Category::System,
@@ -1361,7 +1350,6 @@ async fn quick_clean_executes_verified_items_from_a_partial_scan() {
         Arc::new(DockerStatusCache::new()),
         Arc::new(crate::cleaner::LifecycleProviderRegistry::new(Vec::new())),
         owner_providers,
-        Arc::new(neati_platform::MockTrashBackend::new()),
         Arc::new(TestCapabilitiesProvider(PlatformCapabilities::current())),
     );
 
@@ -1454,7 +1442,6 @@ async fn a_reviewed_cache_whose_owner_runs_is_refused() {
         docker_cache,
         Arc::new(crate::cleaner::LifecycleProviderRegistry::new(Vec::new())),
         owner_providers,
-        Arc::new(neati_platform::MockTrashBackend::new()),
         capabilities,
     );
 

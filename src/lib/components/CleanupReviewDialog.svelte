@@ -18,22 +18,17 @@
     returnFocusTarget?: HTMLElement | null;
   } = $props();
 
-  let trash = $derived(platformContextStore.trashLabel);
   let targets = $derived(plan?.targets ?? []);
   let summary = $derived(summarizeCleanupReview(targets, items));
-  let rows = $derived(cleanupReviewRows(targets, items, projects, trash));
+  let rows = $derived(cleanupReviewRows(targets, items, projects));
   let deletedBytes = $derived(summary.deletedBytes + projects.reduce((total, item) => total + item.allocated_bytes, 0));
   let consequences = $derived([...new Set([
     ...summary.groups.map((group) => group.consequence),
     targets.some((target) => target.risk === 'rebuild') ? 'Your tools download or build again what they still need.' : '',
   ])].filter(Boolean));
-  let toTrash = $derived(summary.trashBytes > 0 || targets.some((target) => target.mode === 'trash'));
-  let unstated = $derived(plan?.mode === 'mixed' || plan?.mode === 'trash');
   let detail = $derived([
     deletedBytes > 0 ? `This frees about ${formatBytes(deletedBytes)}.` : null,
-    toTrash || unstated
-      ? `Some items move to ${trash} and still use disk space until it is emptied. The rest are deleted permanently.`
-      : `Deleting is permanent, so nothing goes to ${trash}.`,
+    `Deleting is permanent, so nothing goes to ${platformContextStore.trashLabel}.`,
   ].filter(Boolean).join(' '));
   let isConfirmed = false;
 
@@ -44,9 +39,9 @@
 </script>
 
 <ConfirmDialog
-  crew="dusty" size="lg" title={`${toTrash || unstated ? 'Clean' : 'Delete'} ${countLabel(rows.length, 'item')}?`} {detail}
+  crew="dusty" size="lg" title={`Delete ${countLabel(rows.length, 'item')}?`} {detail}
   items={rows} itemsLabel="Items this deletes"
-  tone="destructive" confirmLabel={toTrash || unstated ? 'Clean' : 'Delete'}
+  tone="destructive" confirmLabel="Delete"
   confirmDisabled={disabled || rows.length === 0}
   error={disabled ? 'This selection expired. Scan again.' : null}
   returnFocusTarget={() => (isFocusable(returnFocusTarget) ? returnFocusTarget! : null)}

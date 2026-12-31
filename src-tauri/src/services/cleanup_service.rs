@@ -212,7 +212,6 @@ pub struct CleanupService {
     owner_providers: Arc<OwnerProviderRegistry>,
     /// Compatibility port for explicit legacy unit-test plans. The current
     /// catalog rejects Trash disposition; Safe/Rebuild defaults are permanent.
-    trash_backend: Arc<dyn neati_platform::TrashBackend>,
     /// The cancellation handles of the scans this service is running, keyed by
     /// the id each scan reports so `cancel_scan` can reach one in flight.
     scan_cancellations: Arc<CancellationRegistry>,
@@ -246,7 +245,6 @@ impl CleanupService {
         docker_status_cache: Arc<DockerStatusCache>,
         lifecycle_providers: Arc<LifecycleProviderRegistry>,
         owner_providers: Arc<OwnerProviderRegistry>,
-        trash_backend: Arc<dyn neati_platform::TrashBackend>,
         platform_capabilities: Arc<dyn PlatformCapabilitiesProvider>,
     ) -> Self {
         Self {
@@ -262,7 +260,6 @@ impl CleanupService {
             docker_status_cache,
             lifecycle_providers,
             owner_providers,
-            trash_backend,
             scan_cancellations: Arc::new(CancellationRegistry::for_scans()),
             scan_lifecycle: Arc::new(AsyncMutex::new(())),
             scan_admissions: Arc::new(Semaphore::new(Self::MAX_ADMITTED_SCAN_SESSIONS)),
@@ -671,7 +668,6 @@ impl CleanupService {
         let docker_status_cache = self.docker_status_cache.clone();
         let lifecycle_providers = self.lifecycle_providers.clone();
         let owner_providers = self.owner_providers.clone();
-        let trash_backend = self.trash_backend.clone();
 
         crate::blocking::run_blocking(
             move || -> Result<CleanResult, CleanupFailure> {
@@ -795,7 +791,6 @@ impl CleanupService {
                         &environment,
                         &lifecycle_providers,
                         &owner_providers,
-                        trash_backend.as_ref(),
                         move |event: CleanEvent| {
                             progress.emit(event);
                         },

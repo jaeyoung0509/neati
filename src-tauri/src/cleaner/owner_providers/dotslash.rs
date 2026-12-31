@@ -453,9 +453,6 @@ impl OwnerScopedProvider for DotSlashArtifactsProvider {
     fn requires_confirmation(&self) -> bool {
         false
     }
-    fn deletion_disposition(&self) -> neati_core::domain::cleanup::DeletionDisposition {
-        neati_core::domain::cleanup::DeletionDisposition::PermanentDelete
-    }
     fn unit_label(&self, unit: &OwnerUnitObservation) -> String {
         let key = unit.unit_key.as_str();
         if key.len() > 18 && !key.starts_with("other:") {
@@ -812,9 +809,7 @@ mod tests {
             .unwrap();
         let result = provider.execute(&environment, &plan);
         assert_eq!(result.units[0].status, ProviderStatus::Cleaned);
-        assert_eq!(plan.deletion_disposition, provider.deletion_disposition());
         assert_eq!(result.units[0].reclaimed_bytes, ready.allocated_bytes);
-        assert_eq!(result.units[0].moved_to_trash_bytes, 0);
         assert_eq!(result.reclaimed_bytes(), ready.allocated_bytes);
         assert!(!old.exists());
         assert!(trashed.join("c".repeat(38)).exists());

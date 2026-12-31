@@ -7,7 +7,7 @@ Part of the [engineering guide](../../AGENTS.md). Read before adding or moving R
 - neati is a Cargo workspace. `crates/neati-core` owns product semantics,
   `crates/neati-platform` owns the platform layer behind narrow ports
   (environment probing, path resolution, process control, bounded child
-  execution, system actions, atomic file replacement, Trash), and the
+  execution, system actions, atomic file replacement, system dialogs, Trash emptying), and the
   `src-tauri` package (`neati-desktop`, library `neati_lib`, private binary `Neati`)
   owns the Tauri adapter. The version, edition, and MSRV are stated once in the
   root `Cargo.toml` `[workspace.package]` table and all members inherit them;

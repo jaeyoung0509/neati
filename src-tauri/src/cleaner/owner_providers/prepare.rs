@@ -69,7 +69,6 @@ pub(super) fn authorize_selections(
     wording: PrepareWording,
 ) -> Result<OwnerProviderAuthorization, OwnerProviderRefusal> {
     let mut plan = OwnerProviderAuthorization {
-        deletion_disposition: provider.deletion_disposition(),
         signature_id: String::new(),
         provider_id: provider.id().to_string(),
         risk: RiskTier::Rebuild,

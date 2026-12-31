@@ -4,7 +4,7 @@ use crate::cleaner::{CleanExecutor, LifecycleProviderRegistry, OwnerProviderRegi
 use crate::models::{CleanupEligibility, NeverCancelled, PlatformKind, ScanItem};
 use crate::safety::SafetyPlanner;
 use crate::signatures::SignatureRegistry;
-use neati_platform::{path_algebra::PathFlavor, MockTrashBackend, PlatformEnvironment};
+use neati_platform::{path_algebra::PathFlavor, PlatformEnvironment};
 use std::path::Path;
 
 fn write(path: &Path) {
@@ -230,7 +230,6 @@ fn ordinary_cache_checks_handles_at_scan_planning_and_execution() {
         &environment,
         &LifecycleProviderRegistry::new(Vec::new()),
         &owners,
-        &MockTrashBackend::default(),
         &busy,
         |_| {},
     );

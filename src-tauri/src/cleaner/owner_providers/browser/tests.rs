@@ -726,10 +726,6 @@ fn offline_units_preserve_origin_indexes_and_unselected_cache_siblings() {
         .prepare(&environment, &guard, &[selection(selected)])
         .unwrap();
     assert_eq!(
-        plan.deletion_disposition,
-        neati_core::domain::cleanup::DeletionDisposition::PermanentDelete
-    );
-    assert_eq!(
         provider.execute(&environment, &plan).units[0].status,
         ProviderStatus::Cleaned
     );

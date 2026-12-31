@@ -10,7 +10,7 @@ use crate::safety::SafetyPlanner;
 use crate::signatures::{SignatureLoader, SignatureRegistry};
 use neati_platform::path_algebra::PathFlavor;
 use neati_platform::paths::SimulatedPaths;
-use neati_platform::{MockTrashBackend, PlatformEnvironment};
+use neati_platform::PlatformEnvironment;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -116,24 +116,16 @@ fn browser_gpu_scopes_measure_profiles_and_recheck_safety_before_fixture_trash()
             );
         }
         let plan = fixture.plan(&items, &idle()).unwrap();
-        let mock_trash = MockTrashBackend::new();
         let result = fixture.execute(
             plan,
             &RunningApplications::from_process_names([owner.into()]),
-            &mock_trash,
         );
         assert!(result
             .items
             .iter()
             .all(|item| item.failure_reason == Some(CleanFailureReason::InUse)));
-        assert!(mock_trash.moved().is_empty());
         let plan = fixture.plan(&items, &idle()).unwrap();
-        let trash = FixtureTrash {
-            source: root.clone(),
-            destination: fixture._directory.path().join("fixture-trash"),
-        };
-        let result = fixture.execute(plan, &idle(), &trash);
-        assert_eq!(result.total_moved_to_trash_bytes, 0);
+        let result = fixture.execute(plan, &idle());
         assert_eq!(result.total_reclaimed_bytes, expected);
         assert!(caches.iter().all(|path| !path.exists()));
         for path in [&protected, &offline, &lookalike, &deeper_cache] {
@@ -174,13 +166,11 @@ fn browser_gpu_scopes_refuse_new_structured_state_and_unknown_process_state() {
             fixture.plan(&items, &idle()),
             CleanFailureReason::StructuredStore,
         );
-        let trash = MockTrashBackend::new();
-        let result = fixture.execute(plan, &idle(), &trash);
+        let result = fixture.execute(plan, &idle());
         assert_eq!(
             result.items[0].failure_reason,
             Some(CleanFailureReason::StructuredStore)
         );
-        assert!(trash.moved().is_empty());
         assert!(cache.join("nested").join("shader.bin").exists());
     }
 }
@@ -206,13 +196,11 @@ fn browser_gpu_scopes_reject_links_and_replaced_roots() {
     let original = cache.with_file_name("original");
     std::fs::rename(&cache, &original).unwrap();
     write(&cache.join("replacement.bin"));
-    let trash = MockTrashBackend::new();
-    let result = fixture.execute(plan, &idle(), &trash);
+    let result = fixture.execute(plan, &idle());
     assert_eq!(
         result.items[0].failure_reason,
         Some(CleanFailureReason::ChangedSinceScan)
     );
-    assert!(trash.moved().is_empty());
     let link = cache.with_file_name("DawnCache");
     directory_link(&link, &original);
     let items = DirectoryScanner::scan_signature(
@@ -325,14 +313,12 @@ impl Fixture {
         &self,
         plan: DeletePlan,
         processes: &RunningApplications,
-        trash: &dyn neati_platform::TrashBackend,
     ) -> crate::models::CleanResult {
         CleanExecutor::execute_with_process_probe(
             plan,
             &self.environment,
             &LifecycleProviderRegistry::new(Vec::new()),
             &OwnerProviderRegistry::new(Vec::new()),
-            trash,
             processes,
             |_| {},
         )
@@ -354,22 +340,6 @@ fn idle() -> RunningApplications {
 fn write(path: &Path) {
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(path, vec![b'x'; 8192]).unwrap();
-}
-
-struct FixtureTrash {
-    source: PathBuf,
-    destination: PathBuf,
-}
-
-impl neati_platform::TrashBackend for FixtureTrash {
-    fn move_to_trash(&self, path: &Path) -> Result<(), String> {
-        if !path.starts_with(&self.source) {
-            return Err("fixture Trash must not move real user paths".into());
-        }
-        std::fs::create_dir_all(&self.destination).map_err(|error| error.to_string())?;
-        std::fs::rename(path, self.destination.join(path.file_name().unwrap()))
-            .map_err(|error| error.to_string())
-    }
 }
 
 fn assert_refused(result: Result<DeletePlan, NeatiError>, reason: CleanFailureReason) {
@@ -630,14 +600,11 @@ fn gpu_execution_rechecks_owner_before_any_mutation() {
             plan.targets[0].process_guard,
             fixture.signature("Codex").process_guard()
         );
-        let trash = MockTrashBackend::new();
-        let result = fixture.execute(plan, &processes, &trash);
+        let result = fixture.execute(plan, &processes);
         assert_eq!(result.items.len(), 1);
         assert_eq!(result.items[0].failure_reason, Some(reason));
         assert!(!result.items[0].success);
         assert_eq!(result.total_reclaimed_bytes, 0);
-        assert_eq!(result.total_moved_to_trash_bytes, 0);
-        assert!(trash.moved().is_empty());
         assert!(cache.join("shader.bin").exists());
     }
 }
@@ -664,12 +631,7 @@ fn gpu_cleanup_only_removes_authorized_cache_subtrees_in_a_temporary_profile() {
     let plan = fixture.plan(&items, &idle()).unwrap();
     assert_eq!(plan.targets.len(), caches.len());
     assert_eq!(plan.mode, CleanupMode::PermanentDelete);
-    let trash = MockTrashBackend::new();
-    let result = fixture.execute(plan, &idle(), &trash);
-    assert!(
-        trash.moved().is_empty(),
-        "permanent cleanup never calls Trash"
-    );
+    let result = fixture.execute(plan, &idle());
     assert_eq!(result.items.len(), caches.len());
     assert!(
         result
@@ -679,7 +641,6 @@ fn gpu_cleanup_only_removes_authorized_cache_subtrees_in_a_temporary_profile() {
         "{result:?}"
     );
     assert!(result.total_reclaimed_bytes > 0);
-    assert_eq!(result.total_moved_to_trash_bytes, 0);
     assert!(caches.iter().all(|cache| !cache.exists()));
     for sibling in siblings {
         assert!(profile.join(sibling).exists());
@@ -707,14 +668,11 @@ fn gpu_protected_state_is_refused_at_planning_and_if_added_after_planning() {
             fixture.plan(&items, &idle()),
             CleanFailureReason::StructuredStore,
         );
-        let trash = MockTrashBackend::new();
-        let result = fixture.execute(plan, &idle(), &trash);
+        let result = fixture.execute(plan, &idle());
         assert_eq!(
             result.items[0].failure_reason,
             Some(CleanFailureReason::StructuredStore)
         );
-        assert_eq!(result.total_moved_to_trash_bytes, 0);
-        assert!(trash.moved().is_empty());
         assert!(cache.join("nested").join(protected).exists());
         assert!(cache.join("shader.bin").exists());
     }
@@ -729,13 +687,11 @@ fn gpu_replaced_target_is_refused_after_planning() {
         .unwrap();
     std::fs::rename(&cache, cache.with_file_name("original-cache")).unwrap();
     write(&cache.join("replacement.bin"));
-    let trash = MockTrashBackend::new();
-    let result = fixture.execute(plan, &idle(), &trash);
+    let result = fixture.execute(plan, &idle());
     assert_eq!(
         result.items[0].failure_reason,
         Some(CleanFailureReason::ChangedSinceScan)
     );
-    assert!(trash.moved().is_empty());
     assert!(cache.join("replacement.bin").exists());
 }
 

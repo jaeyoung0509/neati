@@ -1,10 +1,9 @@
 //! Reviewed owner stores. The core owns authorization; native evidence and
 //! the final checked permanent removal are supplied by a narrow port.
 use super::{
-    CleanFailureReason, DeletionDisposition, OwnerProviderAuthorization, OwnerProviderExecution,
-    OwnerProviderRefusal, OwnerProviderSelection, OwnerProviderUnit, OwnerStoreObservation,
-    OwnerUnitObservation, OwnerUnitOutcome, OwnerUnitRefusal, OwnerUnitState, ProviderStatus,
-    RunningProcessPolicy,
+    CleanFailureReason, OwnerProviderAuthorization, OwnerProviderExecution, OwnerProviderRefusal,
+    OwnerProviderSelection, OwnerProviderUnit, OwnerStoreObservation, OwnerUnitObservation,
+    OwnerUnitOutcome, OwnerUnitRefusal, OwnerUnitState, ProviderStatus, RunningProcessPolicy,
 };
 use crate::domain::{CleanupIdentity, RiskTier};
 use std::path::Path;
@@ -108,7 +107,6 @@ pub fn prepare(
         provider_id: kind.id().into(),
         signature_id: String::new(),
         risk: RiskTier::Rebuild,
-        deletion_disposition: DeletionDisposition::PermanentDelete,
         process_guard: RunningProcessPolicy::none(),
         requires_confirmation: kind.requires_confirmation(),
         units: Vec::new(),
@@ -178,7 +176,6 @@ pub fn execute(
                 )
             };
             if plan.provider_id != kind.id()
-                || plan.deletion_disposition != DeletionDisposition::PermanentDelete
                 || plan.requires_confirmation != kind.requires_confirmation()
             {
                 return refuse(

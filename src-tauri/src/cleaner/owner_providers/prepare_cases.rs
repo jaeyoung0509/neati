@@ -13,7 +13,7 @@ use crate::models::{
     ProviderStatus,
 };
 use neati_core::domain::cleanup::{
-    DeletionDisposition, OwnerProviderAuthorization, OwnerUnitRefusal, RunningProcessPolicy,
+    OwnerProviderAuthorization, OwnerUnitRefusal, RunningProcessPolicy,
 };
 use neati_platform::PlatformEnvironment;
 use std::path::Path;
@@ -97,10 +97,6 @@ impl PrepareCases<'_> {
         selection: &OwnerProviderSelection,
         refusals: &[OwnerUnitRefusal],
     ) {
-        assert_eq!(
-            plan.deletion_disposition,
-            DeletionDisposition::PermanentDelete
-        );
         assert_eq!(plan.signature_id, "");
         assert_eq!(plan.provider_id, self.provider.id());
         assert_eq!(plan.risk, crate::models::RiskTier::Rebuild);

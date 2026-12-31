@@ -3,7 +3,7 @@ use crate::docker::DockerAdapter;
 use crate::metrics::DiskMetricsCollector;
 use crate::models::{
     CleanEvent, CleanFailureReason, CleanItemResult, CleanResult, CleanStatus, CleanStrategy,
-    CleanupMode, CleanupOperation, DeletePlan, DeleteTarget,
+    CleanupOperation, DeletePlan, DeleteTarget,
 };
 use crate::safety::SafeTreeDeleter;
 use neati_core::domain::cleanup::{OwnerUnitOutcome, ProviderOutcome, ProviderStatus};
@@ -51,22 +51,9 @@ fn item_result(
         success: matches!(status, CleanStatus::Success | CleanStatus::Partial),
         estimated_bytes: target.expected_bytes,
         bytes_reclaimed,
-        moved_to_trash_bytes: 0,
         failure_reason: reason,
         error_message: message,
     }
-}
-
-fn trash_item_result(
-    target: &DeleteTarget,
-    status: CleanStatus,
-    reason: Option<CleanFailureReason>,
-    moved_to_trash_bytes: u64,
-    message: Option<String>,
-) -> CleanItemResult {
-    let mut result = item_result(target, status, reason, 0, message);
-    result.moved_to_trash_bytes = moved_to_trash_bytes;
-    result
 }
 
 /// Counts targets that did not do what the plan expected, as
@@ -132,7 +119,6 @@ fn owner_unit_result(outcome: &OwnerUnitOutcome, name: &str, path: &str) -> Clea
         success: matches!(status, CleanStatus::Success | CleanStatus::Partial),
         estimated_bytes: 0,
         bytes_reclaimed: outcome.reclaimed_bytes,
-        moved_to_trash_bytes: outcome.moved_to_trash_bytes,
         failure_reason: reason,
         error_message: (status != CleanStatus::Success).then(|| outcome.message()),
     }
@@ -210,7 +196,6 @@ impl CleanExecutor {
         environment: &PlatformEnvironment,
         providers: &crate::cleaner::LifecycleProviderRegistry,
         owner_providers: &crate::cleaner::OwnerProviderRegistry,
-        trash_backend: &dyn neati_platform::TrashBackend,
         on_event: F,
     ) -> CleanResult
     where
@@ -221,7 +206,6 @@ impl CleanExecutor {
             environment,
             providers,
             owner_providers,
-            trash_backend,
             &crate::cleaner::SysinfoProcessProbe,
             on_event,
         )
@@ -234,7 +218,6 @@ impl CleanExecutor {
         environment: &PlatformEnvironment,
         providers: &crate::cleaner::LifecycleProviderRegistry,
         owner_providers: &crate::cleaner::OwnerProviderRegistry,
-        trash_backend: &dyn neati_platform::TrashBackend,
         processes: &dyn neati_core::domain::cleanup::RunningProcessProbe,
         mut on_event: F,
     ) -> CleanResult
@@ -262,10 +245,8 @@ impl CleanExecutor {
 
         let mut item_results = Vec::new();
         let mut total_reclaimed_bytes = 0u64;
-        let mut total_moved_to_trash_bytes = 0u64;
         let mut total_failed_bytes = 0u64;
-        let plan_authorizes_execution =
-            plan.mode.is_mutating() && plan.mode == plan.expected_mode();
+        let plan_authorizes_execution = plan.mode.is_mutating();
 
         for (index, target) in plan.targets.iter().enumerate() {
             on_event(CleanEvent::ItemStarted {
@@ -275,23 +256,15 @@ impl CleanExecutor {
                 total: total_count,
             });
 
-            // The executor is the destructive boundary. Preview authority can
-            // never mutate; every mutating plan then routes each target through
-            // the channel its backend-owned target requires.
+            // The executor is the destructive boundary: preview authority can
+            // never mutate.
             let result = if plan_authorizes_execution {
-                Self::clean_target(target, environment, providers, trash_backend, processes)
+                Self::clean_target(target, environment, providers, processes)
             } else {
-                let message = if plan.mode.is_mutating() {
-                    format!(
-                        "{} does not match the mutation channels required by this plan; refusing to mutate",
-                        plan.mode.display_name()
-                    )
-                } else {
-                    format!(
-                        "{} is not implemented by this executor; refusing to mutate",
-                        plan.mode.display_name()
-                    )
-                };
+                let message = format!(
+                    "{} is not implemented by this executor; refusing to mutate",
+                    plan.mode.display_name()
+                );
                 item_result(
                     target,
                     CleanStatus::Failed,
@@ -304,7 +277,6 @@ impl CleanExecutor {
             match result.status {
                 CleanStatus::Success | CleanStatus::Partial => {
                     total_reclaimed_bytes += result.bytes_reclaimed;
-                    total_moved_to_trash_bytes += result.moved_to_trash_bytes;
                 }
                 // A skipped target reclaimed nothing because there was nothing
                 // left to remove: its estimate is not a failed amount.
@@ -367,7 +339,6 @@ impl CleanExecutor {
                     match result.status {
                         CleanStatus::Success | CleanStatus::Partial => {
                             total_reclaimed_bytes += result.bytes_reclaimed;
-                            total_moved_to_trash_bytes += result.moved_to_trash_bytes;
                         }
                         CleanStatus::Skipped => {}
                         CleanStatus::Failed => {
@@ -414,7 +385,6 @@ impl CleanExecutor {
             started_at,
             finished_at,
             total_reclaimed_bytes,
-            total_moved_to_trash_bytes,
             total_failed_bytes,
             partial_count,
             failed_count,
@@ -434,7 +404,6 @@ impl CleanExecutor {
         target: &DeleteTarget,
         environment: &PlatformEnvironment,
         providers: &crate::cleaner::LifecycleProviderRegistry,
-        trash_backend: &dyn neati_platform::TrashBackend,
         processes: &dyn neati_core::domain::cleanup::RunningProcessProbe,
     ) -> CleanItemResult {
         // The classification decides what the target authorizes: a container
@@ -583,9 +552,7 @@ impl CleanExecutor {
             CleanupOperation::LifecycleProvider(action) => {
                 provider_result(target, providers.execute(&action, environment))
             }
-            CleanupOperation::Filesystem(_) => {
-                Self::clean_filesystem_target(target, environment, trash_backend)
-            }
+            CleanupOperation::Filesystem(_) => Self::clean_filesystem_target(target, environment),
         }
     }
 
@@ -599,7 +566,6 @@ impl CleanExecutor {
     fn clean_filesystem_target(
         target: &DeleteTarget,
         environment: &PlatformEnvironment,
-        trash_backend: &dyn neati_platform::TrashBackend,
     ) -> CleanItemResult {
         let path = &target.path;
 
@@ -613,39 +579,32 @@ impl CleanExecutor {
             crate::safety::RevalidationOutcome::Failed(result) => return result,
         };
 
-        let moves_to_trash = target.execution_mode() == CleanupMode::Trash;
-        let report = if moves_to_trash {
-            SafeTreeDeleter::move_to_trash_validated(&validated_target, environment, trash_backend)
-        } else {
-            match validated_target.strategy() {
-                CleanStrategy::DeleteContents => {
-                    SafeTreeDeleter::delete_contents_validated(&validated_target, environment)
-                }
-                CleanStrategy::DeleteDirectory => {
-                    SafeTreeDeleter::delete_path_validated(&validated_target, environment)
-                }
-                CleanStrategy::DeleteStaleContents => {
-                    SafeTreeDeleter::prune_stale_contents_validated(&validated_target, environment)
-                }
-                // The classification above produced a filesystem operation from one
-                // of these strategies, and `ValidatedTarget` carries the planned
-                // strategy unchanged, so no other arm is reachable. Refusing
-                // explicitly keeps a future strategy from silently deleting.
-                CleanStrategy::OwnerProvider
-                | CleanStrategy::ExternalCommand
-                | CleanStrategy::DockerPrune
-                | CleanStrategy::LifecycleProvider
-                | CleanStrategy::Manual => {
-                    return item_result(
-                        target,
-                        CleanStatus::Failed,
-                        Some(CleanFailureReason::Unknown),
-                        0,
-                        Some(
-                            "Target strategy does not authorize a filesystem mutation".to_string(),
-                        ),
-                    );
-                }
+        let report = match validated_target.strategy() {
+            CleanStrategy::DeleteContents => {
+                SafeTreeDeleter::delete_contents_validated(&validated_target, environment)
+            }
+            CleanStrategy::DeleteDirectory => {
+                SafeTreeDeleter::delete_path_validated(&validated_target, environment)
+            }
+            CleanStrategy::DeleteStaleContents => {
+                SafeTreeDeleter::prune_stale_contents_validated(&validated_target, environment)
+            }
+            // The classification above produced a filesystem operation from one
+            // of these strategies, and `ValidatedTarget` carries the planned
+            // strategy unchanged, so no other arm is reachable. Refusing
+            // explicitly keeps a future strategy from silently deleting.
+            CleanStrategy::OwnerProvider
+            | CleanStrategy::ExternalCommand
+            | CleanStrategy::DockerPrune
+            | CleanStrategy::LifecycleProvider
+            | CleanStrategy::Manual => {
+                return item_result(
+                    target,
+                    CleanStatus::Failed,
+                    Some(CleanFailureReason::Unknown),
+                    0,
+                    Some("Target strategy does not authorize a filesystem mutation".to_string()),
+                );
             }
         };
 
@@ -655,23 +614,13 @@ impl CleanExecutor {
             } else {
                 report.skip_reasons.join("; ")
             };
-            if moves_to_trash {
-                trash_item_result(
-                    target,
-                    CleanStatus::Skipped,
-                    Some(CleanFailureReason::SafetyBoundary),
-                    0,
-                    Some(message),
-                )
-            } else {
-                item_result(
-                    target,
-                    CleanStatus::Skipped,
-                    Some(CleanFailureReason::SafetyBoundary),
-                    0,
-                    Some(message),
-                )
-            }
+            item_result(
+                target,
+                CleanStatus::Skipped,
+                Some(CleanFailureReason::SafetyBoundary),
+                0,
+                Some(message),
+            )
         } else if report.is_success() {
             let preserved = (report.skipped_files > 0).then(|| {
                 format!(
@@ -679,45 +628,25 @@ impl CleanExecutor {
                     report.skipped_files
                 )
             });
-            if moves_to_trash {
-                trash_item_result(
-                    target,
-                    CleanStatus::Success,
-                    None,
-                    report.reclaimed_bytes,
-                    preserved,
-                )
-            } else {
-                item_result(
-                    target,
-                    CleanStatus::Success,
-                    None,
-                    report.reclaimed_bytes,
-                    preserved,
-                )
-            }
+            item_result(
+                target,
+                CleanStatus::Success,
+                None,
+                report.reclaimed_bytes,
+                preserved,
+            )
         } else if report.reclaimed_bytes > 0 {
             // Partial success: accurately record partial status and reclaimed bytes
             let reason =
                 failure_reason(&report.os_error_codes, &report.errors, environment.flavor());
             let message = Some(remaining_files_message(&report.errors));
-            if moves_to_trash {
-                trash_item_result(
-                    target,
-                    CleanStatus::Partial,
-                    Some(reason),
-                    report.reclaimed_bytes,
-                    message,
-                )
-            } else {
-                item_result(
-                    target,
-                    CleanStatus::Partial,
-                    Some(reason),
-                    report.reclaimed_bytes,
-                    message,
-                )
-            }
+            item_result(
+                target,
+                CleanStatus::Partial,
+                Some(reason),
+                report.reclaimed_bytes,
+                message,
+            )
         } else {
             let error_str = report.errors.join("; ");
             let failure_reason =
@@ -826,6 +755,7 @@ fn reason_of_wording(error: &str) -> Option<CleanFailureReason> {
         " is excluded;",
         " is a protected location;",
         "; refusing structured state",
+        "; retained entries were not removed",
     ]) {
         Some(CleanFailureReason::SafetyBoundary)
     } else if says(&["changed during cleanup"]) {
@@ -845,28 +775,14 @@ mod tests {
     use crate::safety::ToctouGuard;
 
     #[test]
-    fn owner_trash_result_never_claims_reclaimed_bytes() {
-        let outcome = OwnerUnitOutcome::trashed("artifact", "key", 8192);
-        let result = owner_unit_result(&outcome, "Artifact", "/fixture/artifact");
-        assert_eq!(result.status, CleanStatus::Success);
-        assert_eq!(result.bytes_reclaimed, 0);
-        assert_eq!(result.moved_to_trash_bytes, 8192);
-    }
-
-    #[test]
-    fn explicit_rebuild_disposition_removes_fixture_without_using_trash() {
-        use neati_core::domain::cleanup::DeletionDisposition;
+    fn a_rebuildable_folder_is_removed_and_its_sibling_stays() {
         let fixture = tempfile::tempdir().unwrap();
         let cache = fixture.path().join("cache");
         std::fs::create_dir(&cache).unwrap();
         std::fs::write(cache.join("module.pcm"), vec![7; 8192]).unwrap();
         let sentinel = fixture.path().join("keep.txt");
         std::fs::write(&sentinel, "outside scope").unwrap();
-        let mut plan = trash_directory_plan(&cache, 8192, vec![]);
-        assert_eq!(plan.expected_mode(), CleanupMode::Trash);
-        plan.targets[0].deletion_disposition = Some(DeletionDisposition::PermanentDelete);
-        plan.mode = plan.expected_mode();
-        assert_eq!(plan.mode, CleanupMode::PermanentDelete);
+        let plan = directory_plan(&cache, 8192, vec![]);
         assert_eq!(
             plan.preview(60).targets[0].risk,
             crate::models::RiskTier::Rebuild
@@ -878,13 +794,11 @@ mod tests {
                 .with_temp_dir(fixture.path()),
             &crate::cleaner::LifecycleProviderRegistry::new(vec![]),
             &crate::cleaner::OwnerProviderRegistry::new(vec![]),
-            &neati_platform::MockTrashBackend::new(),
             |_| {},
         );
         assert!(!cache.exists(), "{:?}", result.items);
         assert_eq!(std::fs::read_to_string(sentinel).unwrap(), "outside scope");
         assert!(result.total_reclaimed_bytes >= 8192);
-        assert_eq!(result.items[0].moved_to_trash_bytes, 0);
         assert_eq!(result.items[0].status, CleanStatus::Success);
     }
 
@@ -901,27 +815,25 @@ mod tests {
             } else {
                 512
             },
-            moved_to_trash_bytes: 0,
             failure_reason: None,
             error_message: None,
         }
     }
 
-    fn trash_directory_plan(
+    fn directory_plan(
         path: &std::path::Path,
         expected_bytes: u64,
         exclusions: Vec<String>,
     ) -> DeletePlan {
         DeletePlan {
             id: uuid::Uuid::new_v4(),
-            scan_id: "scan-trash-directory".to_string(),
+            scan_id: "scan-directory".to_string(),
             refusals: Vec::new(),
             owner_authorizations: Vec::new(),
             targets: vec![DeleteTarget {
-                deletion_disposition: Some(neati_core::domain::cleanup::DeletionDisposition::Trash),
-                item_id: "trash-directory-target".to_string(),
-                signature_id: "test.trash-directory".to_string(),
-                name: "Trash directory".to_string(),
+                item_id: "directory-target".to_string(),
+                signature_id: "test.directory".to_string(),
+                name: "Directory".to_string(),
                 path: path.to_path_buf(),
                 strategy: CleanStrategy::DeleteDirectory,
                 expected_bytes,
@@ -940,7 +852,7 @@ mod tests {
             expected_reclaim_bytes: expected_bytes,
             risk: crate::models::RiskSummary::default(),
             created_at: 0,
-            mode: CleanupMode::Trash,
+            mode: CleanupMode::PermanentDelete,
         }
     }
 
@@ -992,7 +904,6 @@ mod tests {
             refusals: Vec::new(),
             owner_authorizations: Vec::new(),
             targets: vec![DeleteTarget {
-                deletion_disposition: None,
                 item_id: "estimated-target".to_string(),
                 signature_id: "test.estimate".to_string(),
                 name: "Stale estimate".to_string(),
@@ -1024,7 +935,6 @@ mod tests {
             &PlatformEnvironment::native(),
             &crate::cleaner::LifecycleProviderRegistry::new(Vec::new()),
             &crate::cleaner::OwnerProviderRegistry::new(Vec::new()),
-            &neati_platform::MockTrashBackend::new(),
             |_| {},
         );
 
@@ -1056,7 +966,6 @@ mod tests {
             refusals: Vec::new(),
             owner_authorizations: Vec::new(),
             targets: vec![DeleteTarget {
-                deletion_disposition: None,
                 item_id: "rebuild-target".to_string(),
                 signature_id: "test.rebuild".to_string(),
                 name: "Rebuild cache".to_string(),
@@ -1082,26 +991,21 @@ mod tests {
             created_at: 0,
             mode: CleanupMode::PermanentDelete,
         };
-        let backend = neati_platform::MockTrashBackend::new();
 
         let result = CleanExecutor::execute(
             plan,
             &PlatformEnvironment::native(),
             &crate::cleaner::LifecycleProviderRegistry::new(Vec::new()),
             &crate::cleaner::OwnerProviderRegistry::new(Vec::new()),
-            &backend,
             |_| {},
         );
 
         assert_eq!(result.items[0].status, CleanStatus::Success);
         assert!(result.items[0].bytes_reclaimed > 0);
-        assert_eq!(result.items[0].moved_to_trash_bytes, 0);
         assert_eq!(
             result.total_reclaimed_bytes,
             result.items[0].bytes_reclaimed
         );
-        assert_eq!(result.total_moved_to_trash_bytes, 0);
-        assert!(backend.moved().is_empty());
         assert!(!payload.exists());
         assert!(
             cache_root.exists(),
@@ -1110,14 +1014,13 @@ mod tests {
     }
 
     #[test]
-    fn trash_directory_refuses_a_reachable_excluded_child() {
+    fn removing_a_directory_keeps_an_excluded_child() {
         let fixture = tempfile::tempdir().unwrap();
         let cache_root = fixture.path().join("whole-cache");
         std::fs::create_dir(&cache_root).unwrap();
         let keep = cache_root.join("keep.bin");
         std::fs::write(&keep, b"must remain").unwrap();
-        let backend = neati_platform::MockTrashBackend::new();
-        let plan = trash_directory_plan(
+        let plan = directory_plan(
             &cache_root,
             1_048_576,
             vec![keep.to_string_lossy().to_string()],
@@ -1128,14 +1031,9 @@ mod tests {
             &PlatformEnvironment::native(),
             &crate::cleaner::LifecycleProviderRegistry::new(Vec::new()),
             &crate::cleaner::OwnerProviderRegistry::new(Vec::new()),
-            &backend,
             |_| {},
         );
 
-        assert!(
-            backend.moved().is_empty(),
-            "Trash must not receive the root"
-        );
         assert!(cache_root.exists());
         assert!(keep.exists());
         assert_eq!(result.items[0].status, CleanStatus::Failed);
@@ -1143,17 +1041,15 @@ mod tests {
             result.items[0].failure_reason,
             Some(CleanFailureReason::SafetyBoundary)
         );
-        assert_eq!(result.items[0].moved_to_trash_bytes, 0);
     }
 
     #[test]
-    fn trash_directory_treats_a_top_level_policy_skip_as_skipped() {
+    fn an_excluded_directory_is_skipped() {
         let fixture = tempfile::tempdir().unwrap();
         let cache_root = fixture.path().join("excluded-cache");
         std::fs::create_dir(&cache_root).unwrap();
         std::fs::write(cache_root.join("payload.bin"), b"must remain").unwrap();
-        let backend = neati_platform::MockTrashBackend::new();
-        let plan = trash_directory_plan(
+        let plan = directory_plan(
             &cache_root,
             4096,
             vec![cache_root.to_string_lossy().to_string()],
@@ -1164,22 +1060,19 @@ mod tests {
             &PlatformEnvironment::native(),
             &crate::cleaner::LifecycleProviderRegistry::new(Vec::new()),
             &crate::cleaner::OwnerProviderRegistry::new(Vec::new()),
-            &backend,
             |_| {},
         );
 
-        assert!(backend.moved().is_empty());
         assert!(cache_root.exists());
         assert_eq!(result.items[0].status, CleanStatus::Skipped);
         assert_eq!(
             result.items[0].failure_reason,
             Some(CleanFailureReason::SafetyBoundary)
         );
-        assert_eq!(result.items[0].moved_to_trash_bytes, 0);
     }
 
     #[test]
-    fn trash_directory_refuses_a_protected_descendant() {
+    fn removing_a_directory_keeps_a_protected_descendant() {
         let fixture = tempfile::tempdir().unwrap();
         let cache_root = fixture.path().join("cache-parent");
         let protected = cache_root.join("redirected-documents");
@@ -1190,52 +1083,22 @@ mod tests {
                 .with_home(fixture.path().join("profile"))
                 .with_temp_dir(fixture.path().join("temp"))
                 .with_known_folder(neati_platform::KnownFolder::Documents, &protected);
-        let backend = neati_platform::MockTrashBackend::new();
-        let plan = trash_directory_plan(&cache_root, 4096, vec![]);
+        let plan = directory_plan(&cache_root, 4096, vec![]);
 
         let result = CleanExecutor::execute(
             plan,
             &environment,
             &crate::cleaner::LifecycleProviderRegistry::new(Vec::new()),
             &crate::cleaner::OwnerProviderRegistry::new(Vec::new()),
-            &backend,
             |_| {},
         );
 
-        assert!(backend.moved().is_empty());
         assert!(protected.join("document.bin").exists());
         assert_eq!(result.items[0].status, CleanStatus::Failed);
         assert_eq!(
             result.items[0].failure_reason,
             Some(CleanFailureReason::SafetyBoundary)
         );
-        assert_eq!(result.items[0].moved_to_trash_bytes, 0);
-    }
-
-    #[test]
-    fn trash_directory_reports_measured_movement_not_the_plan_estimate() {
-        let fixture = tempfile::tempdir().unwrap();
-        let cache_root = fixture.path().join("measured-cache");
-        std::fs::create_dir(&cache_root).unwrap();
-        std::fs::write(cache_root.join("payload.bin"), vec![3u8; 8_192]).unwrap();
-        let backend = neati_platform::MockTrashBackend::new();
-        let plan = trash_directory_plan(&cache_root, 8 * 1_048_576, vec![]);
-
-        let result = CleanExecutor::execute(
-            plan,
-            &PlatformEnvironment::native(),
-            &crate::cleaner::LifecycleProviderRegistry::new(Vec::new()),
-            &crate::cleaner::OwnerProviderRegistry::new(Vec::new()),
-            &backend,
-            |_| {},
-        );
-
-        let item = &result.items[0];
-        assert_eq!(item.status, CleanStatus::Success);
-        assert_eq!(item.bytes_reclaimed, 0);
-        assert!(item.moved_to_trash_bytes > 0);
-        assert!(item.moved_to_trash_bytes < item.estimated_bytes);
-        assert_eq!(backend.moved(), vec![cache_root]);
     }
 
     #[cfg(unix)]
@@ -1263,7 +1126,6 @@ mod tests {
             refusals: Vec::new(),
             owner_authorizations: Vec::new(),
             targets: vec![DeleteTarget {
-                deletion_disposition: None,
                 item_id: "partial-target".to_string(),
                 signature_id: "test.partial".to_string(),
                 name: "Partial cache".to_string(),
@@ -1295,7 +1157,6 @@ mod tests {
             &PlatformEnvironment::native(),
             &crate::cleaner::LifecycleProviderRegistry::new(Vec::new()),
             &crate::cleaner::OwnerProviderRegistry::new(Vec::new()),
-            &neati_platform::MockTrashBackend::new(),
             |_| {},
         );
 
@@ -1382,7 +1243,6 @@ mod tests {
             refusals: Vec::new(),
             owner_authorizations: Vec::new(),
             targets: vec![DeleteTarget {
-                deletion_disposition: None,
                 item_id: "volatile-target".to_string(),
                 signature_id: "test.volatile".to_string(),
                 name: "Volatile temp".to_string(),
@@ -1416,7 +1276,6 @@ mod tests {
             refusals: Vec::new(),
             owner_authorizations: Vec::new(),
             targets: vec![DeleteTarget {
-                deletion_disposition: None,
                 item_id: "provider-target".to_string(),
                 signature_id: signature_id.to_string(),
                 name: "Provider cache".to_string(),
@@ -1461,7 +1320,6 @@ mod tests {
             &environment,
             &crate::cleaner::LifecycleProviderRegistry::new(Vec::new()),
             &crate::cleaner::OwnerProviderRegistry::new(Vec::new()),
-            &neati_platform::MockTrashBackend::new(),
             |_| {},
         );
 
@@ -1495,7 +1353,6 @@ mod tests {
             &PlatformEnvironment::native(),
             &crate::cleaner::LifecycleProviderRegistry::new(Vec::new()),
             &crate::cleaner::OwnerProviderRegistry::new(Vec::new()),
-            &neati_platform::MockTrashBackend::new(),
             |_| {},
         );
         assert_eq!(result.failed_count, 0);
@@ -1527,7 +1384,6 @@ mod tests {
             &PlatformEnvironment::native(),
             &crate::cleaner::LifecycleProviderRegistry::new(Vec::new()),
             &crate::cleaner::OwnerProviderRegistry::new(Vec::new()),
-            &neati_platform::MockTrashBackend::new(),
             |_| {},
         );
         assert_eq!(result.failed_count, 0);
@@ -1560,7 +1416,6 @@ mod tests {
             &PlatformEnvironment::native(),
             &crate::cleaner::LifecycleProviderRegistry::new(Vec::new()),
             &crate::cleaner::OwnerProviderRegistry::new(Vec::new()),
-            &neati_platform::MockTrashBackend::new(),
             |_| {},
         );
         assert_eq!(result.failed_count, 0);
@@ -1584,7 +1439,6 @@ mod tests {
             refusals: Vec::new(),
             owner_authorizations: Vec::new(),
             targets: vec![DeleteTarget {
-                deletion_disposition: None,
                 item_id: "lifecycle-target".to_string(),
                 signature_id: "test.stated.store".to_string(),
                 name: "Stated store".to_string(),
@@ -1631,7 +1485,6 @@ mod tests {
             &PlatformEnvironment::native(),
             &providers,
             &crate::cleaner::OwnerProviderRegistry::new(Vec::new()),
-            &neati_platform::MockTrashBackend::new(),
             |_| {},
         );
 
@@ -1675,7 +1528,6 @@ mod tests {
             &PlatformEnvironment::native(),
             &providers,
             &crate::cleaner::OwnerProviderRegistry::new(Vec::new()),
-            &neati_platform::MockTrashBackend::new(),
             |_| {},
         );
 
@@ -1701,7 +1553,6 @@ mod tests {
             &PlatformEnvironment::native(),
             &empty,
             &owner_providers,
-            &neati_platform::MockTrashBackend::new(),
             |_| {},
         );
         let item = &result.items[0];
@@ -1725,7 +1576,6 @@ mod tests {
             &PlatformEnvironment::native(),
             &providers,
             &crate::cleaner::OwnerProviderRegistry::new(Vec::new()),
-            &neati_platform::MockTrashBackend::new(),
             |_| {},
         );
         let item = &result.items[0];

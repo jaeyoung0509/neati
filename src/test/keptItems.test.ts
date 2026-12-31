@@ -6,7 +6,7 @@ import { cleanOutcome, groupByReason } from '../lib/utils/cleanResult';
 
 const item = (id: string, extra: Partial<CleanItemResult>): CleanItemResult => ({
   item_id: id, name: `Cache ${id}`, path: `/tmp/${id}`, status: 'success', success: true,
-  estimated_bytes: 1024, bytes_reclaimed: 1024, moved_to_trash_bytes: 0,
+  estimated_bytes: 1024, bytes_reclaimed: 1024,
   failure_reason: null, error_message: null, ...extra,
 });
 const run = (items: CleanItemResult[], counts: Partial<CleanResult> = {}): CleanResult => ({

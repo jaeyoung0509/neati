@@ -3,7 +3,7 @@ import { render } from 'svelte/server';
 import SegmentedTabs from '../lib/components/SegmentedTabs.svelte';
 import InlineNotice from '../lib/components/InlineNotice.svelte';
 import CleanupReviewDialog from '../lib/components/CleanupReviewDialog.svelte';
-import type { CleanupMode, PlanPreview, ScanItem } from '../lib/models/types';
+import type { PlanPreview, ScanItem } from '../lib/models/types';
 import { normalizeDashboardTab } from '../lib/utils/dashboardNavigation';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -14,14 +14,14 @@ const item = {
   file_count: 1, description: '', is_selected: true, exists: true, last_modified: null,
 } as ScanItem;
 
-function planFor(items: ScanItem[], mode: CleanupMode = 'trash'): PlanPreview {
+function planFor(items: ScanItem[]): PlanPreview {
   return {
     id: 'plan',
     targets: items.map((entry) => ({
       item_id: entry.id,
       name: entry.name,
       path: entry.path,
-      mode: entry.risk === 'rebuild' ? 'trash' : 'permanent_delete',
+      mode: 'permanent_delete',
       requires_confirmation: entry.requires_confirmation ?? false,
       expected_bytes: entry.size.allocated ?? entry.size.logical,
       risk: entry.risk,
@@ -31,7 +31,7 @@ function planFor(items: ScanItem[], mode: CleanupMode = 'trash'): PlanPreview {
     risk: { safe_count: 0, rebuild_count: 1, manual_count: 0, safe_bytes: 0, rebuild_bytes: 1024, manual_bytes: 0 },
     requires_confirmation: false,
     expires_at: Math.floor(Date.now() / 1000) + 300,
-    mode,
+    mode: 'permanent_delete',
   };
 }
 
@@ -73,10 +73,10 @@ describe('redesign interaction semantics', () => {
       },
     } as ScanItem;
     const { body } = render(CleanupReviewDialog, { props: {
-      plan: planFor([item, providerItem], 'mixed'),
+      plan: planFor([item, providerItem]),
       onCancel: () => {}, onConfirm: () => {},
     } });
-    expect(body).toContain('Some items move to');
+    expect(body).toContain('Deleting is permanent');
     expect(body).toContain('/fixture');
     expect(body).not.toContain('Rebuild items');
   });
@@ -99,7 +99,6 @@ describe('redesign interaction semantics', () => {
     expect(body).toContain('Build cache');
     expect(body).toContain('download or build again');
     expect(body).toContain('/fixture');
-    expect(body).toContain('Moves to');
     expect(body).toContain('This selection expired');
     const confirm = body.match(/<button[^>]*>[\s\S]*?<\/button>/g)?.find(button => />\s*(<!--.*?-->)*\s*(Clean|Delete)\s*</.test(button));
     expect(confirm).toMatch(/<button[^>]*disabled/);

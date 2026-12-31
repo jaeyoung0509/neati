@@ -494,7 +494,6 @@ fn clean(fixture: &Fixture, selected: &[ScanItem]) -> Vec<String> {
             &fixture.environment,
             &LifecycleProviderRegistry::new(Vec::new()),
             &owner_providers,
-            &neati_platform::MockTrashBackend::new(),
             &machine::idle(),
             |_| {},
         );

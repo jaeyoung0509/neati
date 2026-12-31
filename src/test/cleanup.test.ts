@@ -789,7 +789,7 @@ it('partitions retained bytes once without interpreting localized reasons', () =
 
 // One projection powers both Storage and Settings, independently of translated copy.
 import { cleanupGuidance } from '../lib/utils/cleanup';
-import { cleanItemAmounts, diskFreeChange } from '../lib/utils/cleanResult';
+import { diskFreeChange } from '../lib/utils/cleanResult';
 
 it('routes retained owners from backend facts without treating app presence as payload use', () => {
   const ready = item({ owner_running: false, ownership: { owner: 'Chrome', confidence: 'declared' } });
@@ -814,8 +814,6 @@ it('keeps the 1.5 MB ready / 1.3 GB busy / 5.9 MB review regression consistent t
   expect(summary.selected_bytes).toBe(1_500_000);
   expect(summary.selected_bytes).toBeLessThanOrEqual(summary.cleanable_bytes);
   expect(summary.cleanable_bytes).toBeLessThanOrEqual(summary.observed_bytes);
-  // The same provider may remove part permanently and move another part to Trash.
-  expect(cleanItemAmounts({ bytes_reclaimed: 500_000, moved_to_trash_bytes: 1_000_000 })).toEqual({ removed: 500_000, moved: 1_000_000 });
   expect(diskFreeChange({ actual_disk_free_delta: -8192 })).toBe(-8192);
   expect(diskFreeChange({ actual_disk_free_delta: 0 })).toBe(0);
   expect(diskFreeChange({ actual_disk_free_delta: null })).toBeNull();

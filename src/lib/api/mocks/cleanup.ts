@@ -686,10 +686,7 @@ export const cleanupMock = {
       });
 
       const items: CleanItemResult[] = [];
-      const movedToTrashBytes = plan.targets
-        .filter((target) => target.mode === 'trash')
-        .reduce((total, target) => total + target.expected_bytes, 0);
-      const reclaimedBytes = plan.expected_reclaim_bytes - movedToTrashBytes;
+      const reclaimedBytes = plan.expected_reclaim_bytes;
       plan.targets.forEach((t, i) => {
         setTimeout(() => {
           onEvent({
@@ -701,14 +698,13 @@ export const cleanupMock = {
           });
 
           setTimeout(() => {
-            const movedToTrash = t.mode === 'trash';
             onEvent({
               type: 'ItemFinished',
               item_id: t.item_id,
               name: t.name,
               status: 'success',
               success: true,
-              reclaimed_bytes: movedToTrash ? 0 : t.expected_bytes,
+              reclaimed_bytes: t.expected_bytes,
               error: null,
             });
             items.push({
@@ -718,8 +714,7 @@ export const cleanupMock = {
               status: 'success',
               success: true,
               estimated_bytes: t.expected_bytes,
-              bytes_reclaimed: movedToTrash ? 0 : t.expected_bytes,
-              moved_to_trash_bytes: movedToTrash ? t.expected_bytes : 0,
+              bytes_reclaimed: t.expected_bytes,
               failure_reason: null,
               error_message: null,
             });
@@ -730,7 +725,6 @@ export const cleanupMock = {
                 started_at: plan.expires_at - 300,
                 finished_at: Math.floor(Date.now() / 1000),
                 total_reclaimed_bytes: reclaimedBytes,
-                total_moved_to_trash_bytes: movedToTrashBytes,
                 total_failed_bytes: 0,
                 partial_count: 0,
                 failed_count: 0,

@@ -305,7 +305,6 @@ fn execution_re_derives_which_set_is_newest() {
         &env,
         &LifecycleProviderRegistry::new(Vec::new()),
         &owner_providers,
-        &neati_platform::MockTrashBackend::new(),
         &machine::idle(),
         |_| {},
     );

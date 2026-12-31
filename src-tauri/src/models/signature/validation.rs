@@ -80,22 +80,6 @@ impl Signature {
 
     /// Who the entry belongs to, and whether that family may delete this way.
     fn identity_and_family(&self) -> Rule {
-        if self.deletion_disposition
-            == Some(neati_core::domain::cleanup::DeletionDisposition::Trash)
-        {
-            return Err("All current cleanup operations permanently remove their authorized units; Trash disposition is unsupported".into());
-        }
-        if self.deletion_disposition.is_some()
-            && !matches!(
-                self.strategy,
-                CleanStrategy::DeleteContents
-                    | CleanStrategy::DeleteDirectory
-                    | CleanStrategy::DeleteStaleContents
-            )
-        {
-            return Err("deletion_disposition applies only to generic filesystem strategies; providers own their mutation channel".into());
-        }
-
         if self.id.trim().is_empty() {
             return Err("the id is empty".to_string());
         }

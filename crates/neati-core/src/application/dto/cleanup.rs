@@ -198,7 +198,7 @@ impl DeletePlan {
                 item_id: target.item_id.clone(),
                 name: target.name.clone(),
                 path: target.path.to_string_lossy().into_owned(),
-                mode: target.execution_mode(),
+                mode: CleanupMode::PermanentDelete,
                 requires_confirmation: target.requires_confirmation,
                 expected_bytes: target.expected_bytes,
                 risk: target.risk,
@@ -210,7 +210,7 @@ impl DeletePlan {
                 item_id: unit.item_id.clone(),
                 name: unit.name.clone(),
                 path: unit.path.to_string_lossy().into_owned(),
-                mode: authorization.deletion_disposition.mode(),
+                mode: CleanupMode::PermanentDelete,
                 requires_confirmation: authorization.requires_confirmation,
                 expected_bytes: unit.expected_bytes,
                 risk: authorization.risk,
@@ -281,12 +281,6 @@ pub struct CleanItemResult {
     #[serde(with = "crate::ipc_numeric::u64")]
     #[specta(type = u64)]
     pub bytes_reclaimed: u64,
-    /// Bytes moved out of their reviewed location into the platform's
-    /// recoverable Trash. These bytes are not reclaimed disk space until the
-    /// user empties Trash, so they never contribute to `bytes_reclaimed`.
-    #[serde(default, with = "crate::ipc_numeric::u64")]
-    #[specta(type = u64)]
-    pub moved_to_trash_bytes: u64,
     pub failure_reason: Option<CleanFailureReason>,
     pub error_message: Option<String>,
 }
@@ -303,12 +297,6 @@ pub struct CleanResult {
     #[serde(with = "crate::ipc_numeric::u64")]
     #[specta(type = u64)]
     pub total_reclaimed_bytes: u64,
-    /// Bytes moved to the recoverable Trash during this run. Kept separate
-    /// from reclaimed bytes so the interface does not claim free space that
-    /// the filesystem still occupies.
-    #[serde(default, with = "crate::ipc_numeric::u64")]
-    #[specta(type = u64)]
-    pub total_moved_to_trash_bytes: u64,
     #[serde(with = "crate::ipc_numeric::u64")]
     #[specta(type = u64)]
     pub total_failed_bytes: u64,
@@ -388,7 +376,7 @@ mod tests {
             item_id: "cache".to_string(),
             name: "Build cache".to_string(),
             path: "/Users/example/Library/Caches/build".to_string(),
-            mode: CleanupMode::Trash,
+            mode: CleanupMode::PermanentDelete,
             requires_confirmation: true,
             expected_bytes: 4096,
             risk: RiskTier::Rebuild,

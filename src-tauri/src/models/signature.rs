@@ -29,9 +29,6 @@ pub enum DiscoveryScope {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(deny_unknown_fields)]
 pub struct Signature {
-    /// Explicit filesystem mutation channel; omitted catalogs keep legacy behavior.
-    #[serde(default)]
-    pub deletion_disposition: Option<neati_core::domain::cleanup::DeletionDisposition>,
     pub id: String,
     pub name: String,
     pub category: Category,

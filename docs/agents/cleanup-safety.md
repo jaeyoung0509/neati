@@ -30,8 +30,8 @@ Part of the [engineering guide](../../AGENTS.md). Read before changing scanning,
   checks after native inspection, bounded execution and one-shot plans.
   Partial removal cannot be rolled back; report the failure and preserve the
   remaining entries. Removed bytes are not a measured free-space delta.
-- Trash vocabulary remains for the explicit home-Trash emptying action and
-  historical results. New catalog entries cannot request Trash disposition.
+- Trash vocabulary remains for the explicit home-Trash emptying action. Cleanup
+  has no Trash mode, port or catalog value (#620); do not add one back.
 
 ## Cleanup safety invariants
 

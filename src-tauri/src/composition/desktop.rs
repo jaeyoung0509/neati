@@ -81,8 +81,6 @@ pub fn desktop_state_with_catalog(
     // plan store, and the removal executor, so a handler never orchestrates
     // them. The executor is not kept separately: the raw port stays inside the
     // service.
-    let trash_backend: Arc<dyn neati_platform::TrashBackend> =
-        Arc::new(neati_platform::NativeTrashBackend);
     let removal_backend: Arc<dyn neati_platform::RemovalBackend> =
         Arc::new(neati_platform::NativeRemovalBackend);
     let removal_executor = Arc::new(crate::removal_manager::RemovalExecutor::new(
@@ -137,7 +135,6 @@ pub fn desktop_state_with_catalog(
             docker_status.clone(),
             lifecycle_providers.clone(),
             owner_providers.clone(),
-            trash_backend,
             platform_capabilities.clone(),
         )
         .with_quit_dependencies(memory_sampler.clone(), memory_termination_store.clone()),

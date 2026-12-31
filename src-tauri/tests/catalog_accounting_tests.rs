@@ -68,10 +68,6 @@ fn clang_cache_has_an_exact_root_and_compiler_guards_without_an_age_gate() {
     assert_eq!(signature.min_age_days, Some(0));
     assert_eq!(signature.strategy, CleanStrategy::DeleteContents);
     assert_eq!(signature.risk, RiskTier::Rebuild);
-    assert_eq!(
-        signature.deletion_disposition,
-        Some(neati_core::domain::cleanup::DeletionDisposition::PermanentDelete)
-    );
     for owner in [
         "Xcode",
         "xcodebuild",
@@ -124,53 +120,6 @@ fn clang_cache_has_an_exact_root_and_compiler_guards_without_an_age_gate() {
     )
     .iter()
     .all(|item| !item.allows_cleanup() && !item.is_selected));
-}
-
-#[test]
-fn explicit_disposition_is_narrow_and_cannot_override_provider_actions() {
-    use neati_core::domain::cleanup::DeletionDisposition;
-    let registry = SignatureRegistry::load_embedded_catalog().unwrap();
-    for id in [
-        "dev.clang.module_cache",
-        "system.chrome.code_cache",
-        "system.brave.code_cache",
-    ] {
-        let signature = registry.get(id).unwrap();
-        assert_eq!(
-            signature.deletion_disposition,
-            Some(DeletionDisposition::PermanentDelete)
-        );
-        assert_eq!(signature.risk, RiskTier::Rebuild);
-        assert!(!signature.fail_if_running.is_empty());
-        signature.validate().unwrap();
-        for strategy in [
-            CleanStrategy::Manual,
-            CleanStrategy::OwnerProvider,
-            CleanStrategy::ExternalCommand,
-        ] {
-            let mut invalid = signature.clone();
-            invalid.strategy = strategy;
-            assert!(invalid
-                .validate()
-                .unwrap_err()
-                .to_string()
-                .contains("deletion_disposition"));
-        }
-    }
-    assert_eq!(
-        registry
-            .get("dev.xcode.derived_data")
-            .unwrap()
-            .deletion_disposition,
-        None
-    );
-    assert_eq!(
-        registry
-            .get("system.chrome.http_cache")
-            .unwrap()
-            .deletion_disposition,
-        None
-    );
 }
 
 #[test]

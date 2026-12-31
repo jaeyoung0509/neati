@@ -6,7 +6,7 @@
   import InlineNotice from '../../lib/components/InlineNotice.svelte';
   import PageHeader from '../../lib/components/PageHeader.svelte';
   import { identicalFilesStore as files } from '../../lib/stores/identicalFiles.svelte';
-  import { formatBytes } from '../../lib/utils/format';
+  import { countLabel, formatBytes } from '../../lib/utils/format';
   import { keptReason } from '../../lib/utils/identicalFiles';
   import { Copy, RotateCw } from '@lucide/svelte';
 
@@ -65,7 +65,7 @@
     {@const summary = files.summary}
     <InlineNotice
       variant={stayed > 0 ? 'warning' : 'success'}
-      title={summary.shared > 0 ? `${summary.shared} ${summary.shared === 1 ? 'file shares' : 'files share'} a copy now, ${summary.saved > 0 ? `which saves ${formatBytes(summary.saved)}` : 'but others still hold the space'}` : 'Nothing was changed'}
+      title={summary.shared > 0 ? `${countLabel(summary.shared, 'file shares', 'files share')} a copy now, ${summary.saved > 0 ? `which saves ${formatBytes(summary.saved)}` : 'but others still hold the space'}` : 'Nothing was changed'}
       message={summary.shared > 0 ? 'Every file is still where it was. Time Machine snapshots can hold the space a little longer.' : 'Every file is as it was.'}
       onDismiss={() => (files.summary = null)}
     />

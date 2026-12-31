@@ -3,7 +3,7 @@
   import { onDestroy } from 'svelte';
   import ConfirmDialog from './ConfirmDialog.svelte';
   import Button from './Button.svelte';
-  import { formatBytes } from '../utils/format';
+  import { countLabel, formatBytes } from '../utils/format';
   import { folderName } from '../utils/temporaryFolders';
   import { emptyReviewedTrash } from '../utils/emptyTrash';
   import { CleanupRefusalError } from '../api/native';
@@ -63,8 +63,8 @@
   <ConfirmDialog
     crew="dusty" title={result ? (result.cancelled ? 'Stopped before the end' : 'Trash emptied') : 'Empty the Trash?'}
     detail={result
-      ? `${result.removed_entries} ${result.removed_entries === 1 ? 'item' : 'items'} deleted, ${formatBytes(result.removed_bytes)} in all. Free space can change by a different amount.`
-      : `This deletes ${preview.entry_count} ${preview.entry_count === 1 ? 'item' : 'items'}, ${formatBytes(preview.observed_bytes)} in all, permanently. The Trash of other disks stays as it is.`}
+      ? `${countLabel(result.removed_entries, 'item')} deleted, ${formatBytes(result.removed_bytes)} in all. Free space can change by a different amount.`
+      : `This deletes ${countLabel(preview.entry_count, 'item')}, ${formatBytes(preview.observed_bytes)} in all, permanently. The Trash of other disks stays as it is.`}
     items={result
       ? result.items.map((item) => ({ id: item.path, name: folderName(item.path), detail: item.message }))
       : preview.items.map((path) => ({ id: path, name: folderName(path), detail: path }))}

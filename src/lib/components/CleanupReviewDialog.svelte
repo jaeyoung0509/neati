@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { DeveloperArtifact, PlanPreview, ScanItem } from '../models/types';
   import { cleanupReviewRows, summarizeCleanupReview } from '../utils/cleanupReview';
-  import { formatBytes } from '../utils/format';
+  import { countLabel, formatBytes } from '../utils/format';
   import { isFocusable } from '../utils/focus';
   import { platformContextStore } from '../stores/platformContext.svelte';
   import ConfirmDialog from './ConfirmDialog.svelte';
@@ -44,7 +44,7 @@
 </script>
 
 <ConfirmDialog
-  crew="dusty" size="lg" title={`${toTrash || unstated ? 'Clean' : 'Delete'} ${rows.length} ${rows.length === 1 ? 'item' : 'items'}?`} {detail}
+  crew="dusty" size="lg" title={`${toTrash || unstated ? 'Clean' : 'Delete'} ${countLabel(rows.length, 'item')}?`} {detail}
   items={rows} itemsLabel="Items this deletes"
   tone="destructive" confirmLabel={toTrash || unstated ? 'Clean' : 'Delete'}
   confirmDisabled={disabled || rows.length === 0}
@@ -54,7 +54,7 @@
   {onCancel} onConfirm={handleConfirm}
 >
   {#if summary.unestimated > 0}
-    <p class="text-muted-foreground">{summary.unestimated} {summary.unestimated === 1 ? 'item has' : 'items have'} no size yet. Its own tool decides what to remove, so it is not in the total.</p>
+    <p class="text-muted-foreground">{countLabel(summary.unestimated, 'item has', 'items have')} no size yet. Its own tool decides what to remove, so it is not in the total.</p>
   {/if}
   {#if consequences.length > 0 || projects.length > 0}
     <details class="text-muted-foreground">

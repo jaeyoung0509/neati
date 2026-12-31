@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Checkbox from '../../lib/components/Checkbox.svelte';
+  import RevealButton from '../../lib/components/RevealButton.svelte';
   import ConfirmDialog from '../../lib/components/ConfirmDialog.svelte';
   import Select from '../../lib/components/Select.svelte';
   import { onMount, type Snippet } from 'svelte';
@@ -11,8 +13,8 @@
   import InlineNotice from '../../lib/components/InlineNotice.svelte';
   import RemovalOutcomeCard from '../../lib/components/RemovalOutcomeCard.svelte';
   import LoadingState from '../../lib/components/LoadingState.svelte';
-  import { formatBytes, formatTimeAgo } from '../../lib/utils/format';
-  import { countLabel, planSizeLabel } from '../../lib/utils/removalPlan';
+  import { countLabel, formatBytes, formatTimeAgo } from '../../lib/utils/format';
+  import { planSizeLabel } from '../../lib/utils/removalPlan';
   import { getVirtualWindow } from '../../lib/utils/virtualList';
   import {
     LARGE_FILE_DEFAULT_THRESHOLD_BYTES,
@@ -24,8 +26,7 @@
   import { LargeFilesStore } from '../../lib/stores/largeFiles.svelte';
   import { tauriRevealLargeFile } from '../../lib/utils/tauri';
   import { platformContextStore } from '../../lib/stores/platformContext.svelte';
-  import { canReveal, revealUnavailableReason, runReveal } from '../../lib/utils/reveal';
-  import { FolderOpen, X } from '@lucide/svelte';
+  import { X } from '@lucide/svelte';
 
   /** The pages that open from here, shown until there are results. */
   let { more }: { more?: Snippet } = $props();
@@ -173,30 +174,14 @@
         <ul class="rows">
           {#each visibleItems as item (item.id)}
             <li class="row h-[52px]">
-              <input
-                type="checkbox"
-                checked={review.selectedIdSet.has(item.id)}
-                onchange={() => review.toggle(item.id)}
-                disabled={review.busy}
-                aria-label={`Select ${item.name}`}
-                class="accent-control"
-              />
+              <Checkbox checked={review.selectedIdSet.has(item.id)} onchange={() => review.toggle(item.id)} disabled={review.busy} ariaLabel={`Select ${item.name}`} />
               <div class="min-w-0 flex-1">
                 <p class="truncate">{item.name}</p>
                 <p class="truncate text-meta text-muted-foreground" title={item.display_parent}>{largeFileKindLabel(item.kind)} · {item.display_parent}{item.modified_at ? ` · ${formatTimeAgo(item.modified_at)}` : ''}</p>
               </div>
               <span class="shrink-0 text-right tabular-nums" title={item.logical_size !== item.allocated_size ? `${formatBytes(item.logical_size)} logical` : undefined}>{formatBytes(item.allocated_size)}</span>
               <span class="row-tools mr-0">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  disabled={!canReveal()}
-                  onclick={() => { revealError = null; void runReveal(() => tauriRevealLargeFile(item.id), (message) => (revealError = message)); }}
-                  aria-label={`Show ${item.name} in file manager`}
-                  title={canReveal() ? platformContextStore.revealLabel : revealUnavailableReason()}
-                >
-                  <FolderOpen size={15} strokeWidth={1.6} aria-hidden="true" />
-                </Button>
+                <RevealButton name={item.name} reveal={() => tauriRevealLargeFile(item.id)} onerror={(message) => (revealError = message)} />
               </span>
             </li>
           {/each}

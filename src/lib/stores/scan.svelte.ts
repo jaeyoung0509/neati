@@ -1,16 +1,5 @@
 import { describeError } from '../utils/errors';
-import type {
-  Category,
-  CleanEvent,
-  CleanResult,
-  PlanPreview,
-  PlanRefusalPreview,
-  ScanEvent,
-  ScanDiscovery,
-  ScanItem,
-  ScanResult,
-  NeatiSettings,
-} from '../models/types';
+import type { Category, CleanEvent, CleanResult, PlanPreview, PlanRefusalPreview, ScanEvent, ScanDiscovery, ScanItem, ScanResult } from '../models/types';
 import { CleanupRefusalError } from '../api/native';
 import {
   refusalForPreview,
@@ -440,63 +429,6 @@ export class ScanStore {
     this.selectedMap = Object.fromEntries(this.lastScan.categories.flatMap(category =>
       category.items.map(item => [item.id, selected && isBulkSelectable(item)])
     ));
-  }
-
-  quickCleanCategoryEnabled(category: Category, settings: NeatiSettings): boolean {
-    switch (category) {
-      case 'ai':
-        return settings.clean_ai_tools;
-      case 'developer':
-        return settings.clean_developer_tools;
-      case 'container':
-        return settings.clean_docker;
-      case 'model':
-        return false;
-      case 'system':
-        return true;
-      default:
-        return false;
-    }
-  }
-
-  isQuickCleanEligible(category: Category, item: ScanItem, settings: NeatiSettings): boolean {
-    return isAutoCleanable(item)
-      && cleanableBytes(item) > 0
-      && this.quickCleanCategoryEnabled(category, settings);
-  }
-
-  quickCleanableBytes(settings: NeatiSettings): number {
-    if (!this.lastScan || this.lastScan.quality === 'unavailable') return 0;
-    let total = 0;
-    for (const category of this.lastScan.categories) {
-      for (const item of category.items) {
-        if (this.isQuickCleanEligible(category.category, item, settings)) {
-          total += cleanableBytes(item);
-        }
-      }
-    }
-    return total;
-  }
-
-  selectAllSafe() {
-    if (!this.lastScan || !this.canClean) return;
-    for (const cat of this.lastScan.categories) {
-      for (const item of cat.items) {
-        this.selectedMap[item.id] = isAutoCleanable(item);
-      }
-    }
-  }
-
-  selectQuickCleanDefaults(settings: NeatiSettings) {
-    if (!this.lastScan || this.lastScan.quality === 'unavailable') return;
-    const next: Record<string, boolean> = {};
-    for (const category of this.lastScan.categories) {
-      for (const item of category.items) {
-        next[item.id] = this.discovery.status === 'exhausted'
-          && this.isQuickCleanEligible(category.category, item, settings);
-      }
-    }
-    this.selectedMap = next;
   }
 
   deselectAll() {

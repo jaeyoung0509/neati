@@ -107,7 +107,7 @@
         <div class="min-w-0 flex-1">
           <p class="break-words">{file.name}</p>
           {#if file.warning}
-            <p class="text-meta text-muted-foreground"><i class="status-mark mr-1.5 mb-0.5 text-[hsl(var(--warning-fill))]" aria-hidden="true"></i>{warningLabel(file.warning)}</p>
+            <p class="text-meta text-muted-foreground"><i class="status-mark mr-1.5 mb-0.5 text-warning-fill" aria-hidden="true"></i>{warningLabel(file.warning)}</p>
           {/if}
         </div>
         <ByteValue bytes={file.size_bytes} class="shrink-0 text-right" />

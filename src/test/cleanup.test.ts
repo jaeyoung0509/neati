@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ScanItem, NeatiSettings } from '../lib/models/types';
+import type { ScanItem } from '../lib/models/types';
 import {
   cleanableBytes,
   retainedByteGroups,
@@ -80,53 +80,6 @@ function item(overrides: Partial<ScanItem>): ScanItem {
 }
 
 /** Settings that enable every cleanup category, used by the store tests. */
-const allCategoriesEnabledSettings: NeatiSettings = {
-  launch_at_login: false,
-  onboarding_completed: true,
-  agent_offer_closed: false,
-  check_updates_on_launch: false,
-  ai_tool_profiles: [],
-  project_folders: [],
-  clean_ai_tools: true,
-  clean_developer_tools: true,
-  clean_docker: true,
-  include_rebuild_caches: true, // Even if include_rebuild_caches is true, Quick Clean must be Safe only!
-  cleanup_rules: { build_output_min_idle_days: 0, dependency_stores: { enabled: false, idle_days: 30 }, worktrees: { enabled: false, idle_days: 14 } },
-    automatic_clean: { enabled: false, interval: 'weekly' },
-    usage_alerts: false,
-  intensive_cleanup: true,
-  theme: 'system',
-  excluded_signatures: [],
-  quick_panel_sections: ['cleanup', 'storage', 'memory', 'ai_usage'],
-  quick_panel_ai_providers: [],
-  ai_accounts_quota_providers: ['codex'],
-  dashboard_tabs: ['storage'],
-  dashboard_tabs_revision: 1,
-  sidebar_collapsed: false,
-  awake_rules: [],
-  ai_control: {
-    budgets: [],
-    manual_usage: [],
-    autopilot: {
-      keep_awake_for_verified_sessions: false,
-      keep_awake_ac_only: true,
-      notify_on_battery: false,
-      notify_on_memory_pressure: false,
-      notify_on_session_completion: false,
-      recommendation_cooldown_seconds: 900,
-    },
-    dismissed_findings: [],
-    audit_retention_days: 30,
-  },
-  agent_notifications: {
-    enabled: false,
-    notify_on_turn_completed: true,
-    notify_on_approval_or_input: true,
-    notify_on_possibly_inactive: true,
-    hide_project_basename: false,
-    inactivity_threshold_minutes: 15,
-  },
-};
 
 describe('filterAndSortCleanupItems', () => {
   it('hides nonexistent and empty signature locations', () => {
@@ -274,7 +227,6 @@ describe('presentation predicates and selection', () => {
     scanStore.toggleItem('unavailable-cache');
     expect(scanStore.selectedMap['unavailable-cache']).toBe(false);
 
-    expect(scanStore.quickCleanableBytes(allCategoriesEnabledSettings)).toBe(4096);
     expect(scanStore.selectionSummary.safeSelectedBytes).toBe(4096);
     expect(scanStore.selectionSummary.reclaimableBytes).toBe(4096);
     expect(scanStore.selectionSummary.selectedCount).toBe(1);
@@ -364,72 +316,6 @@ describe('cleanOutcome', () => {
         failed_count: 0,
       })
     ).toBe('success');
-  });
-});
-
-describe('quick clean eligibility and predicate consistency', () => {
-  it('strictly selects only safe risk items and honors category toggle settings', () => {
-
-    const mockScan = {
-      scan_id: 'scan-123',
-      valid_for_seconds: 300,
-      started_at: 1000,
-      created_at: 1000,
-      finished_at: 1005,
-      total_bytes: 4000,
-      safe_bytes: 1500,
-      rebuild_bytes: 2000,
-      manual_bytes: 0,
-      quality: 'fresh' as const,
-      incomplete_reasons: [],
-      categories: [
-        {
-          category: 'ai' as const,
-          display_name: 'AI Tools',
-          total_bytes: 1000,
-          safe_bytes: 1000,
-          rebuild_bytes: 2000,
-          manual_bytes: 0,
-          quality: 'fresh' as const,
-          items: [
-            item({ id: 'ai-safe', category: 'ai', risk: 'safe', size: { logical: 1000, allocated: 1000 } }),
-            item({ id: 'ai-rebuild', category: 'ai', risk: 'rebuild', size: { logical: 2000, allocated: 2000 } }),
-          ],
-        },
-        {
-          category: 'developer' as const,
-          display_name: 'Developer Tools',
-          total_bytes: 500,
-          safe_bytes: 500,
-          rebuild_bytes: 0,
-          manual_bytes: 0,
-          quality: 'fresh' as const,
-          items: [
-            item({ id: 'dev-safe', category: 'developer', risk: 'safe', size: { logical: 500, allocated: 500 } }),
-          ],
-        },
-      ],
-    };
-
-    scanStore.lastScan = mockScan;
-
-    // Calculate bytes
-    const cleanableBytes = scanStore.quickCleanableBytes(allCategoriesEnabledSettings);
-    expect(cleanableBytes).toBe(1500); // 1000 (ai-safe) + 500 (dev-safe)
-
-    // Select defaults
-    scanStore.selectQuickCleanDefaults(allCategoriesEnabledSettings);
-    expect(scanStore.selectedMap['ai-safe']).toBe(true);
-    expect(scanStore.selectedMap['dev-safe']).toBe(true);
-    expect(scanStore.selectedMap['ai-rebuild']).toBe(false); // rebuild NEVER selected in quick clean
-
-    // If AI category disabled in settings
-    const aiDisabledSettings = { ...allCategoriesEnabledSettings, clean_ai_tools: false };
-    expect(scanStore.quickCleanableBytes(aiDisabledSettings)).toBe(500);
-
-    scanStore.selectQuickCleanDefaults(aiDisabledSettings);
-    expect(scanStore.selectedMap['ai-safe']).toBe(false);
-    expect(scanStore.selectedMap['dev-safe']).toBe(true);
   });
 });
 

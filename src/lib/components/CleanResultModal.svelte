@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { CleanResult } from '../models/types';
-  import { formatBytes } from '../utils/format';
+  import { countLabel, formatBytes } from '../utils/format';
   import { cleanItemAmounts, combinedCleanOutcome, diskFreeChange, wasAlreadyGone, type ProjectCleanOutcome } from '../utils/cleanResult';
   import CleanResultGroups from './CleanResultGroups.svelte';
   import ProjectCleanReceipt from './ProjectCleanReceipt.svelte';
@@ -178,7 +178,7 @@
     <!-- Failed Items -->
     {#if failedItems.length > 0}
       <div class="space-y-1.5">
-        <p><i class="status-mark mr-2 mb-0.5 text-destructive" aria-hidden="true"></i>{failedCount} {failedCount === 1 ? 'item' : 'items'} failed</p>
+        <p><i class="status-mark mr-2 mb-0.5 text-destructive" aria-hidden="true"></i>{countLabel(failedCount, 'item')} failed</p>
         <CleanResultGroups items={failedItems} fallback="Could not be cleaned" />
       </div>
     {/if}
@@ -186,7 +186,7 @@
     <!-- Skipped Items: not removed, and nothing failed -->
     {#if skippedItems.length > 0}
       <div class="space-y-1.5">
-        <p><i class="status-mark mr-2 mb-0.5 text-muted-foreground" aria-hidden="true"></i>{skippedCount} {skippedCount === 1 ? 'item' : 'items'} skipped</p>
+        <p><i class="status-mark mr-2 mb-0.5 text-muted-foreground" aria-hidden="true"></i>{countLabel(skippedCount, 'item')} skipped</p>
         <CleanResultGroups items={skippedItems} fallback="Nothing was removed here" />
       </div>
     {/if}
@@ -194,13 +194,13 @@
     <!-- Partial Items -->
     {#if partialItems.length > 0}
       <div class="space-y-1.5">
-        <p><i class="status-mark mr-2 mb-0.5 text-[hsl(var(--warning-fill))]" aria-hidden="true"></i>{partialCount} {partialCount === 1 ? 'item needs' : 'items need'} attention</p>
+        <p><i class="status-mark mr-2 mb-0.5 text-warning-fill" aria-hidden="true"></i>{countLabel(partialCount, 'item needs', 'items need')} attention</p>
         <CleanResultGroups items={partialItems} fallback="Some files were locked or in use" />
       </div>
     {/if}
 
     {#if goneCount > 0}
-      <p class="text-meta text-muted-foreground">{goneCount} {goneCount === 1 ? 'item was' : 'items were'} already gone.</p>
+      <p class="text-meta text-muted-foreground">{countLabel(goneCount, 'item was', 'items were')} already gone.</p>
     {/if}
 
     <!-- Fully Cleaned Items -->

@@ -1,10 +1,11 @@
 <script lang="ts">
+  import RefreshButton from '../../lib/components/RefreshButton.svelte';
   import { onMount } from 'svelte';
-  import { Archive, RotateCw, Trash2, X } from '@lucide/svelte';
+  import { Archive, Trash2, X } from '@lucide/svelte';
   import ConfirmDialog from '../../lib/components/ConfirmDialog.svelte';
   import { agentSessionsStore as sessions } from '../../lib/stores/agentSessions.svelte';
   import { awaitingFirstAnswer } from '../../lib/utils/loadPhase';
-  import { formatBytes, formatTimeAgo } from '../../lib/utils/format';
+  import { countLabel, formatBytes, formatTimeAgo } from '../../lib/utils/format';
   import {
     SESSION_TOOL_LABELS,
     bundleSummary,
@@ -62,7 +63,7 @@
   let soonKeys = $derived(new Set(soon.map((entry) => entry.key)));
   let title = $derived(
     soon.length > 0
-      ? `${soon.length} ${soon.length === 1 ? 'session goes' : 'sessions go'} this week`
+      ? `${countLabel(soon.length, 'session goes', 'sessions go')} this week`
       : total > 0 ? `${total} agent ${total === 1 ? 'session' : 'sessions'}` : 'Sessions',
   );
   let retention = $derived(retentionLine(presentTools));
@@ -95,11 +96,7 @@
       <Button variant="ghost" size="sm" disabled={sessions.importStep !== 'idle' || busy} onclick={() => void sessions.openBundle()}>
         <LoadingActionContent busy={sessions.importStep === 'opening'} busyLabel="Verifying…">Import bundle…</LoadingActionContent>
       </Button>
-      <Button variant="ghost" size="sm" disabled={reading} onclick={() => void sessions.load()} aria-label="Read sessions again" title="Read sessions again">
-        <LoadingActionContent busy={reading} busyLabel="Reading…">
-          <RotateCw size={14} strokeWidth={1.6} aria-hidden="true" /><span>Refresh</span>
-        </LoadingActionContent>
-      </Button>
+      <RefreshButton busy={reading} busyLabel="Reading…" onclick={() => void sessions.load()} ariaLabel="Read sessions again" />
     {/snippet}
   </CrewHead>
 
@@ -263,7 +260,7 @@
 
   {#if selectedCount > 0 && sessions.exportStep === 'idle'}
     <FloatBar label="Selected sessions">
-      <p class="min-w-0 flex-1 tabular-nums">{selectedCount} {selectedCount === 1 ? 'session' : 'sessions'} selected<span class="block text-meta text-muted-foreground"><ByteValue bytes={sessions.selectedBytes} /></span></p>
+      <p class="min-w-0 flex-1 tabular-nums">{countLabel(selectedCount, 'session')} selected<span class="block text-meta text-muted-foreground"><ByteValue bytes={sessions.selectedBytes} /></span></p>
       <Button variant="secondary" size="lg" disabled={busy} onclick={openExport}>Export…</Button>
       <Button size="lg" disabled={busy} onclick={() => void sessions.keep([...sessions.selected])}>
         <LoadingActionContent busy={sessions.keeping} busyLabel="Copying…">Keep a copy</LoadingActionContent>
@@ -284,7 +281,7 @@
     >
       {#if findings.length > 0}
         <div class="inset-surface space-y-2 rounded-xl p-3.5" role="alert">
-          <p class="text-body"><i class="status-mark mr-2 mb-0.5 text-[hsl(var(--warning-fill))]" aria-hidden="true"></i>Likely secrets in these sessions</p>
+          <p class="text-body"><i class="status-mark mr-2 mb-0.5 text-warning-fill" aria-hidden="true"></i>Likely secrets in these sessions</p>
           <ul class="list-disc pl-5">
             {#each findingLines(findings) as line (line)}<li>{line}</li>{/each}
           </ul>
@@ -300,7 +297,7 @@
     {@const bundle = sessions.bundle}
     <ConfirmDialog
       size="lg" title={`Import ${bundle.name}?`}
-      detail={`Import only a file from someone you trust: agents read these sessions as your own. ${bundle.sessions.length} ${bundle.sessions.length === 1 ? 'session goes' : 'sessions go'} into the Claude Code and Codex folders. Files you already have are kept${keptFiles > 0 ? ` (${keptFiles} here)` : ''}.`}
+      detail={`Import only a file from someone you trust: agents read these sessions as your own. ${countLabel(bundle.sessions.length, 'session goes', 'sessions go')} into the Claude Code and Codex folders. Files you already have are kept${keptFiles > 0 ? ` (${keptFiles} here)` : ''}.`}
       confirmLabel="Import" error={sessions.importError}
       busy={sessions.importStep === 'importing'} busyLabel="Importing…" stopLabel="Stop"
       onCancel={() => (sessions.importStep === 'importing' ? void sessions.stop() : sessions.closeImport())}
@@ -313,7 +310,7 @@
             {#each presentProjects as project (project.original_cwd)}
               <li class="flex items-center gap-3 px-3.5 py-2.5 text-meta">
                 <span class="min-w-0 flex-1 truncate" title={project.original_cwd}>{project.original_cwd}</span>
-                <span class="tabular-nums text-muted-foreground">{project.sessions} {project.sessions === 1 ? 'session' : 'sessions'}</span>
+                <span class="tabular-nums text-muted-foreground">{countLabel(project.sessions, 'session')}</span>
               </li>
             {/each}
           </ul>
@@ -364,7 +361,7 @@
     {@const asked = sessions.deletion}
     <ConfirmDialog
       title="Delete this session?" detail={deleteConsequence(asked)}
-      items={[{ id: asked.session_id, name: sessionLabel(asked.title, asked.session_id), detail: `${SESSION_TOOL_LABELS[asked.tool]} · ${asked.last_activity_at ? formatTimeAgo(asked.last_activity_at) : 'Date unknown'} · ${asked.files} ${asked.files === 1 ? 'file' : 'files'}`, size: formatBytes(asked.bytes), logo: SESSION_TOOL_LABELS[asked.tool] }]}
+      items={[{ id: asked.session_id, name: sessionLabel(asked.title, asked.session_id), detail: `${SESSION_TOOL_LABELS[asked.tool]} · ${asked.last_activity_at ? formatTimeAgo(asked.last_activity_at) : 'Date unknown'} · ${countLabel(asked.files, 'file')}`, size: formatBytes(asked.bytes), logo: SESSION_TOOL_LABELS[asked.tool] }]}
       itemsLabel="Session this deletes"
       tone="destructive" confirmLabel="Delete" busy={sessions.deleting} busyLabel="Deleting…"
       onCancel={() => sessions.closeDelete()} onConfirm={() => void sessions.confirmDelete()}

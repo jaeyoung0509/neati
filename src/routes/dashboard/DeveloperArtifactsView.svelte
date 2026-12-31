@@ -17,8 +17,8 @@
   import { platformContextStore } from '../../lib/stores/platformContext.svelte';
   import { ProjectFoldersStore } from '../../lib/stores/projectFolders.svelte';
   import { developerArtifactKindLabel } from '../../lib/utils/developerArtifactKinds';
-  import { formatBytes } from '../../lib/utils/format';
-  import { countLabel, planSizeLabel } from '../../lib/utils/removalPlan';
+  import { countLabel, formatBytes } from '../../lib/utils/format';
+  import { planSizeLabel } from '../../lib/utils/removalPlan';
   import InlineNotice from '../../lib/components/InlineNotice.svelte';
 
   interface Props {
@@ -127,7 +127,7 @@
     {#if sortedItems.length > 0}
       <section>
         <div class="flex flex-wrap items-center justify-between gap-3 pb-1.5 text-meta text-muted-foreground">
-          <span>{review.items.length} {review.items.length === 1 ? 'folder' : 'folders'} · {review.measuredCount} measured{review.uninspected.length > 0 ? ` · ${review.uninspected.length} not checked` : ''}{review.result?.cancelled ? ' · scan stopped early' : ''}{review.result?.truncated ? ' · more than one scan can list' : ''}</span>
+          <span>{countLabel(review.items.length, 'folder')} · {review.measuredCount} measured{review.uninspected.length > 0 ? ` · ${review.uninspected.length} not checked` : ''}{review.result?.cancelled ? ' · scan stopped early' : ''}{review.result?.truncated ? ' · more than one scan can list' : ''}</span>
           <span class="flex items-center gap-1">
             <Button variant="ghost" size="xs" onclick={() => review.selectAll()} disabled={review.busy}>Select rebuildable</Button>
             <Button variant="ghost" size="xs" onclick={() => review.deselectAll()} disabled={review.busy}>Clear</Button>

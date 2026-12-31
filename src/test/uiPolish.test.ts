@@ -69,7 +69,7 @@ describe('accessible action contracts', () => {
     };
 
     const unavailable = render(ModelsView);
-    expect(unavailable.body).toContain('aria-label="Show Llama 3 8B in file manager"');
+    expect(unavailable.body).toContain('aria-label="Reveal in Finder: Llama 3 8B"');
     expect(unavailable.body).toContain('title="Revealing files is not supported here."');
     expect(unavailable.body).toContain('disabled=""');
 

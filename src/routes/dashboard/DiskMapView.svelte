@@ -1,4 +1,5 @@
 <script lang="ts">
+  import RevealButton from '../../lib/components/RevealButton.svelte';
   import { onMount } from 'svelte';
   import type { DiskMapItem } from '../../lib/models/types';
   import AnimatedValue from '../../lib/components/AnimatedValue.svelte';
@@ -11,10 +12,9 @@
   import { platformContextStore } from '../../lib/stores/platformContext.svelte';
   import { insideNote, placeNote } from '../../lib/utils/diskMap';
   import { ringPieces } from '../../lib/utils/diskRing';
-  import { formatBytes, formatTimeAgo } from '../../lib/utils/format';
-  import { canReveal, revealUnavailableReason, runReveal } from '../../lib/utils/reveal';
+  import { countLabel, formatBytes, formatTimeAgo } from '../../lib/utils/format';
   import { tauriRevealDiskMapItem } from '../../lib/utils/tauri';
-  import { ChevronRight, FolderOpen, RotateCw } from '@lucide/svelte';
+  import { ChevronRight, RotateCw } from '@lucide/svelte';
 
   /** What fills this Mac, folder by folder (#615, #618). It only shows. */
   let { onNavigateTab }: { onNavigateTab: (tab: string) => void } = $props();
@@ -55,12 +55,7 @@
     marked = null;
     asked = false;
     void map.open(id);
-  }
-  function reveal(item: DiskMapItem) {
-    map.error = null;
-    void runReveal(() => tauriRevealDiskMapItem(item.id), (message) => (map.error = message));
-  }
-</script>
+  }</script>
 
 {#snippet row(item: DiskMapItem, hue: number | null)}
   {@const about = placeNote(item.known)}
@@ -78,9 +73,7 @@
         {@const page = about.page}
         <Button variant="outline" size="xs" aria-label={`Open ${page.label} for ${item.name}`} onclick={() => onNavigateTab(page.route)}>{page.label}</Button>
       {/if}
-      <Button variant="ghost" size="icon" disabled={!canReveal()} aria-label={`Show ${item.name} in file manager`} title={canReveal() ? platformContextStore.revealLabel : revealUnavailableReason()} onclick={() => reveal(item)}>
-        <FolderOpen size={15} strokeWidth={1.6} aria-hidden="true" />
-      </Button>
+      <RevealButton name={item.name} reveal={() => tauriRevealDiskMapItem(item.id)} onerror={(message) => (map.error = message)} />
     </span>
     <span class="w-[4.5rem] shrink-0 text-right tabular-nums">{formatBytes(item.bytes)}</span>
   </li>
@@ -152,7 +145,7 @@
         <p class="max-w-prose pt-2 text-pretty">Sizes are what files take on the disk. Two copies macOS stores once are counted twice, so folders can add up to more than they free. Files that are only in iCloud count as nothing. Snapshots, macOS and folders only an administrator may read are in “macOS and more”.</p>
       </details>
       {#if folder.unread > 0}
-        <p class="text-meta text-muted-foreground">{folder.unread} {folder.unread === 1 ? 'folder' : 'folders'} in your home could not be read.</p>
+        <p class="text-meta text-muted-foreground">{countLabel(folder.unread, 'folder')} in your home could not be read.</p>
         <StorageAccessSetup compact />
       {/if}
     {/if}

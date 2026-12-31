@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { CategoryResult } from '../models/types';
-  import { formatBytes } from '../utils/format';
+  import { countLabel, formatBytes } from '../utils/format';
   import { cleanupAvailability, emptyCategoryMessage, isBulkSelectable, presentedItems, summarizeCategory } from '../utils/cleanup';
   import { scanStore } from '../stores/scan.svelte';
   import { cleanupEstimateLabels } from '../utils/cleanupView';
@@ -91,7 +91,7 @@
         {categoryResult.display_name}
       </h3>
       <p data-region="metadata" class="text-caption text-muted-foreground">
-        {presented.length} {presented.length === 1 ? 'item' : 'items'}
+        {countLabel(presented.length, 'item')}
         {#if availability.running > 0} · {formatBytes(availability.running)} requires idle apps{/if}
         {#if availability.review > 0} · {formatBytes(availability.review)} needs review{/if}
         {#if summary.unestimated_count > 0} · {summary.unestimated_count} tool-managed{/if}

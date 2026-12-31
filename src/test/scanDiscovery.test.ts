@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { nativeApi } from '../lib/api/native';
 import { mockApi } from '../lib/api/mock';
 import { ScanStore } from '../lib/stores/scan.svelte';
-import { settingsStore } from '../lib/stores/settings.svelte';
 import type { PublishedScan } from '../lib/models/types';
 import { retainedScanFixture } from './fixtures/retainedScan';
 
@@ -53,7 +52,6 @@ describe('native publication completion and retained selection', () => {
     store.setAllSelected(true);
     store.toggleCategory('system', true);
     store.setItemSelected(publication.result.categories[0].items[0].id, true);
-    store.selectQuickCleanDefaults(settingsStore.settings);
     expect(store.selectedCount).toBe(0);
     await expect(store.cleanSelected()).resolves.toBeNull();
     expect(plan).not.toHaveBeenCalled();
@@ -72,7 +70,6 @@ describe('native publication completion and retained selection', () => {
     expect(store.canContinue).toBe(true);
     expect(store.canClean).toBe(false);
     expect(store.selectedCount).toBe(0);
-    store.selectQuickCleanDefaults(settingsStore.settings);
     expect(store.selectedCount).toBe(0);
     await expect(store.prepareCleanup(paused.result.categories[0].items)).resolves.toBeNull();
     expect(create).not.toHaveBeenCalled();

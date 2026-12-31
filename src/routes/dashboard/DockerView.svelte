@@ -1,10 +1,11 @@
 <script lang="ts">
+  import RefreshButton from '../../lib/components/RefreshButton.svelte';
   import ConfirmDialog from '../../lib/components/ConfirmDialog.svelte';
   import LoadingState from '../../lib/components/LoadingState.svelte';
   import { onMount } from 'svelte';
   import { dockerStore } from '../../lib/stores/docker.svelte';
   import { platformContextStore } from '../../lib/stores/platformContext.svelte';
-  import { formatBytes } from '../../lib/utils/format';
+  import { countLabel, formatBytes } from '../../lib/utils/format';
   import { withMinimumDuration } from '../../lib/utils/async';
   import Button from '../../lib/components/Button.svelte';
   import Badge from '../../lib/components/Badge.svelte';
@@ -12,13 +13,7 @@
   import PageHeader from '../../lib/components/PageHeader.svelte';
   import InlineNotice from '../../lib/components/InlineNotice.svelte';
   import EmptyState from '../../lib/components/EmptyState.svelte';
-  import {
-    Container,
-    RotateCw,
-    Layers,
-    Server,
-    HardDrive,
-  } from '@lucide/svelte';
+  import { Container, Layers, Server, HardDrive } from '@lucide/svelte';
 
   let status = $derived(dockerStore.status);
   let overview = $derived(status?.overview);
@@ -102,16 +97,7 @@
 <div class="space-y-6">
   <PageHeader {title} subtitle={status?.is_running && status.version ? `Running · ${status.version}` : 'Build cache, images, containers and volumes that Docker keeps.'} working={dockerStore.pruning !== null || dockerStore.isLoading}>
     {#snippet actions()}
-      <Button
-        variant="ghost"
-        size="sm"
-        disabled={isRefreshing || dockerStore.isLoading || dockerStore.pruning !== null}
-        onclick={handleRefresh}
-      >
-        <LoadingActionContent busy={isRefreshing || dockerStore.isLoading} busyLabel="Refreshing…">
-          <RotateCw size={14} strokeWidth={1.6} aria-hidden="true" /><span>Refresh</span>
-        </LoadingActionContent>
-      </Button>
+      <RefreshButton busy={isRefreshing || dockerStore.isLoading} disabled={dockerStore.pruning !== null} onclick={handleRefresh} />
     {/snippet}
   </PageHeader>
 
@@ -163,7 +149,7 @@
 
     {#if status?.containers && status.containers.length > 0}
       <section class="pt-3">
-        <h2 class="pb-2 text-body">{status.containers.length} {status.containers.length === 1 ? 'container' : 'containers'}</h2>
+        <h2 class="pb-2 text-body">{countLabel(status.containers.length, 'container')}</h2>
         <ul class="rows border-y border-border">
           {#each status.containers as container}
             <li class="row">

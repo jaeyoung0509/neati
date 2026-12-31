@@ -8,7 +8,7 @@
   import { worktreeStore as defaultStore, type WorktreeStore } from '../../lib/stores/worktrees.svelte';
   import { taskFinishStore } from '../../lib/stores/taskFinish.svelte';
   import { finishSummary } from '../../lib/utils/agentAftermath';
-  import { formatBytes, formatTimeAgo } from '../../lib/utils/format';
+  import { countLabel, formatBytes, formatTimeAgo } from '../../lib/utils/format';
   import { ignoredFilesNote, worktreeAgentLabel, worktreeStateDetail, worktreeStateLabel } from '../../lib/utils/worktrees';
   import AnimatedValue from '../../lib/components/AnimatedValue.svelte';
   import Button from '../../lib/components/Button.svelte';
@@ -83,7 +83,7 @@
   {#snippet detail()}
     {#if busy && store.startedAt}<p role="status" aria-live="polite">{removing ? 'Git removes each checkout; branches and commits stay' : 'Asking Git about the repositories in your project folders'} · <ElapsedTime since={store.startedAt} /></p>
     {:else if !store.inventory && !projectCleanupStore.hasSavedFolders}<p>Add the folder that holds your projects. Agents leave a checkout behind for every task.</p>
-    {:else if finished > 0}<p>{onlyHere > 0 ? `${onlyHere} ${onlyHere === 1 ? 'has files' : 'have files'} that Git ignores and that go with the folder.` : 'Everything in them is saved to Git.'} Branches and commits stay.</p>
+    {:else if finished > 0}<p>{onlyHere > 0 ? `${countLabel(onlyHere, 'has files', 'have files')} that Git ignores and that go with the folder.` : 'Everything in them is saved to Git.'} Branches and commits stay.</p>
     {:else}<p>One is finished when its work is on a branch, nothing uses it, and nobody has touched it for {idleDays} days.</p>{/if}
   {/snippet}
   {#snippet actions()}
@@ -108,7 +108,7 @@
   {#if store.result && (store.result.removed.length > 0 || store.result.failed.length > 0)}
     <InlineNotice
       variant={store.result.failed.length > 0 ? 'warning' : 'success'}
-      title={`Removed ${store.result.removed.length} ${store.result.removed.length === 1 ? 'worktree' : 'worktrees'} · ${formatBytes(store.result.reclaimed_bytes)}`}
+      title={`Removed ${countLabel(store.result.removed.length, 'worktree')} · ${formatBytes(store.result.reclaimed_bytes)}`}
       message={store.result.failed.length > 0
         ? store.result.failed.map((failure) => `${failure.name}: ${failure.message}`).join(' ')
         : 'Their branches and commits are still in the repository.'}
@@ -138,7 +138,7 @@
       <p class="text-body text-muted-foreground">No repository found in your project folders. Add the folder that holds your code in Projects.</p>
     {:else if store.items.length === 0}
       <p class="text-body text-muted-foreground">
-        No extra worktrees in {store.inventory.repositories} {store.inventory.repositories === 1 ? 'repository' : 'repositories'}.
+        No extra worktrees in {countLabel(store.inventory.repositories, 'repository', 'repositories')}.
       </p>
     {/if}
 
@@ -182,7 +182,7 @@
     {#if store.missing.length > 0}
       <div class="row border-t border-border">
         <p class="min-w-0 flex-1 text-body">
-          {store.missing.length} {store.missing.length === 1 ? 'record points' : 'records point'} to a folder that is gone
+          {countLabel(store.missing.length, 'record points', 'records point')} to a folder that is gone
           <span class="block text-caption text-muted-foreground">Git can forget them. Nothing on disk changes and branches stay.</span>
         </p>
         <Button variant="outline" size="sm" disabled={busy} onclick={() => void store.forgetMissing()}>Forget {store.missing.length} gone</Button>

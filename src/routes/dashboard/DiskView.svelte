@@ -1,4 +1,6 @@
 <script lang="ts">
+  import RefreshButton from '../../lib/components/RefreshButton.svelte';
+  import RevealButton from '../../lib/components/RevealButton.svelte';
   import InlineNotice from '../../lib/components/InlineNotice.svelte';
   import { diskGrowthStore } from '../../lib/stores/diskGrowth.svelte';
   import { freeSpaceLine, growthSpan } from '../../lib/utils/diskGrowth';
@@ -7,7 +9,6 @@
   import type { CategoryResult, DiskVolume } from '../../lib/models/types';
   import { scanStore } from '../../lib/stores/scan.svelte';
   import { platformContextStore } from '../../lib/stores/platformContext.svelte';
-  import { canReveal, revealUnavailableReason, runReveal } from '../../lib/utils/reveal';
   import {
     tauriGetDiskVolumes,
     tauriOpenStorageSettings,
@@ -15,13 +16,12 @@
   } from '../../lib/utils/tauri';
   import { formatBytes } from '../../lib/utils/format';
   import { observedByteRange } from '../../lib/utils/cleanup';
-  import LoadingActionContent from '../../lib/components/LoadingActionContent.svelte';
   import Button from '../../lib/components/Button.svelte';
   import LoadingState from '../../lib/components/LoadingState.svelte';
   import TickGauge from '../../lib/components/TickGauge.svelte';
   import ToolLogo from '../../lib/components/ToolLogo.svelte';
   import PageHeader from '../../lib/components/PageHeader.svelte';
-  import { ChevronRight, FolderOpen, RotateCw } from '@lucide/svelte';
+  import { ChevronRight } from '@lucide/svelte';
 
   interface Props {
     onReviewCategory: (category: CategoryResult) => void;
@@ -109,11 +109,7 @@
     {#snippet actions()}
       <Button variant="ghost" size="sm" onclick={onOpenMap}>What fills it</Button>
       <Button variant="ghost" size="sm" onclick={openStorageSettings}>Storage settings</Button>
-      <Button variant="ghost" size="sm" disabled={isLoading} onclick={refresh}>
-        <LoadingActionContent busy={isLoading} busyLabel="Reading…">
-          <RotateCw size={14} strokeWidth={1.6} aria-hidden="true" />Refresh
-        </LoadingActionContent>
-      </Button>
+      <RefreshButton busy={isLoading} busyLabel="Reading…" onclick={refresh} />
     {/snippet}
   </PageHeader>
 
@@ -136,16 +132,7 @@
             <TickGauge value={volume.percent_used ?? null} height={14} class="mt-2.5" />
           </div>
           <span class="row-tools">
-            <Button
-              variant="ghost"
-              size="icon"
-              disabled={!canReveal()}
-              aria-label={`Show ${volume.name || volume.mount_point} in file manager`}
-              title={canReveal() ? platformContextStore.revealLabel : revealUnavailableReason()}
-              onclick={() => void runReveal(() => tauriShowInFileManager(volume.mount_point), (message) => (openError = message))}
-            >
-              <FolderOpen size={15} strokeWidth={1.6} aria-hidden="true" />
-            </Button>
+            <RevealButton name={volume.name || volume.mount_point} reveal={() => tauriShowInFileManager(volume.mount_point)} onerror={(message) => (openError = message)} />
           </span>
         </li>
       {/each}

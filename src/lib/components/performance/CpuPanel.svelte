@@ -2,7 +2,7 @@
   import type { CpuSampleState } from '../../models/types';
   import { systemMetricsStore } from '../../stores/systemMetrics.svelte';
   import { cpuStateDescription, cpuStateLabel } from '../../utils/systemReadings';
-  import { formatTimeAgo } from '../../utils/format';
+  import { countLabel, formatTimeAgo } from '../../utils/format';
   import MetricSparkline from '../metrics/MetricSparkline.svelte';
   import AnimatedValue from '../AnimatedValue.svelte';
   import InlineNotice from '../InlineNotice.svelte';
@@ -55,7 +55,7 @@
     <MetricSparkline samples={history} endAt={systemMetricsStore.cpuHistoryEndAt} />
     <p class="mt-1.5 flex justify-between gap-3 text-caption text-muted-foreground">
       <span>Last 2m 30s. Gaps show periods without a recorded reading.</span>
-      <span class="tabular-nums">{history.length} {history.length === 1 ? 'sample' : 'samples'}</span>
+      <span class="tabular-nums">{countLabel(history.length, 'sample')}</span>
     </p>
   </div>
 

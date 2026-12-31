@@ -18,7 +18,7 @@
   import { cleanupSummaryState, scanCompletionNotice } from '../../lib/utils/cleanupSummary';
   import type { CrewName } from '../../lib/utils/crew';
   import { growthHeadline } from '../../lib/utils/diskGrowth';
-  import { formatBytes } from '../../lib/utils/format';
+  import { countLabel, formatBytes } from '../../lib/utils/format';
   import { memoryPressureLabel } from '../../lib/utils/systemReadings';
   import { usageHeadline } from '../../lib/utils/usageAccounts';
   import { observeWhileVisible } from '../../lib/utils/visiblePolling';
@@ -302,7 +302,7 @@
           {awake.is_active ? 'Staying awake' : 'Keep this Mac awake'}
           <span class="block text-caption text-muted-foreground">
             {#if awake.is_active}{awakeSessionLabel(awake)}{awakeRemaining ? ` · ${awakeRemaining}` : ''}
-            {:else}{awake.active_rules_count === 0 ? 'It may sleep now' : `${awake.active_rules_count} ${awake.active_rules_count === 1 ? 'rule' : 'rules'} on, nothing matches now`}{/if}
+            {:else}{awake.active_rules_count === 0 ? 'It may sleep now' : `${countLabel(awake.active_rules_count, 'rule')} on, nothing matches now`}{/if}
           </span>
         </p>
         <Button variant="ghost" size="sm" onclick={() => onNavigateTab?.('awake')} aria-label="Open Keep Awake">Rules</Button>

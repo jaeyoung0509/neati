@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { FolderOpen } from '@lucide/svelte';
+  import Checkbox from '../Checkbox.svelte';
+  import RevealButton from '../RevealButton.svelte';
   import type { DeveloperArtifact } from '../../models/types';
-  import { platformContextStore } from '../../stores/platformContext.svelte';
   import { cleanInclusionDetail, cleanInclusionLabel, idleDays } from '../../utils/cleanupRules';
   import {
     artifactScopeLabel,
@@ -10,10 +10,8 @@
     ecosystemLabel,
   } from '../../utils/developerArtifactKinds';
   import { formatBytes, formatTimeAgo } from '../../utils/format';
-  import { canReveal, revealUnavailableReason, runReveal } from '../../utils/reveal';
   import { tauriShowInFileManager } from '../../utils/tauri';
   import Badge from '../Badge.svelte';
-  import Button from '../Button.svelte';
   import ToolLogo from '../ToolLogo.svelte';
 
   interface Props {
@@ -36,14 +34,7 @@
 </script>
 
 <article class="developer-artifact-row row items-start py-3">
-  <input
-    type="checkbox"
-    checked={selected}
-    onchange={onToggle}
-    disabled={!item.reviewable || busy}
-    aria-label={`Select ${item.project_name} ${kind}${item.status === 'measurement_incomplete' ? ' with partial measurement warning' : ''}`}
-    class="mt-0.5 accent-control"
-  />
+  <Checkbox checked={selected} onchange={onToggle} disabled={!item.reviewable || busy} ariaLabel={`Select ${item.project_name} ${kind}${item.status === 'measurement_incomplete' ? ' with partial measurement warning' : ''}`} class="mt-0.5" />
   <ToolLogo names={[ecosystemLabel(item)]} size={20} />
   <div class="min-w-0 flex-1">
     <p class="flex flex-wrap items-center gap-x-3">
@@ -69,15 +60,6 @@
   </div>
   <span class="shrink-0 text-right tabular-nums">{formatBytes(item.allocated_bytes)}</span>
   <span class="row-tools -mt-1.5">
-    <Button
-      variant="ghost"
-      size="icon"
-      disabled={!canReveal()}
-      onclick={() => void runReveal(() => tauriShowInFileManager(item.path), onRevealError)}
-      aria-label={`Show ${item.path} in file manager`}
-      title={canReveal() ? platformContextStore.revealLabel : revealUnavailableReason()}
-    >
-      <FolderOpen size={15} strokeWidth={1.6} aria-hidden="true" />
-    </Button>
+    <RevealButton name={item.path} reveal={() => tauriShowInFileManager(item.path)} onerror={onRevealError} />
   </span>
 </article>

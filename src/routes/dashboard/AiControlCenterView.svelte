@@ -1,4 +1,5 @@
 <script lang="ts">
+  import RefreshButton from '../../lib/components/RefreshButton.svelte';
   import ConfirmDialog from '../../lib/components/ConfirmDialog.svelte';
   import InlineNotice from '../../lib/components/InlineNotice.svelte';
   import Select from '../../lib/components/Select.svelte';
@@ -7,7 +8,7 @@
   import { aiControlStore } from '../../lib/stores/aiControl.svelte';
   import { settingsStore } from '../../lib/stores/settings.svelte';
   import { withBudget, withManualUsage } from '../../lib/utils/aiControlPlan';
-  import { formatBytes } from '../../lib/utils/format';
+  import { countLabel, formatBytes } from '../../lib/utils/format';
   import LoadingState from '../../lib/components/LoadingState.svelte';
   import Dialog from '../../lib/components/Dialog.svelte';
   import Badge from '../../lib/components/Badge.svelte';
@@ -18,7 +19,6 @@
   import TickGauge from '../../lib/components/TickGauge.svelte';
   import SegmentedTabs from '../../lib/components/SegmentedTabs.svelte';
   import Switch from '../../lib/components/Switch.svelte';
-  import { RotateCw } from '@lucide/svelte';
 
   interface Props { onNavigateTab?: (tab: DashboardRoute) => void }
   let { onNavigateTab }: Props = $props();
@@ -92,16 +92,16 @@
   let title = $derived.by(() => {
     const snapshot = aiControlStore.snapshot;
     if (!snapshot) return 'Controls';
-    if (openFindings.length > 0) return `${openFindings.length} ${openFindings.length === 1 ? 'thing' : 'things'} to look at`;
+    if (openFindings.length > 0) return `${countLabel(openFindings.length, 'thing')} to look at`;
     const count = snapshot.resources.length;
-    return count === 0 ? 'No agent is running' : `${count} ${count === 1 ? 'agent is' : 'agents are'} running`;
+    return count === 0 ? 'No agent is running' : `${countLabel(count, 'agent is', 'agents are')} running`;
   });
 </script>
 
 <div class="space-y-6">
   <PageHeader {title} subtitle="What your agents are doing, what they may spend, and what neati may do for them." working={aiControlStore.isLoading || aiControlStore.isScanning}>
     {#snippet actions()}
-      <Button variant="ghost" size="sm" disabled={aiControlStore.isLoading} onclick={() => aiControlStore.refresh(true)}><LoadingActionContent busy={aiControlStore.isLoading} busyLabel="Refreshing…"><RotateCw size={14} strokeWidth={1.6} aria-hidden="true" />Refresh</LoadingActionContent></Button>
+      <RefreshButton busy={aiControlStore.isLoading} onclick={() => void aiControlStore.refresh(true)} />
     {/snippet}
   </PageHeader>
 
@@ -142,7 +142,7 @@
                   <p class="flex flex-wrap items-center gap-x-3">{resource.tool_name}<Badge variant={resource.mutable_actions_allowed ? 'success' : 'warning'}>{resource.mutable_actions_allowed ? 'Verified' : 'Unassigned'}</Badge></p>
                   <p class="text-meta text-muted-foreground">{resource.reason}</p>
                 </div>
-                <p class="shrink-0 text-right text-meta tabular-nums text-muted-foreground">{formatBytes(resource.memory_bytes)} · {resource.cpu_percent == null ? 'CPU —' : `CPU ${resource.cpu_percent.toFixed(1)}%`} · {resource.open_dev_ports} {resource.open_dev_ports === 1 ? 'port' : 'ports'}</p>
+                <p class="shrink-0 text-right text-meta tabular-nums text-muted-foreground">{formatBytes(resource.memory_bytes)} · {resource.cpu_percent == null ? 'CPU —' : `CPU ${resource.cpu_percent.toFixed(1)}%`} · {countLabel(resource.open_dev_ports, 'port')}</p>
               </li>
             {/each}
           </ul>

@@ -9,7 +9,7 @@
   } from '../../lib/stores/developmentPorts.svelte';
   import { agentLeftoversStore } from '../../lib/stores/agentLeftovers.svelte';
   import { platformCapabilitiesStore } from '../../lib/stores/platformCapabilities.svelte';
-  import { formatProcessAge } from '../../lib/utils/format';
+  import { countLabel, formatProcessAge } from '../../lib/utils/format';
   import { withMinimumDuration } from '../../lib/utils/async';
   import LoadingActionContent from '../../lib/components/LoadingActionContent.svelte';
   import Button from '../../lib/components/Button.svelte';
@@ -35,8 +35,8 @@
   let count = $derived(developmentPortsStore.listeners.length);
   let exposed = $derived(developmentPortsStore.listeners.filter((listener) => listener.exposure !== 'loopback').length);
   let leftRunning = $derived(agentLeftoversStore.stoppable.length);
-  let portsLine = $derived(!developmentPortsStore.hasLoaded ? 'Ports' : count === 0 ? 'Every port is free' : `${count} ${count === 1 ? 'port' : 'ports'} in use`);
-  let title = $derived(leftRunning > 0 ? `${leftRunning} ${leftRunning === 1 ? 'process is' : 'processes are'} left running` : portsLine);
+  let portsLine = $derived(!developmentPortsStore.hasLoaded ? 'Ports' : count === 0 ? 'Every port is free' : `${countLabel(count, 'port')} in use`);
+  let title = $derived(leftRunning > 0 ? `${countLabel(leftRunning, 'process is', 'processes are')} left running` : portsLine);
   let subtitle = $derived(
     leftRunning > 0
       ? 'Agents started them, and those sessions have ended.'
@@ -160,7 +160,7 @@
           <div class="min-w-0 flex-1">
             <p class="truncate">{listener.server_name}{#if listener.project_name}<span class="text-muted-foreground">{' '}in {listener.project_name}</span>{/if}</p>
             <p class="truncate text-meta text-muted-foreground" title={`${listener.bind_address} · PID ${listener.pid}${listener.working_directory ? ` · ${listener.working_directory}` : ''}`}>
-              {#if listener.exposure !== 'loopback'}<i class="status-mark mr-1.5 mb-0.5 text-[hsl(var(--warning-fill))]" aria-hidden="true"></i>{/if}{reach[listener.exposure]} · {formatProcessAge(listener.started_at)} · PID {listener.pid}
+              {#if listener.exposure !== 'loopback'}<i class="status-mark mr-1.5 mb-0.5 text-warning-fill" aria-hidden="true"></i>{/if}{reach[listener.exposure]} · {formatProcessAge(listener.started_at)} · PID {listener.pid}
             </p>
           </div>
           <span class="shrink-0 tabular-nums">{listener.port}</span>

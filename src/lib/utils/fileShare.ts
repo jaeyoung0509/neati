@@ -1,3 +1,4 @@
+import { countLabel } from './format';
 import type { ShareEnd, ShareFile, ShareFileWarning, ShareReach, ShareTerms } from '../models/types';
 
 /**
@@ -30,7 +31,7 @@ export const SHARE_REACH: Record<ShareReach, { label: string; detail: string }> 
 };
 
 export function fileCount(count: number): string {
-  return `${count} ${count === 1 ? 'file' : 'files'}`;
+  return `${countLabel(count, 'file')}`;
 }
 
 export function lifetimeLabel(minutes: number): string {

@@ -1,11 +1,11 @@
 <script lang="ts">
+  import RevealButton from '../../lib/components/RevealButton.svelte';
   import { onMount } from 'svelte';
   import type { LocalModelItem } from '../../lib/models/types';
   import ConfirmDialog from '../../lib/components/ConfirmDialog.svelte';
   import { localModelsStore } from '../../lib/stores/models.svelte';
   import { platformContextStore } from '../../lib/stores/platformContext.svelte';
-  import { formatBytes, formatTimeAgo } from '../../lib/utils/format';
-  import { canReveal, revealUnavailableReason, runReveal } from '../../lib/utils/reveal';
+  import { countLabel, formatBytes, formatTimeAgo } from '../../lib/utils/format';
   import { withMinimumDuration } from '../../lib/utils/async';
   import { tauriShowInFileManager } from '../../lib/utils/tauri';
   import Button from '../../lib/components/Button.svelte';
@@ -16,7 +16,7 @@
   import PageHeader from '../../lib/components/PageHeader.svelte';
   import InlineNotice from '../../lib/components/InlineNotice.svelte';
   import EmptyState from '../../lib/components/EmptyState.svelte';
-  import { FolderOpen, RotateCw } from '@lucide/svelte';
+  import { RotateCw } from '@lucide/svelte';
 
   let models = $derived(localModelsStore.models);
   let totalBytes = $derived(localModelsStore.totalBytes);
@@ -111,7 +111,7 @@
     <InlineNotice
       variant="warning"
       title="Some models weren’t read"
-      message={`${localModelsStore.skippedEntryCount} ${localModelsStore.skippedEntryCount === 1 ? 'item was' : 'items were'} skipped, so sizes are at least what is shown.`}
+      message={`${countLabel(localModelsStore.skippedEntryCount, 'item was', 'items were')} skipped, so sizes are at least what is shown.`}
     />
   {/if}
   {#if revealError}
@@ -134,16 +134,7 @@
           </div>
           <span class="shrink-0 tabular-nums">{measured(model.size_bytes, model.quality)}</span>
           <span class="row-tools">
-            <Button
-              variant="ghost"
-              size="icon"
-              disabled={!canReveal()}
-              onclick={() => void runReveal(() => tauriShowInFileManager(model.path), (message) => (revealError = message))}
-              aria-label={`Show ${model.name} in file manager`}
-              title={canReveal() ? platformContextStore.revealLabel : revealUnavailableReason()}
-            >
-              <FolderOpen size={15} strokeWidth={1.6} aria-hidden="true" />
-            </Button>
+            <RevealButton name={model.name} reveal={() => tauriShowInFileManager(model.path)} onerror={(message) => (revealError = message)} />
             <Button variant="ghost" size="sm" class="danger" onclick={() => confirmDelete(model)} aria-label={`Delete ${model.name}`}>Delete</Button>
           </span>
         </li>

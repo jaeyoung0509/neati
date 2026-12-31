@@ -19,7 +19,7 @@
     secondary: null,
     outline: null,
     success: 'text-success',
-    warning: 'text-[hsl(var(--warning-fill))]',
+    warning: 'text-warning-fill',
     destructive: 'text-destructive',
     ai: 'text-switch',
   };

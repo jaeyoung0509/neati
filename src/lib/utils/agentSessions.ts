@@ -13,7 +13,7 @@ import type {
   SessionDeletePreview,
   SessionKeepOutcome,
 } from '../models/types';
-import { formatBytes } from './format';
+import { countLabel, formatBytes } from './format';
 
 export const SESSION_TOOL_LABELS: Record<AgentSessionTool, string> = {
   claude: 'Claude Code',
@@ -53,13 +53,9 @@ export function sessionIssueLabel(issue: AgentSessionIssue | null): string | nul
   }
 }
 
-function plural(count: number, one: string, many = `${one}s`): string {
-  return `${count} ${count === 1 ? one : many}`;
-}
-
 /** `3 sessions · 12 files · 52 MB` */
 export function bundleSummary(sessions: number, files: number, bytes: number): string {
-  return `${plural(sessions, 'session')} · ${plural(files, 'file')} · ${formatBytes(bytes)}`;
+  return `${countLabel(sessions, 'session')} · ${countLabel(files, 'file')} · ${formatBytes(bytes)}`;
 }
 
 /** One line per kind, with its count. Values are never shown or known. */
@@ -77,7 +73,7 @@ export function retentionLine(tools: Pick<AgentSessionToolTotal, 'tool' | 'reten
   const claude = tools.find((tool) => tool.tool === 'claude')?.retention;
   if (!claude) return 'What your agents recorded on this Mac.';
   if (claude.days === null) return 'Claude Code deletes old sessions; its setting could not be read.';
-  const days = `${claude.days} ${claude.days === 1 ? 'day' : 'days'}`;
+  const days = `${countLabel(claude.days, 'day')}`;
   return claude.source === 'managed'
     ? `Your organization has Claude Code delete sessions after ${days}.`
     : `Claude Code deletes a session about ${days} after its last use.`;
@@ -91,9 +87,9 @@ export function leavesLine(deletedAfter: number | null, now: number): string {
 }
 
 export function keepSummary(outcome: SessionKeepOutcome): string {
-  const kept = outcome.kept > 0 ? `${plural(outcome.kept, 'copy', 'copies')} kept in neati, ${formatBytes(outcome.bytes)}.` : '';
-  const already = outcome.already_kept > 0 ? `${plural(outcome.already_kept, 'session')} already had one.` : '';
-  const failed = outcome.failed.length > 0 ? `${plural(outcome.failed.length, 'session')} could not be copied: ${outcome.failed[0].message}` : '';
+  const kept = outcome.kept > 0 ? `${countLabel(outcome.kept, 'copy', 'copies')} kept in neati, ${formatBytes(outcome.bytes)}.` : '';
+  const already = outcome.already_kept > 0 ? `${countLabel(outcome.already_kept, 'session')} already had one.` : '';
+  const failed = outcome.failed.length > 0 ? `${countLabel(outcome.failed.length, 'session')} could not be copied: ${outcome.failed[0].message}` : '';
   return [kept, already, failed].filter(Boolean).join(' ');
 }
 

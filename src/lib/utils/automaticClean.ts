@@ -1,5 +1,5 @@
 import type { AutomaticCleanStatus, AutomaticCleanWait } from '../models/types';
-import { formatBytes, formatTimeAgo } from './format';
+import { countLabel, formatBytes, formatTimeAgo } from './format';
 
 function waitReason(wait: AutomaticCleanWait): string {
   switch (wait) {
@@ -32,7 +32,7 @@ export function automaticCleanSummary(status: AutomaticCleanStatus, nowMs: numbe
       parts.push(`Last run ${formatTimeAgo(run.at)} found nothing to remove.`);
     } else {
       parts.push(
-        `Last run ${formatTimeAgo(run.at)} removed ${run.removed} ${run.removed === 1 ? 'item' : 'items'} (${formatBytes(run.reclaimed_bytes)})${run.failed > 0 ? `; ${run.failed} could not be removed` : ''}.`
+        `Last run ${formatTimeAgo(run.at)} removed ${countLabel(run.removed, 'item')} (${formatBytes(run.reclaimed_bytes)})${run.failed > 0 ? `; ${run.failed} could not be removed` : ''}.`
       );
     }
   } else if (status.settings.enabled) {
@@ -40,7 +40,7 @@ export function automaticCleanSummary(status: AutomaticCleanStatus, nowMs: numbe
   }
   if (status.settings.enabled && status.next_due_at && status.next_due_at * 1000 > nowMs) {
     const days = Math.ceil((status.next_due_at * 1000 - nowMs) / 86_400_000);
-    parts.push(`Next run in about ${days} ${days === 1 ? 'day' : 'days'}.`);
+    parts.push(`Next run in about ${countLabel(days, 'day')}.`);
   } else if (status.waiting && status.waiting !== 'disabled' && status.waiting !== 'not_due') {
     parts.push(waitReason(status.waiting));
   }

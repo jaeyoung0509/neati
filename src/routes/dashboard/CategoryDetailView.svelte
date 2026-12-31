@@ -3,17 +3,10 @@
   import type { CategoryResult, PlanPreview } from '../../lib/models/types';
   import CleanProgressCard from '../../lib/components/CleanProgressCard.svelte';
   import { scanStore } from '../../lib/stores/scan.svelte';
-  import { formatBytes } from '../../lib/utils/format';
+  import { countLabel, formatBytes } from '../../lib/utils/format';
   import { cleanupEstimateLabels } from '../../lib/utils/cleanupView';
   import { scanCompletionNotice } from '../../lib/utils/cleanupSummary';
-  import {
-    cleanableBytes,
-    emptyCategoryMessage,
-    filterAndSortCleanupItems,
-    isActionable,
-    summarizeCategory,
-    type CleanupSortMode,
-  } from '../../lib/utils/cleanup';
+  import { emptyCategoryMessage, filterAndSortCleanupItems, isActionable, summarizeCategory, type CleanupSortMode } from '../../lib/utils/cleanup';
   import Button from '../../lib/components/Button.svelte';
   import ItemRow from '../../lib/components/ItemRow.svelte';
   import CleanResultModal from '../../lib/components/CleanResultModal.svelte';
@@ -127,7 +120,7 @@
 <div class="space-y-5">
   <PageHeader
     title={categoryResult.display_name}
-    subtitle={`${presentedCount} ${presentedCount === 1 ? 'item' : 'items'} · ${amount}`}
+    subtitle={`${countLabel(presentedCount, 'item')} · ${amount}`}
     working={scanStore.isCleaning}
   >
   </PageHeader>

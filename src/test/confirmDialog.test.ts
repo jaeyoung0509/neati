@@ -3,7 +3,8 @@ import { createRawSnippet } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'svelte/server';
 import ConfirmDialog from '../lib/components/ConfirmDialog.svelte';
-import { countLabel, planSizeLabel } from '../lib/utils/removalPlan';
+import { countLabel } from '../lib/utils/format';
+import { planSizeLabel } from '../lib/utils/removalPlan';
 import type { RemovalPlanPreview } from '../lib/models/types';
 import { buttonTag, inputTags, isDisabled } from './fixtures/markup';
 

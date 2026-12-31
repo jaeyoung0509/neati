@@ -32,7 +32,6 @@ export class ProjectCleanupStore {
   selectedIds = $state<string[]>([]);
   activity = $state('');
   error = $state<string | null>(null);
-  lastRemoval = $state<RemovalResult | null>(null);
   /** The saved folders or their contents changed since the last check (#548). */
   needsRefresh = $state(true);
   private generation = 0;
@@ -138,7 +137,6 @@ export class ProjectCleanupStore {
       const plan = await tauriPrepareDeveloperArtifactCleanup(this.result.scan_id, approved);
       const removal = await tauriExecuteRemovalPlan(plan.id);
       if (generation !== this.generation) return removal;
-      this.lastRemoval = removal;
       const removed = new Set(removal.items.filter((item) => item.success).map((item) => item.item_id));
       this.result = {
         ...this.result,

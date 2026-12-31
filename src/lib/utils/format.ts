@@ -75,3 +75,8 @@ export function formatCountdown(secs: number): string {
 export function ttlRemaining(expiresAt: number, nowMs: number = Date.now()): number {
   return Math.max(0, expiresAt - Math.floor(nowMs / 1000));
 }
+
+/** `1 file`, `3 files`, `2 copies`. */
+export function countLabel(count: number, one: string, many = `${one}s`): string {
+  return `${count} ${count === 1 ? one : many}`;
+}

@@ -103,12 +103,6 @@ use root_scan::RootScan;
 pub use tree_stats::TreeStats;
 use tree_stats::TreeStatsWalk;
 
-fn unix_seconds(time: SystemTime) -> Option<u64> {
-    time.duration_since(SystemTime::UNIX_EPOCH)
-        .ok()
-        .map(|duration| duration.as_secs())
-}
-
 /// What the filesystem states about a candidate, in the terms the shared rule
 /// uses: the entry kind, whether it is executable, and whether the name alone
 /// already marks it as structured state.

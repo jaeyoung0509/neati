@@ -6,7 +6,6 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
-use std::time::UNIX_EPOCH;
 
 use neati_core::domain::agent_waits::{SessionKey, SessionLook, Wait, WaitKind, WaitList};
 use neati_platform::{unix_timestamp, PlatformCapabilitiesProvider, PlatformEnvironment};
@@ -254,9 +253,7 @@ fn look(facts: &Facts) -> SessionLook {
             .as_deref()
             .and_then(|file| std::fs::symlink_metadata(file).ok())
             .filter(std::fs::Metadata::is_file)
-            .and_then(|found| found.modified().ok())
-            .and_then(|at| at.duration_since(UNIX_EPOCH).ok())
-            .map(|at| at.as_secs()),
+            .and_then(|found| neati_platform::modified_seconds(&found)),
     }
 }
 

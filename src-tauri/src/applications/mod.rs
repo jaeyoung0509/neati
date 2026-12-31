@@ -14,7 +14,6 @@ use plist::Value;
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
 use uuid::Uuid;
 
 #[cfg(unix)]
@@ -724,9 +723,7 @@ impl ApplicationScanner {
                         modified_at: probe
                             .symlink_metadata(&path)
                             .ok()
-                            .and_then(|value| value.modified().ok())
-                            .and_then(|value| value.duration_since(UNIX_EPOCH).ok())
-                            .map(|value| value.as_secs()),
+                            .and_then(|value| neati_platform::modified_seconds(&value)),
                         last_opened_at: None,
                         install_source: detect_install_source(&path),
                         is_running,
@@ -1122,21 +1119,8 @@ fn measure_path_without_symlinks_with<P: AppFsProbe>(path: &Path, probe: &P) -> 
             logical_size = logical_size
                 .saturating_add(metadata.len())
                 .min(crate::ipc_numeric::MAX_SAFE_INTEGER);
-            #[cfg(unix)]
-            {
-                allocated_size =
-                    allocated_size.saturating_add(metadata.blocks().saturating_mul(512));
-            }
-            #[cfg(windows)]
-            {
-                let file_allocated =
-                    crate::scanner::get_allocated_size(&current).unwrap_or(metadata.len());
-                allocated_size = allocated_size.saturating_add(file_allocated);
-            }
-            #[cfg(not(any(unix, windows)))]
-            {
-                allocated_size = allocated_size.saturating_add(metadata.len());
-            }
+            allocated_size =
+                allocated_size.saturating_add(crate::scanner::allocated_bytes(&current, &metadata));
             continue;
         }
         if metadata.is_dir() {

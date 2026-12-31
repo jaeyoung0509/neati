@@ -30,7 +30,7 @@ use crate::power::{
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 /// Maximum number of Keep Awake rules the manager accepts.
 ///
@@ -178,13 +178,7 @@ impl KeepAwakeManager {
         duration_secs: Option<u64>,
         behavior: AwakeBehavior,
     ) -> Result<(), NeatiError> {
-        let expires_at = duration_secs.map(|s| {
-            SystemTime::now()
-                .duration_since(SystemTime::UNIX_EPOCH)
-                .unwrap_or_default()
-                .as_secs()
-                + s
-        });
+        let expires_at = duration_secs.map(|s| neati_platform::unix_timestamp() + s);
 
         // Attempt assertion acquisition first
         match self.ensure_assertion(
@@ -363,10 +357,7 @@ impl KeepAwakeManager {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner()) = power_source;
 
-        let now = SystemTime::now()
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs();
+        let now = neati_platform::unix_timestamp();
 
         // 1. Check manual mode expiration
         let manual_snapshot = {

@@ -30,7 +30,7 @@ impl TreeStats {
     }
 
     pub(super) fn newest_modified_seconds(&self) -> Option<u64> {
-        self.newest_mtime.and_then(unix_seconds)
+        self.newest_mtime.and_then(neati_platform::unix_seconds)
     }
 
     /// Counts an entry the walk could not account for. The first reason stays:
@@ -192,7 +192,7 @@ impl<'a> TreeStatsWalk<'a> {
     ) {
         let size_started = Instant::now();
         stats.logical = metadata.len();
-        stats.allocated = allocated_bytes(path, metadata);
+        stats.allocated = crate::scanner::allocated_bytes(path, metadata);
         stats.file_count = 1;
         self.phases.size_accounting += size_started.elapsed();
 
@@ -274,21 +274,4 @@ impl<'a> TreeStatsWalk<'a> {
 
 fn cancelled(path: &Path) -> String {
     format!("Scan cancelled while measuring {}", path.display())
-}
-
-fn allocated_bytes(path: &Path, metadata: &fs::Metadata) -> u64 {
-    #[cfg(unix)]
-    {
-        let _ = path;
-        std::os::unix::fs::MetadataExt::blocks(metadata) * 512
-    }
-    #[cfg(windows)]
-    {
-        crate::scanner::get_allocated_size(path).unwrap_or(metadata.len())
-    }
-    #[cfg(not(any(unix, windows)))]
-    {
-        let _ = path;
-        metadata.len()
-    }
 }

@@ -58,7 +58,7 @@ pub mod subprocess;
 pub mod system_actions;
 pub mod temporary_storage;
 pub use capabilities::NativePlatformCapabilities;
-pub use clock::{continuous_now, unix_timestamp};
+pub use clock::{continuous_now, modified_seconds, unix_seconds, unix_timestamp};
 pub use description::{
     EnvironmentFixture, EnvironmentShape, KnownFolder, PlatformEnvironment, ProfileShape,
     ToolResolution, VolumeIdentity,

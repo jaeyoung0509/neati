@@ -12,6 +12,9 @@ Part of the [engineering guide](../../AGENTS.md). Read before adding or moving R
   owns the Tauri adapter. The version, edition, and MSRV are stated once in the
   root `Cargo.toml` `[workspace.package]` table and all members inherit them;
   `just check-version` and `just bump-patch` maintain that one copy.
+- Time and size have one definition each: `neati_platform::clock` for seconds
+  since the epoch, `scanner::allocated_bytes` for what a file occupies. Do not
+  write the arithmetic again.
 - Native code that belongs to another bounded context stays with its owner:
   keychain credentials in `ai_providers::credentials`, handle-level deletion
   safety in `safety`, allocated-size measurement in `scanner::size`, and

@@ -35,15 +35,6 @@ fn is_artifact_folder_name(name: &str) -> bool {
         })
 }
 
-fn modified_secs(metadata: &fs::Metadata) -> Option<u64> {
-    metadata
-        .modified()
-        .ok()?
-        .duration_since(UNIX_EPOCH)
-        .ok()
-        .map(|duration| duration.as_secs())
-}
-
 /// The entries of `folder`, or `None` when some of them stay unseen: the
 /// folder cannot be read, or it holds more than the budget has left.
 fn entries_within(folder: &Path, budget: &mut usize) -> Option<Vec<fs::DirEntry>> {
@@ -73,10 +64,10 @@ pub fn project_last_activity(
     if !root_metadata.is_dir() {
         return None;
     }
-    let mut newest = modified_secs(&root_metadata);
+    let mut newest = neati_platform::modified_seconds(&root_metadata);
     let mut budget = ACTIVITY_ENTRY_BUDGET;
     let mut observe = |metadata: &fs::Metadata| {
-        if let Some(seconds) = modified_secs(metadata) {
+        if let Some(seconds) = neati_platform::modified_seconds(metadata) {
             newest = Some(newest.map_or(seconds, |current| current.max(seconds)));
         }
     };
@@ -188,7 +179,7 @@ mod tests {
     const DAY: u64 = 24 * 60 * 60;
 
     fn set_age(path: &Path, now: u64, days: u64) {
-        let time = UNIX_EPOCH + Duration::from_secs(now - days * DAY);
+        let time = std::time::UNIX_EPOCH + Duration::from_secs(now - days * DAY);
         File::open(path)
             .unwrap()
             .set_times(FileTimes::new().set_modified(time).set_accessed(time))
@@ -200,10 +191,7 @@ mod tests {
     }
 
     fn now() -> u64 {
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_secs()
+        neati_platform::unix_timestamp()
     }
 
     /// A project whose every entry is `days` old, children before parents.

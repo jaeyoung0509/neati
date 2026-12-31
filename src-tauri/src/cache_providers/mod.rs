@@ -17,7 +17,7 @@ use neati_platform::path_algebra::{self, PathFlavor};
 use neati_platform::PlatformEnvironment;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 const PROVIDER_TIMEOUT: Duration = Duration::from_secs(15);
 /// uv coordinates cache access through its own lock. Its documented lock wait
@@ -400,9 +400,7 @@ impl CacheProviderRegistry {
         };
         let last_modified = std::fs::metadata(&path)
             .ok()
-            .and_then(|metadata| metadata.modified().ok())
-            .and_then(|modified| modified.duration_since(SystemTime::UNIX_EPOCH).ok())
-            .map(|duration| duration.as_secs());
+            .and_then(|metadata| neati_platform::modified_seconds(&metadata));
         let cache_metadata = CacheMetadata {
             provider: provider.executable().to_string(),
             management_mode: CacheManagementMode::ToolManaged,

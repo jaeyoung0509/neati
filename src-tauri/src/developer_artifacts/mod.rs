@@ -38,7 +38,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::SystemTime;
 use uuid::Uuid;
 
 use measurement::*;
@@ -191,11 +191,11 @@ impl TreeStats {
     }
 
     /// Counts one file or link by the metadata already read for it.
-    fn count_entry(&mut self, metadata: &fs::Metadata) {
+    fn count_entry(&mut self, path: &Path, metadata: &fs::Metadata) {
         self.logical_bytes = self.logical_bytes.saturating_add(metadata.len());
         self.allocated_bytes = self
             .allocated_bytes
-            .saturating_add(allocated_bytes(metadata));
+            .saturating_add(crate::scanner::allocated_bytes(path, metadata));
         self.file_count = self.file_count.saturating_add(1);
         merge_mtime(&mut self.newest_mtime, metadata.modified().ok());
     }

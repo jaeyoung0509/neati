@@ -10,7 +10,6 @@ use crate::signatures::SignatureRegistry;
 use neati_platform::PlatformEnvironment;
 use std::collections::HashSet;
 use std::path::PathBuf;
-use std::time::SystemTime;
 use uuid::Uuid;
 
 mod item;
@@ -175,10 +174,7 @@ impl SafetyPlanner {
         environment: &PlatformEnvironment,
         owner_providers: &OwnerProviderRegistry,
     ) -> Result<DeletePlan, NeatiError> {
-        let now = SystemTime::now()
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs();
+        let now = neati_platform::unix_timestamp();
         scan.validate_for_cleanup(scan_id, now)?;
         let requested: HashSet<&str> = selected_item_ids.iter().map(String::as_str).collect();
         if requested.is_empty() || requested.len() != selected_item_ids.len() {
@@ -348,10 +344,7 @@ impl SafetyPlanner {
             ));
         }
 
-        let now = SystemTime::now()
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs();
+        let now = neati_platform::unix_timestamp();
 
         Ok(DeletePlan {
             id: Uuid::new_v4(),

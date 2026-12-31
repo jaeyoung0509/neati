@@ -83,7 +83,7 @@ impl RootScan<'_> {
             min_age_days,
             stale_policy: (self.signature.strategy == CleanStrategy::DeleteStaleContents)
                 .then(|| StaleEntryPolicy::from_days(min_age_days)),
-            now: unix_seconds(SystemTime::now()).unwrap_or_default(),
+            now: neati_platform::unix_timestamp(),
         };
         let preparation_started = Instant::now();
         let policy = TreeObservationPolicy::new(&self.signature.exclusions, context.environment);

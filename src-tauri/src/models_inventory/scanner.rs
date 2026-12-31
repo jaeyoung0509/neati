@@ -4,7 +4,6 @@ use crate::signatures::SignatureLoader;
 use neati_platform::PlatformEnvironment;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
 
 const MAX_INCOMPLETE_REASONS: usize = 32;
 
@@ -348,11 +347,7 @@ impl LocalModelScanner {
                                 }
                             };
 
-                        let last_modified = tag_meta
-                            .modified()
-                            .ok()
-                            .and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok())
-                            .map(|d| d.as_secs());
+                        let last_modified = neati_platform::modified_seconds(&tag_meta);
 
                         sink.items.push(LocalModelItem {
                             id: format!("ollama.{}", full_name),
@@ -490,11 +485,7 @@ impl LocalModelScanner {
                         measurement.incomplete_reason.clone(),
                     );
                 }
-                let last_modified = meta
-                    .modified()
-                    .ok()
-                    .and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok())
-                    .map(|d| d.as_secs());
+                let last_modified = neati_platform::modified_seconds(&meta);
 
                 sink.items.push(LocalModelItem {
                     id: format!("hf.{}", clean_name),
@@ -579,11 +570,7 @@ impl LocalModelScanner {
                         measurement.incomplete_reason.clone(),
                     );
                 }
-                let last_modified = meta
-                    .modified()
-                    .ok()
-                    .and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok())
-                    .map(|d| d.as_secs());
+                let last_modified = neati_platform::modified_seconds(&meta);
 
                 sink.items.push(LocalModelItem {
                     id: format!("mlx.{}", name),
@@ -647,11 +634,7 @@ impl LocalModelScanner {
                     .unwrap_or("unknown")
                     .to_string();
                 let size = meta.len();
-                let last_modified = meta
-                    .modified()
-                    .ok()
-                    .and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok())
-                    .map(|d| d.as_secs());
+                let last_modified = neati_platform::modified_seconds(&meta);
 
                 let rel_path = path.strip_prefix(root).unwrap_or(&path);
                 let unique_id = format!("{}:{}", prefix, rel_path.to_string_lossy());

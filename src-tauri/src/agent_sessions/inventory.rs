@@ -8,7 +8,6 @@
 use std::collections::BTreeMap;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
 
 use crate::models::{
     AgentSessionInventory, AgentSessionIssue, AgentSessionProject, AgentSessionSummary,
@@ -173,10 +172,7 @@ struct Candidate {
 }
 
 fn seconds(time: std::io::Result<std::time::SystemTime>) -> Option<u64> {
-    time.ok()?
-        .duration_since(UNIX_EPOCH)
-        .ok()
-        .map(|elapsed| elapsed.as_secs())
+    time.ok().and_then(neati_platform::unix_seconds)
 }
 
 /// A regular, unlinked `.jsonl` file at `path`, measured without following it.

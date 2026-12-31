@@ -17,7 +17,7 @@ use neati_core::domain::ScanMetrics;
 use neati_platform::PlatformEnvironment;
 use std::cell::RefCell;
 use std::path::Path;
-use std::time::{Instant, SystemTime};
+use std::time::Instant;
 use uuid::Uuid;
 
 use crate::scanner::relationship::{ScanAnchors, ScanRelationships};
@@ -503,7 +503,7 @@ impl ScanEngine {
         let facts = ScanFacts {
             scan_id: Uuid::new_v4().to_string(),
             valid_for_seconds: ScanResult::VALID_FOR_SECONDS,
-            started_at: unix_now(),
+            started_at: neati_platform::unix_timestamp(),
         };
         let started = Instant::now();
         // Every lane reports through one ordered channel.
@@ -579,7 +579,7 @@ impl ScanEngine {
             facts,
             collected.level,
             spans,
-            unix_now(),
+            neati_platform::unix_timestamp(),
             ScanMetrics {
                 duration_ms: elapsed_ms(started),
                 visited_entries: counters.visited_entries(),
@@ -985,13 +985,6 @@ fn span(source_id: impl Into<String>, started: Instant) -> ScanSpan {
 
 fn elapsed_ms(started: Instant) -> u64 {
     started.elapsed().as_millis().min(u128::from(u64::MAX)) as u64
-}
-
-fn unix_now() -> u64 {
-    SystemTime::now()
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs()
 }
 
 #[cfg(test)]

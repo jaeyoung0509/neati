@@ -179,21 +179,21 @@ pub(super) fn measure_entry(
         // never what it points to, so its own size is all there is to measure
         // (#596). `node_modules/.bin` and Python environments always have some.
         Ok(true) if depth > 0 => {
-            stats.count_entry(&metadata);
+            stats.count_entry(path, &metadata);
             return stats;
         }
         Ok(false) => {}
         // An artifact root that is a link, or an entry that cannot be
         // classified, is never cleaned.
         Ok(true) | Err(_) => {
-            stats.count_entry(&metadata);
+            stats.count_entry(path, &metadata);
             stats.complete = false;
             stats.safety_blocked = depth == 0;
             return stats;
         }
     }
     if metadata.is_file() {
-        stats.count_entry(&metadata);
+        stats.count_entry(path, &metadata);
         return stats;
     }
     merge_mtime(&mut stats.newest_mtime, metadata.modified().ok());
@@ -304,10 +304,7 @@ pub(super) fn record_from_measurement(
         logical_bytes: stats.logical_bytes,
         allocated_bytes: stats.allocated_bytes,
         file_count: stats.file_count,
-        newest_mtime: stats
-            .newest_mtime
-            .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
-            .map(|duration| duration.as_secs()),
+        newest_mtime: stats.newest_mtime.and_then(neati_platform::unix_seconds),
         rebuild_hint: candidate.rebuild_hint,
         evidence: candidate.evidence,
         ownership,
@@ -338,16 +335,5 @@ pub(super) fn merge_mtime(current: &mut Option<SystemTime>, candidate: Option<Sy
             Some(existing) => existing.max(candidate),
             None => candidate,
         });
-    }
-}
-
-pub(super) fn allocated_bytes(metadata: &fs::Metadata) -> u64 {
-    #[cfg(unix)]
-    {
-        metadata.blocks().saturating_mul(512)
-    }
-    #[cfg(not(unix))]
-    {
-        metadata.len()
     }
 }

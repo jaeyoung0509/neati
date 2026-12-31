@@ -610,13 +610,8 @@ impl SafetyValidator {
             }
             return Ok(());
         }
-        let seconds = |time: std::time::SystemTime| {
-            time.duration_since(std::time::SystemTime::UNIX_EPOCH)
-                .ok()
-                .map(|elapsed| elapsed.as_secs())
-        };
-        let newest = stats.newest_mtime.and_then(seconds);
-        let now = seconds(std::time::SystemTime::now()).unwrap_or_default();
+        let newest = stats.newest_mtime.and_then(neati_platform::unix_seconds);
+        let now = neati_platform::unix_timestamp();
         // One age rule for the scan and the execution boundary: the
         // same evaluation that produced the item's verdict.
         let age = crate::models::AgeObservation::evaluate(days, newest, now);

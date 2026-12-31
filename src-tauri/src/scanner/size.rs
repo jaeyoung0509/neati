@@ -8,9 +8,6 @@ use tree_walk::{file_size, MeasurementPolicy, TreeWalk};
 
 mod tree_walk;
 
-#[cfg(unix)]
-use std::os::unix::fs::MetadataExt;
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PathMeasurement {
     pub size: FileSize,
@@ -199,11 +196,27 @@ impl neati_core::domain::cleanup::OwnerUnitMeasurer for SizeCalculatorMeasuremen
     }
 }
 
+/// The bytes `path` occupies on disk, from the metadata its caller already
+/// read. Windows states them only for a path, so it asks again there.
+pub fn allocated_bytes(path: &Path, metadata: &fs::Metadata) -> u64 {
+    #[cfg(unix)]
+    {
+        let _ = path;
+        std::os::unix::fs::MetadataExt::blocks(metadata).saturating_mul(512)
+    }
+    #[cfg(not(unix))]
+    {
+        get_allocated_size(path).unwrap_or(metadata.len())
+    }
+}
+
 #[cfg(not(windows))]
 pub fn get_allocated_size(path: &Path) -> Option<u64> {
     #[cfg(unix)]
     {
-        fs::symlink_metadata(path).ok().map(|m| m.blocks() * 512)
+        fs::symlink_metadata(path)
+            .ok()
+            .map(|metadata| allocated_bytes(path, &metadata))
     }
     #[cfg(not(unix))]
     {

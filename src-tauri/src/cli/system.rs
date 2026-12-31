@@ -161,10 +161,7 @@ pub(super) fn pressure_label(pressure: MemoryPressure) -> &'static str {
 }
 
 pub(super) fn ago(finished_at: u64) -> String {
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|duration| duration.as_secs())
-        .unwrap_or(finished_at);
+    let now = neati_platform::unix_timestamp();
     let seconds = now.saturating_sub(finished_at);
     match seconds {
         0..=59 => "just now".to_string(),

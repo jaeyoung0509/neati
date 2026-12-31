@@ -7,7 +7,7 @@ use crate::process_owner::ProcessOwner;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant};
 use sysinfo::{ProcessesToUpdate, System};
 
 /// Internal snapshot of memory metrics and verified termination candidates.
@@ -256,10 +256,7 @@ impl MemorySampler {
             MemoryPressure::Normal
         };
 
-        let timestamp = SystemTime::now()
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs();
+        let timestamp = neati_platform::unix_timestamp();
 
         MemoryObservation {
             metrics: MemoryMetrics {

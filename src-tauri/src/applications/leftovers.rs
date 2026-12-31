@@ -425,15 +425,7 @@ fn measure<P: AppFsProbe>(
             logical = logical
                 .saturating_add(metadata.len())
                 .min(crate::ipc_numeric::MAX_SAFE_INTEGER);
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::MetadataExt;
-                allocated = allocated.saturating_add(metadata.blocks().saturating_mul(512));
-            }
-            #[cfg(not(unix))]
-            {
-                allocated = allocated.saturating_add(metadata.len());
-            }
+            allocated = allocated.saturating_add(crate::scanner::allocated_bytes(&path, &metadata));
         } else if metadata.is_dir() {
             match probe.read_dir(&path) {
                 Ok(entries) => {

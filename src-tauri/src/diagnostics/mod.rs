@@ -6,7 +6,6 @@ use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
-use std::time::SystemTime;
 
 pub mod doctor;
 
@@ -205,10 +204,7 @@ fn write_log_line(dir: &Path, category: &str, message: &str, restrict: RestrictP
         return;
     }
 
-    let timestamp = SystemTime::now()
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
+    let timestamp = neati_platform::unix_timestamp();
 
     let sanitized = one_line(&sanitize_log(message));
     let line = format!("[{timestamp}] [{category}] {sanitized}\n");

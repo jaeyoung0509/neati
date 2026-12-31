@@ -71,13 +71,7 @@ pub(crate) fn observe(
             continue;
         }
         if metadata.is_file() {
-            #[cfg(unix)]
-            let allocated = {
-                use std::os::unix::fs::MetadataExt;
-                metadata.blocks().saturating_mul(512)
-            };
-            #[cfg(not(unix))]
-            let allocated = super::get_allocated_size(&current).unwrap_or(metadata.len());
+            let allocated = super::allocated_bytes(&current, &metadata);
             bytes = bytes.saturating_add(allocated);
             logical = logical.saturating_add(metadata.len());
             files += 1;

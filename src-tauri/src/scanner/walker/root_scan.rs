@@ -272,7 +272,7 @@ impl RootScan<'_> {
             row.last_modified = fs::metadata(self.root)
                 .and_then(|metadata| metadata.modified())
                 .ok()
-                .and_then(unix_seconds);
+                .and_then(neati_platform::unix_seconds);
         }
         if exists && !measurement.complete {
             let (quality, semantics, reason) = if row.size.observed_bytes() == 0 {
@@ -426,7 +426,7 @@ impl RootScan<'_> {
         }
 
         let last_modified = stats.newest_modified_seconds();
-        let now = unix_seconds(SystemTime::now()).unwrap_or_default();
+        let now = neati_platform::unix_timestamp();
         let age = AgeObservation::evaluate(min_age_days, last_modified, now);
         let facts = fs::symlink_metadata(self.root)
             .ok()

@@ -338,18 +338,5 @@ impl<'a> TreeWalk<'a> {
 /// classification already read.
 pub(super) fn file_size(path: &Path, metadata: &fs::Metadata) -> FileSize {
     let logical = metadata.len();
-    #[cfg(unix)]
-    let allocated = {
-        use std::os::unix::fs::MetadataExt;
-        let _ = path;
-        metadata.blocks() * 512
-    };
-    #[cfg(windows)]
-    let allocated = super::get_allocated_size(path).unwrap_or(logical);
-    #[cfg(not(any(unix, windows)))]
-    let allocated = {
-        let _ = path;
-        logical
-    };
-    FileSize::new(logical, Some(allocated))
+    FileSize::new(logical, Some(super::allocated_bytes(path, metadata)))
 }

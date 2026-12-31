@@ -6,7 +6,7 @@ const DAY: u64 = 24 * 60 * 60;
 
 /// Sets a path's access and modification time to `days_ago` days before now.
 fn age(path: &Path, days_ago: u64) {
-    let when = SystemTime::now() - Duration::from_secs(days_ago * DAY);
+    let when = std::time::SystemTime::now() - Duration::from_secs(days_ago * DAY);
     let file = File::open(path).expect("open for times");
     file.set_times(FileTimes::new().set_accessed(when).set_modified(when))
         .expect("set times");

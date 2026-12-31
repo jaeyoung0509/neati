@@ -11,7 +11,6 @@ use std::collections::HashMap;
 use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
 
 /// More sibling folders than a version store holds. A larger listing is not
 /// compared, so every unit in it is kept.
@@ -33,11 +32,7 @@ pub fn retained_children(parent: &Path) -> Option<HashMap<OsString, RetentionRea
         if children.len() == MAX_SIBLINGS {
             return None;
         }
-        let modified = metadata
-            .modified()
-            .ok()
-            .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
-            .map(|elapsed| elapsed.as_secs());
+        let modified = neati_platform::modified_seconds(&metadata);
         children.push((entry.file_name(), modified));
     }
     let names: Vec<String> = children

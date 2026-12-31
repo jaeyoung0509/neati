@@ -7,7 +7,7 @@
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use neati_core::domain::disk_map::{DiskMap, Item, KnownPlace, Place};
 use neati_platform::{PlatformEnvironment, SystemActionProvider};
@@ -190,9 +190,7 @@ fn build(walk: &Walk, starts: Vec<Start>, used: Option<u64>) -> Result<Held, Str
         map,
         places,
         elsewhere_bytes: used.unwrap_or(0).saturating_sub(bytes),
-        measured_at: SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |since| since.as_secs()),
+        measured_at: neati_platform::unix_timestamp(),
     })
 }
 

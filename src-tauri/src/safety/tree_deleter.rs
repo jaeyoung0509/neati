@@ -1374,7 +1374,7 @@ impl SafeTreeDeleter {
                     return;
                 }
             }
-            let bytes = allocated_bytes(&metadata);
+            let bytes = crate::scanner::allocated_bytes(path, &metadata);
             #[cfg(unix)]
             {
                 // Prefer descriptor-relative unlink via the verified parent.
@@ -2027,17 +2027,6 @@ impl SafeTreeDeleter {
 
     fn is_excluded(path: &Path, exclusions: &[String], environment: &PlatformEnvironment) -> bool {
         crate::signatures::exclusions::is_excluded(path, exclusions, environment)
-    }
-}
-
-fn allocated_bytes(metadata: &fs::Metadata) -> u64 {
-    #[cfg(unix)]
-    {
-        metadata.blocks().saturating_mul(512)
-    }
-    #[cfg(not(unix))]
-    {
-        metadata.len()
     }
 }
 

@@ -8,7 +8,6 @@ use crate::models::{
 use crate::safety::SafeTreeDeleter;
 use neati_core::domain::cleanup::{OwnerUnitOutcome, ProviderOutcome, ProviderStatus};
 use neati_platform::{path_algebra::PathFlavor, PlatformEnvironment};
-use std::time::SystemTime;
 
 pub struct CleanExecutor;
 
@@ -53,6 +52,51 @@ fn item_result(
         bytes_reclaimed,
         failure_reason: reason,
         error_message: message,
+    }
+}
+
+/// What a run has done so far.
+#[derive(Default)]
+struct RunTally {
+    items: Vec<CleanItemResult>,
+    reclaimed_bytes: u64,
+    failed_bytes: u64,
+}
+
+impl RunTally {
+    /// Counts one finished target, logs it when it is incomplete and tells the
+    /// listener. `expected_bytes` is what the plan hoped to remove.
+    fn record(
+        &mut self,
+        result: CleanItemResult,
+        signature_id: &str,
+        expected_bytes: u64,
+        on_event: &mut impl FnMut(CleanEvent),
+    ) {
+        match result.status {
+            CleanStatus::Success | CleanStatus::Partial => {
+                self.reclaimed_bytes += result.bytes_reclaimed;
+            }
+            // A skipped target reclaimed nothing because there was nothing
+            // left to remove: its estimate is not a failed amount.
+            CleanStatus::Skipped => {}
+            CleanStatus::Failed => self.failed_bytes += expected_bytes,
+        }
+        if result.status != CleanStatus::Success {
+            crate::diagnostics::log_error(
+                "cleanup",
+                &incomplete_item_message(signature_id, &result),
+            );
+        }
+        on_event(CleanEvent::ItemFinished {
+            item_id: result.item_id.clone(),
+            name: result.name.clone(),
+            status: result.status,
+            success: result.success,
+            reclaimed_bytes: result.bytes_reclaimed,
+            error: result.error_message.clone(),
+        });
+        self.items.push(result);
     }
 }
 
@@ -224,10 +268,7 @@ impl CleanExecutor {
     where
         F: FnMut(CleanEvent),
     {
-        let started_at = SystemTime::now()
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs();
+        let started_at = neati_platform::unix_timestamp();
 
         let initial_disk = DiskMetricsCollector::get_primary_disk(environment).ok();
 
@@ -243,9 +284,7 @@ impl CleanExecutor {
             expected_bytes: plan.expected_reclaim_bytes,
         });
 
-        let mut item_results = Vec::new();
-        let mut total_reclaimed_bytes = 0u64;
-        let mut total_failed_bytes = 0u64;
+        let mut tally = RunTally::default();
         let plan_authorizes_execution = plan.mode.is_mutating();
 
         for (index, target) in plan.targets.iter().enumerate() {
@@ -274,32 +313,12 @@ impl CleanExecutor {
                 )
             };
 
-            match result.status {
-                CleanStatus::Success | CleanStatus::Partial => {
-                    total_reclaimed_bytes += result.bytes_reclaimed;
-                }
-                // A skipped target reclaimed nothing because there was nothing
-                // left to remove: its estimate is not a failed amount.
-                CleanStatus::Skipped => {}
-                CleanStatus::Failed => total_failed_bytes += target.expected_bytes,
-            }
-            if result.status != CleanStatus::Success {
-                crate::diagnostics::log_error(
-                    "cleanup",
-                    &incomplete_item_message(&target.signature_id, &result),
-                );
-            }
-
-            on_event(CleanEvent::ItemFinished {
-                item_id: result.item_id.clone(),
-                name: result.name.clone(),
-                status: result.status,
-                success: result.success,
-                reclaimed_bytes: result.bytes_reclaimed,
-                error: result.error_message.clone(),
-            });
-
-            item_results.push(result);
+            tally.record(
+                result,
+                &target.signature_id,
+                target.expected_bytes,
+                &mut on_event,
+            );
         }
 
         // Owner-scoped authorizations run through the provider that enumerated
@@ -309,26 +328,18 @@ impl CleanExecutor {
         if plan_authorizes_execution {
             let mut index = plan.targets.len();
             for authorization in &plan.owner_authorizations {
-                let expected: std::collections::BTreeMap<&str, u64> = authorization
-                    .units
-                    .iter()
-                    .map(|unit| (unit.item_id.as_str(), unit.expected_bytes))
-                    .collect();
                 let execution = owner_providers.execute(authorization, environment);
                 for outcome in &execution.units {
                     index += 1;
-                    let name = authorization
+                    let unit = authorization
                         .units
                         .iter()
-                        .find(|unit| unit.item_id == outcome.item_id)
-                        .map(|unit| unit.name.clone())
-                        .unwrap_or_else(|| outcome.unit_key.clone());
-                    let path = authorization
-                        .units
-                        .iter()
-                        .find(|unit| unit.item_id == outcome.item_id)
-                        .map(|unit| unit.path.to_string_lossy().into_owned())
-                        .unwrap_or_default();
+                        .find(|unit| unit.item_id == outcome.item_id);
+                    let name =
+                        unit.map_or_else(|| outcome.unit_key.clone(), |unit| unit.name.clone());
+                    let path = unit
+                        .map_or_else(String::new, |unit| unit.path.to_string_lossy().into_owned());
+                    let expected_bytes = unit.map_or(0, |unit| unit.expected_bytes);
                     on_event(CleanEvent::ItemStarted {
                         item_id: outcome.item_id.clone(),
                         name: name.clone(),
@@ -336,43 +347,19 @@ impl CleanExecutor {
                         total: total_count,
                     });
                     let result = owner_unit_result(outcome, &name, &path);
-                    match result.status {
-                        CleanStatus::Success | CleanStatus::Partial => {
-                            total_reclaimed_bytes += result.bytes_reclaimed;
-                        }
-                        CleanStatus::Skipped => {}
-                        CleanStatus::Failed => {
-                            total_failed_bytes += expected
-                                .get(outcome.item_id.as_str())
-                                .copied()
-                                .unwrap_or(result.estimated_bytes);
-                        }
-                    }
-                    if result.status != CleanStatus::Success {
-                        crate::diagnostics::log_error(
-                            "cleanup",
-                            &incomplete_item_message(&authorization.signature_id, &result),
-                        );
-                    }
-                    on_event(CleanEvent::ItemFinished {
-                        item_id: result.item_id.clone(),
-                        name: result.name.clone(),
-                        status: result.status,
-                        success: result.success,
-                        reclaimed_bytes: result.bytes_reclaimed,
-                        error: result.error_message.clone(),
-                    });
-                    item_results.push(result);
+                    tally.record(
+                        result,
+                        &authorization.signature_id,
+                        expected_bytes,
+                        &mut on_event,
+                    );
                 }
             }
         }
 
-        let (partial_count, failed_count, skipped_count) = count_incomplete_items(&item_results);
+        let (partial_count, failed_count, skipped_count) = count_incomplete_items(&tally.items);
 
-        let finished_at = SystemTime::now()
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs();
+        let finished_at = neati_platform::unix_timestamp();
 
         let final_disk = DiskMetricsCollector::get_primary_disk(environment).ok();
         let actual_disk_free_delta = match (initial_disk, final_disk) {
@@ -384,12 +371,12 @@ impl CleanExecutor {
             plan_id: plan.id,
             started_at,
             finished_at,
-            total_reclaimed_bytes,
-            total_failed_bytes,
+            total_reclaimed_bytes: tally.reclaimed_bytes,
+            total_failed_bytes: tally.failed_bytes,
             partial_count,
             failed_count,
             skipped_count,
-            items: item_results,
+            items: tally.items,
             actual_disk_free_delta,
         };
 

@@ -71,14 +71,7 @@ fn audit_bounded(
                         match ToctouGuard::capture(&path).map(|value| value.entity()) {
                             Some(identity) if !identity.is_unknown() => {
                                 if !seen.insert(identity) {
-                                    #[cfg(unix)]
-                                    let bytes = {
-                                        use std::os::unix::fs::MetadataExt;
-                                        metadata.blocks().saturating_mul(512)
-                                    };
-                                    #[cfg(not(unix))]
-                                    let bytes =
-                                        super::get_allocated_size(&path).unwrap_or(metadata.len());
+                                    let bytes = super::allocated_bytes(&path, &metadata);
                                     possible_duplicate = possible_duplicate.saturating_add(bytes);
                                 }
                             }

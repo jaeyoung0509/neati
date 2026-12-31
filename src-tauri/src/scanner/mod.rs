@@ -15,7 +15,9 @@ pub use engine::{ScanEngine, ScanSources};
 pub use observation::{
     NoRootProgress, RootProgressSink, ScanLimits, SignatureScan, TraversalCounters, WalkContext,
 };
-pub use size::{get_allocated_size, PathMeasurement, SizeCalculator, SizeCalculatorMeasurement};
+pub use size::{
+    allocated_bytes, get_allocated_size, PathMeasurement, SizeCalculator, SizeCalculatorMeasurement,
+};
 pub use walker::DirectoryScanner;
 
 #[cfg(test)]

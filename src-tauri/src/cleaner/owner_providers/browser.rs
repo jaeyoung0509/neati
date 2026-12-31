@@ -791,7 +791,7 @@ impl ChromiumCacheProvider {
     fn move_unit(
         &self,
         environment: &PlatformEnvironment,
-        authorization: &OwnerProviderAuthorization,
+        observation: &OwnerStoreObservation,
         unit: &OwnerProviderUnit,
     ) -> OwnerUnitOutcome {
         let refuse = |detail: String| {
@@ -802,11 +802,11 @@ impl ChromiumCacheProvider {
                 detail,
             )
         };
-        let observation = self.read_store(environment, &authorization.process_guard);
         if !observation.status.is_ready() {
             return refuse(
                 observation
                     .detail
+                    .clone()
                     .unwrap_or_else(|| "The browser cache is unavailable".into()),
             );
         }
@@ -1015,11 +1015,16 @@ impl OwnerScopedProvider for ChromiumCacheProvider {
         environment: &PlatformEnvironment,
         authorization: &OwnerProviderAuthorization,
     ) -> OwnerProviderExecution {
+        // One fresh reading serves every unit: a site that keeps thousands of
+        // caches would otherwise be read once for each. `move_unit` still
+        // checks identity, content and use of its own unit right before it
+        // is removed.
+        let observation = self.read_store(environment, &authorization.process_guard);
         OwnerProviderExecution {
             units: authorization
                 .units
                 .iter()
-                .map(|unit| self.move_unit(environment, authorization, unit))
+                .map(|unit| self.move_unit(environment, &observation, unit))
                 .collect(),
         }
     }

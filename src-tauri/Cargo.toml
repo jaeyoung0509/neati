@@ -54,7 +54,8 @@ tauri-plugin-notification = "2"
 tauri-plugin-single-instance = "2"
 regex = "1.10"
 jiff = "1"
-plist = "1.7"
+# The feature opens the event reader, which bounds a list before it is built.
+plist = { version = "1.7", features = ["enable_unstable_features_that_may_break_with_minor_version_bumps"] }
 quick-xml = "0.42"
 rayon = "1.12"
 tempfile = "3.13"

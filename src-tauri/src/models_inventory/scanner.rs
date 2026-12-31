@@ -375,7 +375,8 @@ impl LocalModelScanner {
     }
 
     fn compute_ollama_model_size(manifest_path: &Path) -> OllamaSizeObservation {
-        let content = match fs::read_to_string(manifest_path) {
+        // A manifest lists a few layers: kilobytes, never megabytes.
+        let content = match neati_platform::file_ops::read_regular(manifest_path, 1024 * 1024) {
             Ok(c) => c,
             Err(e) => {
                 return OllamaSizeObservation::Unavailable(format!(
@@ -385,7 +386,7 @@ impl LocalModelScanner {
             }
         };
 
-        let val: serde_json::Value = match serde_json::from_str(&content) {
+        let val: serde_json::Value = match serde_json::from_slice(&content) {
             Ok(v) => v,
             Err(e) => {
                 return OllamaSizeObservation::Unavailable(format!(

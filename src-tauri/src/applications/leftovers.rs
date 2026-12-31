@@ -278,8 +278,9 @@ fn discover_owners<P: AppFsProbe>(
                         // A manifest may grow after metadata was captured;
                         // keep the actual public read bounded too.
                         use std::io::Read;
-                        plist::Value::from_reader(std::io::BufReader::new(file.take(262_144)))
-                            .map_err(std::io::Error::other)
+                        let mut bytes = Vec::new();
+                        file.take(262_144).read_to_end(&mut bytes)?;
+                        crate::property_list::parse(&bytes).map_err(std::io::Error::other)
                     })
                 };
                 if before.is_none() || before != crate::large_files::identity_from_path(&manifest) {
@@ -301,7 +302,10 @@ fn discover_owners<P: AppFsProbe>(
                 };
                 let name = get("CFBundleDisplayName")
                     .or_else(|| get("CFBundleName"))
-                    .unwrap_or_else(|| path.file_stem().unwrap().to_string_lossy().into_owned());
+                    .unwrap_or_else(|| path.file_stem().unwrap().to_string_lossy().into_owned())
+                    .chars()
+                    .take(128)
+                    .collect::<String>();
                 let identifier = get("CFBundleIdentifier");
                 if identifier.is_none() {
                     result.incomplete_reasons.push("An application has no readable bundle identifier; missing owner matches remain uncertain".into());

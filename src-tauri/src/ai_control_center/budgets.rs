@@ -1,6 +1,15 @@
 use crate::models::*;
 use std::collections::HashSet;
 
+/// More alerts or typed-in amounts than anyone keeps. Each one is compared
+/// with every reading on every refresh.
+const MAX_ENTRIES: usize = 64;
+const MAX_ID_BYTES: usize = 128;
+
+fn is_usable_id(id: &str) -> bool {
+    !id.trim().is_empty() && id.len() <= MAX_ID_BYTES
+}
+
 pub fn sanitize(mut preferences: AiControlPreferences) -> AiControlPreferences {
     let mut ids = HashSet::new();
     preferences.budgets.retain_mut(|budget| {
@@ -14,8 +23,11 @@ pub fn sanitize(mut preferences: AiControlPreferences) -> AiControlPreferences {
         if budget.threshold_percents.is_empty() {
             budget.threshold_percents = vec![50, 80, 100];
         }
-        !budget.id.trim().is_empty() && ids.insert(budget.id.clone())
+        is_usable_id(&budget.id)
+            && budget.provider_id.as_deref().is_none_or(is_usable_id)
+            && ids.insert(budget.id.clone())
     });
+    preferences.budgets.truncate(MAX_ENTRIES);
     if preferences.budgets.is_empty() {
         preferences.budgets.push(LocalAlertBudget::default());
     }
@@ -26,8 +38,9 @@ pub fn sanitize(mut preferences: AiControlPreferences) -> AiControlPreferences {
             limit.micros = limit.micros.max(0);
             limit.currency = "USD".into();
         }
-        !manual.provider_id.trim().is_empty()
+        is_usable_id(&manual.provider_id)
     });
+    preferences.manual_usage.truncate(MAX_ENTRIES);
     preferences.autopilot.recommendation_cooldown_seconds = preferences
         .autopilot
         .recommendation_cooldown_seconds
@@ -142,6 +155,35 @@ mod tests {
         assert_eq!(result[0].used_basis_points, 8_000);
         assert_eq!(result[0].crossed_thresholds, vec![50, 80]);
         assert!(result[0].mixed_sources);
+    }
+
+    #[test]
+    fn saved_lists_are_bounded() {
+        let preferences = AiControlPreferences {
+            budgets: (0..1_000)
+                .map(|index| format!("budget-{index}"))
+                .chain(["x".repeat(MAX_ID_BYTES + 1)])
+                .rev()
+                .map(|id| LocalAlertBudget {
+                    id,
+                    ..LocalAlertBudget::default()
+                })
+                .collect(),
+            manual_usage: (0..1_000)
+                .map(|index| ManualProviderUsage {
+                    provider_id: format!("provider-{index}"),
+                    spent: MoneyMicros::usd(1),
+                    limit: None,
+                    resets_at: None,
+                    entered_at: 0,
+                })
+                .collect(),
+            ..AiControlPreferences::default()
+        };
+        let saved = sanitize(preferences);
+        assert_eq!(saved.budgets.len(), MAX_ENTRIES);
+        assert_eq!(saved.budgets[0].id, "budget-999");
+        assert_eq!(saved.manual_usage.len(), MAX_ENTRIES);
     }
 
     #[test]

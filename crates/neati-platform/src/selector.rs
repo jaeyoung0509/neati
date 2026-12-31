@@ -32,6 +32,9 @@ use std::path::{Path, PathBuf};
 /// of results one page holds stay bounded; the traversal itself does not.
 pub const SELECTOR_PAGE_LIMIT: usize = 256;
 
+/// The most names every later selector component may add beneath one parent.
+const MAX_NAMES_BENEATH: usize = 8192;
+
 /// One page of a pattern's traversal: what it found, and where it stopped.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct SelectionPage {
@@ -568,6 +571,7 @@ impl PathSelector {
     ) {
         let last_index = self.components.len().saturating_sub(1);
         let mut frontier = vec![start];
+        let mut found = 0usize;
         for (index, component) in self.components.iter().enumerate().skip(from_index) {
             let is_last = index == last_index;
             let mut next: Vec<PathParts> = Vec::new();
@@ -612,8 +616,18 @@ impl PathSelector {
                             if !component.matches(&name, flavor) {
                                 continue;
                             }
+                            if found >= MAX_NAMES_BENEATH {
+                                page.record_io_failure(
+                                    base_path.to_path_buf(),
+                                    &std::io::Error::other("this folder has too many entries"),
+                                );
+                                break;
+                            }
                             match evaluate_entry(&entry_path, is_last) {
-                                EntryAcceptance::Accepted => names.push(name),
+                                EntryAcceptance::Accepted => {
+                                    found += 1;
+                                    names.push(name);
+                                }
                                 EntryAcceptance::Rejected => {}
                                 EntryAcceptance::Failed(err) => {
                                     page.record_io_failure(entry_path, &err);

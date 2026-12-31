@@ -8,6 +8,7 @@ use super::memory::MemoryInspector;
 use crate::models::{MemoryTerminationMode, MemoryTerminationOutcome, MemoryTerminationResult};
 use crate::process_owner::ProcessOwner;
 use neati_core::domain::LeaseStore;
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -390,6 +391,7 @@ impl MemoryInspector {
         }
 
         let mut signaled = 0usize;
+        let mut asked = HashSet::new();
         for member in &live {
             // Revalidate each member again immediately before its signal. Group
             // validation cannot be atomic, so never rely on the earlier pass
@@ -411,7 +413,10 @@ impl MemoryInspector {
                 });
             }
             match system.signal(member.pid, mode) {
-                Ok(()) => signaled += 1,
+                Ok(()) => {
+                    signaled += 1;
+                    asked.insert(member.pid);
+                }
                 Err(error) => {
                     if mode == MemoryTerminationMode::Graceful {
                         break;
@@ -498,7 +503,9 @@ impl MemoryInspector {
                 fresh_lease_id: None,
             });
         }
-        if mode == MemoryTerminationMode::Graceful {
+        // Force quit is offered only for what was asked to quit first.
+        still_verified.retain(|member| asked.contains(&member.pid));
+        if mode == MemoryTerminationMode::Graceful && !still_verified.is_empty() {
             let mut guard = store
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -614,7 +621,8 @@ mod tests {
 #[cfg(test)]
 mod execution_tests {
     use super::*;
-    use std::collections::{HashMap, HashSet};
+    use std::collections::HashMap;
+    use std::sync::atomic::Ordering;
 
     struct FakeMemorySystem {
         owner: ProcessOwner,
@@ -623,6 +631,7 @@ mod execution_tests {
         signaled: Mutex<Vec<(u32, MemoryTerminationMode)>>,
         auto_exit_on_signal: std::sync::atomic::AtomicBool,
         surviving_pids: Mutex<HashSet<u32>>,
+        refuse_signals: std::sync::atomic::AtomicBool,
     }
 
     impl FakeMemorySystem {
@@ -634,6 +643,7 @@ mod execution_tests {
                 signaled: Mutex::new(Vec::new()),
                 auto_exit_on_signal: std::sync::atomic::AtomicBool::new(true),
                 surviving_pids: Mutex::new(HashSet::new()),
+                refuse_signals: std::sync::atomic::AtomicBool::new(false),
             }
         }
 
@@ -680,6 +690,9 @@ mod execution_tests {
         fn signal(&self, pid: u32, mode: MemoryTerminationMode) -> Result<(), String> {
             if pid <= 1 || pid == self.own_pid {
                 return Err("Cannot terminate system or neati process.".to_string());
+            }
+            if self.refuse_signals.load(Ordering::SeqCst) {
+                return Err("not permitted".to_string());
             }
             self.signaled.lock().unwrap().push((pid, mode));
             if self
@@ -1019,6 +1032,33 @@ mod execution_tests {
         assert!(fresh_lease.force_authorized);
         assert_eq!(fresh_lease.members.len(), 1);
         assert_eq!(fresh_lease.members[0].pid, 210);
+    }
+
+    /// No process here ever received the request to quit.
+    #[cfg(unix)]
+    #[test]
+    fn force_is_not_offered_for_a_process_that_was_never_asked() {
+        let system = FakeMemorySystem::new();
+        for pid in [210, 211] {
+            system.add_member(
+                pid,
+                "Cursor",
+                1000,
+                "/Applications/Cursor.app/Contents/MacOS/Cursor",
+            );
+        }
+        system.refuse_signals.store(true, Ordering::SeqCst);
+        let store = Mutex::new(MemoryTerminationStore::default());
+        let lease = lease_for(&store, &system, "Cursor");
+        let result = MemoryInspector::execute_termination(
+            &lease,
+            MemoryTerminationMode::Graceful,
+            &store,
+            &system,
+        )
+        .unwrap();
+        assert_eq!(result.outcome, MemoryTerminationOutcome::StillListening);
+        assert!(result.fresh_lease_id.is_none());
     }
 
     #[test]

@@ -5,6 +5,7 @@
 //! and write. When the time is up, or the owner stops it, the socket closes
 //! and running transfers are cut off.
 
+use std::collections::HashMap;
 use std::io;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -28,8 +29,12 @@ use crate::clock::continuous_now;
 
 /// Connections served at once; more are turned away.
 pub const MAX_CONNECTIONS: usize = 16;
+/// One address of the network may hold this many: what a browser opens to one
+/// site. A tunnel brings everybody in from this Mac, so that is not counted.
+const MAX_PER_PEER: usize = 6;
 const HEAD_TIMEOUT: Duration = Duration::from_secs(10);
-/// How long one piece may take to leave this machine.
+/// How long one piece may take to leave this machine, however little of it
+/// moves at a time.
 const WRITE_TIMEOUT: Duration = Duration::from_secs(60);
 const PIECE_BYTES: usize = 256 * 1024;
 /// Timers stop while the Mac sleeps, so the end is looked at again this often.
@@ -202,6 +207,7 @@ async fn serve(
 ) -> ListenerEnd {
     let slots = Arc::new(Semaphore::new(MAX_CONNECTIONS));
     let mut connections = JoinSet::new();
+    let peers = Peers::default();
     let end = loop {
         if share.expired() {
             break ListenerEnd::Expired;
@@ -213,12 +219,14 @@ async fn serve(
             _ = tokio::time::sleep(share.time_left().min(EXPIRY_CHECK)) => {}
             Some(_) = connections.join_next(), if !connections.is_empty() => {}
             accepted = listener.accept() => match accepted {
-                Ok((stream, _)) => match slots.clone().try_acquire_owned() {
-                    Ok(slot) => {
-                        connections.spawn(answer(stream, share.clone(), slot));
+                Ok((stream, from)) => {
+                    match (peers.admit(from.ip()), slots.clone().try_acquire_owned()) {
+                        (Some(peer), Ok(slot)) => {
+                            connections.spawn(answer(stream, share.clone(), (slot, peer)));
+                        }
+                        _ => turn_away(stream),
                     }
-                    Err(_) => turn_away(stream),
-                },
+                }
                 // Out of descriptors, or the peer left before the accept.
                 Err(_) => tokio::time::sleep(Duration::from_millis(100)).await,
             },
@@ -227,6 +235,50 @@ async fn serve(
     drop(listener);
     connections.shutdown().await;
     end
+}
+
+/// How many connections each address holds.
+#[derive(Clone, Default)]
+struct Peers(Arc<Mutex<HashMap<IpAddr, usize>>>);
+
+/// One connection's place, given back when it ends.
+struct Peer(Option<(Peers, IpAddr)>);
+
+impl Peers {
+    fn held(&self) -> MutexGuard<'_, HashMap<IpAddr, usize>> {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    fn admit(&self, address: IpAddr) -> Option<Peer> {
+        let address = address.to_canonical();
+        if address.is_loopback() {
+            return Some(Peer(None));
+        }
+        let mut held = self.held();
+        let count = held.entry(address).or_default();
+        if *count >= MAX_PER_PEER {
+            return None;
+        }
+        *count += 1;
+        Some(Peer(Some((self.clone(), address))))
+    }
+}
+
+impl Drop for Peer {
+    fn drop(&mut self) {
+        let Some((peers, address)) = &self.0 else {
+            return;
+        };
+        let mut held = peers.held();
+        if let Some(count) = held.get_mut(address) {
+            *count -= 1;
+            if *count == 0 {
+                held.remove(address);
+            }
+        }
+    }
 }
 
 async fn asked_to_stop(stopped: &mut watch::Receiver<bool>) {
@@ -240,7 +292,7 @@ fn turn_away(stream: TcpStream) {
     );
 }
 
-async fn answer(mut stream: TcpStream, share: Arc<Share>, _slot: OwnedSemaphorePermit) {
+async fn answer(mut stream: TcpStream, share: Arc<Share>, _place: (OwnedSemaphorePermit, Peer)) {
     let Ok(Some(head)) = timeout(HEAD_TIMEOUT, read_head(&mut stream)).await else {
         return;
     };
@@ -480,10 +532,11 @@ async fn send_file(
             return Err(io::ErrorKind::UnexpectedEof.into());
         }
         let mut rest = &piece[..read];
+        let deadline = tokio::time::Instant::now() + WRITE_TIMEOUT;
         while !rest.is_empty() {
             // Counted as it goes, so a recipient that leaves inside a piece
             // is still charged for what it got.
-            let sent = timeout(WRITE_TIMEOUT, stream.write(rest))
+            let sent = tokio::time::timeout_at(deadline, stream.write(rest))
                 .await
                 .map_err(|_| io::Error::from(io::ErrorKind::TimedOut))??;
             if sent == 0 {

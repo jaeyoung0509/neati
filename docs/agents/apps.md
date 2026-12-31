@@ -51,15 +51,26 @@ Owner direction, December 30, 2026.
   default, one a folder is set to, one a project's `rust-toolchain` file names
   and a linked one are never removable, and this is judged again right before
   `rustup toolchain uninstall`. Say that no saved project asks for a toolchain;
-  never say it is unused.
+  never say it is unused. When not every saved project could be looked at, it is
+  `Unknown` and stays.
 - neati never deletes a file of Homebrew's or rustup's itself. Tests use fakes;
   none may run a real `brew upgrade`, `brew autoremove` or `rustup` change.
+
+## Other programs' bundles
+
+- An app is a folder somebody else made. Read its `Info.plist` through
+  `property_list` and any other file of it through
+  `neati_platform::file_ops::read_regular`: bounded, never a device or a pipe.
+- An app states its own bundle id. When two installed apps state the same one,
+  their data is shown for review and nothing of it is preselected.
 
 ## What opens at login (#611)
 
 - Listed: `~/Library/LaunchAgents`, `/Library/LaunchAgents`,
   `/Library/LaunchDaemons`, and helpers inside apps that launchd holds.
-  `com.apple.*` is left out. macOS shows its "Open at Login" list only to an
+  A `com.apple.*` label is left out only when its program is where macOS alone
+  installs (`/System`, `/usr/libexec`, `/Library/Apple`): anyone can write a
+  label. A script's text and arguments never name the item's app. macOS shows its "Open at Login" list only to an
   administrator, so the page says it is incomplete and opens System Settings.
 - Turning an item off is `launchctl disable` then `bootout`; on is `enable`
   then `bootstrap`. Nothing is deleted. The answer shown is what launchd says

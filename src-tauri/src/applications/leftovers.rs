@@ -418,7 +418,9 @@ fn measure<P: AppFsProbe>(
             continue;
         }
         if metadata.is_file() {
-            logical = logical.saturating_add(metadata.len());
+            logical = logical
+                .saturating_add(metadata.len())
+                .min(crate::ipc_numeric::MAX_SAFE_INTEGER);
             #[cfg(unix)]
             {
                 use std::os::unix::fs::MetadataExt;

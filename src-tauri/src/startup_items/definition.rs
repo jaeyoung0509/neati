@@ -2,8 +2,6 @@
 
 use neati_core::domain::startup::StartupTrigger;
 use plist::{Dictionary, Value};
-use std::fs::File;
-use std::io::Read;
 use std::path::Path;
 
 /// launchd files are a few hundred bytes; anything longer is not one.
@@ -21,14 +19,7 @@ pub struct Definition {
 
 /// `None` when it cannot be read as a property list.
 pub fn read(path: &Path) -> Option<Definition> {
-    let file = File::open(path).ok()?;
-    let metadata = file.metadata().ok()?;
-    if !metadata.is_file() || metadata.len() > MAX_BYTES {
-        return None;
-    }
-    let mut bytes = Vec::with_capacity(metadata.len() as usize);
-    file.take(MAX_BYTES).read_to_end(&mut bytes).ok()?;
-    parse(&bytes)
+    parse(&neati_platform::file_ops::read_regular(path, MAX_BYTES).ok()?)
 }
 
 fn parse(bytes: &[u8]) -> Option<Definition> {

@@ -75,6 +75,12 @@ fn an_item_is_matched_to_the_installed_app_it_belongs_to() {
     agent(
         &root.join("Library/LaunchDaemons"),
         "com.apple.thing",
+        Path::new("/usr/libexec/thing"),
+    );
+    // Anyone can write Apple's name on an item.
+    agent(
+        &root.join("Library/LaunchDaemons"),
+        "com.apple.fake",
         Path::new("/bin/ls"),
     );
 
@@ -86,14 +92,15 @@ fn an_item_is_matched_to_the_installed_app_it_belongs_to() {
     assert_eq!(
         owners,
         [
+            ("com.apple.fake", None),
             ("us.zoom.xosother", None),
             ("us.zoom.xos.helper", Some("Zoom")),
             ("vendor.updater", Some("Zoom")),
         ]
     );
-    assert_eq!(found[0].state, StartupState::Unknown);
-    assert_eq!(found[2].control, StartupControl::Switch);
-    assert_eq!(found[1].control, StartupControl::SystemSettings);
+    assert_eq!(found[1].state, StartupState::Unknown);
+    assert_eq!(found[3].control, StartupControl::Switch);
+    assert_eq!(found[2].control, StartupControl::SystemSettings);
 }
 
 #[test]

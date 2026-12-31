@@ -783,7 +783,7 @@ impl ApplicationScanner {
     /// The icon an inventoried application ships, as PNG bytes.
     #[cfg(not(target_os = "windows"))]
     pub fn icon(record: &AppRecord) -> Option<Vec<u8>> {
-        let value = Value::from_file(record.path.join("Contents/Info.plist")).ok()?;
+        let value = crate::property_list::bundle_info(&record.path).ok()?;
         let name = value
             .as_dictionary()?
             .get("CFBundleIconFile")?
@@ -833,6 +833,18 @@ impl ApplicationScanner {
             .user_home()
             .ok_or_else(|| "Could not resolve the user home directory".to_string())?;
         let bundle_id = record.app.bundle_id.clone();
+        // An app states its own id. When two state the same one, the data
+        // belongs to one of them, and a person has to say which.
+        let shared_id = bundle_id.as_deref().is_some_and(|id| {
+            inventory.records.iter().any(|(other, record)| {
+                other != app_id
+                    && record
+                        .app
+                        .bundle_id
+                        .as_deref()
+                        .is_some_and(|theirs| theirs.eq_ignore_ascii_case(id))
+            })
+        });
         let normalized_name = record.app.name.trim().to_string();
         let mut related = HashMap::new();
         let mut incomplete = false;
@@ -962,7 +974,7 @@ impl ApplicationScanner {
                     incomplete = true;
                 }
                 let id = Uuid::new_v4().to_string();
-                let selected_by_default = confidence == AppRelatedConfidence::High;
+                let selected_by_default = confidence == AppRelatedConfidence::High && !shared_id;
                 let item = AppRelatedItem {
                     id: id.clone(),
                     name: filename,
@@ -995,6 +1007,9 @@ impl ApplicationScanner {
                     "Application bundle observation was partial: {reason}"
                 ));
             }
+        }
+        if shared_id {
+            warnings.push("Another installed app has the same bundle id, so nothing is selected automatically. This data may belong to that app.".to_string());
         }
         if bundle_id.is_none() {
             warnings.push("This app has no readable CFBundleIdentifier. Only exact app-name matches are shown and none are selected automatically.".to_string());
@@ -1118,7 +1133,9 @@ fn measure_path_without_symlinks_with<P: AppFsProbe>(path: &Path, probe: &P) -> 
             continue;
         }
         if metadata.is_file() {
-            logical_size = logical_size.saturating_add(metadata.len());
+            logical_size = logical_size
+                .saturating_add(metadata.len())
+                .min(crate::ipc_numeric::MAX_SAFE_INTEGER);
             #[cfg(unix)]
             {
                 allocated_size =
@@ -1210,7 +1227,7 @@ struct BundleMetadataObservation {
 #[cfg(not(target_os = "windows"))]
 fn read_bundle_metadata(path: &Path) -> BundleMetadataObservation {
     let plist_path = path.join("Contents/Info.plist");
-    match Value::from_file(&plist_path) {
+    match crate::property_list::read(&plist_path) {
         Ok(value) => {
             let Some(dict) = value.as_dictionary() else {
                 return BundleMetadataObservation {
@@ -1952,5 +1969,46 @@ mod tests {
             app_bundle_of(Path::new("/Applications/Example/bin/tool")),
             None
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn data_of_an_id_two_apps_claim_is_never_selected() {
+        let temp = tempfile::tempdir().unwrap();
+        let home = temp.path();
+        let install = |name: &str, id: &str| {
+            let contents = home.join(format!("Applications/{name}.app/Contents"));
+            fs::create_dir_all(&contents).unwrap();
+            let mut info = plist::Dictionary::new();
+            info.insert("CFBundleIdentifier".into(), Value::String(id.into()));
+            Value::Dictionary(info)
+                .to_file_xml(contents.join("Info.plist"))
+                .unwrap();
+        };
+        let data = home.join("Library/Application Support/com.example.Notes");
+        fs::create_dir_all(&data).unwrap();
+        fs::write(data.join("notes.db"), b"mine").unwrap();
+        let environment = PlatformEnvironment::simulated(PathFlavor::Posix).with_home(home);
+        let selected = || {
+            let inventory = ApplicationScanner::scan(&environment);
+            let (id, _) = inventory
+                .records
+                .iter()
+                .find(|(_, record)| record.path.ends_with("Copycat.app"))
+                .unwrap();
+            let inspected = ApplicationScanner::inspect(&environment, &inventory, id).unwrap();
+            inspected
+                .inspection
+                .related_items
+                .iter()
+                .map(|item| item.selected_by_default)
+                .collect::<Vec<_>>()
+        };
+
+        install("Copycat", "com.example.notes");
+        install("Copycat", "com.example.Notes");
+        assert_eq!(selected(), [true], "the only app with this id");
+        install("Notes", "com.example.notes");
+        assert_eq!(selected(), [false]);
     }
 }

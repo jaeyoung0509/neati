@@ -1,7 +1,7 @@
 //! What an installed app says about itself and its updates.
 
 use neati_core::domain::app_updates::{electron, InstalledVersion};
-use plist::{Dictionary, Value};
+use plist::Dictionary;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -56,7 +56,7 @@ pub fn read(path: &Path) -> Option<Bundle> {
             from_app_store: true,
         });
     }
-    let value = Value::from_file(path.join("Contents/Info.plist")).ok()?;
+    let value = crate::property_list::bundle_info(path).ok()?;
     let info = value.as_dictionary()?;
     Some(Bundle {
         name,
@@ -73,7 +73,7 @@ pub fn read(path: &Path) -> Option<Bundle> {
 
 /// The app's icon file, as PNG bytes.
 pub fn icon(path: &Path) -> Option<Vec<u8>> {
-    let value = Value::from_file(path.join("Contents/Info.plist")).ok()?;
+    let value = crate::property_list::bundle_info(path).ok()?;
     let name = text(value.as_dictionary()?, "CFBundleIconFile")?;
     neati_platform::app_facts::icon_png(path, &name)
 }
@@ -83,11 +83,8 @@ fn feed(path: &Path, info: &Dictionary) -> Option<Feed> {
         return Some(Feed::Sparkle(url));
     }
     let settings = path.join("Contents/Resources/app-update.yml");
-    let size = fs::symlink_metadata(&settings).ok()?.len();
-    if size > MAX_SETTINGS_BYTES {
-        return None;
-    }
-    electron::feed_url(&fs::read_to_string(settings).ok()?).map(Feed::Electron)
+    let bytes = neati_platform::file_ops::read_regular(&settings, MAX_SETTINGS_BYTES).ok()?;
+    electron::feed_url(std::str::from_utf8(&bytes).ok()?).map(Feed::Electron)
 }
 
 fn text(info: &Dictionary, key: &str) -> Option<String> {

@@ -45,6 +45,7 @@ pub mod power;
 pub mod privacy;
 pub mod process_owner;
 pub mod process_protection;
+mod property_list;
 pub mod removal_manager;
 pub mod runtime_health;
 pub mod runtime_metrics;

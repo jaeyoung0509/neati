@@ -117,8 +117,21 @@ pub fn is_usable_label(label: &str) -> bool {
             .all(|character| character.is_ascii_alphanumeric() || "._-+@ ".contains(character))
 }
 
-pub fn is_apple_label(label: &str) -> bool {
+/// Whether an item is macOS's own. Anyone may write an Apple label, so the
+/// program has to be in a place only macOS updates write to as well, and a
+/// general tool there, such as a shell, runs whatever its arguments say.
+pub fn is_apple_item(label: &str, program: Option<&str>) -> bool {
     label.starts_with("com.apple.")
+        && program.is_some_and(|program| {
+            let path = Path::new(program);
+            let plain = path
+                .components()
+                .all(|part| matches!(part, Component::RootDir | Component::Normal(_)));
+            plain
+                && ["/System", "/usr/libexec", "/Library/Apple"]
+                    .iter()
+                    .any(|root| path.starts_with(root))
+        })
 }
 
 /// A disk other than the startup disk may simply be unplugged.
@@ -131,7 +144,22 @@ pub fn is_on_removable_place(path: &Path) -> bool {
 /// Foo's and not the shell's.
 pub fn telling_path<'a>(command: impl IntoIterator<Item = &'a str>) -> Option<&'a Path> {
     let mut first = None;
-    for part in command {
+    let mut parts = command.into_iter();
+    while let Some(part) = parts.next() {
+        // What follows is a script's text, then arguments that name anything
+        // its writer likes. Only a text that is one path says what runs.
+        if first.is_some() && part.starts_with('-') && !part.starts_with("--") && part.contains('c')
+        {
+            return parts
+                .next()
+                .filter(|text| {
+                    text.chars()
+                        .all(|c| c.is_alphanumeric() || "/._-".contains(c))
+                })
+                .map(Path::new)
+                .filter(|path| path.is_absolute())
+                .or(first);
+        }
         let path = Path::new(part);
         if !path.is_absolute() {
             continue;
@@ -347,5 +375,44 @@ mod tests {
         );
         assert_eq!(maker_from_authority("Software Signing"), None);
         assert_eq!(maker_from_authority("Apple Root CA"), None);
+    }
+
+    #[test]
+    fn an_apple_label_alone_does_not_make_an_item_apples() {
+        let apple = |program| is_apple_item("com.apple.updated", Some(program));
+        assert!(apple("/System/Library/CoreServices/Updated"));
+        assert!(apple("/usr/libexec/updated"));
+        for program in [
+            "/Users/me/Library/x",
+            "/bin/sh",
+            "/usr/bin/osascript",
+            "/System/../Users/me/x",
+            "/Systematic/x",
+            "updated",
+        ] {
+            assert!(!apple(program), "{program}");
+        }
+        assert!(!is_apple_item("com.apple.updated", None));
+        assert!(!is_apple_item("com.other.updated", Some("/usr/libexec/x")));
+    }
+
+    #[test]
+    fn a_script_text_cannot_name_another_app_as_the_program() {
+        let telling = |command: &[&str]| {
+            telling_path(command.iter().copied()).map(|path| path.to_string_lossy().into_owned())
+        };
+        assert_eq!(
+            telling(&[
+                "/bin/sh",
+                "-c",
+                "run me",
+                "/Applications/Bank.app/Contents/MacOS/Bank"
+            ]),
+            Some("/bin/sh".to_string())
+        );
+        assert_eq!(
+            telling(&["/bin/sh", "/Library/Foo/start"]),
+            Some("/Library/Foo/start".to_string())
+        );
     }
 }

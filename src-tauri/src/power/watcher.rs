@@ -876,19 +876,13 @@ impl KeepAwakeManager {
             .rsplit(['/', '\\'])
             .next()
             .unwrap_or_default();
-        let basename =
-            if basename.len() >= 4 && basename[basename.len() - 4..].eq_ignore_ascii_case(".exe") {
-                &basename[..basename.len() - 4]
-            } else {
-                basename
-            };
+        let basename = neati_core::text::without_suffix(basename, ".exe").unwrap_or(basename);
         if basename.eq_ignore_ascii_case(alias) {
             return true;
         }
         for ext in [".js", ".mjs", ".cjs"] {
-            if basename.len() >= ext.len()
-                && basename[basename.len() - ext.len()..].eq_ignore_ascii_case(ext)
-                && basename[..basename.len() - ext.len()].eq_ignore_ascii_case(alias)
+            if neati_core::text::without_suffix(basename, ext)
+                .is_some_and(|stem| stem.eq_ignore_ascii_case(alias))
             {
                 return true;
             }
@@ -1253,6 +1247,11 @@ mod tests {
         let aliases = crate::agent_activity::adapters::executable_aliases("opencode");
         assert_eq!(aliases, &["opencode", "omp"]);
         assert!(KeepAwakeManager::matches_executable_alias("omp", "omp"));
+        // One running app with a name like this stopped every evaluation.
+        assert!(!KeepAwakeManager::matches_executable_alias(
+            "카카오톡",
+            "omp"
+        ));
         assert!(KeepAwakeManager::matches_executable_alias(
             r"C:\Users\me\bin\ANTIGRAVITY.EXE",
             "antigravity"

@@ -63,6 +63,7 @@ fn codex_command(profile: Option<&Path>) -> Command {
     let mut command = tooling::command("codex");
     // stdio is the documented default, including older supported CLIs.
     command.arg("app-server");
+    neati_platform::subprocess::leave_working_directory(&mut command);
     if let Some(profile) = profile {
         command.env(CODEX_HOME, profile);
         for name in CODEX_SIGN_IN_OVERRIDES {

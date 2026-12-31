@@ -10,6 +10,9 @@ use walkdir::{DirEntry, WalkDir};
 const MAX_ENTRIES_PER_ROOT: usize = 2_000;
 const MAX_FILE_BYTES: u64 = 1_048_576;
 const MAX_DEPTH: usize = 8;
+/// What one scan sends to the window.
+const MAX_FINDINGS: usize = 1_000;
+const MAX_SERVERS: usize = 64;
 const MAX_FINDINGS_PER_FILE: usize = 10;
 
 /// Decodes a selected file, accepting an explicit UTF-8/UTF-16 BOM. A file
@@ -61,7 +64,7 @@ pub fn inspect(
     let mut unreached_roots = Vec::new();
     let mut boundary_reasons = Vec::new();
 
-    for (project_id, root) in ordered.iter() {
+    'projects: for (project_id, root) in ordered.iter() {
         if !is_eligible_safety_root(environment, root) {
             partial = true;
             unreached_roots.push(root_label(root));
@@ -144,7 +147,21 @@ pub fn inspect(
                 ));
                 continue;
             }
-            if entry.file_type().is_symlink() || !entry.file_type().is_file() {
+            if entry.file_type().is_symlink() {
+                // A link is never followed. One in place of a file this scan
+                // exists for means the scan did not see it.
+                let relative = relative_name(entry.path(), root);
+                if relative == ".claude"
+                    || is_recognized_config(&relative)
+                    || looks_credential_bearing(&relative)
+                {
+                    skipped += 1;
+                    partial = true;
+                    boundary_reasons.push(format!("{relative} is a link and was not opened"));
+                }
+                continue;
+            }
+            if !entry.file_type().is_file() {
                 continue;
             }
             let Ok(metadata) = entry.metadata() else {
@@ -166,12 +183,7 @@ pub fn inspect(
                 ));
                 continue;
             }
-            let relative = entry
-                .path()
-                .strip_prefix(root)
-                .ok()
-                .map(|path| crate::privacy::paths::normalize_separators(&path.to_string_lossy()))
-                .unwrap_or_else(|| "unknown".into());
+            let relative = relative_name(entry.path(), root);
             if !is_scannable_file(entry.path(), &relative) {
                 skipped += 1;
                 if looks_credential_bearing(&relative) {
@@ -211,15 +223,29 @@ pub fn inspect(
             let mut file_findings = 0usize;
             for (line_index, line) in text.lines().enumerate() {
                 if let Some(category) = secrets::match_category_in(line, context) {
-                    push_finding(&mut findings, project_id, SafetyFindingKind::SecretsExposure, FindingSeverity::Critical, category, "local_secret_detector", Some(relative.clone()), Some(line_index as u32 + 1), now, "Remove the exposed value, rotate it with the provider, and keep secrets outside the repository.", None, &dismissed);
+                    push_finding(&mut findings, project_id, SafetyFindingKind::SecretsExposure, FindingSeverity::Critical, category, "local_secret_detector", Some(relative.clone()), Some(line_index as u32 + 1), now, "Remove the exposed value, rotate it with the provider, and keep secrets outside the repository.", None, "", &dismissed);
                     file_findings += 1;
                     if file_findings >= MAX_FINDINGS_PER_FILE {
+                        partial = true;
+                        boundary_reasons.push(format!(
+                            "{relative} has more findings than the {MAX_FINDINGS_PER_FILE} shown"
+                        ));
                         break;
                     }
                 }
             }
             if is_recognized_config(&relative) {
-                inspect_config(project_id, &relative, &text, now, &dismissed, &mut findings);
+                let unread =
+                    inspect_config(project_id, &relative, &text, now, &dismissed, &mut findings);
+                if let Some(reason) = unread {
+                    partial = true;
+                    boundary_reasons.push(format!("{relative} {reason}"));
+                }
+            }
+            if findings.len() >= MAX_FINDINGS {
+                partial = true;
+                boundary_reasons.push(format!("the limit of {MAX_FINDINGS} findings was reached"));
+                break 'projects;
             }
         }
     }
@@ -252,7 +278,7 @@ pub fn inspect(
         }
         message
     } else {
-        "Bounded local inspection completed.".into()
+        COMPLETED.into()
     };
     SafetySnapshot {
         observed_at: now,
@@ -268,6 +294,18 @@ pub fn inspect(
         unreached_roots,
         status_message,
     }
+}
+
+/// What a full inspection covered, and what it leaves out by design.
+const COMPLETED: &str =
+    "Bounded local inspection completed. Build output and dependency folders were not inspected.";
+
+/// The path inside the project, with `/` between folders.
+fn relative_name(path: &Path, root: &Path) -> String {
+    path.strip_prefix(root).map_or_else(
+        |_| "unknown".into(),
+        |path| crate::privacy::paths::normalize_separators(&path.to_string_lossy()),
+    )
 }
 
 fn root_label(root: &Path) -> String {
@@ -287,9 +325,6 @@ fn file_label(path: &Path) -> String {
 fn safe_entry(entry: &DirEntry) -> bool {
     if entry.depth() == 0 {
         return true;
-    }
-    if entry.file_type().is_symlink() {
-        return false;
     }
     let name = entry.file_name().to_string_lossy();
     !matches!(
@@ -412,17 +447,21 @@ fn looks_credential_bearing(relative: &str) -> bool {
         || name.ends_with(".pfx")
 }
 
+/// The file systems of macOS and Windows open `.MCP.json` for `.mcp.json`.
 fn is_recognized_config(path: &str) -> bool {
-    matches!(
-        path,
-        ".mcp.json"
-            | "opencode.json"
-            | "opencode.jsonc"
-            | ".claude/settings.json"
-            | ".claude/settings.local.json"
-    )
+    [
+        ".mcp.json",
+        "opencode.json",
+        "opencode.jsonc",
+        ".claude/settings.json",
+        ".claude/settings.local.json",
+    ]
+    .iter()
+    .any(|name| path.eq_ignore_ascii_case(name))
 }
 
+/// Adds what a tool's configuration allows. Returns why some of it could not
+/// be looked at.
 fn inspect_config(
     project_id: &str,
     relative: &str,
@@ -430,21 +469,25 @@ fn inspect_config(
     now: u64,
     dismissed: &HashSet<&String>,
     findings: &mut Vec<SafetyFinding>,
-) {
-    let cleaned = if relative.ends_with(".jsonc") {
+) -> Option<String> {
+    let cleaned = if relative.to_ascii_lowercase().ends_with(".jsonc") {
         strip_jsonc_comments(text)
     } else {
         text.to_string()
     };
     let Ok(value) = serde_json::from_str::<serde_json::Value>(&cleaned) else {
-        return;
+        return Some("is not valid JSON, so its servers and permissions are unknown".into());
     };
-    if let Some(servers) = value
-        .get("mcpServers")
-        .or_else(|| value.get("mcp"))
-        .and_then(serde_json::Value::as_object)
+    let mut unread = None;
+    // Claude and OpenCode name them differently, and one file can hold both.
+    for servers in ["mcpServers", "mcp"]
+        .iter()
+        .filter_map(|key| value.get(*key)?.as_object())
     {
-        for (name, config) in servers.iter().take(64) {
+        if servers.len() > MAX_SERVERS {
+            unread = Some(format!("names more than {MAX_SERVERS} servers"));
+        }
+        for (name, config) in servers.iter().take(MAX_SERVERS) {
             let safe_name = sanitize_label(name);
             let transport = config
                 .get("type")
@@ -453,9 +496,12 @@ fn inspect_config(
                 .map(str::to_string);
             let command_basename = config
                 .get("command")
-                .and_then(serde_json::Value::as_str)
-                .and_then(|value| Path::new(value).file_name())
-                .map(|value| sanitize_label(&value.to_string_lossy()));
+                .and_then(|value| match value {
+                    // OpenCode keeps the program first in a list.
+                    serde_json::Value::Array(parts) => parts.first()?.as_str(),
+                    other => other.as_str(),
+                })
+                .and_then(program_name);
             let domain = config
                 .get("url")
                 .and_then(serde_json::Value::as_str)
@@ -475,7 +521,7 @@ fn inspect_config(
                 command_basename,
                 domain,
             };
-            push_finding(findings, project_id, SafetyFindingKind::McpServers, if broad { FindingSeverity::Warning } else { FindingSeverity::Info }, if broad { "MCP server has remote or secret-bearing configuration" } else { "MCP server configured" }, if relative.starts_with(".claude") { "claude" } else { "opencode" }, Some(relative.into()), None, now, "Review the server scope and permissions in the owning tool. neati will not execute or rewrite this configuration.", Some(evidence), dismissed);
+            push_finding(findings, project_id, SafetyFindingKind::McpServers, if broad { FindingSeverity::Warning } else { FindingSeverity::Info }, if broad { "MCP server has remote or secret-bearing configuration" } else { "MCP server configured" }, if relative.starts_with(".claude") { "claude" } else { "opencode" }, Some(relative.into()), None, now, "Review the server scope and permissions in the owning tool. neati will not execute or rewrite this configuration.", Some(evidence), "", dismissed);
         }
     }
     let permission_text = [
@@ -511,6 +557,7 @@ fn inspect_config(
             now,
             "Use the narrowest vendor permission and sandbox mode that supports this project.",
             None,
+            &permission_text,
             dismissed,
         );
     }
@@ -518,8 +565,9 @@ fn inspect_config(
         || permission_text.contains("/library")
         || permission_text.contains("../")
     {
-        push_finding(findings, project_id, SafetyFindingKind::ProtectedPaths, FindingSeverity::Warning, "Permission may reach outside the project", "config_scope", Some(relative.into()), None, now, "Remove parent traversal and protected absolute paths from third-party tool permissions.", None, dismissed);
+        push_finding(findings, project_id, SafetyFindingKind::ProtectedPaths, FindingSeverity::Warning, "Permission may reach outside the project", "config_scope", Some(relative.into()), None, now, "Remove parent traversal and protected absolute paths from third-party tool permissions.", None, &permission_text, dismissed);
     }
+    unread
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -535,6 +583,8 @@ fn push_finding(
     now: u64,
     remediation: &str,
     normalized: Option<NormalizedSafetyEvidence>,
+    // What the finding is about, for its id only. It is never shown.
+    subject: &str,
     dismissed: &HashSet<&String>,
 ) {
     let mut hash = Sha256::new();
@@ -547,6 +597,11 @@ fn push_finding(
     if let Some(line) = line {
         hash.update(line.to_le_bytes());
     }
+    // Setting one server aside must not hide the next one in the same file.
+    if let Some(evidence) = &normalized {
+        hash.update(serde_json::to_vec(evidence).unwrap_or_default());
+    }
+    hash.update(subject);
     let id = format!("finding-{}", &crate::hash::hex(&hash.finalize())[..20]);
     target.push(SafetyFinding {
         dismissed: dismissed.contains(&id),
@@ -564,6 +619,19 @@ fn push_finding(
         normalized_evidence: normalized,
     });
 }
+/// The program a server's `command` starts. The field can hold a whole command
+/// line, whose arguments may carry a credential, so only a value that is one
+/// word, or one path to an existing name, is shown.
+fn program_name(command: &str) -> Option<String> {
+    let program = command.split_whitespace().next()?;
+    // `KEY=value program` starts with the value.
+    if program.contains('=') {
+        return None;
+    }
+    let name = Path::new(program).file_name()?.to_string_lossy();
+    Some(sanitize_label(&name))
+}
+
 fn sanitize_label(value: &str) -> String {
     value
         .chars()
@@ -1273,7 +1341,103 @@ mod tests {
         let roots = std::collections::HashMap::from([("p".into(), temp.path().into())]);
         let result = inspect(&simulated(), &roots, &[], 10);
         assert_eq!(result.quality, ObservationQuality::Fresh);
-        assert_eq!(result.status_message, "Bounded local inspection completed.");
+        assert_eq!(result.status_message, COMPLETED);
         assert!(result.findings.is_empty());
+    }
+
+    /// Setting one finding aside says nothing about what the file gets later.
+    #[test]
+    fn a_dismissed_server_or_permission_does_not_hide_the_next_one() {
+        let temp = tempfile::tempdir().unwrap();
+        let config = temp.path().join("opencode.json");
+        let write = |server: &str, permission: &str| {
+            let text = format!(
+                r#"{{"mcp":{{"tool":{{"command":"{server}"}}}},"permission":{{"bash":"{permission}"}}}}"#
+            );
+            std::fs::write(&config, text).unwrap();
+        };
+        let roots = std::collections::HashMap::from([("p".into(), temp.path().into())]);
+        write("one", "bypass");
+        let first = inspect(&simulated(), &roots, &[], 10).findings;
+        assert!(first.len() >= 2, "{first:?}");
+        let ids: Vec<String> = first.iter().map(|finding| finding.id.clone()).collect();
+
+        let again = inspect(&simulated(), &roots, &ids, 11).findings;
+        assert!(again.iter().all(|finding| finding.dismissed), "{again:?}");
+        write("two", "bypass everything");
+        let changed = inspect(&simulated(), &roots, &ids, 12).findings;
+        assert_eq!(changed.len(), first.len());
+        assert!(
+            changed.iter().all(|finding| !finding.dismissed),
+            "{changed:?}"
+        );
+    }
+
+    #[test]
+    fn servers_under_either_name_are_seen_and_arguments_are_never_shown() {
+        let temp = tempfile::tempdir().unwrap();
+        std::fs::write(
+            temp.path().join("opencode.json"),
+            r#"{"mcpServers":{},"mcp":{
+                "line":{"command":"/opt/tool --token abc123"},
+                "list":{"command":["/opt/other","--token","abc123"]},
+                "variable":{"command":"TOKEN=abc123 tool"}}}"#,
+        )
+        .unwrap();
+        let roots = std::collections::HashMap::from([("p".into(), temp.path().into())]);
+        let found = inspect(&simulated(), &roots, &[], 10).findings;
+        let mut programs: Vec<_> = found
+            .iter()
+            .filter_map(|finding| finding.normalized_evidence.as_ref())
+            .map(|evidence| {
+                (
+                    evidence.server_name.clone().unwrap(),
+                    evidence.command_basename.clone(),
+                )
+            })
+            .collect();
+        programs.sort();
+        assert_eq!(
+            programs,
+            [
+                ("line".to_string(), Some("tool".to_string())),
+                ("list".to_string(), Some("other".to_string())),
+                ("variable".to_string(), None),
+            ]
+        );
+        assert!(!serde_json::to_string(&found).unwrap().contains("abc123"));
+    }
+
+    /// "Completed" must mean that everything asked for was looked at.
+    #[cfg(unix)]
+    #[test]
+    fn configuration_that_was_not_read_leaves_the_scan_partial() {
+        let roots = |path: &Path| std::collections::HashMap::from([("p".into(), path.into())]);
+        let scan = |prepare: &dyn Fn(&Path)| {
+            let temp = tempfile::tempdir().unwrap();
+            prepare(temp.path());
+            inspect(&simulated(), &roots(temp.path()), &[], 10)
+        };
+        let broken = scan(&|root| std::fs::write(root.join(".mcp.json"), "{oops").unwrap());
+        assert_eq!(broken.quality, ObservationQuality::Partial);
+
+        let linked = scan(&|root| {
+            std::os::unix::fs::symlink("/nowhere", root.join(".env")).unwrap();
+        });
+        assert_eq!(linked.quality, ObservationQuality::Partial);
+        let other_link = scan(&|root| {
+            std::os::unix::fs::symlink("/nowhere", root.join("notes")).unwrap();
+        });
+        assert_eq!(other_link.quality, ObservationQuality::Fresh);
+
+        let servers: Vec<String> = (0..=MAX_SERVERS)
+            .map(|index| format!(r#""s{index}":{{"command":"x"}}"#))
+            .collect();
+        let many = scan(&|root| {
+            let text = format!(r#"{{"mcpServers":{{{}}}}}"#, servers.join(","));
+            std::fs::write(root.join(".MCP.json"), text).unwrap();
+        });
+        assert_eq!(many.quality, ObservationQuality::Partial);
+        assert_eq!(many.findings.len(), MAX_SERVERS);
     }
 }

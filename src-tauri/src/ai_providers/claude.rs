@@ -38,7 +38,14 @@ pub const CLAUDE_USAGE_ARGS: &[&str] = &[
 const CLAUDE_AUTH_TIMEOUT: Duration = Duration::from_secs(10);
 /// Asks Claude Code whether it is signed in. A signed-out CLI answers `/usage`
 /// successfully with cost lines and no limit, so that answer cannot say it.
-const CLAUDE_AUTH_ARGS: &[&str] = &["auth", "status"];
+const CLAUDE_AUTH_ARGS: &[&str] = &[
+    "--setting-sources",
+    "",
+    "--settings",
+    r#"{"disableAllHooks":true}"#,
+    "auth",
+    "status",
+];
 
 #[derive(Default)]
 pub struct ClaudeAdapter;
@@ -83,9 +90,8 @@ const CLAUDE_SIGN_IN_OVERRIDES: &[&str] = &[
 fn claude_command(args: &[&str], profile: Option<&Path>) -> Command {
     let mut command = tooling::command("claude");
     command.args(args);
-    // A fixed folder, so the probe never runs inside whatever folder neati
-    // happened to start in and never reads a project's configuration.
-    command.current_dir("/");
+    // The probe never reads the configuration of the project neati started in.
+    neati_platform::subprocess::leave_working_directory(&mut command);
     if let Some(profile) = profile {
         command.env(CLAUDE_CONFIG_DIR, profile);
         for name in CLAUDE_SIGN_IN_OVERRIDES {

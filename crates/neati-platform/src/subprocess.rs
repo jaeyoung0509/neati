@@ -80,6 +80,33 @@ pub fn configure_background_command(command: &mut Command) {
 #[cfg(not(target_os = "windows"))]
 pub fn configure_background_command(_command: &mut Command) {}
 
+/// Starts `command` in a folder no project controls, unless the caller chose
+/// one.
+///
+/// A child inherits neati's working directory, and the command line runs in
+/// whatever folder the person is in. Package managers and coding agents read
+/// project configuration from there, which can name programs and folders, so an
+/// inspection would run what a repository wrote. Every bounded child gets this;
+/// a caller that spawns one itself applies it too.
+pub fn leave_working_directory(command: &mut Command) {
+    if command.get_current_dir().is_none() {
+        command.current_dir(neutral_directory());
+    }
+}
+
+#[cfg(not(windows))]
+fn neutral_directory() -> std::path::PathBuf {
+    std::path::PathBuf::from("/")
+}
+
+#[cfg(windows)]
+fn neutral_directory() -> std::path::PathBuf {
+    std::env::var_os("SystemRoot")
+        .map(std::path::PathBuf::from)
+        .filter(|root| root.is_absolute())
+        .unwrap_or_else(|| std::path::PathBuf::from(r"C:\Windows"))
+}
+
 /// Longest pause between two looks at a running child.
 const MAX_POLL_WAIT: Duration = Duration::from_millis(15);
 /// Shortest pause between two looks at a running child.
@@ -118,6 +145,7 @@ pub fn run_with_timeout_cancellable(
     // Callers may construct a Command directly (for example a native picker).
     // Keep all timeout-managed subprocesses headless on Windows.
     configure_background_command(&mut cmd);
+    leave_working_directory(&mut cmd);
     cmd.stdout(Stdio::piped());
     cmd.stderr(Stdio::piped());
 
@@ -347,6 +375,7 @@ pub async fn run_with_timeout_async(
 
     let program = cmd.get_program().to_string_lossy().to_string();
     configure_background_command(&mut cmd);
+    leave_working_directory(&mut cmd);
     cmd.stdout(Stdio::piped());
     cmd.stderr(Stdio::piped());
 
@@ -627,6 +656,9 @@ mod tests {
     // The fixture file the Windows job-object tests read back through the
     // captured pipe; every other test in this module drives process objects
     // directly, so the import is gated the way its users are.
+    #[cfg(target_os = "windows")]
+    use std::fs;
+
     #[test]
     fn the_poll_wait_follows_the_run_time_within_its_bounds() {
         use super::{next_poll_wait, MAX_POLL_WAIT, MIN_POLL_WAIT};
@@ -636,8 +668,23 @@ mod tests {
         assert_eq!(next_poll_wait(millis(5_000)), MAX_POLL_WAIT);
     }
 
-    #[cfg(target_os = "windows")]
-    use std::fs;
+    /// A project folder must not decide what an inspected tool loads.
+    #[cfg(unix)]
+    #[test]
+    fn a_child_never_inherits_the_working_directory() {
+        let inherited = std::env::current_dir().unwrap();
+        assert_ne!(inherited, std::path::Path::new("/"));
+        let started_in = |command: std::process::Command| {
+            let output =
+                super::run_with_timeout(command, std::time::Duration::from_secs(5)).unwrap();
+            String::from_utf8(output.stdout).unwrap().trim().to_string()
+        };
+        assert_eq!(started_in(std::process::Command::new("/bin/pwd")), "/");
+
+        let mut chosen = std::process::Command::new("/bin/pwd");
+        chosen.current_dir("/usr");
+        assert_eq!(started_in(chosen), "/usr");
+    }
 
     #[test]
     fn a_pre_cancelled_command_is_never_spawned() {

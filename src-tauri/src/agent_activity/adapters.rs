@@ -118,12 +118,7 @@ pub fn adapter_for_process(
     // Windows-style fixtures keep backslashes when parsed on Unix hosts, so
     // take the last component for either separator.
     let exe_name = exe_name.rsplit(['/', '\\']).next().unwrap_or(exe_name);
-    let exe_base =
-        if exe_name.len() >= 4 && exe_name[exe_name.len() - 4..].eq_ignore_ascii_case(".exe") {
-            &exe_name[..exe_name.len() - 4]
-        } else {
-            exe_name
-        };
+    let exe_base = neati_core::text::without_suffix(exe_name, ".exe").unwrap_or(exe_name);
     if exe_base.eq_ignore_ascii_case("node") || exe_base.eq_ignore_ascii_case("bun") {
         // A generic runtime only identifies the hosted CLI through its package
         // marker; the bare executable alias is deliberately excluded.

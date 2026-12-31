@@ -67,6 +67,10 @@ Part of the [engineering guide](../../AGENTS.md). Read before adding or moving R
   remove entries on success, cancellation, and error paths.
 - Keep all `invoke` calls in `src/lib/utils/tauri.ts`. Dedicated storage-management workflows (Large Files Inspector and App Uninstaller) are the sanctioned exception: their native/browser-preview split lives in `src/lib/api/storage.ts` with selection via the shared `isTauri()` from `src/lib/api/index.ts`. Every other browser-previewed feature must have a deterministic mock guarded by `isTauri()`. See `docs/ARCHITECTURE.md` for the exact extension path.
 - Register every application command in `src-tauri/build.rs` and grant it only to the windows that need it through `src-tauri/capabilities`. General destructive adapters belong to the main-window capability. The Quick Panel exposes direct cache cleanup through a narrow backend-owned command that derives eligible Safe and Rebuild targets from the current trusted scan. A partial scan may authorize its fully measured items; unknown locations never grant authority.
+- A child process never starts in the folder neati happens to run in: a
+  project there could carry configuration that the tool runs.
+  `neati_platform::subprocess` starts it in a neutral folder unless the caller
+  names one; a child spawned elsewhere calls `leave_working_directory`.
 - The Cargo default feature must include `custom-protocol`; otherwise a binary
   built outside `tauri dev` opens a blank webview because the frontend is not
   embedded.

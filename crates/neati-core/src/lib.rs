@@ -32,3 +32,4 @@ pub mod application;
 pub mod byte_format;
 pub mod domain;
 pub mod ipc_numeric;
+pub mod text;

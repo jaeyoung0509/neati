@@ -14,6 +14,7 @@ import {
 import { cleanableBytes, isActionable, isAutoCleanable, isBulkSelectable, isProviderBacked } from '../utils/cleanup';
 import { IDLE_CLEAN_PROGRESS, reduceCleanProgress, type CleanProgress } from '../utils/cleanProgress';
 import { SharedSubscription } from '../utils/sharedSubscription';
+import { cleanReportStore } from './cleanReport.svelte';
 
 /** How the in-flight (or most recent) scan was started. Drives auto-refresh copy. */
 export type ScanTrigger = 'auto' | 'manual';
@@ -40,7 +41,6 @@ export class ScanStore {
   cleanProgress = $state<CleanProgress>({ ...IDLE_CLEAN_PROGRESS });
   /** When the running catalog cleanup started, for its elapsed time (#491). */
   cleanStartedAt = $state<number | null>(null);
-  lastCleanResult = $state<CleanResult | null>(null);
   error = $state<string | null>(null);
   /**
    * Rows a cleanup outcome refused by name, mapped to the reason it stated.
@@ -508,6 +508,8 @@ export class ScanStore {
   private performScan(categories?: Category[], trigger: ScanTrigger = 'manual'): Promise<ScanResult | null> {
     this.generation++;
     this.lastScanTrigger = trigger;
+    // The person asked what is there now, which retires the last report (#628).
+    if (trigger === 'manual') cleanReportStore.clear();
     this.invalidate();
     return this.runScanRequest(
       (onEvent) => tauriScan(onEvent, categories),
@@ -630,7 +632,6 @@ export class ScanStore {
 
     this.isCleaning = true;
     this.error = null;
-    this.lastCleanResult = null;
     // A new run never shows the previous run's last target.
     this.cleanProgress = { ...IDLE_CLEAN_PROGRESS };
     this.cleanStartedAt = Date.now();
@@ -648,11 +649,9 @@ export class ScanStore {
 
       const result = await tauriExecuteClean(plan, confirmed, (event: CleanEvent) => {
         this.cleanProgress = reduceCleanProgress(this.cleanProgress, event);
-        if (event.type === 'Finished') this.lastCleanResult = event.result;
         if (event.type === 'Error') this.error = event.message;
       });
 
-      this.lastCleanResult = result;
       this.invalidate();
 
       this.isCleaning = false;

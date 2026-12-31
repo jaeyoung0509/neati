@@ -17,7 +17,6 @@ import {
   reclaimableBytes,
   summarizeCategory,
 } from '../lib/utils/cleanup';
-import { cleanOutcome } from '../lib/utils/cleanResult';
 import { scanStore } from '../lib/stores/scan.svelte';
 
 it('explains ready, close-app-first and review bytes without including protected observations', () => {
@@ -233,91 +232,6 @@ describe('presentation predicates and selection', () => {
   });
 });
 
-describe('cleanOutcome', () => {
-  const item = (status: 'success' | 'partial' | 'failed' | 'skipped', success: boolean, error_message: string | null = null) => ({
-    item_id: status,
-    name: status,
-    path: `/tmp/${status}`,
-    status,
-    success,
-    bytes_reclaimed: success ? 10 : 0,
-    failure_reason: null,
-    error_message,
-  });
-
-  it('reports a total failure when every item fails', () => {
-    expect(cleanOutcome({ items: [item('failed', false)] })).toBe('failed');
-  });
-
-  it('reports partial cleanup when successful and failed items are mixed', () => {
-    expect(cleanOutcome({ items: [item('success', true), item('failed', false)] })).toBe('partial');
-    expect(cleanOutcome({ items: [item('partial', true, 'one file was locked')] })).toBe('partial');
-  });
-
-  it('reports complete cleanup only when every item succeeds cleanly', () => {
-    expect(cleanOutcome({ items: [item('success', true), item('success', true)] })).toBe('success');
-    expect(cleanOutcome({ items: [] })).toBe('failed');
-  });
-
-  it('treats a skipped target as neither a failure nor a success', () => {
-    const skipped = item('skipped', false, 'Target was already gone');
-    // Nothing was reclaimed, so a run that skipped every target is partial:
-    // nothing went wrong, but calling it a clean success would claim a cleanup
-    // that never happened.
-    expect(
-      cleanOutcome({ items: [skipped], partial_count: 0, failed_count: 0, skipped_count: 1 })
-    ).toBe('partial');
-    expect(
-      cleanOutcome({
-        items: [item('success', true), skipped],
-        partial_count: 0,
-        failed_count: 0,
-        skipped_count: 1,
-      })
-    ).toBe('partial');
-    // The legacy fallback infers failures from `!success`, which a skip
-    // satisfies: one failed target beside a skip is still a partial run, not a
-    // total failure.
-    expect(cleanOutcome({ items: [skipped, item('failed', false)] })).toBe('partial');
-  });
-
-  it('prefers the backend counts over inspecting the item list', () => {
-    // The backend counts a target that reclaimed bytes without finishing, even
-    // when the item row is filtered out of the UI list (a `partial` target with
-    // no message is exactly the case the old heuristic missed).
-    expect(
-      cleanOutcome({
-        items: [item('success', true), item('partial', true)],
-        partial_count: 1,
-        failed_count: 0,
-      })
-    ).toBe('partial');
-
-    expect(
-      cleanOutcome({
-        items: [item('success', true), item('failed', false), item('partial', true)],
-        partial_count: 1,
-        failed_count: 1,
-      })
-    ).toBe('partial');
-
-    expect(
-      cleanOutcome({
-        items: [item('failed', false), item('failed', false)],
-        partial_count: 0,
-        failed_count: 2,
-      })
-    ).toBe('failed');
-
-    expect(
-      cleanOutcome({
-        items: [item('success', true)],
-        partial_count: 0,
-        failed_count: 0,
-      })
-    ).toBe('success');
-  });
-});
 
 describe('scanStore selectionSummary', () => {
   it('computes selection metrics in a single pass across safe, rebuild, and manual items', () => {

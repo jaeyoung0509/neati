@@ -29,7 +29,9 @@ Part of the [engineering guide](../../AGENTS.md). Read before changing anything 
   again is `RefreshButton`, a tick is `Checkbox`, and a count with its noun is
   `countLabel` (`src/lib/utils/format.ts`). A line that needs a look starts
   with `StatusMark`, and a list that can hold thousands is `VirtualList`.
-  Cleaning caches goes through `CleanFlow` and `CleanFlowDialogs`; a page that
+  Cleaning caches goes through `CleanFlow` and `CleanFlowDialogs`, and its
+  result through `cleanReportStore` and `CleanReport` on the page, never a
+  dialog (#628); a page that
   shows part of the scan passes its own items, so a selection made elsewhere
   never joins its run (#620). A store action that a button starts
   catches its own failure into the page's `error`.

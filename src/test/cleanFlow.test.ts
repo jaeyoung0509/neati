@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CleanFlow } from '../lib/stores/cleanFlow.svelte';
+import { cleanReportStore } from '../lib/stores/cleanReport.svelte';
+import { memoryStore } from '../lib/stores/memory.svelte';
 import { projectCleanupStore } from '../lib/stores/projectCleanup.svelte';
 import { scanStore } from '../lib/stores/scan.svelte';
 
@@ -16,7 +18,7 @@ describe('one Clean, from the button to its result', () => {
 
   beforeEach(() => {
     selectedProjects = [project('p1')];
-    cleanProjects.mockReset().mockResolvedValue({ outcomes: [] });
+    cleanProjects.mockReset().mockResolvedValue({ items: [], removed_count: 0, failed_count: 0, skipped_count: 0, removed_allocated_size: 0 });
     executePlan.mockReset().mockResolvedValue({ items: [] });
     preparePlan.mockReset().mockResolvedValue(plan(['c1']));
     scanStore.lastScan = { scan_id: 'scan-1', categories: [] } as never;
@@ -25,11 +27,13 @@ describe('one Clean, from the button to its result', () => {
     vi.spyOn(scanStore, 'executePreparedPlan').mockImplementation(executePlan);
     vi.spyOn(projectCleanupStore, 'selectedItems', 'get').mockImplementation(() => selectedProjects);
     vi.spyOn(projectCleanupStore, 'clean').mockImplementation(cleanProjects);
+    vi.spyOn(memoryStore, 'refreshDisk').mockResolvedValue();
     vi.spyOn(CleanFlow.prototype, 'selectedItems', 'get').mockReturnValue([{ id: 'c1' }] as never);
   });
   afterEach(() => {
     vi.restoreAllMocks();
     scanStore.lastScan = null;
+    cleanReportStore.clear();
   });
 
   it('names caches and projects first on Home, and deletes nothing before the answer', async () => {
@@ -67,7 +71,25 @@ describe('one Clean, from the button to its result', () => {
     await flow.start();
     expect(await flow.confirmReview()).toBe(false);
     expect(cleanProjects).not.toHaveBeenCalled();
-    expect(flow.projectOutcome?.error).toContain('kept');
+    expect(cleanReportStore.current?.projects?.error).toContain('kept');
+    // Nothing finished, so the page keeps its own headline over the reason.
+    expect(cleanReportStore.view).toMatchObject({ removedBytes: null, headline: null, keptCount: 1 });
+  });
+
+  it('keeps a report until the person cleans again or leaves, and a running one past the page', async () => {
+    let finish: (value: unknown) => void = () => {};
+    executePlan.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    const flow = new CleanFlow('caches');
+    const run = flow.start();
+    await vi.waitFor(() => expect(flow.isRunning).toBe(true));
+    // The page closes mid-run: the report still arrives, for the next page.
+    flow.dispose();
+    finish({ items: [], total_reclaimed_bytes: 5, actual_disk_free_delta: null });
+    await run;
+    expect(flow.isRunning).toBe(false);
+    expect(cleanReportStore.view?.removedBytes).toBe(5);
+    flow.dispose();
+    expect(cleanReportStore.view).toBeNull();
   });
 
   it('never touches projects from the Caches page', async () => {
@@ -75,7 +97,7 @@ describe('one Clean, from the button to its result', () => {
     await flow.start();
     expect(executePlan).toHaveBeenCalledOnce();
     expect(cleanProjects).not.toHaveBeenCalled();
-    expect(flow.projectOutcome).toBeNull();
+    expect(cleanReportStore.current?.projects).toBeNull();
   });
 });
 

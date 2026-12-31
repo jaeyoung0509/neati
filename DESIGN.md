@@ -183,6 +183,8 @@ the OS shadow. On macOS its WebView backing is transparent so native vibrancy
 shows through the sidebar; the main content paints an opaque surface. CSS
 `border-radius` does not round the OS window. The Quick Panel keeps its transparent, undecorated backing and
 clips its own 20 px radius, which is what the shadow and hit testing follow.
+The main window hides its native title, which stays for the Window menu and
+Mission Control: the wordmark on the window buttons' line is the one name shown.
 Do not simulate traffic lights in CSS and do not add private window hacks to
 chase a mockup radius.
 
@@ -410,12 +412,20 @@ to close them as Caches. A place that was never checked never reads as empty. A 
 - Tool-managed pruning without a reclaim estimate reads `Not estimated`, with
   the tool's role explained. Mixed selections explicitly count actions without
   estimates; measured bytes never imply that those actions reclaim zero.
-- Current cleanup results report permanently removed bytes. Only a measured free-space delta
-  describes a disk reading. Policy-preserved entries are reported as
-  kept. Long diagnostic paths wrap within one scrolling result dialog.
-- The result states each reason once with the items it applies to; file paths and
-  OS errors stay in a closed Details section (#574). An item that was already
-  gone is one quiet line, never a warning. Counts that are zero are not shown.
+- **A finished clean is reported on the page, never in a dialog** (#628). The
+  headline that counted up during the run stays as `1.4 GB cleaned up`, with one
+  sentence for what it mostly was. "Mostly" needs more than half of the bytes.
+  Anything not fully removed follows at once: a count, then each reason one time
+  with the items it applies to; paths and OS errors stay in closed Details.
+- The rest waits behind one closed "What was removed" (`CleanReport`): at most
+  five tools and "Everything else", each opening to its item names, then files
+  left alone, items already gone and the disk free-space reading. Only a tool the
+  backend names is named; never read an app out of a folder name or bundle id.
+- The report stays until the person scans, cleans again or leaves the page. It
+  has no timer and nothing to dismiss. Starting a run brings the page's top into
+  view; ending one moves neither scroll nor focus and is announced once.
+- Removed bytes and the disk free-space change are separate readings and never
+  stand side by side. Counts that are zero are not shown.
 - A Trash that macOS keeps private opens a small dialog that says so and offers
   System Settings (#576), never an OS error beside the button.
 - Rebuild cost does not determine recoverability. Preview groups use the

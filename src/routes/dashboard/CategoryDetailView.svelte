@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte';
   import Select from '../../lib/components/Select.svelte';
   import type { CategoryResult } from '../../lib/models/types';
   import CleanProgressCard from '../../lib/components/CleanProgressCard.svelte';
@@ -11,6 +12,8 @@
   import Button from '../../lib/components/Button.svelte';
   import ItemRow from '../../lib/components/ItemRow.svelte';
   import CleanFlowDialogs from '../../lib/components/clean/CleanFlowDialogs.svelte';
+  import CleanReport from '../../lib/components/clean/CleanReport.svelte';
+  import CleanRunStatus from '../../lib/components/clean/CleanRunStatus.svelte';
   import LoadingActionContent from '../../lib/components/LoadingActionContent.svelte';
   import InlineNotice from '../../lib/components/InlineNotice.svelte';
   import ScanFreshnessNotice from '../../lib/components/ScanFreshnessNotice.svelte';
@@ -21,17 +24,17 @@
 
   interface Props {
     categoryResult: CategoryResult;
-    onBack: () => void;
     onNavigateTab?: (tab: 'models' | 'docker') => void;
   }
 
-  let { categoryResult, onBack, onNavigateTab }: Props = $props();
+  let { categoryResult, onNavigateTab }: Props = $props();
 
   let searchQuery = $state('');
   let sortMode = $state<CleanupSortMode>('size');
   const regionId = $props.id();
   // Only this kind's items: a selection made on another page is not ours to clean.
   const flow = new CleanFlow('caches', () => categoryResult.items);
+  onDestroy(() => flow.dispose());
 
   let filteredItems = $derived.by(() => {
     return filterAndSortCleanupItems(
@@ -107,6 +110,10 @@
 
   {#if scanStore.isCleaning}
     <CleanProgressCard progress={scanStore.cleanProgress} startedAt={scanStore.cleanStartedAt} compact />
+  {:else if scanStore.isRefreshingAfterClean}
+    <div class="text-body text-muted-foreground"><CleanRunStatus /></div>
+  {:else if !scanStore.isScanning}
+    <CleanReport lead />
   {/if}
 
   {#if scanStore.error}<InlineNotice variant="destructive" message={scanStore.error} />{/if}
@@ -152,4 +159,4 @@
   {/if}
 </div>
 
-<CleanFlowDialogs {flow} {regionId} onResultClose={onBack} />
+<CleanFlowDialogs {flow} {regionId} />

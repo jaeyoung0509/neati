@@ -41,6 +41,12 @@ describe('neati independent pre-release identity', () => {
     for (const mark of [master, template]) expect(mark.match(/(?:fill|stroke)="#[0-9a-fA-F]+"/g)).toEqual(['fill="#000"']);
   });
 
+  it('says its name once in the main window, with the wordmark', () => {
+    const main = JSON.parse(read('src-tauri/tauri.conf.json')).app.windows.find((w: { label: string }) => w.label === 'main');
+    // The title stays for the Window menu and Mission Control.
+    expect(main).toMatchObject({ title: 'neati', titleBarStyle: 'Overlay', hiddenTitle: true });
+  });
+
   it('does not require or execute a legacy Windows uninstall', () => {
     const config = JSON.parse(read('src-tauri/tauri.conf.json'));
     expect(config.bundle.windows.nsis.installerHooks).toBeUndefined();

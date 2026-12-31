@@ -446,7 +446,7 @@ description = "Files other apps left here and have not used for seven days."
 
 [[signatures]]
 id = "system.app_support_cache_segments"
-name = "Application Cache Subtree"
+name = "App cache"
 category = "system"
 family = "applications"
 risk = "safe"

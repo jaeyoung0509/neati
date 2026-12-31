@@ -22,10 +22,6 @@ const inventory = published.result;
 const dialogItems = inventory.categories.flatMap(category => category.items)
   .filter(item => item.disposition?.eligibility === 'auto_cleanable' || item.is_selected).slice(0, 3);
 const dialogPlan = await mockApi.createPlan(inventory.scan_id, dialogItems);
-const dialogResult = await mockApi.executeClean(dialogPlan, true, () => {});
-// Synthetic result DTO, never a native free-space reading or removal claim.
-dialogResult.actual_disk_free_delta = null;
-for (const item of dialogResult.items) item.path = '/fixture/' + '긴 경로와 프로젝트 이름 / '.repeat(20);
 const dialogQuit = await mockApi.previewCleanupQuit(inventory.scan_id, dialogItems.map(item => item.id));
 async function dismissDialog() {
   modalFixture.dismiss();
@@ -33,7 +29,7 @@ async function dismissDialog() {
 }
 async function showDialog(kind: string) {
   await dismissDialog();
-  if (!['review', 'quit', 'result', 'details', 'quick-review'].includes(kind)) throw new Error('Unknown dialog fixture');
+  if (!['review', 'quit', 'details', 'quick-review'].includes(kind)) throw new Error('Unknown dialog fixture');
   modalFixture.show(kind);
   await tick();
 }
@@ -216,7 +212,7 @@ async function scan(kind: string) {
 await scan('ready');
 mount(Dashboard, { target: document.getElementById('app')! });
 const modalFixture = mount(ModalValidation, { target: document.getElementById('app')!, props: {
-  plan: dialogPlan, items: dialogItems, result: dialogResult, quit: dialogQuit, scan: inventory,
+  plan: dialogPlan, items: dialogItems, quit: dialogQuit, scan: inventory,
 } });
 const driver = {
   ready: false,

@@ -1,10 +1,13 @@
-import type { CleanupQuitPreview, DeveloperArtifact, PlanPreview, ScanItem } from '../models/types';
+import type { CleanResult, CleanupQuitPreview, DeveloperArtifact, PlanPreview, ScanItem } from '../models/types';
 import { isActionable } from '../utils/cleanup';
 import type { ProjectCleanOutcome } from '../utils/cleanResult';
 import { quitAndRescan } from '../utils/cleanupQuit';
 import { describeError } from '../utils/errors';
 import { tauriPreviewCleanupQuit, tauriTerminateMemoryGroup } from '../utils/tauri';
 import { cachePiles, type Pile } from '../utils/cachePiles';
+import { cleanSources, projectNames } from '../utils/cleanReport';
+import { cleanReportStore } from './cleanReport.svelte';
+import { memoryStore } from './memory.svelte';
 import { projectCleanupStore } from './projectCleanup.svelte';
 import { scanStore } from './scan.svelte';
 
@@ -28,11 +31,10 @@ const everyScannedItem = (): ScanItem[] =>
 export class CleanFlow {
   review = $state<Review | null>(null);
   isPreparing = $state(false);
-  showResult = $state(false);
+  /** From the first removal to the finished report, both halves included. */
+  isRunning = $state(false);
   /** The tools whose caches this run removes, for its scene. */
   piles = $state.raw<Pile[]>([]);
-  /** What happened to project build output in the last run. */
-  projectOutcome = $state<ProjectCleanOutcome | null>(null);
 
   quitPreview = $state<CleanupQuitPreview | null>(null);
   quitBusy = $state(false);
@@ -68,7 +70,7 @@ export class CleanFlow {
   }
 
   get isWorking(): boolean {
-    return scanStore.isCleaning || projectCleanupStore.phase === 'cleaning';
+    return this.isRunning || scanStore.isCleaning || projectCleanupStore.phase === 'cleaning';
   }
 
   /** Whether the open review can still run: a newer scan retires its plan. */
@@ -80,7 +82,6 @@ export class CleanFlow {
 
   async start(): Promise<void> {
     if (this.isPreparing || this.isWorking) return;
-    this.projectOutcome = null;
     const projects = [...this.selectedProjects];
     const items = this.selectedItems;
     if (items.length === 0) {
@@ -109,33 +110,42 @@ export class CleanFlow {
     if (!this.review || this.reviewExpired) return false;
     const { plan, projects } = this.review;
     this.review = null;
-    this.projectOutcome = null;
     return this.run(plan, true, projects);
   }
 
-  /** Caches first, then project output, then one result for both. */
+  /** Caches first, then project output, then one report for both. */
   private async run(plan: PlanPreview | null, confirmed: boolean, projects: readonly DeveloperArtifact[]): Promise<boolean> {
-    if (plan) {
-      const planned = new Set(plan.targets.map((target) => target.item_id));
-      this.piles = cachePiles(this.items.filter((item) => planned.has(item.id)));
-      const result = await scanStore.executePreparedPlan(plan, confirmed);
-      if (!result) {
-        // The person approved both parts, so say what did not happen too.
-        if (projects.length > 0) {
-          this.projectOutcome = { removal: null, error: 'Project build output was kept, because cleaning caches did not finish.' };
+    this.isRunning = true;
+    cleanReportStore.clear();
+    try {
+      const planned = new Set(plan?.targets.map((target) => target.item_id));
+      const items = this.items.filter((item) => planned.has(item.id));
+      // The scan after the clean replaces these, and with them whose cache it was.
+      const frozen = { sources: cleanSources(items), projectNames: projectNames(projects) };
+      let caches: CleanResult | null = null;
+      if (plan) {
+        this.piles = cachePiles(items);
+        caches = await scanStore.executePreparedPlan(plan, confirmed);
+        if (!caches) {
+          // The person approved both parts, so say what did not happen too.
+          if (projects.length > 0) {
+            cleanReportStore.show({ ...frozen, caches, projects: { removal: null, error: 'Project build output was kept, because cleaning caches did not finish.' } });
+          }
+          return false;
         }
-        return false;
       }
+      cleanReportStore.show({ ...frozen, caches, projects: await this.cleanProjects(projects) });
+      void memoryStore.refreshDisk();
+      return true;
+    } finally {
+      this.isRunning = false;
     }
-    await this.cleanProjects(projects);
-    this.showResult = plan !== null;
-    return true;
   }
 
-  private async cleanProjects(items: readonly DeveloperArtifact[]): Promise<void> {
-    if (items.length === 0) return;
+  private async cleanProjects(items: readonly DeveloperArtifact[]): Promise<ProjectCleanOutcome | null> {
+    if (items.length === 0) return null;
     const removal = await projectCleanupStore.clean(items.map((item) => item.id));
-    this.projectOutcome = removal
+    return removal
       ? { removal, error: null }
       : { removal: null, error: projectCleanupStore.error ?? 'Project build output was not removed.' };
   }
@@ -201,8 +211,13 @@ export class CleanFlow {
     }
   }
 
-  /** The page closed: a quit that is still running stops at its next step. */
+  /**
+   * The page closed: a quit that is still running stops at its next step, and
+   * a report the person has seen goes with the page. A run that is still
+   * working reports on whichever page is open when it ends.
+   */
   dispose() {
     this.quitCancelled = true;
+    if (!this.isRunning) cleanReportStore.clear();
   }
 }

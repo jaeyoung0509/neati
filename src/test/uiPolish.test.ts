@@ -1,8 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
-import type { CleanFailureReason, CleanResult } from '../lib/models/types';
-import CleanResultModal from '../lib/components/CleanResultModal.svelte';
 import QuickPanel from '../routes/quick/QuickPanel.svelte';
 import SettingsView from '../routes/dashboard/SettingsView.svelte';
 import ModelsView from '../routes/dashboard/ModelsView.svelte';
@@ -127,100 +125,7 @@ describe('accessible action contracts', () => {
   });
 });
 
-describe('cleanup result feedback', () => {
-  const result = (status: 'success' | 'partial' | 'failed', success: boolean, error_message: string | null = null): CleanResult => ({
-    plan_id: 'plan-1',
-    started_at: 1,
-    finished_at: 2,
-    total_reclaimed_bytes: success ? 1024 : 0,
-    total_failed_bytes: success ? 0 : 1024,
-    // The backend counts what it could not fully clean; a `partial` target
-    // reclaimed bytes, a `failed` one reclaimed nothing.
-    partial_count: status === 'partial' ? 1 : 0,
-    failed_count: status === 'failed' ? 1 : 0,
-    items: [
-      {
-        item_id: 'item-1',
-        name: 'Cache item',
-        path: '/tmp/cache-item',
-        status,
-        success,
-        bytes_reclaimed: success ? 1024 : 0,
-        failure_reason: (success ? null : 'permission_denied') as CleanFailureReason | null,
-        error_message,
-      },
-    ],
-    actual_disk_free_delta: 0,
-  });
-
-  it('renders aggregate success, partial, and failure copy honestly', () => {
-    const success = render(CleanResultModal, {
-      props: { result: result('success', true), onClose: () => undefined },
-    });
-    expect(success.body).toContain('All tidy');
-    expect(success.body).toContain('Everything you selected was permanently removed');
-
-    const partial = render(CleanResultModal, {
-      props: { result: result('partial', true, 'one file was locked'), onClose: () => undefined },
-    });
-    expect(partial.body).toContain('Some items were kept');
-    expect(partial.body).toContain('Review the items that were kept or could not be cleaned');
-
-    const failedResult = result('failed', false, 'Permission denied (os error 13)');
-    failedResult.actual_disk_free_delta = 4096;
-    const failed = render(CleanResultModal, {
-      props: { result: failedResult, onClose: () => undefined },
-    });
-    expect(failed.body).toContain('Nothing was cleaned');
-    expect(failed.body).toContain('Review the errors below before trying again');
-    expect(failed.body).not.toContain('All tidy');
-    expect(failed.body).toContain('Disk free space change');
-    expect(failed.body).toContain('Other activity can affect this reading.');
-
-    expect(success.body).not.toContain('partly cleaned');
-    expect(partial.body).toContain('1 partly cleaned');
-    expect(failed.body).toContain('1 failed');
-  });
-
-  it('reports a run that both partially cleaned and failed targets', () => {
-    const mixed: CleanResult = {
-      ...result('partial', true, '2 file(s) could not be removed: busy'),
-      partial_count: 1,
-      failed_count: 1,
-      items: [
-        {
-          item_id: 'item-1',
-          name: 'Partial cache',
-          path: '/tmp/partial-cache',
-          status: 'partial',
-          success: true,
-          bytes_reclaimed: 1024,
-          failure_reason: null,
-          error_message: '2 file(s) could not be removed: busy',
-        },
-        {
-          item_id: 'item-2',
-          name: 'Locked cache',
-          path: '/tmp/locked-cache',
-          status: 'failed',
-          success: false,
-          bytes_reclaimed: 0,
-          failure_reason: 'in_use' as CleanFailureReason,
-          error_message: 'Sharing violation (file in use by another process): os error 32',
-        },
-      ],
-    };
-
-    const rendered = render(CleanResultModal, {
-      props: { result: mixed, onClose: () => undefined },
-    });
-
-    expect(rendered.body).toContain('Some items were kept');
-    expect(rendered.body).toContain('1 partly cleaned · 1 failed');
-    expect(rendered.body).toContain('1 item needs attention');
-    expect(rendered.body).toContain('1 item failed');
-  });
-
+describe('scan scope in Settings', () => {
   it('reflects intensive cleanup capability availability honestly in Settings', async () => {
     try {
       platformCapabilitiesStore.capabilities = {

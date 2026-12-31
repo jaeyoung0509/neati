@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { ChevronRight, RotateCw } from '@lucide/svelte';
   import { CleanFlow } from '../../lib/stores/cleanFlow.svelte';
+  import { cleanReportStore } from '../../lib/stores/cleanReport.svelte';
   import { awakeStore } from '../../lib/stores/awake.svelte';
   import { diskGrowthStore } from '../../lib/stores/diskGrowth.svelte';
   import { memoryStore } from '../../lib/stores/memory.svelte';
@@ -32,8 +33,8 @@
   import FloatBar from '../../lib/components/FloatBar.svelte';
   import InlineNotice from '../../lib/components/InlineNotice.svelte';
   import LoadingActionContent from '../../lib/components/LoadingActionContent.svelte';
-  import ProjectCleanReceipt from '../../lib/components/ProjectCleanReceipt.svelte';
   import CleanFlowDialogs from '../../lib/components/clean/CleanFlowDialogs.svelte';
+  import CleanReport from '../../lib/components/clean/CleanReport.svelte';
   import CleanRunStatus from '../../lib/components/clean/CleanRunStatus.svelte';
   import CleanScene from '../../lib/components/clean/CleanScene.svelte';
   import HeldByAppsRow from '../../lib/components/clean/HeldByAppsRow.svelte';
@@ -81,6 +82,9 @@
   let projectBytes = $derived(cleanupAvailable ? projectCleanupStore.selectedBytes : 0);
   let readyBytes = $derived(cacheBytes + projectBytes);
   let working = $derived(flow.isWorking || scanStore.isRefreshingAfterClean);
+  // A finished clean keeps the headline it counted up to (#628).
+  let report = $derived(working || scanStore.isScanning ? null : cleanReportStore.view);
+  let cleaned = $derived(working ? scanStore.cleanProgress.clearedBytes : report?.removedBytes ?? null);
 
   let cleanupState = $derived(cleanupSummaryState({
     available: cleanupAvailable,
@@ -176,12 +180,15 @@
 <div id={regionId} role="region" aria-label="Home" tabindex="-1" class="outline-none">
   <CrewHead crew={['dusty', 'bricks', 'twig', 'tally']} scene={working ? scene : undefined}>
     {#snippet title()}
-      {#if working}<AnimatedValue value={formatBytes(scanStore.cleanProgress.clearedBytes)} /> cleaned up
+      {#if cleaned !== null}<AnimatedValue value={formatBytes(cleaned)} /> cleaned up
+      {:else if report?.headline}{report.headline}
       {:else if disk}<AnimatedValue intro value={formatBytes(disk.available_bytes)} /> free
       {:else}Home{/if}
     {/snippet}
     {#snippet detail()}
       {#if working}<CleanRunStatus />
+      {:else if report && (report.removedBytes !== null || report.headline)}
+        <p>{report.sentence}{#if disk}{' '}<span class="tabular-nums">{formatBytes(disk.available_bytes)}</span> is free now.{/if}</p>
       {:else if foundDetail}<p>{foundDetail}</p>
       {:else}<p>Your crew found <span class="tabular-nums text-foreground">{formatBytes(readyBytes)}</span> more.{#if cleanupState === 'partial'}{' '}Some locations weren’t checked, so there may be more.{/if}</p>{/if}
       {#if hot && !working}<p><button type="button" class="link text-left" onclick={() => onNavigateTab?.('cpu')}>{hot}</button></p>{/if}
@@ -209,9 +216,7 @@
     {#if scanStore.error && !working}
       <InlineNotice variant="destructive" message={scanStore.error} />
     {/if}
-    {#if flow.projectOutcome && !flow.showResult && projectCleanupStore.phase !== 'cleaning'}
-      <ProjectCleanReceipt outcome={flow.projectOutcome} />
-    {/if}
+    {#if report}<CleanReport />{/if}
 
     {#if agentsAvailable && !working}<AgentWaits {now} />{/if}
 
@@ -322,4 +327,4 @@
 </div>
 
 <AgentConnectDialog />
-<CleanFlowDialogs {flow} {regionId} returnFocusId="home-scan-button" />
+<CleanFlowDialogs {flow} {regionId} />

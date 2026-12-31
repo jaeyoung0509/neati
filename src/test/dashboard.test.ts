@@ -221,7 +221,7 @@ describe('Dashboard platform chrome', () => {
     platformContextStore.context = await mockApi.getPlatformContext();
     const overlay = render(Dashboard);
     // The band over the glass sidebar clears the window's own buttons and drags the window.
-    expect(overlay.body).toMatch(/<div[^>]*titlebar-drag-region h-13 justify-end/);
+    expect(overlay.body).toMatch(/<div[^>]*titlebar-drag-region items-start justify-end/);
 
     platformContextStore.context = {
       ...(await mockApi.getPlatformContext()),

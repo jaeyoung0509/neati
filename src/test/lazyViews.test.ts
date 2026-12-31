@@ -73,7 +73,6 @@ describe('Dashboard views load on first use (#540)', () => {
     const { body } = render(component, {
       props: {
         categoryResult: { category: 'ai', display_name: 'AI Tools', items: [], total_bytes: 0, safe_bytes: 0, rebuild_bytes: 0, manual_bytes: 0 },
-        onBack: noop,
       },
     });
     expect(body).toContain('AI Tools');

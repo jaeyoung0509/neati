@@ -517,66 +517,80 @@ export class ScanStore {
     return this.scanRequest;
   }
 
-  private async performScan(categories?: Category[], trigger: ScanTrigger = 'manual'): Promise<ScanResult | null> {
-    this.generation++;
-    this.lastScanTrigger = trigger;
-    this.invalidate();
-    this.isScanning = true;
-    this.scanStartedAt = Date.now();
+  /** Clears what a running scan reported, before it starts and once it ends. */
+  private resetScanProgress() {
     this.currentCategory = null;
     this.currentScanningItem = null;
-    this.error = null;
+    this.currentRoot = null;
     // A scan is only cancellable through the id it reports, so the previous
     // scan's id must never survive into the next one.
     this.scanId = null;
-    this.currentRoot = null;
-    this.foundItemCount = 0;
     this.isCancelling = false;
+  }
 
+  private followScan(event: ScanEvent) {
+    switch (event.type) {
+      case 'Started':
+        this.scanId = event.scan_id;
+        this.currentCategory = null;
+        this.currentRoot = null;
+        this.foundItemCount = 0;
+        break;
+      case 'CategoryStarted':
+        this.currentCategory = event.category;
+        this.currentRoot = null;
+        break;
+      case 'RootStarted':
+        this.currentRoot = { name: event.name, path: event.root };
+        break;
+      case 'ItemFound':
+        this.currentScanningItem = event.item.name;
+        this.foundItemCount++;
+        break;
+      case 'CategoryFinished':
+        break;
+      case 'Finished':
+        this.currentCategory = null;
+        this.currentScanningItem = null;
+        this.currentRoot = null;
+        break;
+    }
+  }
+
+  /** One scan request, new or continued: progress, the result, and the tidy-up. */
+  private async runScanRequest(
+    request: (onEvent: (event: ScanEvent) => void) => Promise<ScanResult>,
+    onFailure: (cause: unknown) => void
+  ): Promise<ScanResult | null> {
+    this.isScanning = true;
+    this.scanStartedAt = Date.now();
+    this.error = null;
+    this.foundItemCount = 0;
+    this.resetScanProgress();
     try {
-      const result = await tauriScan((event: ScanEvent) => {
-        switch (event.type) {
-          case 'Started':
-            this.scanId = event.scan_id;
-            this.currentCategory = null;
-            this.currentRoot = null;
-            this.foundItemCount = 0;
-            break;
-          case 'CategoryStarted':
-            this.currentCategory = event.category;
-            this.currentRoot = null;
-            break;
-          case 'RootStarted':
-            this.currentRoot = { name: event.name, path: event.root };
-            break;
-          case 'ItemFound':
-            this.currentScanningItem = event.item.name;
-            this.foundItemCount++;
-            break;
-          case 'CategoryFinished':
-            break;
-          case 'Finished':
-            this.currentCategory = null;
-            this.currentScanningItem = null;
-            this.currentRoot = null;
-            break;
-        }
-      }, categories);
-
+      const result = await request((event) => this.followScan(event));
       this.acceptScan(result);
       return result;
-    } catch (e) {
-      this.error = describeError(e, 'Scan failed');
+    } catch (cause: unknown) {
+      onFailure(cause);
       return null;
     } finally {
       this.isScanning = false;
       this.scanStartedAt = null;
-      this.isCancelling = false;
-      this.scanId = null;
-      this.currentCategory = null;
-      this.currentScanningItem = null;
-      this.currentRoot = null;
+      this.resetScanProgress();
     }
+  }
+
+  private performScan(categories?: Category[], trigger: ScanTrigger = 'manual'): Promise<ScanResult | null> {
+    this.generation++;
+    this.lastScanTrigger = trigger;
+    this.invalidate();
+    return this.runScanRequest(
+      (onEvent) => tauriScan(onEvent, categories),
+      (cause) => {
+        this.error = describeError(cause, 'Scan failed');
+      }
+    );
   }
 
   continueScan(): Promise<ScanResult | null> {
@@ -591,68 +605,17 @@ export class ScanStore {
     return this.scanRequest;
   }
 
-  private async performContinuation(
-    scanId: string,
-    continuationId: string
-  ): Promise<ScanResult | null> {
+  private performContinuation(scanId: string, continuationId: string): Promise<ScanResult | null> {
     this.generation++;
-    this.isScanning = true;
-    this.scanStartedAt = Date.now();
-    this.currentCategory = null;
-    this.currentScanningItem = null;
-    this.error = null;
     this.discovery = { status: 'stopped', reason: 'Continuation is in progress.' };
-    this.scanId = null;
-    this.currentRoot = null;
-    this.foundItemCount = 0;
-    this.isCancelling = false;
-    try {
-      const result = await tauriResumeScan((event: ScanEvent) => {
-        switch (event.type) {
-          case 'Started':
-            this.scanId = event.scan_id;
-            this.currentCategory = null;
-            this.currentRoot = null;
-            this.foundItemCount = 0;
-            break;
-          case 'CategoryStarted':
-            this.currentCategory = event.category;
-            this.currentRoot = null;
-            break;
-          case 'RootStarted':
-            this.currentRoot = { name: event.name, path: event.root };
-            break;
-          case 'ItemFound':
-            this.currentScanningItem = event.item.name;
-            this.foundItemCount++;
-            break;
-          case 'CategoryFinished':
-            break;
-          case 'Finished':
-            this.currentCategory = null;
-            this.currentScanningItem = null;
-            this.currentRoot = null;
-            break;
-        }
-      }, scanId, continuationId);
-      this.acceptScan(result);
-      return result;
-    } catch (cause: unknown) {
-      this.discovery = {
-        status: 'stopped',
-        reason: describeError(cause),
-      };
-      this.error = this.discovery.reason;
-      return null;
-    } finally {
-      this.isScanning = false;
-      this.scanStartedAt = null;
-      this.isCancelling = false;
-      this.scanId = null;
-      this.currentCategory = null;
-      this.currentScanningItem = null;
-      this.currentRoot = null;
-    }
+    return this.runScanRequest(
+      (onEvent) => tauriResumeScan(onEvent, scanId, continuationId),
+      (cause) => {
+        const reason = describeError(cause);
+        this.discovery = { status: 'stopped', reason };
+        this.error = reason;
+      }
+    );
   }
 
   /**

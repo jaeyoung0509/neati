@@ -14,6 +14,12 @@ Part of the [engineering guide](../../AGENTS.md). Read before changing sessions,
   writes one new bundle and never replaces a file. Import verifies the
   manifest and every SHA-256 first, writes through no link, and keeps an
   existing file rather than replacing it. A remap rewrites `cwd` fields only.
+- A bundle is somebody else's text that agents will read as the person's own.
+  A Claude session in it is named by a UUID, so it can never land in a
+  project's `memory`. Its version, its total size and the length of a line are
+  bounded. The review lists every project that gets sessions and names a
+  Claude folder that is not the recorded project's; a checksum says nothing
+  about the sender. A recorded folder on a network place is never looked at.
 - Secrets are reported as counts per kind, never values. A bundle with
   findings needs explicit confirmation in the window or `--allow-secrets` in
   the CLI.

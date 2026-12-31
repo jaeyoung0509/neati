@@ -52,6 +52,8 @@
   let anyTool = $derived(inventory?.tools.some((tool) => tool.present) ?? false);
   let findings = $derived(sessions.exportPreview?.findings ?? []);
   let missingProjects = $derived(sessions.bundle?.projects.filter((project) => project.folder === 'missing') ?? []);
+  let presentProjects = $derived(sessions.bundle?.projects.filter((project) => project.folder !== 'missing') ?? []);
+  let otherFolders = $derived([...new Set(sessions.bundle?.sessions.flatMap((entry) => entry.other_folder ?? []) ?? [])]);
   let keptFiles = $derived(sessions.bundle?.sessions.reduce((sum, entry) => sum + entry.existing_files, 0) ?? 0);
 
   let total = $derived(projects.reduce((sum, project) => sum + project.sessions.length, 0));
@@ -298,12 +300,28 @@
     {@const bundle = sessions.bundle}
     <ConfirmDialog
       size="lg" title={`Import ${bundle.name}?`}
-      detail={`Every file matches its checksum. ${bundle.sessions.length} ${bundle.sessions.length === 1 ? 'session goes' : 'sessions go'} into the Claude Code and Codex folders. Files you already have are kept${keptFiles > 0 ? ` (${keptFiles} here)` : ''}.`}
+      detail={`Import only a file from someone you trust: agents read these sessions as your own. ${bundle.sessions.length} ${bundle.sessions.length === 1 ? 'session goes' : 'sessions go'} into the Claude Code and Codex folders. Files you already have are kept${keptFiles > 0 ? ` (${keptFiles} here)` : ''}.`}
       confirmLabel="Import" error={sessions.importError}
       busy={sessions.importStep === 'importing'} busyLabel="Importing…" stopLabel="Stop"
       onCancel={() => (sessions.importStep === 'importing' ? void sessions.stop() : sessions.closeImport())}
       onConfirm={() => void sessions.importBundle()}
     >
+      {#if presentProjects.length > 0}
+        <div class="space-y-2">
+          <p class="text-body">Projects that get sessions</p>
+          <ul class="inset-surface divide-y divide-border rounded-xl">
+            {#each presentProjects as project (project.original_cwd)}
+              <li class="flex items-center gap-3 px-3.5 py-2.5 text-meta">
+                <span class="min-w-0 flex-1 truncate" title={project.original_cwd}>{project.original_cwd}</span>
+                <span class="tabular-nums text-muted-foreground">{project.sessions} {project.sessions === 1 ? 'session' : 'sessions'}</span>
+              </li>
+            {/each}
+          </ul>
+        </div>
+      {/if}
+      {#if otherFolders.length > 0}
+        <InlineNotice plain variant="warning" message={`Some sessions go into another project’s folder than the one they record: ${otherFolders.join(', ')}`} />
+      {/if}
       {#if missingProjects.length > 0}
         <div class="space-y-2">
           <p class="text-body">Project folders that are not on this Mac</p>

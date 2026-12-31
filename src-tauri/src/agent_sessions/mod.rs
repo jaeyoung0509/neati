@@ -136,11 +136,32 @@ pub fn relative_slash_path(root: &Path, path: &Path) -> Option<String> {
 /// Whether neati may check that a recorded folder exists. Checking a network
 /// automount location would reach the network, so those stay unknown.
 pub fn folder_may_be_checked(path: &str) -> bool {
+    use std::path::{Component, Prefix};
     let path = Path::new(path);
-    path.is_absolute()
-        && !["/net", "/Network", "/afs"]
+    if !path.is_absolute() {
+        return false;
+    }
+    let mut first = None;
+    for component in path.components() {
+        match component {
+            // `/usr/../net/host` is `/net/host`.
+            Component::ParentDir => return false,
+            // A UNC or device path names another machine or a device.
+            Component::Prefix(prefix) => {
+                if !matches!(prefix.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_)) {
+                    return false;
+                }
+            }
+            Component::Normal(name) if first.is_none() => first = Some(name),
+            _ => {}
+        }
+    }
+    // The macOS file system ignores letter case.
+    first.is_none_or(|name| {
+        !["net", "Network", "afs"]
             .iter()
-            .any(|prefix| path.starts_with(prefix))
+            .any(|network| name.eq_ignore_ascii_case(network))
+    })
 }
 
 /// The working directories recent sessions recorded, each with how many

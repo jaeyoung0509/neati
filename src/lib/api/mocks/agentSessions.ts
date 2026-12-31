@@ -180,7 +180,7 @@ export function createAgentSessionsMock() {
         id: nextId(),
         name: copy.id,
         neati_version: '0.3.162',
-        sessions: [{ tool: copy.tool, session_id: 'restored', original_cwd: cwd, files: 1, bytes: copy.bytes * 8, existing_files: 0 }],
+        sessions: [{ tool: copy.tool, session_id: 'restored', original_cwd: cwd, files: 1, bytes: copy.bytes * 8, existing_files: 0, other_folder: null }],
         projects: [{ original_cwd: cwd, folder: 'present', sessions: 1 }],
       };
       imports.set(preview.id, preview);
@@ -262,6 +262,7 @@ export function createAgentSessionsMock() {
             files: 3,
             bytes: 2_097_152,
             existing_files: 0,
+            other_folder: null,
           },
           {
             tool: 'codex',
@@ -270,6 +271,7 @@ export function createAgentSessionsMock() {
             files: 1,
             bytes: 524_288,
             existing_files: 1,
+            other_folder: null,
           },
         ],
         projects: [

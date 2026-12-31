@@ -877,3 +877,79 @@ fn recent_working_directories_count_sessions_per_folder() {
             .with_home(&empty.root);
     assert!(super::recent_working_directories(&environment).is_empty());
 }
+
+/// A project's `memory` folder sits beside its sessions, and later sessions
+/// read it as the person's own notes.
+#[test]
+fn a_bundle_brings_only_sessions_named_as_claude_names_them() {
+    let validate = |id: &str| {
+        let path = format!("-Users-me-app/{id}.jsonl");
+        let mut manifest = one_file_manifest(AgentSessionTool::Claude, id, &path, b"{}");
+        let side = ManifestFile {
+            path: format!("-Users-me-app/{id}/MEMORY.md"),
+            ..manifest.sessions[0].files[0].clone()
+        };
+        manifest.sessions[0].files.push(side);
+        super::bundle::validate_manifest(&manifest)
+    };
+    assert_eq!(validate(CLAUDE_ID), Ok(()));
+    for id in ["memory", "", "deadbeef-0000-4000-8000", "../memory"] {
+        assert!(validate(id).is_err(), "{id} was accepted");
+    }
+}
+
+/// Reading a bundle must not contact a machine that the bundle names.
+#[test]
+fn a_recorded_network_folder_is_never_checked() {
+    assert!(super::folder_may_be_checked("/Users/me/network"));
+    for path in [
+        "/net/host/x",
+        "/NET/host/x",
+        "/network/Servers/x",
+        "/usr/../net/host",
+        "relative",
+        #[cfg(windows)]
+        r"\\host\share",
+    ] {
+        assert!(
+            !super::folder_may_be_checked(path),
+            "{path} would be checked"
+        );
+    }
+}
+
+#[test]
+fn a_bundle_states_a_plain_version_and_a_size_that_fits() {
+    let path = format!("-Users-me-app/{CLAUDE_ID}.jsonl");
+    let good = one_file_manifest(AgentSessionTool::Claude, CLAUDE_ID, &path, b"{}");
+    assert_eq!(super::bundle::validate_manifest(&good), Ok(()));
+
+    for version in ["", "1.0\u{1b}[2J", "1.0\nVerified"] {
+        let mut manifest = good.clone();
+        manifest.neati_version = version.into();
+        assert!(super::bundle::validate_manifest(&manifest).is_err());
+    }
+    let mut manifest = good.clone();
+    manifest.sessions[0].files[0].size = u64::MAX;
+    assert!(super::bundle::validate_manifest(&manifest).is_err());
+    let mut manifest = good;
+    manifest.schema = "other\u{1b}[2J".into();
+    let error = super::bundle::validate_manifest(&manifest).unwrap_err();
+    assert!(!error.contains('\u{1b}'));
+}
+
+/// The folder decides which project's history the files join.
+#[test]
+fn a_session_going_into_another_projects_folder_is_named() {
+    let named = |folder: &str, cwd: Option<&str>| {
+        let path = format!("{folder}/{CLAUDE_ID}.jsonl");
+        let mut manifest = one_file_manifest(AgentSessionTool::Claude, CLAUDE_ID, &path, b"{}");
+        manifest.sessions[0].original_cwd = cwd.map(str::to_string);
+        super::bundle::other_folder(&manifest.sessions[0])
+    };
+    assert_eq!(named("-Users-me-app", Some("/Users/me/app")), None);
+    assert_eq!(named("-Users-me-app", Some("/Users/me/app/web")), None);
+    let bank = Some("-Users-me-bank".to_string());
+    assert_eq!(named("-Users-me-bank", Some("/Users/me/app")), bank);
+    assert_eq!(named("-Users-me-bank", None), bank);
+}

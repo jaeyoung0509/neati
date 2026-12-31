@@ -280,6 +280,14 @@ fn claude_companions(
     let Some(stem) = main.file_stem() else {
         return Vec::new();
     };
+    // Claude names both after the session's UUID. Any other name, such as
+    // `memory`, is a folder of the project's own.
+    if !stem
+        .to_str()
+        .is_some_and(|id| uuid::Uuid::parse_str(id).is_ok())
+    {
+        return Vec::new();
+    }
     let side = main.with_file_name(stem);
     if !real_directory(&side) {
         return Vec::new();

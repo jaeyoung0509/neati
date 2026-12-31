@@ -66,9 +66,14 @@ pub fn rewrite_line(line: &[u8], from: &str, to: &str) -> Option<Vec<u8>> {
     // Replace the serialized field in place, so the rest of the line keeps
     // its exact bytes; fall back to re-serializing when the writer spaced it
     // differently.
-    let mut text = line.to_vec();
     changes.sort();
     changes.dedup();
+    // One pass over the line per folder: a line written to hold thousands of
+    // them is only serialized again.
+    if changes.len() > 32 {
+        return serde_json::to_vec(&expected).ok();
+    }
+    let mut text = line.to_vec();
     for (old, new) in &changes {
         let needle = field_bytes(old);
         let replacement = field_bytes(new);

@@ -5,7 +5,8 @@
   import type { AiProfileTool, AiToolProfile, AiToolProfileSuggestion } from '../models/types';
   import { settingsStore } from '../stores/settings.svelte';
   import { usageStore } from '../stores/usage.svelte';
-  import { tauriSuggestAiToolProfiles } from '../utils/tauri';
+  import { describeError } from '../utils/errors';
+  import { tauriPickAiToolProfile, tauriSuggestAiToolProfiles } from '../utils/tauri';
   import {
     AI_PROFILE_TOOLS,
     MAX_AI_TOOL_PROFILES,
@@ -21,7 +22,6 @@
   let profiles = $derived(settingsStore.settings.ai_tool_profiles ?? []);
   let suggestions = $state<AiToolProfileSuggestion[]>([]);
   let tool = $state<AiProfileTool>('claude');
-  let path = $state('');
   let label = $state('');
   let busy = $state(false);
   let error = $state('');
@@ -32,7 +32,7 @@
     try {
       suggestions = await tauriSuggestAiToolProfiles();
     } catch {
-      // Suggestions are a convenience; the manual field still works.
+      // Suggestions are a convenience; the dialog still works.
       suggestions = [];
     }
   }
@@ -58,7 +58,19 @@
     const named = candidate.label?.trim();
     const trimmed: AiToolProfile = { tool: candidate.tool, path: candidate.path.trim(), ...(named ? { label: named } : {}) };
     if (!trimmed.path || atLimit || hasProfile(profiles, trimmed)) return;
-    if (await save([...profiles, trimmed])) { path = ''; label = ''; }
+    if (await save([...profiles, trimmed])) label = '';
+  }
+
+  /** The window never names a folder itself: the system dialog does. */
+  async function choose() {
+    error = '';
+    try {
+      const path = await tauriPickAiToolProfile();
+      if (path && hasProfile(profiles, { tool, path })) error = 'This folder is already in the list.';
+      else if (path) await add({ tool, path, label });
+    } catch (cause) {
+      error = describeError(cause);
+    }
   }
 
   async function remove(target: AiToolProfile) {
@@ -119,7 +131,7 @@
     </div>
   {/if}
 
-  <form class="flex flex-wrap items-end gap-2" onsubmit={(event) => { event.preventDefault(); void add({ tool, path, label }); }}>
+  <form class="flex flex-wrap items-end gap-2" onsubmit={(event) => { event.preventDefault(); void choose(); }}>
     <div class="space-y-1">
       <label class="block text-muted-foreground" for={id + '-tool'}>Tool</label>
       <Select id={id + '-tool'} bind:value={tool} disabled={busy || atLimit} options={AI_PROFILE_TOOLS.map((option) => ({ value: option.id, label: option.label }))} />
@@ -128,23 +140,10 @@
       <span class="block text-muted-foreground">Name</span>
       <input id={id + '-label'} type="text" bind:value={label} maxlength={MAX_LABEL} disabled={busy || atLimit} placeholder="Work" autocomplete="off" class="h-8 w-28 field px-2 text-meta" />
     </label>
-    <label class="min-w-0 flex-1 space-y-1" for={id + '-path'}>
-      <span class="block text-muted-foreground">Configuration folder (full path)</span>
-      <input
-        id={id + '-path'}
-        type="text"
-        bind:value={path}
-        disabled={busy || atLimit}
-        placeholder="/Users/you/.claude-work"
-        autocomplete="off"
-        spellcheck="false"
-        class="h-8 w-full field px-2 text-meta"
-      />
-    </label>
-    <Button type="submit" size="sm" disabled={busy || atLimit || path.trim().length === 0}>{busy ? 'Saving…' : 'Add account'}</Button>
+    <Button type="submit" size="sm" disabled={busy || atLimit}>{busy ? 'Saving…' : 'Choose folder…'}</Button>
   </form>
 
   {#if atLimit}<p class="text-muted-foreground">{MAX_AI_TOOL_PROFILES} extra accounts is the limit. Remove one to add another.</p>{/if}
   {#if error}<InlineNotice plain variant="destructive" message={error} />{/if}
-  <p class="text-caption text-muted-foreground">The folder has to be inside your home folder.</p>
+  <p class="text-caption text-muted-foreground">Choose the folder that tool signs in with, such as .claude-work. It has to be inside your home folder.</p>
 </div>

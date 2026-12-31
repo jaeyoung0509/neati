@@ -237,6 +237,8 @@ export const commands = {
 	getLaunchAtLogin: () => typedError<LaunchAtLogin, string>(__TAURI_INVOKE("get_launch_at_login")),
 	/**  Home folders that look like another AI tool profile. Suggestions only. */
 	suggestAiToolProfiles: () => typedError<AiToolProfileSuggestion[], string>(__TAURI_INVOKE("suggest_ai_tool_profiles")),
+	/**  The configuration folder of another account, chosen in the system dialog. */
+	pickAiToolProfile: () => typedError<string | null, string>(__TAURI_INVOKE("pick_ai_tool_profile")),
 	/**  Completed cleanups as de-identified counts, newest first. */
 	getCleanupHistory: () => typedError<CleanupHistoryEntry_Serialize[], string>(__TAURI_INVOKE("get_cleanup_history")),
 	/**  Registers or removes the login item and returns what the system now holds. */

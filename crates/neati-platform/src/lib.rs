@@ -39,6 +39,7 @@ pub mod artifact_ownership;
 pub mod capabilities;
 pub mod clock;
 pub mod description;
+pub mod dialogs;
 pub mod environment;
 pub mod file_ops;
 pub mod file_share;

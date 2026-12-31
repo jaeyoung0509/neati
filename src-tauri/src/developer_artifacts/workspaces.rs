@@ -579,28 +579,10 @@ pub(super) fn workspace_root_scope_refusal(
 pub(super) fn native_pick_workspace_path() -> Result<Option<PathBuf>, String> {
     #[cfg(target_os = "macos")]
     {
-        let script = r#"
-            try
-                set selectedFolder to choose folder with prompt "Choose a developer workspace"
-                return POSIX path of selectedFolder
-            on error number -128
-                return ""
-            end try
-        "#;
-        let output = std::process::Command::new("osascript")
-            .args(["-e", script])
-            .output()
-            .map_err(|error| format!("Could not open the workspace picker: {error}"))?;
-        if !output.status.success() {
-            return Err(crate::diagnostics::sanitize_log(
-                String::from_utf8_lossy(&output.stderr).trim(),
-            ));
-        }
-        let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
-        if path.is_empty() {
-            return Ok(None);
-        }
-        Ok(Some(PathBuf::from(path)))
+        neati_platform::dialogs::choose_one(
+            neati_platform::dialogs::Choice::Folder,
+            "Choose a developer workspace",
+        )
     }
     #[cfg(target_os = "windows")]
     {

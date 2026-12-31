@@ -693,6 +693,12 @@
           "markdownDescription": "Enables the open_storage_settings command without any pre-configured scope."
         },
         {
+          "description": "Enables the pick_ai_tool_profile command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-pick-ai-tool-profile",
+          "markdownDescription": "Enables the pick_ai_tool_profile command without any pre-configured scope."
+        },
+        {
           "description": "Enables the pick_developer_workspace command without any pre-configured scope.",
           "type": "string",
           "const": "allow-pick-developer-workspace",
@@ -1543,6 +1549,12 @@
           "type": "string",
           "const": "deny-open-storage-settings",
           "markdownDescription": "Denies the open_storage_settings command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the pick_ai_tool_profile command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-pick-ai-tool-profile",
+          "markdownDescription": "Denies the pick_ai_tool_profile command without any pre-configured scope."
         },
         {
           "description": "Denies the pick_developer_workspace command without any pre-configured scope.",

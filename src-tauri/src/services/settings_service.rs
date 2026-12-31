@@ -11,16 +11,18 @@
 //! mutation its use case owns. This keeps concurrent commands from publishing
 //! two snapshots derived from the same stale value.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use crate::models::NeatiSettings;
+use crate::services::chosen_folders::ChosenFolders;
 use crate::services::desktop_notifications::DesktopNotifications;
 
 /// The process-wide settings snapshot.
 pub struct SettingsAuthority {
     settings: Mutex<NeatiSettings>,
     write_transaction: Mutex<()>,
+    chosen: ChosenFolders,
 }
 
 impl SettingsAuthority {
@@ -28,6 +30,7 @@ impl SettingsAuthority {
         Self {
             settings: Mutex::new(initial),
             write_transaction: Mutex::new(()),
+            chosen: ChosenFolders::default(),
         }
     }
 
@@ -37,6 +40,34 @@ impl SettingsAuthority {
             .lock()
             .map(|guard| guard.clone())
             .map_err(|_| settings_unavailable())
+    }
+
+    /// A folder that a system dialog returned or neati suggested.
+    pub fn chose_folder(&self, folder: impl Into<PathBuf>) {
+        self.chosen.add(folder);
+    }
+
+    /// Refuses a save that adds a folder nobody chose. The window sends back
+    /// the whole list, so a folder it made up would become a place neati scans
+    /// and cleans, or the configuration an AI tool starts with.
+    pub fn require_chosen_folders(&self, next: &NeatiSettings) -> Result<(), String> {
+        let current = self.snapshot()?;
+        let folders = |settings: &NeatiSettings| {
+            let profiles = settings.ai_tool_profiles.iter().map(|p| p.path.clone());
+            let projects = settings.project_folders.iter().cloned();
+            projects.chain(profiles).collect::<Vec<_>>()
+        };
+        // A folder that was accepted once may come back after it is removed.
+        for folder in folders(&current) {
+            self.chosen.add(folder);
+        }
+        match folders(next)
+            .into_iter()
+            .find(|folder| !self.chosen.contains(folder))
+        {
+            Some(folder) => Err(format!("Choose {folder} in the system dialog to add it.")),
+            None => Ok(()),
+        }
     }
 
     /// Replaces the snapshot after the caller persisted it.

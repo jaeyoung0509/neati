@@ -91,6 +91,10 @@ export const settingsMock = {
     }
   },
 
+  async pickAiToolProfile(): Promise<string | null> {
+    return '/Users/mock/.claude-client';
+  },
+
   async suggestAiToolProfiles(): Promise<AiToolProfileSuggestion[]> {
     return [
       { tool: 'claude', path: '/Users/preview/.claude-work' },

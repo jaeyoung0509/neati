@@ -6,6 +6,7 @@ mod ai_service;
 mod app_quit;
 pub mod app_updates;
 pub mod cancellation;
+mod chosen_folders;
 mod cleanup_quit;
 pub mod command_line;
 pub mod desktop_notifications;

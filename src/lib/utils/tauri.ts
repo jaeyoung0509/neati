@@ -426,6 +426,11 @@ export function tauriGetCleanupHistory(): Promise<CleanupHistoryEntry[]> {
   return api.getCleanupHistory();
 }
 
+/** The configuration folder of another account, chosen in the system dialog; `null` when it was closed. */
+export function tauriPickAiToolProfile(): Promise<string | null> {
+  return api.pickAiToolProfile();
+}
+
 export function tauriSuggestAiToolProfiles(): Promise<AiToolProfileSuggestion[]> {
   return api.suggestAiToolProfiles();
 }

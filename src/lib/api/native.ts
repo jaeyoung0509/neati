@@ -439,6 +439,10 @@ export const nativeApi = {
     return await unwrap(commands.getCleanupHistory());
   },
 
+  async pickAiToolProfile(): Promise<string | null> {
+    return await unwrap(commands.pickAiToolProfile());
+  },
+
   async suggestAiToolProfiles(): Promise<AiToolProfileSuggestion[]> {
     return await unwrap(commands.suggestAiToolProfiles());
   },

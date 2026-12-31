@@ -421,13 +421,17 @@ impl StorageService {
     pub async fn pick_developer_workspace(&self) -> Result<Option<DeveloperWorkspace>, String> {
         let environment = self.environment.clone();
         let worker_state = self.state.clone();
-        crate::blocking::run_blocking(
+        let picked = crate::blocking::run_blocking(
             move || {
                 crate::developer_artifacts::pick_workspace(&environment, &worker_state.workspaces)
             },
             "Developer workspace picker worker panicked",
         )
-        .await
+        .await?;
+        if let Some(workspace) = &picked {
+            self.remember_choice(workspace);
+        }
+        Ok(picked)
     }
 
     /// Registers the saved project folders again, validating each (#486).
@@ -478,7 +482,7 @@ impl StorageService {
         let saved = self.saved_project_folders()?;
         let environment = self.environment.clone();
         let worker_state = self.state.clone();
-        crate::blocking::run_blocking(
+        let workspace = crate::blocking::run_blocking(
             move || {
                 let sessions = crate::agent_sessions::recent_working_directories(&environment);
                 crate::developer_artifacts::register_suggested_workspace(
@@ -491,7 +495,16 @@ impl StorageService {
             },
             "Developer workspace suggestion worker panicked",
         )
-        .await
+        .await?;
+        self.remember_choice(&workspace);
+        Ok(workspace)
+    }
+
+    /// Lets the settings keep a folder the person chose here.
+    fn remember_choice(&self, workspace: &DeveloperWorkspace) {
+        if let Some(settings) = &self.settings {
+            settings.chose_folder(&workspace.path);
+        }
     }
 
     /// Registers the canonical current-user home as a review scope.

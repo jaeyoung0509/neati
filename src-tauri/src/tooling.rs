@@ -116,7 +116,18 @@ pub fn resolve_with(
 fn search_candidates(environment: &neati_platform::PlatformEnvironment) -> Vec<PathBuf> {
     // The stated PATH is the primary search path; the OS-owned tool roots below
     // stay host-derived, which is what "fall back to the platform search" means.
-    let mut candidates = environment.path_entries().to_vec();
+    // A relative entry would look in whatever folder neati was started from.
+    let mut candidates: Vec<PathBuf> = environment
+        .path_entries()
+        .iter()
+        .filter(|entry| {
+            neati_platform::path_algebra::is_absolute(
+                &entry.to_string_lossy(),
+                environment.flavor(),
+            )
+        })
+        .cloned()
+        .collect();
 
     // One shared root set for discovery. `tool_search_locations` reads
     // ProgramW6432/ProgramFiles(x86), package-manager environment variables,
@@ -233,6 +244,19 @@ mod tests {
             .output()
             .expect_err("a stated-missing tool has no program to start");
         assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
+    }
+
+    #[test]
+    fn a_relative_path_entry_is_never_searched() {
+        let environment =
+            PlatformEnvironment::simulated(neati_platform::path_algebra::PathFlavor::Posix)
+                .with_path_entry("")
+                .with_path_entry(".")
+                .with_path_entry("node_modules/.bin")
+                .with_path_entry("/usr/bin");
+        let searched = super::search_candidates(&environment);
+        assert_eq!(searched[0], std::path::Path::new("/usr/bin"));
+        assert!(!searched.contains(&"node_modules/.bin".into()));
     }
 
     #[test]

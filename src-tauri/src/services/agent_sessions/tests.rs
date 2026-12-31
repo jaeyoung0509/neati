@@ -12,7 +12,7 @@ use super::{resolve_selection, AgentSessionLibrary};
 use crate::agent_sessions::inventory::{DiscoveredSession, SessionFile};
 use crate::agent_sessions::picker::BundlePicker;
 use crate::agent_sessions::SessionCancel;
-use crate::models::{AgentSessionTool, PlatformKind};
+use crate::models::{AgentSessionTool, PlatformKind, SessionRemap};
 
 const ID: &str = "0b5c7e2a-1111-4c3e-9a1b-2c3d4e5f6a7b";
 
@@ -60,7 +60,7 @@ impl BundlePicker for FakePicker {
         Ok(self.bundle.lock().unwrap().clone())
     }
     fn project_folder(&self) -> Result<Option<PathBuf>, String> {
-        Ok(Some(PathBuf::from("/work/new/")))
+        Ok(Some(PathBuf::from("/work/new")))
     }
 }
 
@@ -215,6 +215,12 @@ fn the_window_export_needs_confirmation_for_findings_and_survives_a_closed_dialo
         .expect("opened");
     assert_eq!(review.sessions.len(), 1);
     assert_eq!(review.sessions[0].existing_files, 0);
+    // A folder that no dialog returned is refused, and the bundle stays held.
+    let made_up = SessionRemap {
+        from: "/work/old".to_string(),
+        to: "/work/elsewhere".to_string(),
+    };
+    assert!(tauri::async_runtime::block_on(importer.import(review.id, vec![made_up])).is_err());
     let imported = tauri::async_runtime::block_on(importer.import(review.id, vec![])).unwrap();
     assert_eq!(imported.written_files, 1);
     assert!(tauri::async_runtime::block_on(importer.import(review.id, vec![])).is_err());

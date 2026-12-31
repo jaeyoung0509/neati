@@ -1,7 +1,5 @@
 use crate::models::SelectedApplication;
 use std::path::Path;
-#[cfg(target_os = "macos")]
-use std::path::PathBuf;
 use std::process::Command;
 
 pub struct ApplicationPicker;
@@ -9,29 +7,13 @@ pub struct ApplicationPicker;
 impl ApplicationPicker {
     #[cfg(target_os = "macos")]
     pub fn pick() -> Result<Option<SelectedApplication>, String> {
-        let script = r#"
-            try
-                set selectedApp to choose file with prompt "Choose an application for Keep Awake" of type {"com.apple.application-bundle"} default location (path to applications folder)
-                return POSIX path of selectedApp
-            on error number -128
-                return ""
-            end try
-        "#;
-        let output = Command::new("osascript")
-            .args(["-e", script])
-            .output()
-            .map_err(|error| format!("Could not open the application picker: {error}"))?;
-
-        if !output.status.success() {
-            return Err(crate::diagnostics::sanitize_log(
-                String::from_utf8_lossy(&output.stderr).trim(),
-            ));
-        }
-        let path = PathBuf::from(String::from_utf8_lossy(&output.stdout).trim());
-        if path.as_os_str().is_empty() {
-            return Ok(None);
-        }
-        Self::selection_from_app(&path).map(Some)
+        let chosen = neati_platform::dialogs::choose_one(
+            neati_platform::dialogs::Choice::Application,
+            "Choose an application for Keep Awake",
+        )?;
+        chosen
+            .map(|path| Self::selection_from_app(&path))
+            .transpose()
     }
 
     #[cfg(target_os = "windows")]

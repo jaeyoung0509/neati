@@ -199,16 +199,39 @@ impl SystemService {
     ) -> Result<Vec<crate::models::AiToolProfileSuggestion>, String> {
         let environment = self.environment.clone();
         let existing = self.settings.snapshot()?.ai_tool_profiles;
-        crate::blocking::run_blocking(
+        let suggestions = crate::blocking::run_blocking(
             move || {
-                Ok(crate::signatures::profiles::suggest_profiles(
+                Ok::<_, String>(crate::signatures::profiles::suggest_profiles(
                     &environment,
                     &existing,
                 ))
             },
             "AI tool profile suggestions",
         )
-        .await
+        .await?;
+        for suggestion in &suggestions {
+            self.settings.chose_folder(&suggestion.path);
+        }
+        Ok(suggestions)
+    }
+
+    /// Asks for the configuration folder of another account. `None` when the
+    /// dialog was closed.
+    pub async fn pick_ai_tool_profile(&self) -> Result<Option<String>, String> {
+        let chosen = crate::blocking::run_blocking(
+            || {
+                neati_platform::dialogs::choose_one(
+                    neati_platform::dialogs::Choice::HiddenFolder,
+                    "Choose the configuration folder of this account",
+                )
+            },
+            "account folder dialog",
+        )
+        .await?;
+        Ok(chosen.map(|folder| {
+            self.settings.chose_folder(&folder);
+            folder.to_string_lossy().into_owned()
+        }))
     }
 
     /// The platform capability snapshot the interface renders from.
@@ -489,6 +512,7 @@ impl SystemService {
         KeepAwakeManager::validate_rules(&next.awake_rules)?;
         self.validate_ai_tool_profiles(&next.ai_tool_profiles)?;
         crate::developer_artifacts::validate_saved_project_folders(&next.project_folders)?;
+        self.settings.require_chosen_folders(&next)?;
         self.settings_reaction.before_save(&next, notifications)?;
         let ai_tool_profiles = next.ai_tool_profiles.clone();
 
@@ -964,6 +988,20 @@ mod tests {
             path: work.to_string_lossy().into_owned(),
             label: None,
         }];
+        // Only a folder the person chose may be added.
+        tauri::async_runtime::block_on(service.save_settings(
+            config_dir.path(),
+            settings.clone(),
+            &TestNotifications { grant: true },
+        ))
+        .expect_err("the window made this folder up");
+        assert!(registry.profile_overlay().is_empty());
+        service.settings.chose_folder(&work);
+        settings.ai_tool_profiles = vec![crate::models::AiToolProfile {
+            tool: crate::models::AiProfileTool::Codex,
+            path: work.to_string_lossy().into_owned(),
+            label: None,
+        }];
         tauri::async_runtime::block_on(service.save_settings(
             config_dir.path(),
             settings.clone(),
@@ -1007,6 +1045,28 @@ mod tests {
         .unwrap();
         assert!(registry.profile_overlay().is_empty());
         assert_eq!(changes(), 2);
+    }
+
+    /// The window may keep, drop and bring back a project folder, not invent one.
+    #[test]
+    fn a_project_folder_is_added_only_after_it_was_chosen() {
+        let config_dir = tempfile::tempdir().unwrap();
+        let service = service_with_reaction(Arc::new(RecordingReaction::default()));
+        let save = |folders: &[&str]| {
+            let mut settings = service.settings().unwrap();
+            settings.project_folders = folders.iter().map(|f| f.to_string()).collect();
+            tauri::async_runtime::block_on(service.save_settings(
+                config_dir.path(),
+                settings,
+                &TestNotifications { grant: true },
+            ))
+        };
+        assert!(save(&["/Users/me/code"]).is_err());
+        service.settings.chose_folder("/Users/me/code");
+        save(&["/Users/me/code"]).unwrap();
+        assert!(save(&["/Users/me/code", "/Users/me"]).is_err());
+        save(&[]).unwrap();
+        save(&["/Users/me/code"]).unwrap();
     }
 
     /// A profile neati would not measure is refused before anything persists.

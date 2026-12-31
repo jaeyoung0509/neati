@@ -92,6 +92,7 @@
     "allow-check-for-update",
     "allow-get-launch-at-login",
     "allow-suggest-ai-tool-profiles",
+    "allow-pick-ai-tool-profile",
     "allow-get-cleanup-history",
     "allow-set-launch-at-login",
     "allow-install-update",

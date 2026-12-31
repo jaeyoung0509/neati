@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as tauri from '../lib/utils/tauri';
 import { DiskGrowthStore } from '../lib/stores/diskGrowth.svelte';
-import { freeSpaceLine, growthHeadline, growthSpan } from '../lib/utils/diskGrowth';
+import { freeSpaceLine, growthSpan } from '../lib/utils/diskGrowth';
 import type { DiskGrowth } from '../lib/models/types';
 
 const growth: DiskGrowth = {
@@ -12,15 +12,10 @@ const growth: DiskGrowth = {
 afterEach(() => vi.restoreAllMocks());
 
 describe('Disk growth (#589)', () => {
-  it('names the largest growth and its real span', () => {
-    expect(growthHeadline(growth)).toMatch(/^Codex logs and history grew 1[12](\.\d)? GB this week\.$/);
+  it('says the real span', () => {
+    expect(growthSpan(7)).toBe('this week');
     expect(growthSpan(1)).toBe('since yesterday');
     expect(growthSpan(20)).toBe('in 20 days');
-  });
-
-  it('says nothing when nothing notable grew or nothing is recorded', () => {
-    expect(growthHeadline(null)).toBeNull();
-    expect(growthHeadline({ ...growth, grown: [] })).toBeNull();
   });
 
   it('states free space both ways', () => {

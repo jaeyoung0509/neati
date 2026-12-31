@@ -337,15 +337,18 @@ folder neati thinks holds the person's code, with **Add** beside it, while no
 project folder is saved; and the space open apps hold, with the same reviewed way
 to close them as Caches. A place that was never checked never reads as empty. A reading that could not be taken says so.
 
-- **A gauge says what is behind it** (#624). Pointing at or focusing one opens a
-  card (`ReadingCard`): the apps that hold the most memory, the busiest apps, or
-  what grew on the disk. Pressing it opens the page. A card names at most five
-  and has no buttons; a gauge with nothing behind it opens no card.
+- **A gauge names what is behind it** (#624, #626). The line under the ticks is
+  the first app or folder and its amount, always in view. Pointed at or focused,
+  that line grows into the list of at most five (`ReadingCard`): the card starts
+  on the line, in the same column, and opens downward, so nothing moves and the
+  gauge stays readable. It is wider only for a name that does not fit, and opens
+  above only when there is no room below. It repeats nothing the gauge says, has
+  no buttons, and pressing any of it opens the page.
 - **CPU says how warm the chip is**, `12% · 48°C`. Once macOS reports heat, its
   word takes the number's place (`91% · Hot`) and the ticks turn amber. The word
   is the system's verdict; a number of degrees never becomes one.
 - While it is hot, one line under the headline names the app that does most of
-  the work. It takes the place of the line about what grew: one line at most.
+  the work. Nothing else is said there: what grew stands under Disk.
 
 ### Usage
 

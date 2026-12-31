@@ -17,7 +17,6 @@
   import { cleanupAvailability } from '../../lib/utils/cleanup';
   import { cleanupSummaryState, scanCompletionNotice } from '../../lib/utils/cleanupSummary';
   import type { CrewName } from '../../lib/utils/crew';
-  import { growthHeadline } from '../../lib/utils/diskGrowth';
   import { countLabel, formatBytes } from '../../lib/utils/format';
   import { heatHeadline } from '../../lib/utils/systemReadings';
   import { usageHeadline } from '../../lib/utils/usageAccounts';
@@ -132,7 +131,6 @@
       { who: 'tally', route: 'projects', text: usageHeadline(usageStore.snapshot?.providers ?? [], now).title },
     ];
   });
-  let grew = $derived(growthHeadline(diskGrowthStore.growth));
   $effect(() => {
     if (cleanupAvailable) void diskGrowthStore.load(scan?.scan_id ?? null);
   });
@@ -186,9 +184,7 @@
       {#if working}<CleanRunStatus />
       {:else if foundDetail}<p>{foundDetail}</p>
       {:else}<p>Your crew found <span class="tabular-nums text-foreground">{formatBytes(readyBytes)}</span> more.{#if cleanupState === 'partial'}{' '}Some locations weren’t checked, so there may be more.{/if}</p>{/if}
-      <!-- One line at most: heat is about now, what grew can wait. -->
-      {#if hot && !working}<p><button type="button" class="link text-left" onclick={() => onNavigateTab?.('cpu')}>{hot}</button></p>
-      {:else if grew && !working}<p><button type="button" class="link text-left text-muted-foreground" onclick={() => onNavigateTab?.('disks')}>{grew}</button></p>{/if}
+      {#if hot && !working}<p><button type="button" class="link text-left" onclick={() => onNavigateTab?.('cpu')}>{hot}</button></p>{/if}
     {/snippet}
     {#snippet tools()}
       {#if cleanupAvailable}

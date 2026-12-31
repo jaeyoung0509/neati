@@ -7,7 +7,7 @@ use crate::models::{
 };
 use crate::safety::SafeTreeDeleter;
 use neati_core::domain::cleanup::{OwnerUnitOutcome, ProviderOutcome, ProviderStatus};
-use neati_platform::PlatformEnvironment;
+use neati_platform::{path_algebra::PathFlavor, PlatformEnvironment};
 use std::time::SystemTime;
 
 pub struct CleanExecutor;
@@ -698,10 +698,8 @@ impl CleanExecutor {
             }
         } else if report.reclaimed_bytes > 0 {
             // Partial success: accurately record partial status and reclaimed bytes
-            let reason = classify_cleanup_failure_with_codes(
-                &report.os_error_codes,
-                &report.errors.join("; "),
-            );
+            let reason =
+                failure_reason(&report.os_error_codes, &report.errors, environment.flavor());
             let message = Some(remaining_files_message(&report.errors));
             if moves_to_trash {
                 trash_item_result(
@@ -723,7 +721,7 @@ impl CleanExecutor {
         } else {
             let error_str = report.errors.join("; ");
             let failure_reason =
-                classify_cleanup_failure_with_codes(&report.os_error_codes, &error_str);
+                failure_reason(&report.os_error_codes, &report.errors, environment.flavor());
             // A refusal under Controlled Folder Access is not something the user
             // can find from the raw OS error, so the message names the setting.
             let error_message = if failure_reason == CleanFailureReason::PermissionDenied {
@@ -769,66 +767,73 @@ fn remaining_files_message(errors: &[String]) -> String {
     )
 }
 
-pub fn classify_cleanup_failure(error_str: &str) -> CleanFailureReason {
-    classify_cleanup_failure_with_codes(&[], error_str)
+/// Why a target could not be cleaned. The operating system's own number comes
+/// first, because no language changes it; neati's refusals carry none and are
+/// told by their wording.
+fn failure_reason(
+    os_error_codes: &[i32],
+    errors: &[String],
+    flavor: PathFlavor,
+) -> CleanFailureReason {
+    os_error_codes
+        .iter()
+        .copied()
+        .chain(errors.iter().filter_map(|error| stated_code(error)))
+        .find_map(|code| reason_of_code(code, flavor))
+        .or_else(|| errors.iter().find_map(|error| reason_of_wording(error)))
+        .unwrap_or(CleanFailureReason::Unknown)
 }
 
-/// Classifies a cleanup failure. Raw OS error codes take precedence over
-/// message text so localized Windows errors are still classified correctly;
-/// the message fallback covers guard errors that neati produces itself.
-pub fn classify_cleanup_failure_with_codes(
-    os_error_codes: &[i32],
-    error_str: &str,
-) -> CleanFailureReason {
-    for code in os_error_codes {
-        match *code {
-            // ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION
-            32 | 33 => return CleanFailureReason::InUse,
-            // ERROR_ACCESS_DENIED
-            5 => return CleanFailureReason::PermissionDenied,
-            // ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND
-            2 | 3 => return CleanFailureReason::NotFound,
-            _ => {}
-        }
-    }
+/// The number in the `(os error N)` that ends a system error's text.
+fn stated_code(error: &str) -> Option<i32> {
+    let (_, rest) = error.rsplit_once("os error ")?;
+    let digits = rest
+        .find(|character: char| !character.is_ascii_digit())
+        .map_or(rest, |end| &rest[..end]);
+    digits.parse().ok()
+}
 
-    let lower = error_str.to_ascii_lowercase();
-    if lower.contains("sharing violation")
-        || lower.contains("lock violation")
-        || lower.contains("used by another process")
-        || lower.contains("(os error 32)")
-        || lower.contains("os error 32:")
-        || lower.contains("(os error 33)")
-        || lower.contains("os error 33:")
-        || lower.contains("is in use")
-    {
-        CleanFailureReason::InUse
-    } else if lower.contains("permission denied")
-        || lower.contains("access denied")
-        || lower.contains("access is denied")
-        || lower.contains("(os error 5)")
-        || lower.contains("os error 5:")
-    {
-        CleanFailureReason::PermissionDenied
-    } else if lower.contains("excluded")
-        || lower.contains("protected location")
-        || lower.contains("safety boundary")
-        || lower.contains("refusing structured state")
-    {
-        CleanFailureReason::SafetyBoundary
-    } else if lower.contains("changed during cleanup") {
-        CleanFailureReason::ChangedSinceScan
-    } else if lower.contains("no such file")
-        || lower.contains("(os error 2)")
-        || lower.contains("os error 2:")
-        || lower.contains("(os error 3)")
-        || lower.contains("os error 3:")
-        || lower.contains("cannot find the file specified")
-        || lower.contains("cannot find the path specified")
-    {
-        CleanFailureReason::NotFound
+/// The same number means different things on each system: 5 is a refusal on
+/// Windows and a failing disk on macOS.
+fn reason_of_code(code: i32, flavor: PathFlavor) -> Option<CleanFailureReason> {
+    match (flavor, code) {
+        // EPERM (which is how macOS refuses without Full Disk Access), EACCES
+        (PathFlavor::Posix, 1 | 13)
+        // ERROR_ACCESS_DENIED
+        | (PathFlavor::Windows, 5) => Some(CleanFailureReason::PermissionDenied),
+        // EBUSY, ETXTBSY
+        (PathFlavor::Posix, 16 | 26)
+        // ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION
+        | (PathFlavor::Windows, 32 | 33) => Some(CleanFailureReason::InUse),
+        // ENOENT
+        (PathFlavor::Posix, 2)
+        // ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND
+        | (PathFlavor::Windows, 2 | 3) => Some(CleanFailureReason::NotFound),
+        _ => None,
+    }
+}
+
+/// Whole phrases only: the text also holds the path, and a folder may be
+/// called `excluded`.
+fn reason_of_wording(error: &str) -> Option<CleanFailureReason> {
+    let error = error.to_ascii_lowercase();
+    let says = |phrases: &[&str]| phrases.iter().any(|phrase| error.contains(phrase));
+    if says(&["in use by another process", "used by another process"]) {
+        Some(CleanFailureReason::InUse)
+    } else if says(&["permission denied", "operation not permitted"]) {
+        Some(CleanFailureReason::PermissionDenied)
+    } else if says(&[
+        " is excluded;",
+        " is a protected location;",
+        "; refusing structured state",
+    ]) {
+        Some(CleanFailureReason::SafetyBoundary)
+    } else if says(&["changed during cleanup"]) {
+        Some(CleanFailureReason::ChangedSinceScan)
+    } else if says(&["no such file or directory"]) {
+        Some(CleanFailureReason::NotFound)
     } else {
-        CleanFailureReason::Unknown
+        None
     }
 }
 
@@ -1320,106 +1325,50 @@ mod tests {
     }
 
     #[test]
-    fn classifies_sharing_violation_as_in_use() {
-        assert_eq!(
-            classify_cleanup_failure(
-                "C:\\file.bin: Sharing violation (file in use by another process): os error 32"
+    fn a_failure_is_told_by_the_number_of_its_own_system() {
+        use CleanFailureReason::*;
+        for (flavor, code, reason) in [
+            (PathFlavor::Posix, 1, PermissionDenied),
+            (PathFlavor::Posix, 13, PermissionDenied),
+            (PathFlavor::Posix, 16, InUse),
+            (PathFlavor::Posix, 2, NotFound),
+            (PathFlavor::Posix, 5, Unknown),
+            (PathFlavor::Posix, 32, Unknown),
+            (PathFlavor::Windows, 5, PermissionDenied),
+            (PathFlavor::Windows, 32, InUse),
+            (PathFlavor::Windows, 33, InUse),
+            (PathFlavor::Windows, 3, NotFound),
+            (PathFlavor::Windows, 1, Unknown),
+            (PathFlavor::Windows, 50, Unknown),
+        ] {
+            let stated = format!("/caches/app: Zugriff verweigert (os error {code})");
+            assert_eq!(failure_reason(&[], &[stated], flavor), reason, "{code}");
+            let recorded = ["Zugriff verweigert".to_string()];
+            assert_eq!(failure_reason(&[code], &recorded, flavor), reason, "{code}");
+        }
+    }
+
+    #[test]
+    fn a_refusal_of_neati_is_told_by_its_wording_and_never_by_the_path() {
+        use CleanFailureReason::*;
+        for (error, reason) in [
+            ("/a is excluded; refusing to move it", SafetyBoundary),
+            (
+                "/a/x.db is a database; refusing structured state",
+                SafetyBoundary,
             ),
-            CleanFailureReason::InUse
-        );
-        assert_eq!(
-            classify_cleanup_failure("Sharing violation (os error 32): file is locked"),
-            CleanFailureReason::InUse
-        );
-        assert_eq!(
-            classify_cleanup_failure("file is used by another process"),
-            CleanFailureReason::InUse
-        );
-        assert_eq!(
-            classify_cleanup_failure("The process cannot access the file because another process has locked a portion of the file. (os error 33)"),
-            CleanFailureReason::InUse
-        );
-        assert_eq!(
-            classify_cleanup_failure("Lock violation: resource busy"),
-            CleanFailureReason::InUse
-        );
-    }
-
-    #[test]
-    fn classifies_access_denied_as_permission_denied() {
-        assert_eq!(
-            classify_cleanup_failure(
-                "C:\\file.bin: Access denied (permission denied): (os error 5)"
+            (
+                "Directory changed during cleanup: /tmp/app",
+                ChangedSinceScan,
             ),
-            CleanFailureReason::PermissionDenied
-        );
-        assert_eq!(
-            classify_cleanup_failure("Permission denied: /var/log/syslog"),
-            CleanFailureReason::PermissionDenied
-        );
-        assert_eq!(
-            classify_cleanup_failure("Access is denied (os error 5)"),
-            CleanFailureReason::PermissionDenied
-        );
-    }
-
-    #[test]
-    fn does_not_misclassify_os_error_50_as_permission_denied() {
-        assert_eq!(
-            classify_cleanup_failure("The network request is not supported (os error 50)"),
-            CleanFailureReason::Unknown
-        );
-    }
-
-    #[test]
-    fn classifies_failures_from_the_os_error_code_not_the_message() {
-        assert_eq!(
-            classify_cleanup_failure_with_codes(
-                &[32],
-                "Der Prozess kann nicht auf die Datei zugreifen."
-            ),
-            CleanFailureReason::InUse
-        );
-        assert_eq!(
-            classify_cleanup_failure_with_codes(&[33], "Die Datei ist gesperrt."),
-            CleanFailureReason::InUse
-        );
-        assert_eq!(
-            classify_cleanup_failure_with_codes(&[5], "Zugriff verweigert."),
-            CleanFailureReason::PermissionDenied
-        );
-        assert_eq!(
-            classify_cleanup_failure_with_codes(&[2], "Die Datei wurde nicht gefunden."),
-            CleanFailureReason::NotFound
-        );
-        assert_eq!(
-            classify_cleanup_failure_with_codes(&[87], "Ungültiger Parameter."),
-            CleanFailureReason::Unknown
-        );
-    }
-
-    #[test]
-    fn classifies_changed_since_scan_and_not_found() {
-        assert_eq!(
-            classify_cleanup_failure("Directory changed during cleanup: /tmp/app"),
-            CleanFailureReason::ChangedSinceScan
-        );
-        assert_eq!(
-            classify_cleanup_failure("No such file or directory: /tmp/missing"),
-            CleanFailureReason::NotFound
-        );
-        assert_eq!(
-            classify_cleanup_failure("The system cannot find the file specified. (os error 2)"),
-            CleanFailureReason::NotFound
-        );
-        assert_eq!(
-            classify_cleanup_failure("The system cannot find the path specified. (os error 3)"),
-            CleanFailureReason::NotFound
-        );
-        assert_eq!(
-            classify_cleanup_failure("unknown disk failure"),
-            CleanFailureReason::Unknown
-        );
+            ("/caches/excluded/app: the disk failed", Unknown),
+        ] {
+            assert_eq!(
+                failure_reason(&[], &[error.to_string()], PathFlavor::Posix),
+                reason,
+                "{error}"
+            );
+        }
     }
 
     /// A plan whose single target is the given path, with the identity captured

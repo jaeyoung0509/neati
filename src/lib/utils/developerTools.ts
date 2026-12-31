@@ -10,6 +10,7 @@ export function toolchainFacts(toolchain: RustToolchain): string {
     case 'default': return 'Your default';
     case 'project': return `${toolchain.used_by.name} asks for it`;
     case 'linked': return 'Belongs to another program';
+    case 'unknown': return 'Too many projects to check';
     case 'free': return 'No project in your saved folders asks for it';
   }
 }

@@ -5023,6 +5023,11 @@ export type SessionBundleEntry_Deserialize = {
 	bytes: number,
 	/**  Files that already exist here and would be kept, not replaced. */
 	existing_files: number,
+	/**
+	 *  Claude Code's folder for the files, when it is another project's than
+	 *  the recorded one.
+	 */
+	other_folder: string | null,
 };
 
 /**  One session in a bundle that was read and verified. */
@@ -5034,6 +5039,11 @@ export type SessionBundleEntry_Serialize = {
 	bytes: number,
 	/**  Files that already exist here and would be kept, not replaced. */
 	existing_files: number,
+	/**
+	 *  Claude Code's folder for the files, when it is another project's than
+	 *  the recorded one.
+	 */
+	other_folder: string | null,
 };
 
 /**  A verified bundle held for one import. */
@@ -5817,6 +5827,8 @@ export type ToolchainUse =
 { kind: "project"; name: string } |
 /**  Another program's Rust, linked here. rustup does not own it. */
 { kind: "linked" } |
+/**  Not every saved project could be looked at, so one may ask for it. */
+{ kind: "unknown" } |
 /**  Nothing neati could see asks for it. */
 { kind: "free" };
 
@@ -6010,7 +6022,15 @@ export type WorktreeItem_Deserialize = {
 	state: WorktreeState,
 	/**  Detail for `Refused`, already free of private paths. */
 	reason: string | null,
-	/**  In one-button Clean: finished, and the person's worktree rule is on. */
+	/**
+	 *  Files Git ignores that exist only here, such as `.env`, by their paths
+	 *  in the checkout. Removing the worktree deletes them.
+	 */
+	ignored_files: string[],
+	/**
+	 *  In one-button Clean: finished, no ignored file only it has, and the
+	 *  person's worktree rule is on.
+	 */
 	selected_by_default: boolean,
 };
 
@@ -6035,7 +6055,15 @@ export type WorktreeItem_Serialize = {
 	state: WorktreeState,
 	/**  Detail for `Refused`, already free of private paths. */
 	reason: string | null,
-	/**  In one-button Clean: finished, and the person's worktree rule is on. */
+	/**
+	 *  Files Git ignores that exist only here, such as `.env`, by their paths
+	 *  in the checkout. Removing the worktree deletes them.
+	 */
+	ignored_files: string[],
+	/**
+	 *  In one-button Clean: finished, no ignored file only it has, and the
+	 *  person's worktree rule is on.
+	 */
 	selected_by_default: boolean,
 };
 

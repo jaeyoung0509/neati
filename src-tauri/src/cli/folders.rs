@@ -114,13 +114,7 @@ fn spelling(path: &Path) -> String {
 /// Another neati process, by its bundle executable. The CLI itself is that
 /// executable too, so its own process is excluded.
 fn running_app_pid() -> Option<u32> {
-    use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
-    let mut system = System::new();
-    system.refresh_processes_specifics(
-        ProcessesToUpdate::All,
-        true,
-        ProcessRefreshKind::nothing().with_exe(UpdateKind::OnlyIfNotSet),
-    );
+    let system = crate::process_list::read(crate::process_list::Detail::Program);
     let own = std::process::id();
     system
         .processes()

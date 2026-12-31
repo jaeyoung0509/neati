@@ -15,7 +15,6 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
-use sysinfo::{ProcessesToUpdate, System};
 use uuid::Uuid;
 
 #[cfg(unix)]
@@ -225,14 +224,7 @@ impl RunningApplications {
     /// Process names guard catalogued caches on every desktop platform;
     /// bundle identifiers additionally identify macOS cache namespaces.
     pub fn probe() -> Self {
-        let mut system = System::new();
-        system.refresh_processes_specifics(
-            ProcessesToUpdate::All,
-            true,
-            sysinfo::ProcessRefreshKind::nothing()
-                .with_exe(sysinfo::UpdateKind::Always)
-                .with_cmd(sysinfo::UpdateKind::Always),
-        );
+        let system = crate::process_list::read(crate::process_list::Detail::CommandLine);
         let mut observed = Self::from_process_names(
             system
                 .processes()
@@ -577,13 +569,7 @@ impl ApplicationScanner {
                 };
             }
 
-            let mut system = System::new_all();
-            system.refresh_processes(ProcessesToUpdate::All, true);
-            let running_paths = system
-                .processes()
-                .values()
-                .filter_map(|process| process.exe().map(Path::to_path_buf))
-                .collect::<Vec<_>>();
+            let running_paths = crate::process_list::running_programs().unwrap_or_default();
 
             for root in roots {
                 let meta = match probe.symlink_metadata(&root) {

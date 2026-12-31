@@ -31,7 +31,6 @@ use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, SystemTime};
-use sysinfo::{ProcessesToUpdate, System};
 
 /// Maximum number of Keep Awake rules the manager accepts.
 ///
@@ -42,6 +41,8 @@ use sysinfo::{ProcessesToUpdate, System};
 /// stated-bounds convention (`MAX_PAYLOAD_BYTES`, `MAX_SESSION_ID_BYTES`,
 /// ...) is set out in `agent_activity/events.rs`.
 pub const MAX_AWAKE_RULES: usize = 64;
+const MAX_AWAKE_PATTERN_BYTES: usize = 2048;
+const MAX_AWAKE_PATTERN_ALTERNATIVES: usize = 64;
 
 pub struct KeepAwakeManager {
     rules: Arc<Mutex<Vec<AwakeRule>>>,
@@ -132,6 +133,21 @@ impl KeepAwakeManager {
                 "Too many Keep Awake rules: {} exceeds the maximum of {MAX_AWAKE_RULES}.",
                 rules.len()
             ));
+        }
+        // Every process is compared with every alternative of every rule.
+        let too_long = |pattern: &str| {
+            pattern.len() > MAX_AWAKE_PATTERN_BYTES
+                || pattern.split('|').count() > MAX_AWAKE_PATTERN_ALTERNATIVES
+        };
+        if rules.iter().any(|rule| {
+            too_long(&rule.executable_pattern)
+                || rule
+                    .requires_process_pattern
+                    .as_deref()
+                    .is_some_and(too_long)
+                || rule.agent_ids.len() > MAX_AWAKE_PATTERN_ALTERNATIVES
+        }) {
+            return Err("A Keep Awake rule names too many programs.".to_string());
         }
         Ok(())
     }
@@ -376,9 +392,9 @@ impl KeepAwakeManager {
         let any_enabled = rules.iter().any(|r| r.enabled);
 
         let sys = if any_enabled {
-            let mut s = System::new();
-            s.refresh_processes(ProcessesToUpdate::All, true);
-            Some(s)
+            Some(crate::process_list::read(
+                crate::process_list::Detail::CommandLine,
+            ))
         } else {
             None
         };
@@ -523,15 +539,14 @@ impl KeepAwakeManager {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         if policy.enabled {
-            let session_alive = {
-                let validator = self
-                    .session_validator
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner());
-                validator.as_ref().map(|v| v()).unwrap_or(false)
-            };
             let power_ok = !policy.ac_only || power_source.is_ac();
-            if session_alive && power_ok {
+            // Asked without holding the lock, and only when the answer matters.
+            let validator = self
+                .session_validator
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .clone();
+            if power_ok && validator.is_some_and(|session_alive| session_alive()) {
                 let _ = self.ensure_assertion(
                     AwakeBehavior::PreventSystemSleep,
                     "neati AI Control Center verified agent session",
@@ -1873,5 +1888,24 @@ mod tests {
             .expect("rules within limit");
         let state = manager.get_state();
         assert_eq!(state.rule_evaluations.len(), 1);
+    }
+
+    #[test]
+    fn a_rule_with_a_giant_pattern_is_refused() {
+        let rule = |executable_pattern: String| AwakeRule {
+            id: "rule.size".to_string(),
+            app_name: "App".to_string(),
+            executable_pattern,
+            requires_process_pattern: None,
+            application: None,
+            agent_ids: Vec::new(),
+            behavior: AwakeBehavior::PreventSystemSleep,
+            power_condition: PowerCondition::AcPowerOnly,
+            enabled: true,
+        };
+        let accepted = |pattern: String| KeepAwakeManager::validate_rules(&[rule(pattern)]).is_ok();
+        assert!(accepted("node|bun|deno".to_string()));
+        assert!(!accepted("a|".repeat(100)));
+        assert!(!accepted("a".repeat(5000)));
     }
 }

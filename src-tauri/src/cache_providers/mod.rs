@@ -18,7 +18,6 @@ use neati_platform::PlatformEnvironment;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, SystemTime};
-use sysinfo::{ProcessesToUpdate, System};
 
 const PROVIDER_TIMEOUT: Duration = Duration::from_secs(15);
 /// uv coordinates cache access through its own lock. Its documented lock wait
@@ -667,7 +666,15 @@ fn configure_provider_command(
         // Script shims commonly use `/usr/bin/env node` or `/usr/bin/env php`.
         // Give them only the verified runtime directories plus the OS command
         // roots needed by `env`; never forward an arbitrary inherited PATH.
-        dependency_dirs.extend([PathBuf::from("/usr/bin"), PathBuf::from("/bin")]);
+        // On Windows `/usr/bin` would be a folder anyone may create.
+        match environment.flavor() {
+            neati_platform::path_algebra::PathFlavor::Posix => {
+                dependency_dirs.extend([PathBuf::from("/usr/bin"), PathBuf::from("/bin")]);
+            }
+            neati_platform::path_algebra::PathFlavor::Windows => {
+                dependency_dirs.extend(environment.system_root().map(|root| root.join("System32")));
+            }
+        }
         let path = std::env::join_paths(dependency_dirs)
             .map_err(|_| "Could not construct the provider runtime PATH".to_string())?;
         command.env("PATH", path);
@@ -1038,8 +1045,8 @@ fn paths_match(left: &Path, right: &Path) -> bool {
 }
 
 fn matching_process_is_active(provider: ProviderKind) -> Option<bool> {
-    let mut system = System::new();
-    system.refresh_processes(ProcessesToUpdate::All, true);
+    // Most of these tools are scripts: only the command line names them.
+    let system = crate::process_list::read(crate::process_list::Detail::CommandLine);
     let processes: Vec<_> = system.processes().values().collect();
     process_table_activity(&processes, |process| {
         process_matches_provider(provider, process.name(), process.cmd())

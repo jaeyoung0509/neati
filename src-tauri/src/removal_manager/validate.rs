@@ -438,28 +438,12 @@ pub(super) fn validate_no_symlink_components(
 }
 
 pub(super) fn is_application_running(path: &Path) -> bool {
-    // Fail closed: an application bundle that cannot be resolved is treated as
-    // running so the pre-deletion check never removes an unverifiable app.
+    // Fail closed: an application bundle that cannot be resolved, or a process
+    // list that cannot be read, counts as running so the pre-deletion check never removes an unverifiable app.
     let Ok(canonical) = path.canonicalize() else {
         return true;
     };
     let canonical = neati_platform::NativePlatformPaths::normalize_verbatim_path(&canonical);
-    let mut system = System::new_all();
-    system.refresh_processes(ProcessesToUpdate::All, true);
-    system
-        .processes()
-        .values()
-        .filter_map(|process| process.exe())
-        .any(|executable| {
-            #[cfg(target_os = "windows")]
-            {
-                neati_platform::NativePlatformPaths::windows_path_starts_with(
-                    executable, &canonical,
-                )
-            }
-            #[cfg(not(target_os = "windows"))]
-            {
-                executable.starts_with(&canonical)
-            }
-        })
+    crate::process_list::running_programs()
+        .is_none_or(|programs| crate::process_list::runs_inside(&programs, &canonical))
 }

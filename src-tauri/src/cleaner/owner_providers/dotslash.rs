@@ -27,7 +27,6 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 #[cfg(test)]
 use std::time::{Duration, SystemTime};
-use sysinfo::{ProcessesToUpdate, System};
 
 const MAX_ARTIFACT_ENTRIES: usize = 100_000;
 const MAX_ARTIFACT_DEPTH: usize = 64;
@@ -127,7 +126,7 @@ impl DotSlashArtifactsProvider {
                 "The DotSlash cache root cannot be safely resolved",
             );
         }
-        let executables = match running_executables() {
+        let executables = match crate::process_list::running_programs() {
             Some(paths) => paths,
             None => {
                 return OwnerStoreObservation::refused(
@@ -214,7 +213,7 @@ impl DotSlashArtifactsProvider {
                     Err(ArtifactCheck::Refused(
                         "This entry is not a complete hash-addressed artifact directory",
                     ))
-                } else if artifact_is_running(&path, &executables) {
+                } else if crate::process_list::runs_inside(&executables, &path) {
                     Err(ArtifactCheck::Refused(
                         "An executable inside this artifact is running",
                     ))
@@ -368,9 +367,9 @@ impl DotSlashArtifactsProvider {
         if !measurement.complete || measurement.allocated_bytes != unit.expected_bytes {
             return refuse("The artifact measurement changed; scan again".into());
         }
-        match running_executables() {
+        match crate::process_list::running_programs() {
             None => return refuse("Running executables could not be inspected".into()),
-            Some(paths) if artifact_is_running(&unit.path, &paths) => {
+            Some(paths) if crate::process_list::runs_inside(&paths, &unit.path) => {
                 return refuse("An executable inside this artifact is running".into())
             }
             Some(_) => {}
@@ -394,8 +393,8 @@ impl DotSlashArtifactsProvider {
                 lock.verify(environment).map_err(|e| e.to_string())?;
                 inspect_artifact(&unit.path).map_err(|e| e.detail())?;
                 ToctouGuard::verify(&unit.path, &unit.identity).map_err(|e| e.to_string())?;
-                match running_executables() {
-                    Some(paths) if !artifact_is_running(&unit.path, &paths) => Ok(()),
+                match crate::process_list::running_programs() {
+                    Some(paths) if !crate::process_list::runs_inside(&paths, &unit.path) => Ok(()),
                     _ => Err(
                         "Artifact execution became active or unknown during removal inspection"
                             .into(),
@@ -610,25 +609,6 @@ fn inspect_artifact(path: &Path) -> Result<(), ArtifactCheck> {
         ));
     }
     Ok(())
-}
-
-fn running_executables() -> Option<Vec<PathBuf>> {
-    let mut system = System::new();
-    system.refresh_processes(ProcessesToUpdate::All, true);
-    if system.processes().is_empty() {
-        return None;
-    }
-    Some(
-        system
-            .processes()
-            .values()
-            .filter_map(|process| process.exe().map(Path::to_path_buf))
-            .collect(),
-    )
-}
-
-fn artifact_is_running(path: &Path, executables: &[PathBuf]) -> bool {
-    executables.iter().any(|exe| exe.starts_with(path))
 }
 
 /// DotSlash publishes immutable artifact trees. Prepare the reviewed root
@@ -878,10 +858,10 @@ mod tests {
             busy.scan(&environment, &guard).status,
             ProviderStatus::PrerequisiteNotMet
         );
-        assert!(artifact_is_running(&old, &[old.join("tool")]));
-        assert!(!artifact_is_running(
+        assert!(crate::process_list::runs_inside(&[old.join("tool")], &old));
+        assert!(!crate::process_list::runs_inside(
+            &[old.with_file_name("other").join("tool")],
             &old,
-            &[old.with_file_name("other").join("tool")]
         ));
     }
 

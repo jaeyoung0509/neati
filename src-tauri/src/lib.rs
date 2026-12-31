@@ -43,6 +43,7 @@ pub mod operation_gate;
 pub mod orbstack;
 pub mod power;
 pub mod privacy;
+pub mod process_list;
 pub mod process_owner;
 pub mod process_protection;
 mod property_list;

@@ -590,15 +590,11 @@ impl DirectoryScanner {
                 Ok(metadata) => {
                     let facts = CandidateFacts::read(path_buf, &metadata);
                     let measure = || {
-                        SizeCalculator::measure_path_with_bundle_rule(
+                        SizeCalculator::measure_path_in(
                             path_buf,
                             &signature.exclusions,
                             pool,
-                            context.environment,
-                            context.cancellation,
-                            context.limits,
-                            context.counters,
-                            context.permit_application_bundles,
+                            context,
                         )
                     };
                     // Another rule may have named this root with the same

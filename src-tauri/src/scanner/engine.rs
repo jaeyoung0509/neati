@@ -661,11 +661,7 @@ impl ScanEngine {
                     let scanned = cache_providers.scan_items(
                         registry,
                         excluded_signatures,
-                        environment,
-                        cancellation,
-                        limits,
-                        &counters,
-                        &progress,
+                        &WalkContext::new(environment, cancellation, limits, &counters, &progress),
                     );
                     outcome.spans.push(span("cache_providers", started));
                     outcome.spans.extend(scanned.spans);

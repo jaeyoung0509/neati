@@ -11,7 +11,7 @@ use super::{
 use crate::models::{
     CancellationProbe, CleanStrategy, NeverCancelled, ObservationQuality, ScanGapKind,
 };
-use crate::scanner::{NoRootProgress, PathMeasurement, ScanLimits, TraversalCounters};
+use crate::scanner::{NoRootProgress, PathMeasurement, ScanLimits, TraversalCounters, WalkContext};
 use crate::signatures::SignatureRegistry;
 use neati_platform::path_algebra::PathFlavor;
 use neati_platform::paths::SimulatedPaths;
@@ -102,14 +102,7 @@ impl ProviderCommandRunner for FakeRunner {
 struct FixedMeasurer(PathMeasurement);
 
 impl ProviderMeasurer for FixedMeasurer {
-    fn measure(
-        &self,
-        _path: &std::path::Path,
-        _environment: &PlatformEnvironment,
-        _cancellation: &dyn CancellationProbe,
-        _limits: ScanLimits,
-        _counters: &TraversalCounters,
-    ) -> PathMeasurement {
+    fn measure(&self, _path: &std::path::Path, _context: &WalkContext<'_>) -> PathMeasurement {
         self.0.clone()
     }
 }
@@ -870,11 +863,13 @@ fn a_provider_with_a_stated_missing_tool_is_skipped() {
     let result = super::CacheProviderRegistry::scan_items(
         &registry,
         &[],
-        &environment,
-        &NeverCancelled,
-        ScanLimits::default(),
-        &counters,
-        &NoRootProgress,
+        &WalkContext::new(
+            &environment,
+            &NeverCancelled,
+            ScanLimits::default(),
+            &counters,
+            &NoRootProgress,
+        ),
     );
     assert!(result.items.is_empty());
     assert!(result.failures.is_empty(), "{:?}", result.failures);
@@ -892,11 +887,13 @@ fn a_detected_tool_with_no_created_cache_does_not_report_an_io_failure() {
     let result = super::CacheProviderRegistry::scan_items_with(
         &registry,
         &[],
-        &environment,
-        &NeverCancelled,
-        ScanLimits::default(),
-        &counters,
-        &NoRootProgress,
+        &WalkContext::new(
+            &environment,
+            &NeverCancelled,
+            ScanLimits::default(),
+            &counters,
+            &NoRootProgress,
+        ),
         &runner,
         &NativeProviderMeasurer,
     );
@@ -909,11 +906,13 @@ fn a_detected_tool_with_no_created_cache_does_not_report_an_io_failure() {
     let result = super::CacheProviderRegistry::scan_items_with(
         &registry,
         &[],
-        &environment,
-        &NeverCancelled,
-        ScanLimits::default(),
-        &counters,
-        &NoRootProgress,
+        &WalkContext::new(
+            &environment,
+            &NeverCancelled,
+            ScanLimits::default(),
+            &counters,
+            &NoRootProgress,
+        ),
         &runner,
         &NativeProviderMeasurer,
     );
@@ -967,11 +966,13 @@ esac
     let scan = super::CacheProviderRegistry::scan_items(
         &registry,
         &[],
-        &environment,
-        &NeverCancelled,
-        ScanLimits::default(),
-        &counters,
-        &NoRootProgress,
+        &WalkContext::new(
+            &environment,
+            &NeverCancelled,
+            ScanLimits::default(),
+            &counters,
+            &NoRootProgress,
+        ),
     );
     assert!(scan.failures.is_empty(), "{:?}", scan.failures);
     assert_eq!(scan.items.len(), 1);
@@ -1006,11 +1007,13 @@ fn a_go_module_cache_with_toolchain_locks_is_plannable_through_go() {
     let result = super::CacheProviderRegistry::scan_items_with(
         &registry,
         &[],
-        &environment,
-        &NeverCancelled,
-        ScanLimits::default(),
-        &counters,
-        &NoRootProgress,
+        &WalkContext::new(
+            &environment,
+            &NeverCancelled,
+            ScanLimits::default(),
+            &counters,
+            &NoRootProgress,
+        ),
         &runner,
         &NativeProviderMeasurer,
     );
@@ -1047,11 +1050,13 @@ fn pip_scan_plan_carries_only_the_narrow_executable_guard() {
     let result = CacheProviderRegistry::scan_items_with(
         &registry,
         &[],
-        &environment,
-        &NeverCancelled,
-        ScanLimits::default(),
-        &counters,
-        &NoRootProgress,
+        &WalkContext::new(
+            &environment,
+            &NeverCancelled,
+            ScanLimits::default(),
+            &counters,
+            &NoRootProgress,
+        ),
         &runner,
         &NativeProviderMeasurer,
     );
@@ -1084,11 +1089,13 @@ fn an_excluded_provider_is_not_invoked() {
     let result = super::CacheProviderRegistry::scan_items_with(
         &registry,
         &["dev.uv.cache".to_string()],
-        &environment,
-        &NeverCancelled,
-        ScanLimits::default(),
-        &counters,
-        &NoRootProgress,
+        &WalkContext::new(
+            &environment,
+            &NeverCancelled,
+            ScanLimits::default(),
+            &counters,
+            &NoRootProgress,
+        ),
         &runner,
         &NativeProviderMeasurer,
     );
@@ -1120,11 +1127,13 @@ fn command_cancellation_stops_before_later_providers() {
     let result = super::CacheProviderRegistry::scan_items_with(
         &registry,
         &[],
-        &PlatformEnvironment::simulated(PathFlavor::current()),
-        &NeverCancelled,
-        ScanLimits::default(),
-        &counters,
-        &progress,
+        &WalkContext::new(
+            &PlatformEnvironment::simulated(PathFlavor::current()),
+            &NeverCancelled,
+            ScanLimits::default(),
+            &counters,
+            &progress,
+        ),
         &runner,
         &NativeProviderMeasurer,
     );
@@ -1154,11 +1163,13 @@ fn malformed_and_timed_out_discovery_are_typed_scan_failures() {
     let result = super::CacheProviderRegistry::scan_items_with(
         &registry,
         &[],
-        &PlatformEnvironment::simulated(PathFlavor::current()),
-        &NeverCancelled,
-        ScanLimits::default(),
-        &counters,
-        &NoRootProgress,
+        &WalkContext::new(
+            &PlatformEnvironment::simulated(PathFlavor::current()),
+            &NeverCancelled,
+            ScanLimits::default(),
+            &counters,
+            &NoRootProgress,
+        ),
         &runner,
         &NativeProviderMeasurer,
     );
@@ -1187,11 +1198,13 @@ fn permission_refused_measurement_remains_a_visible_unavailable_row() {
     let result = super::CacheProviderRegistry::scan_items_with(
         &SignatureRegistry::load_embedded().unwrap(),
         &[],
-        &environment,
-        &NeverCancelled,
-        ScanLimits::default(),
-        &counters,
-        &progress,
+        &WalkContext::new(
+            &environment,
+            &NeverCancelled,
+            ScanLimits::default(),
+            &counters,
+            &progress,
+        ),
         &runner,
         &FixedMeasurer(PathMeasurement::unavailable("Permission denied")),
     );
@@ -1227,11 +1240,13 @@ fn cancellation_inside_cache_measurement_stops_the_walk_and_later_providers() {
     let result = super::CacheProviderRegistry::scan_items_with(
         &SignatureRegistry::load_embedded().unwrap(),
         &[],
-        &environment,
-        &cancellation,
-        ScanLimits::default(),
-        &counters,
-        &NoRootProgress,
+        &WalkContext::new(
+            &environment,
+            &cancellation,
+            ScanLimits::default(),
+            &counters,
+            &NoRootProgress,
+        ),
         &runner,
         &NativeProviderMeasurer,
     );

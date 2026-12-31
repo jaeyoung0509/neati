@@ -9,7 +9,6 @@ use crate::models::{
     ScanEvent, ScanGapKind, ScanItem, Signature,
 };
 use crate::scanner::relationship::{same_directory_entry, unit_relationship};
-use crate::scanner::{ScanLimits, TraversalCounters};
 use crate::signatures::SignatureRegistry;
 use neati_platform::path_algebra::PathFlavor;
 use neati_platform::PlatformEnvironment;
@@ -36,11 +35,7 @@ impl CacheProviderScanner for FixedCacheProviders {
         &self,
         _registry: &SignatureRegistry,
         excluded_signatures: &[String],
-        _environment: &PlatformEnvironment,
-        _cancellation: &dyn crate::models::CancellationProbe,
-        _limits: ScanLimits,
-        _counters: &TraversalCounters,
-        _progress: &dyn crate::scanner::RootProgressSink,
+        _context: &crate::scanner::WalkContext<'_>,
     ) -> CacheProviderScan {
         self.excluded
             .lock()

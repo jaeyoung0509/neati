@@ -4,7 +4,6 @@ use crate::models::{
     Category, CategoryResult, FileSize, ObservationQuality, PlatformCapabilities, RiskTier,
     ScanDiscovery, ScanItem, Signature,
 };
-use crate::scanner::{ScanLimits, TraversalCounters};
 use neati_platform::path_algebra::PathFlavor;
 use std::sync::Mutex;
 
@@ -20,11 +19,7 @@ impl CacheProviderScanner for RecordingCacheProviders {
         &self,
         _registry: &SignatureRegistry,
         excluded_signatures: &[String],
-        _environment: &PlatformEnvironment,
-        _cancellation: &dyn crate::models::CancellationProbe,
-        _limits: ScanLimits,
-        _counters: &TraversalCounters,
-        _progress: &dyn crate::scanner::RootProgressSink,
+        _context: &crate::scanner::WalkContext<'_>,
     ) -> CacheProviderScan {
         self.excluded
             .lock()

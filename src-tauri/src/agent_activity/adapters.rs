@@ -326,13 +326,10 @@ const WINDOWS_USER_ROOTS: &[&str] = &[
     "scoop/apps",
 ];
 
-pub fn health(observed_ids: &std::collections::HashSet<&str>) -> Vec<AgentAdapterHealth> {
-    health_with_integrations(observed_ids, &std::collections::HashSet::new())
-}
-
 pub fn health_with_integrations(
     observed_ids: &std::collections::HashSet<&str>,
     active_integrations: &std::collections::HashSet<&str>,
+    environment: &neati_platform::PlatformEnvironment,
 ) -> Vec<AgentAdapterHealth> {
     ADAPTERS
         .iter()
@@ -343,7 +340,7 @@ pub fn health_with_integrations(
                 || adapter
                     .executables
                     .iter()
-                    .any(|executable| crate::tooling::resolve(executable).is_some());
+                    .any(|executable| crate::tooling::resolve_with(executable, environment).is_some());
             let state = if integration_active {
                 AgentAdapterState::Connected
             } else if installed && adapter.integration_available {

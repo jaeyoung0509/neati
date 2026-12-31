@@ -5,9 +5,6 @@
 
 use crate::models::{AgentActivitySnapshot, AgentActivityStatus, AgentNotificationPreferences};
 use std::collections::HashSet;
-use tauri::plugin::PermissionState;
-use tauri::AppHandle;
-use tauri_plugin_notification::NotificationExt;
 
 /// The sessions already announced.
 #[derive(Debug, Default)]
@@ -21,48 +18,44 @@ impl NotificationFilter {
     }
 }
 
-pub fn emit_process_advisories(
-    app: &AppHandle,
+/// The advisories `snapshot` calls for, as (title, body), each session once.
+pub fn process_advisories(
     snapshot: &AgentActivitySnapshot,
     prefs: &AgentNotificationPreferences,
     filter: &mut NotificationFilter,
-) -> Vec<String> {
-    if !prefs.enabled || !prefs.notify_on_possibly_inactive {
-        return Vec::new();
-    }
-    let notification = app.notification();
-    if notification.permission_state().ok() != Some(PermissionState::Granted) {
-        return vec!["Notification permission is not granted".to_string()];
-    }
+) -> Vec<(String, String)> {
     snapshot
         .projects
         .iter()
         .flat_map(|project| {
-            project.sessions.iter().filter_map(move |session| {
-                (session.status == AgentActivityStatus::PossiblyInactive)
-                    .then_some((session, project.identity.display_name.as_str()))
-            })
+            let name = project.identity.display_name.as_str();
+            project.sessions.iter().map(move |session| (session, name))
         })
-        .chain(snapshot.unassigned_sessions.iter().filter_map(|session| {
-            (session.status == AgentActivityStatus::PossiblyInactive)
-                .then_some((session, "an unassigned project"))
-        }))
+        .chain(
+            snapshot
+                .unassigned_sessions
+                .iter()
+                .map(|session| (session, "an unassigned project")),
+        )
+        .filter(|(session, _)| session.status == AgentActivityStatus::PossiblyInactive)
         .filter(|(session, _)| filter.first_time(&session.id))
-        .filter_map(|(session, project_name)| {
+        .map(|(session, project_name)| {
             let project = if prefs.hide_project_basename {
                 "an active project"
             } else {
                 project_name
             };
-            notification
-                .builder()
-                .title(&session.tool_name)
-                .body(format!("Possibly inactive in {project}."))
-                .show()
-                .err()
-                .map(|error| format!("Native notification failed: {error}"))
+            (
+                session.tool_name.clone(),
+                format!("Possibly inactive in {project}."),
+            )
         })
         .collect()
+}
+
+/// Whether the person asked for these advisories.
+pub fn wants_process_advisories(prefs: &AgentNotificationPreferences) -> bool {
+    prefs.enabled && prefs.notify_on_possibly_inactive
 }
 
 #[cfg(test)]

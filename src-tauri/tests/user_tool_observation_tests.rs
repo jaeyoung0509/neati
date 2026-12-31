@@ -162,7 +162,7 @@ fn additional_named_browser_and_tool_scopes_preserve_adjacent_state_and_never_au
                 forged.cache_metadata.management_mode = CacheManagementMode::Neati;
                 forged.cache_metadata.size_semantics = CacheSizeSemantics::PhysicalReclaimable;
                 forged.disposition = forged.derive_disposition();
-                assert!(matches!(SafetyPlanner::create_plan_with_environment(
+                assert!(matches!(SafetyPlanner::create_plan(
                     &[forged], &registry, &env, &OwnerProviderRegistry::new(vec![]) ),
                     Err(NeatiError::RefusedSelection(ref refused)) if refused.len() == 1 && refused[0].reason == CleanFailureReason::OwnerManaged));
             }
@@ -564,7 +564,7 @@ fn user_tool_advisory_signature_cannot_be_forged_into_a_delete_plan() {
                 selected.disposition = selected.derive_disposition();
                 assert!(selected.allows_cleanup());
             }
-            let error = SafetyPlanner::create_plan_with_environment(
+            let error = SafetyPlanner::create_plan(
                 &[selected],
                 &registry,
                 &env,

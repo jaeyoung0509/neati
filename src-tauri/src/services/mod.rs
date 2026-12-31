@@ -39,7 +39,9 @@ mod watch;
 mod worktree_service;
 
 pub use ai_service::AiService;
+pub(crate) use ai_service::AiServiceDeps;
 pub use cancellation::{CancellationRegistry, ScanCancellation};
+pub(crate) use cleanup_service::CleanupServiceDeps;
 pub use cleanup_service::{select_quick_clean_safe_candidates, CleanupService};
 pub use login_item_service::LoginItemService;
 pub use plan_store::{OneShotPlan, PlanLifecycle, PlanStore};
@@ -47,6 +49,7 @@ pub(crate) use scan_service::ScanService;
 pub(crate) use scan_store::ScanStore;
 pub use settings_service::{SettingsAuthority, SettingsChange, SettingsChangeReaction};
 pub use storage_service::StorageService;
+pub(crate) use system_service::SystemServiceDeps;
 pub use system_service::{DockerStatusCache, SystemService};
 pub use update_service::UpdateService;
 pub use worktree_service::WorktreeService;

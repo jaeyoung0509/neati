@@ -109,24 +109,42 @@ pub struct SystemService {
     registry: Option<Arc<crate::signatures::SignatureRegistry>>,
 }
 
+/// What the system surfaces are built from, by name.
+pub(crate) struct SystemServiceDeps {
+    pub environment: Arc<PlatformEnvironment>,
+    pub container_host: ContainerHost,
+    pub platform_capabilities: Arc<dyn PlatformCapabilitiesProvider>,
+    pub operation_gate: StorageOperationGate,
+    pub budgets: Arc<ExecutionBudgets>,
+    pub memory_sampler: Arc<MemorySampler>,
+    pub memory_leases: Arc<Mutex<MemoryTerminationStore>>,
+    pub cpu_sampler: Arc<CpuSampler>,
+    pub battery_provider: Arc<dyn BatteryProvider>,
+    pub awake: Arc<KeepAwakeManager>,
+    pub docker_status: Arc<DockerStatusCache>,
+    pub dev_ports: Arc<Mutex<crate::dev_ports::DevelopmentPortStore>>,
+    pub settings: Arc<SettingsAuthority>,
+    pub settings_reaction: Arc<dyn SettingsChangeReaction>,
+}
+
 impl SystemService {
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) fn new(
-        environment: Arc<PlatformEnvironment>,
-        container_host: ContainerHost,
-        platform_capabilities: Arc<dyn PlatformCapabilitiesProvider>,
-        operation_gate: StorageOperationGate,
-        budgets: Arc<ExecutionBudgets>,
-        memory_sampler: Arc<MemorySampler>,
-        memory_leases: Arc<Mutex<MemoryTerminationStore>>,
-        cpu_sampler: Arc<CpuSampler>,
-        battery_provider: Arc<dyn BatteryProvider>,
-        awake: Arc<KeepAwakeManager>,
-        docker_status: Arc<DockerStatusCache>,
-        dev_ports: Arc<Mutex<crate::dev_ports::DevelopmentPortStore>>,
-        settings: Arc<SettingsAuthority>,
-        settings_reaction: Arc<dyn SettingsChangeReaction>,
-    ) -> Self {
+    pub(crate) fn new(deps: SystemServiceDeps) -> Self {
+        let SystemServiceDeps {
+            environment,
+            container_host,
+            platform_capabilities,
+            operation_gate,
+            budgets,
+            memory_sampler,
+            memory_leases,
+            cpu_sampler,
+            battery_provider,
+            awake,
+            docker_status,
+            dev_ports,
+            settings,
+            settings_reaction,
+        } = deps;
         Self {
             environment,
             container_host,
@@ -747,41 +765,43 @@ mod tests {
         reaction: Arc<dyn SettingsChangeReaction>,
         capabilities: PlatformCapabilities,
     ) -> SystemService {
-        SystemService::new(
-            Arc::new(PlatformEnvironment::native()),
-            ContainerHost::unstated(),
-            Arc::new(TestCapabilitiesProvider(capabilities)),
-            StorageOperationGate::default(),
-            Arc::new(ExecutionBudgets::new()),
-            Arc::new(MemorySampler::new()),
-            Arc::new(Mutex::new(MemoryTerminationStore::default())),
-            Arc::new(CpuSampler::new()),
-            Arc::new(crate::power::SystemBatteryProvider::new()),
-            Arc::new(KeepAwakeManager::new()),
-            Arc::new(DockerStatusCache::new()),
-            Arc::new(Mutex::new(crate::dev_ports::DevelopmentPortStore::default())),
-            Arc::new(SettingsAuthority::new(NeatiSettings::default())),
-            reaction,
-        )
+        SystemService::new(SystemServiceDeps {
+            environment: Arc::new(PlatformEnvironment::native()),
+            container_host: ContainerHost::unstated(),
+            platform_capabilities: Arc::new(TestCapabilitiesProvider(capabilities)),
+            operation_gate: StorageOperationGate::default(),
+            budgets: Arc::new(ExecutionBudgets::new()),
+            memory_sampler: Arc::new(MemorySampler::new()),
+            memory_leases: Arc::new(Mutex::new(MemoryTerminationStore::default())),
+            cpu_sampler: Arc::new(CpuSampler::new()),
+            battery_provider: Arc::new(crate::power::SystemBatteryProvider::new()),
+            awake: Arc::new(KeepAwakeManager::new()),
+            docker_status: Arc::new(DockerStatusCache::new()),
+            dev_ports: Arc::new(Mutex::new(crate::dev_ports::DevelopmentPortStore::default())),
+            settings: Arc::new(SettingsAuthority::new(NeatiSettings::default())),
+            settings_reaction: reaction,
+        })
     }
 
     fn service_with_battery(provider: Arc<dyn BatteryProvider>) -> SystemService {
-        SystemService::new(
-            Arc::new(PlatformEnvironment::native()),
-            ContainerHost::unstated(),
-            Arc::new(TestCapabilitiesProvider(PlatformCapabilities::current())),
-            StorageOperationGate::default(),
-            Arc::new(ExecutionBudgets::new()),
-            Arc::new(MemorySampler::new()),
-            Arc::new(Mutex::new(MemoryTerminationStore::default())),
-            Arc::new(CpuSampler::new()),
-            provider,
-            Arc::new(KeepAwakeManager::new()),
-            Arc::new(DockerStatusCache::new()),
-            Arc::new(Mutex::new(crate::dev_ports::DevelopmentPortStore::default())),
-            Arc::new(SettingsAuthority::new(NeatiSettings::default())),
-            Arc::new(RecordingReaction::default()),
-        )
+        SystemService::new(SystemServiceDeps {
+            environment: Arc::new(PlatformEnvironment::native()),
+            container_host: ContainerHost::unstated(),
+            platform_capabilities: Arc::new(TestCapabilitiesProvider(
+                PlatformCapabilities::current(),
+            )),
+            operation_gate: StorageOperationGate::default(),
+            budgets: Arc::new(ExecutionBudgets::new()),
+            memory_sampler: Arc::new(MemorySampler::new()),
+            memory_leases: Arc::new(Mutex::new(MemoryTerminationStore::default())),
+            cpu_sampler: Arc::new(CpuSampler::new()),
+            battery_provider: provider,
+            awake: Arc::new(KeepAwakeManager::new()),
+            docker_status: Arc::new(DockerStatusCache::new()),
+            dev_ports: Arc::new(Mutex::new(crate::dev_ports::DevelopmentPortStore::default())),
+            settings: Arc::new(SettingsAuthority::new(NeatiSettings::default())),
+            settings_reaction: Arc::new(RecordingReaction::default()),
+        })
     }
 
     /// The battery the interface renders is the provider's reading, and a
@@ -951,22 +971,24 @@ mod tests {
         let registry = Arc::new(
             crate::signatures::SignatureRegistry::load_embedded_with(&environment).unwrap(),
         );
-        let service = SystemService::new(
+        let service = SystemService::new(SystemServiceDeps {
             environment,
-            ContainerHost::unstated(),
-            Arc::new(TestCapabilitiesProvider(PlatformCapabilities::current())),
-            StorageOperationGate::default(),
-            Arc::new(ExecutionBudgets::new()),
-            Arc::new(MemorySampler::new()),
-            Arc::new(Mutex::new(MemoryTerminationStore::default())),
-            Arc::new(CpuSampler::new()),
-            Arc::new(crate::power::SystemBatteryProvider::new()),
-            Arc::new(KeepAwakeManager::new()),
-            Arc::new(DockerStatusCache::new()),
-            Arc::new(Mutex::new(crate::dev_ports::DevelopmentPortStore::default())),
-            Arc::new(SettingsAuthority::new(NeatiSettings::default())),
-            reaction.clone(),
-        )
+            container_host: ContainerHost::unstated(),
+            platform_capabilities: Arc::new(TestCapabilitiesProvider(
+                PlatformCapabilities::current(),
+            )),
+            operation_gate: StorageOperationGate::default(),
+            budgets: Arc::new(ExecutionBudgets::new()),
+            memory_sampler: Arc::new(MemorySampler::new()),
+            memory_leases: Arc::new(Mutex::new(MemoryTerminationStore::default())),
+            cpu_sampler: Arc::new(CpuSampler::new()),
+            battery_provider: Arc::new(crate::power::SystemBatteryProvider::new()),
+            awake: Arc::new(KeepAwakeManager::new()),
+            docker_status: Arc::new(DockerStatusCache::new()),
+            dev_ports: Arc::new(Mutex::new(crate::dev_ports::DevelopmentPortStore::default())),
+            settings: Arc::new(SettingsAuthority::new(NeatiSettings::default())),
+            settings_reaction: reaction.clone(),
+        })
         .with_signature_registry(registry.clone());
         (service, registry, reaction)
     }

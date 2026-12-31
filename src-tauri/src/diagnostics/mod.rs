@@ -333,7 +333,7 @@ fn show_native_error_dialog(title: &str, detail: &str) {
             quoted(detail),
             quoted(title)
         );
-        let mut cmd = std::process::Command::new("osascript");
+        let mut cmd = std::process::Command::new("/usr/bin/osascript");
         cmd.args(["-e", &script]);
         let _ =
             neati_platform::subprocess::run_with_timeout(cmd, std::time::Duration::from_secs(30));

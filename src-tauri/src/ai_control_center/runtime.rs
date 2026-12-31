@@ -1,12 +1,9 @@
 use crate::ai_control_center::resources;
-use crate::ai_snapshots::fetch_activity_registry;
-use crate::collection::SingleFlight;
+use crate::ai_snapshots::ActivitySnapshots;
 use crate::models::Recommendation;
-use crate::runtime_metrics::RuntimeMetrics;
 use crate::services::desktop_notifications::DesktopNotifications;
 use crate::services::SettingsAuthority;
 use neati_platform::unix_timestamp;
-use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
@@ -17,10 +14,7 @@ pub struct AiControlRuntime {
     /// process paths and masks working directories, so it needs the stated
     /// environment rather than the host's.
     environment: std::sync::Arc<neati_platform::PlatformEnvironment>,
-    agent_activity_cache: Arc<Mutex<Option<crate::agent_activity::AgentActivityRegistry>>>,
-    activity_singleflight: Arc<SingleFlight<crate::agent_activity::AgentActivityRegistry, ()>>,
-    activity_generation: Arc<AtomicU64>,
-    runtime_metrics: Arc<RuntimeMetrics>,
+    activity: ActivitySnapshots,
     ai_control_state: Arc<Mutex<crate::ai_control_center::state::AiControlCenterState>>,
     awake_manager: Arc<crate::power::KeepAwakeManager>,
     settings: Arc<SettingsAuthority>,
@@ -31,17 +25,11 @@ pub struct AiControlRuntime {
 }
 
 impl AiControlRuntime {
-    // Nine shared handles wire the background tick into the same
-    // single-flight/cache/generation ownership as foreground commands.
-    #[allow(clippy::too_many_arguments)]
     pub fn new(
         memory_sampler: Arc<crate::metrics::MemorySampler>,
         dev_port_store: Arc<Mutex<crate::dev_ports::DevelopmentPortStore>>,
         environment: std::sync::Arc<neati_platform::PlatformEnvironment>,
-        agent_activity_cache: Arc<Mutex<Option<crate::agent_activity::AgentActivityRegistry>>>,
-        activity_singleflight: Arc<SingleFlight<crate::agent_activity::AgentActivityRegistry, ()>>,
-        activity_generation: Arc<AtomicU64>,
-        runtime_metrics: Arc<RuntimeMetrics>,
+        activity: ActivitySnapshots,
         ai_control_state: Arc<Mutex<crate::ai_control_center::state::AiControlCenterState>>,
         awake_manager: Arc<crate::power::KeepAwakeManager>,
         settings: Arc<SettingsAuthority>,
@@ -50,10 +38,7 @@ impl AiControlRuntime {
             memory_sampler,
             dev_port_store,
             environment,
-            agent_activity_cache,
-            activity_singleflight,
-            activity_generation,
-            runtime_metrics,
+            activity,
             ai_control_state,
             awake_manager,
             settings,
@@ -148,11 +133,7 @@ impl AiControlRuntime {
             })
             .unwrap_or(crate::agent_activity::DEFAULT_INACTIVITY_THRESHOLD_SECONDS);
         let activity = {
-            let fetched = tauri::async_runtime::block_on(fetch_activity_registry(
-                &self.agent_activity_cache,
-                &self.activity_singleflight,
-                &self.activity_generation,
-                &self.runtime_metrics,
+            let fetched = tauri::async_runtime::block_on(self.activity.fetch(
                 &self.environment,
                 inactivity_threshold_secs,
                 false,
@@ -244,15 +225,20 @@ fn background_advisories_enabled(preferences: &crate::models::AutopilotPreferenc
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::runtime_metrics::RuntimeMetrics;
     use std::sync::{mpsc, Barrier};
+
+    fn no_activity() -> ActivitySnapshots {
+        ActivitySnapshots::new(Arc::new(RuntimeMetrics::new()))
+    }
 
     fn test_runtime(
         memory_sampler: Arc<crate::metrics::MemorySampler>,
-        agent_activity_cache: Arc<Mutex<Option<crate::agent_activity::AgentActivityRegistry>>>,
+        activity: ActivitySnapshots,
     ) -> Arc<AiControlRuntime> {
         test_runtime_with(
             memory_sampler,
-            agent_activity_cache,
+            activity,
             crate::models::NeatiSettings::default(),
             crate::power::KeepAwakeManager::new(),
             Arc::new(Mutex::new(
@@ -265,7 +251,7 @@ mod tests {
     /// an advisory path can be driven deterministically.
     fn test_runtime_with(
         memory_sampler: Arc<crate::metrics::MemorySampler>,
-        agent_activity_cache: Arc<Mutex<Option<crate::agent_activity::AgentActivityRegistry>>>,
+        activity: ActivitySnapshots,
         settings: crate::models::NeatiSettings,
         awake: crate::power::KeepAwakeManager,
         control_state: Arc<Mutex<crate::ai_control_center::state::AiControlCenterState>>,
@@ -274,10 +260,7 @@ mod tests {
             memory_sampler,
             Arc::new(Mutex::new(crate::dev_ports::DevelopmentPortStore::default())),
             Arc::new(neati_platform::PlatformEnvironment::native()),
-            agent_activity_cache,
-            Arc::new(SingleFlight::new()),
-            Arc::new(AtomicU64::new(1)),
-            Arc::new(RuntimeMetrics::new()),
+            activity,
             control_state,
             Arc::new(awake),
             Arc::new(SettingsAuthority::new(settings)),
@@ -310,22 +293,19 @@ mod tests {
     #[test]
     fn disabled_runtime_performs_zero_background_observations() {
         let memory_sampler = Arc::new(crate::metrics::MemorySampler::new());
-        let agent_activity_cache = Arc::new(Mutex::new(None));
-        let runtime = test_runtime(memory_sampler.clone(), agent_activity_cache.clone());
+        let activity = no_activity();
+        let runtime = test_runtime(memory_sampler.clone(), activity.clone());
 
         assert!(runtime.tick(None).is_empty());
         assert!(!memory_sampler.is_initialized());
-        assert!(agent_activity_cache
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .is_none());
+        assert!(activity.latest(|registry| registry.is_none()));
     }
 
     #[test]
     fn notify_wake_unblocks_waiting_runtime_immediately() {
         let runtime = test_runtime(
             Arc::new(crate::metrics::MemorySampler::new()),
-            Arc::new(Mutex::new(None)),
+            no_activity(),
         );
         let barrier = Arc::new(Barrier::new(2));
         let (done_tx, done_rx) = mpsc::channel();
@@ -396,9 +376,7 @@ mod tests {
     /// A fresh registry with one attributed session, so the battery advisory
     /// has something to fire on: the cache stays within its TTL, so the tick
     /// reuses it instead of collecting.
-    fn seeded_activity_cache(
-        now: u64,
-    ) -> Arc<Mutex<Option<crate::agent_activity::AgentActivityRegistry>>> {
+    fn seeded_activity(now: u64) -> ActivitySnapshots {
         let session = crate::models::AgentSession {
             id: "opaque.session".into(),
             tool_id: "codex".into(),
@@ -428,11 +406,13 @@ mod tests {
             },
             project_roots: std::collections::HashMap::new(),
         };
-        Arc::new(Mutex::new(Some(registry)))
+        let activity = no_activity();
+        activity.hold(registry);
+        activity
     }
 
     fn battery_advisory_runtime(
-        activity_cache: Arc<Mutex<Option<crate::agent_activity::AgentActivityRegistry>>>,
+        activity: ActivitySnapshots,
         control_state: Arc<Mutex<crate::ai_control_center::state::AiControlCenterState>>,
     ) -> Arc<AiControlRuntime> {
         let settings = crate::models::NeatiSettings {
@@ -453,7 +433,7 @@ mod tests {
         );
         test_runtime_with(
             Arc::new(crate::metrics::MemorySampler::new()),
-            activity_cache,
+            activity,
             settings,
             awake,
             control_state,
@@ -463,7 +443,7 @@ mod tests {
     #[test]
     fn a_panicked_advisory_tick_is_recorded_and_the_next_interval_recovers() {
         let now = unix_timestamp();
-        let activity = seeded_activity_cache(now);
+        let activity = seeded_activity(now);
         let control_state = Arc::new(Mutex::new(
             crate::ai_control_center::state::AiControlCenterState::default(),
         ));
@@ -522,7 +502,7 @@ mod tests {
     #[test]
     fn a_poisoned_control_state_lock_does_not_stop_the_tick() {
         let now = unix_timestamp();
-        let activity = seeded_activity_cache(now);
+        let activity = seeded_activity(now);
         let control_state = Arc::new(Mutex::new(
             crate::ai_control_center::state::AiControlCenterState::default(),
         ));

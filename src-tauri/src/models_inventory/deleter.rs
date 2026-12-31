@@ -100,7 +100,7 @@ impl LocalModelManager {
             .as_ref()
             .map(|p| crate::scanner::SizeCalculator::measure_path_logged(p, &[], environment));
 
-        let mut cmd = tooling::command("ollama");
+        let mut cmd = tooling::command_with("ollama", environment);
         cmd.args(Self::ollama_delete_args(model));
         let output =
             neati_platform::subprocess::run_with_timeout(cmd, std::time::Duration::from_secs(15))

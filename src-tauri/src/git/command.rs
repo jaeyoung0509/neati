@@ -108,18 +108,20 @@ impl GitRefusal {
 /// run in it — so a capture that runs two commands, or a caller that asks for
 /// the identity and the dirty state of the same root, does not repeat the
 /// filesystem and configuration work.
-pub struct GitInspection {
+pub struct GitInspection<'a> {
+    environment: &'a PlatformEnvironment,
     root: PathBuf,
     directory: GitDirectory,
     refusal: Option<GitRefusal>,
 }
 
-impl GitInspection {
+impl<'a> GitInspection<'a> {
     /// Inspects `root` once.
-    pub fn open(root: &Path, environment: &PlatformEnvironment) -> Self {
+    pub fn open(root: &Path, environment: &'a PlatformEnvironment) -> Self {
         let directory = git_directory(root, environment);
-        let refusal = root_refusal(root, &directory);
+        let refusal = root_refusal(root, &directory, environment);
         Self {
+            environment,
             root: root.to_path_buf(),
             directory,
             refusal,
@@ -176,9 +178,9 @@ impl GitInspection {
         // made stale merely by adding a driver definition or info/attributes
         // after `open`. The command-line overrides remain the final protection
         // for the fixed program-naming keys.
-        match root_refusal(&self.root, &self.directory) {
+        match root_refusal(&self.root, &self.directory, self.environment) {
             Some(refusal) => Err(refusal),
-            None => Ok(neutralized_command(&self.root)),
+            None => Ok(neutralized_command(&self.root, self.environment)),
         }
     }
 }
@@ -219,14 +221,18 @@ impl GitInspection {
 /// ran the same configuration probe twice in a row (#581); only a held
 /// inspection can go stale, so only that one repeats it.
 pub fn git_command(root: &Path, environment: &PlatformEnvironment) -> Result<Command, GitRefusal> {
-    match root_refusal(root, &git_directory(root, environment)) {
+    match root_refusal(root, &git_directory(root, environment), environment) {
         Some(refusal) => Err(refusal),
-        None => Ok(neutralized_command(root)),
+        None => Ok(neutralized_command(root, environment)),
     }
 }
 
 /// Why no `git` may run in `root`, whose git directory is `directory`.
-fn root_refusal(root: &Path, directory: &GitDirectory) -> Option<GitRefusal> {
+fn root_refusal(
+    root: &Path,
+    directory: &GitDirectory,
+    environment: &PlatformEnvironment,
+) -> Option<GitRefusal> {
     if discovery_ceiling(root).is_none() {
         return Some(GitRefusal::GitDirectory(
             "The project's location contains the character that separates paths in a list, so git cannot be kept to this folder"
@@ -234,7 +240,7 @@ fn root_refusal(root: &Path, directory: &GitDirectory) -> Option<GitRefusal> {
         ));
     }
     match directory {
-        GitDirectory::Resolved { git_dir, .. } => repository_refusal(root, git_dir),
+        GitDirectory::Resolved { git_dir, .. } => repository_refusal(root, git_dir, environment),
         GitDirectory::Refused(reason) => Some(GitRefusal::GitDirectory(reason.clone())),
         // Nothing was inspected, so whatever Git would find was not either.
         GitDirectory::Absent => Some(GitRefusal::GitDirectory(
@@ -258,8 +264,8 @@ fn discovery_ceiling(root: &Path) -> Option<std::ffi::OsString> {
 ///
 /// Built without the repository check, so the check itself can use it: the
 /// probe reads configuration, which runs nothing the repository names.
-fn neutralized_command(root: &Path) -> Command {
-    let mut command = tooling::command("git");
+fn neutralized_command(root: &Path, environment: &PlatformEnvironment) -> Command {
+    let mut command = tooling::command_with("git", environment);
     command.arg("--no-pager");
     for entry in [
         "core.fsmonitor=false".to_string(),
@@ -314,7 +320,11 @@ fn neutralized_command(root: &Path) -> Command {
 ///   non-empty one can select a driver no command line replaces;
 /// - the repository's own configuration files can define a driver program,
 ///   which no command line can name in advance.
-fn repository_refusal(root: &Path, git_dir: &Path) -> Option<GitRefusal> {
+fn repository_refusal(
+    root: &Path,
+    git_dir: &Path,
+    environment: &PlatformEnvironment,
+) -> Option<GitRefusal> {
     let common = match common_git_directory(git_dir) {
         Ok(common) => common,
         Err(refusal) => return Some(refusal),
@@ -322,7 +332,7 @@ fn repository_refusal(root: &Path, git_dir: &Path) -> Option<GitRefusal> {
     if let Some(refusal) = info_attributes_refusal(git_dir, &common) {
         return Some(refusal);
     }
-    repository_program_refusal(root)
+    repository_program_refusal(root, environment)
 }
 
 /// The directory that holds the repository's shared configuration and
@@ -407,8 +417,11 @@ fn info_attributes_refusal(git_dir: &Path, common: &Path) -> Option<GitRefusal> 
 /// (`includeIf "hasconfig:remote.*.url:…"`). A definition counts when its scope
 /// is the repository's (`local` or `worktree`); the machine's and the person's
 /// own drivers, such as Git LFS, are theirs.
-fn repository_program_refusal(root: &Path) -> Option<GitRefusal> {
-    match repository_program(root) {
+fn repository_program_refusal(
+    root: &Path,
+    environment: &PlatformEnvironment,
+) -> Option<GitRefusal> {
+    match repository_program(root, environment) {
         Ok(None) => None,
         Ok(Some((key, origin))) => Some(GitRefusal::RepositorySuppliesProgram {
             key: bounded_key(&key),
@@ -422,8 +435,11 @@ fn repository_program_refusal(root: &Path) -> Option<GitRefusal> {
 ///
 /// Exit code 1 is Git's answer for "no key matched" and is not a failure; any
 /// other non-zero exit leaves the answer unknown, which the caller refuses.
-fn repository_program(root: &Path) -> Result<Option<(String, String)>, String> {
-    let mut command = neutralized_command(root);
+fn repository_program(
+    root: &Path,
+    environment: &PlatformEnvironment,
+) -> Result<Option<(String, String)>, String> {
+    let mut command = neutralized_command(root, environment);
     command.args([
         "config",
         "--show-scope",

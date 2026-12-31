@@ -1025,7 +1025,7 @@ fn a_go_module_cache_with_toolchain_locks_is_plannable_through_go() {
     item.is_selected = true;
 
     let owner_providers = crate::cleaner::OwnerProviderRegistry::new(Vec::new());
-    let plan = crate::safety::SafetyPlanner::create_plan_with_environment(
+    let plan = crate::safety::SafetyPlanner::create_plan(
         &[item],
         &registry,
         &environment,
@@ -1065,7 +1065,7 @@ fn pip_scan_plan_carries_only_the_narrow_executable_guard() {
     let mut item = result.items.into_iter().next().unwrap();
     assert_eq!(item.signature_id, "dev.pip.cache");
     item.is_selected = true;
-    let plan = crate::safety::SafetyPlanner::create_plan_with_environment(
+    let plan = crate::safety::SafetyPlanner::create_plan(
         &[item],
         &registry,
         &environment,

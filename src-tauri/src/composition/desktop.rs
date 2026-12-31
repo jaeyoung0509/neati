@@ -13,8 +13,9 @@ use crate::models::NeatiSettings;
 use crate::operation_gate::StorageOperationGate;
 use crate::power::KeepAwakeManager;
 use crate::services::{
-    AiService, CleanupService, DockerStatusCache, LoginItemService, SettingsAuthority,
-    StorageService, SystemService, UpdateService,
+    AiService, AiServiceDeps, CleanupService, CleanupServiceDeps, DockerStatusCache,
+    LoginItemService, SettingsAuthority, StorageService, SystemService, SystemServiceDeps,
+    UpdateService,
 };
 use crate::signatures::SignatureRegistry;
 
@@ -51,7 +52,10 @@ pub fn desktop_state_with_catalog(
     let settings = Arc::new(SettingsAuthority::new(NeatiSettings::default()));
 
     let awake_manager = Arc::new(KeepAwakeManager::new());
-    awake_manager.set_session_validator(crate::agent_activity::has_active_verified_session);
+    awake_manager.set_session_validator({
+        let environment = environment.clone();
+        move || crate::agent_activity::has_active_verified_session(&environment)
+    });
 
     let runtime_metrics = Arc::new(crate::runtime_metrics::RuntimeMetrics::new());
     let operation_gate = StorageOperationGate::default();
@@ -124,19 +128,19 @@ pub fn desktop_state_with_catalog(
     ));
     let scan_store = Arc::new(crate::services::ScanStore::new());
     let cleanup_service = Arc::new(
-        CleanupService::new(
+        CleanupService::new(CleanupServiceDeps {
             scan_service,
             plan_store,
             scan_store,
-            operation_gate.clone(),
-            budgets.clone(),
-            environment.clone(),
-            registry.clone(),
-            docker_status.clone(),
-            lifecycle_providers.clone(),
-            owner_providers.clone(),
-            platform_capabilities.clone(),
-        )
+            operation_gate: operation_gate.clone(),
+            budgets: budgets.clone(),
+            environment: environment.clone(),
+            registry: registry.clone(),
+            docker_status_cache: docker_status.clone(),
+            lifecycle_providers: lifecycle_providers.clone(),
+            owner_providers: owner_providers.clone(),
+            platform_capabilities: platform_capabilities.clone(),
+        })
         .with_quit_dependencies(memory_sampler.clone(), memory_termination_store.clone()),
     );
 
@@ -145,75 +149,60 @@ pub fn desktop_state_with_catalog(
     // cannot publish differently configured results.
     let credentials: Arc<dyn CredentialStore> =
         Arc::new(crate::ai_providers::OsCredentialStore::default());
-    let ai_collection_service = Arc::new(crate::ai_providers::ProviderCollectionService::default());
-    let ai_usage_cache = Arc::new(Mutex::new(None));
-    let usage_singleflight = Arc::new(crate::collection::SingleFlight::with_metrics(
-        runtime_metrics.clone(),
+    let ai_collection_service = Arc::new(crate::ai_providers::ProviderCollectionService::new(
+        environment.clone(),
     ));
-    let usage_generation = Arc::new(std::sync::atomic::AtomicU64::new(1));
-    let agent_activity_cache = Arc::new(Mutex::new(None));
-    let activity_singleflight = Arc::new(crate::collection::SingleFlight::with_metrics(
-        runtime_metrics.clone(),
-    ));
-    let activity_generation = Arc::new(std::sync::atomic::AtomicU64::new(1));
+    let usage = crate::ai_snapshots::UsageSnapshots::new(runtime_metrics.clone());
+    let activity = crate::ai_snapshots::ActivitySnapshots::new(runtime_metrics.clone());
     let ai_control_state = Arc::new(Mutex::new(AiControlCenterState::default()));
-    let ai_control_refresh_lock = Arc::new(Mutex::new(()));
     let ai_control_runtime = Arc::new(crate::ai_control_center::runtime::AiControlRuntime::new(
         memory_sampler.clone(),
         dev_port_store.clone(),
         environment.clone(),
-        agent_activity_cache.clone(),
-        activity_singleflight.clone(),
-        activity_generation.clone(),
-        runtime_metrics.clone(),
+        activity.clone(),
         ai_control_state.clone(),
         awake_manager.clone(),
         settings.clone(),
     ));
 
-    let ai_service = Arc::new(AiService::new(
-        environment.clone(),
-        platform_capabilities.clone(),
-        settings.clone(),
+    let ai_service = Arc::new(AiService::new(AiServiceDeps {
+        environment: environment.clone(),
+        platform_capabilities: platform_capabilities.clone(),
+        settings: settings.clone(),
         credentials,
-        ai_collection_service,
-        ai_usage_cache,
-        usage_singleflight,
-        usage_generation,
-        agent_activity_cache,
-        activity_singleflight,
-        activity_generation,
-        ai_control_state,
-        ai_control_refresh_lock,
-        ai_control_runtime,
+        collection: ai_collection_service,
+        usage,
+        activity,
+        control_state: ai_control_state,
+        runtime: ai_control_runtime,
         runtime_metrics,
-        budgets.clone(),
-        memory_sampler.clone(),
-        dev_port_store.clone(),
-        awake_manager.clone(),
-        storage_service.clone(),
-    ));
+        budgets: budgets.clone(),
+        memory_sampler: memory_sampler.clone(),
+        dev_ports: dev_port_store.clone(),
+        awake: awake_manager.clone(),
+        storage: storage_service.clone(),
+    }));
 
     // A settings save is one use case that spans domains: the AI caches are
     // keyed to preferences the system service persists, so the AI service is
     // the reaction the persistence path reports to.
     let system_service = Arc::new(
-        SystemService::new(
-            environment.clone(),
+        SystemService::new(SystemServiceDeps {
+            environment: environment.clone(),
             container_host,
-            platform_capabilities.clone(),
-            operation_gate.clone(),
-            budgets.clone(),
+            platform_capabilities: platform_capabilities.clone(),
+            operation_gate: operation_gate.clone(),
+            budgets: budgets.clone(),
             memory_sampler,
-            memory_termination_store,
+            memory_leases: memory_termination_store,
             cpu_sampler,
             battery_provider,
-            awake_manager,
+            awake: awake_manager,
             docker_status,
-            dev_port_store,
-            settings.clone(),
-            ai_service.clone(),
-        )
+            dev_ports: dev_port_store,
+            settings: settings.clone(),
+            settings_reaction: ai_service.clone(),
+        })
         .with_signature_registry(registry.clone()),
     );
 
@@ -274,32 +263,31 @@ pub fn desktop_state_with_catalog(
         std::env::current_exe().ok(),
     ));
 
-    let environment_for_worktrees = environment.clone();
-    let settings_for_worktrees = settings.clone();
-    let operation_gate_for_worktrees = operation_gate.clone();
-    let budgets_for_worktrees = budgets.clone();
-    DesktopState::new(
+    let worktrees = Arc::new(crate::services::WorktreeService::new(
+        environment.clone(),
+        settings.clone(),
+        operation_gate,
+        budgets,
+    ));
+
+    DesktopState {
         environment,
         registry,
         registry_load_error,
         settings,
-        cleanup_service,
-        storage_service,
-        Arc::new(crate::services::WorktreeService::new(
-            environment_for_worktrees,
-            settings_for_worktrees,
-            operation_gate_for_worktrees,
-            budgets_for_worktrees,
-        )),
-        ai_service,
+        cleanup: cleanup_service,
+        storage: storage_service,
+        worktrees,
+        ai: ai_service,
         agent_waits,
-        system_service,
-        Arc::new(UpdateService::new()),
+        system: system_service,
+        updates: Arc::new(UpdateService::new()),
         app_updates,
         identical_files,
         disk_map,
         developer_tools,
         startup_items,
         login_item,
-    )
+        pending_navigation: Mutex::new(None),
+    }
 }

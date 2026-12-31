@@ -5,7 +5,6 @@ pub mod agent_waits;
 pub mod ai_control_center;
 pub mod ai_providers;
 pub mod ai_snapshots;
-pub mod ai_usage;
 pub mod app_updates;
 pub mod applications;
 pub mod automatic_clean;

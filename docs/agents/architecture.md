@@ -12,6 +12,12 @@ Part of the [engineering guide](../../AGENTS.md). Read before adding or moving R
   owns the Tauri adapter. The version, edition, and MSRV are stated once in the
   root `Cargo.toml` `[workspace.package]` table and all members inherit them;
   `just check-version` and `just bump-patch` maintain that one copy.
+- A service with more than seven dependencies takes one `…Deps` struct, so the
+  composition root names each of them. State that must change together is one
+  type (`ai_snapshots::SharedSnapshot`), not three handles passed side by side.
+- `tests/port_boundary_tests.rs` keeps the Tauri API in `commands`, `events` and
+  the shell files, and `PlatformEnvironment::native()` at the roots. Pass the
+  environment on instead of adding a file to its list.
 - Time and size have one definition each: `neati_platform::clock` for seconds
   since the epoch, `scanner::allocated_bytes` for what a file occupies. Do not
   write the arithmetic again.

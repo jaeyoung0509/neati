@@ -198,47 +198,17 @@ impl SafetyPlanner {
         for item in &mut trusted_items {
             item.is_selected = true;
         }
-        let mut plan =
-            Self::create_plan_for(&trusted_items, registry, environment, owner_providers)?;
+        let mut plan = Self::create_plan(&trusted_items, registry, environment, owner_providers)?;
         plan.scan_id = scan_id.to_string();
         Ok(plan)
     }
 
-    /// Creates a verified and locked DeletePlan from a list of candidate ScanItems.
+    /// Creates a verified and locked plan for `items`.
     ///
-    /// Native convenience for one-line callers and tests; production paths go
-    /// through [`Self::create_plan_from_scan`], which takes the environment the
-    /// scan was produced with.
+    /// `environment` is the one the scan was produced with: production goes
+    /// through [`Self::create_plan_from_scan`], and a test states a simulated
+    /// home, so owner rules never consult the machine the code runs on.
     pub fn create_plan(
-        items: &[ScanItem],
-        registry: &SignatureRegistry,
-        owner_providers: &OwnerProviderRegistry,
-    ) -> Result<DeletePlan, NeatiError> {
-        Self::create_plan_for(
-            items,
-            registry,
-            &PlatformEnvironment::native(),
-            owner_providers,
-        )
-    }
-
-    /// Creates a plan with the same environment that produced the scan.
-    ///
-    /// Most callers use [`Self::create_plan_from_scan`], which threads this
-    /// environment through the scan-store workflow. This explicit variant is
-    /// useful for adapters and deterministic tests that run against a
-    /// simulated home directory; it also prevents owner-managed cache rules
-    /// from silently consulting the process host instead of the scan host.
-    pub fn create_plan_with_environment(
-        items: &[ScanItem],
-        registry: &SignatureRegistry,
-        environment: &PlatformEnvironment,
-        owner_providers: &OwnerProviderRegistry,
-    ) -> Result<DeletePlan, NeatiError> {
-        Self::create_plan_for(items, registry, environment, owner_providers)
-    }
-
-    fn create_plan_for(
         items: &[ScanItem],
         registry: &SignatureRegistry,
         environment: &PlatformEnvironment,
@@ -402,12 +372,7 @@ mod tests {
             item.is_selected = true;
         }
         let plan = |items: &[ScanItem]| {
-            SafetyPlanner::create_plan_with_environment(
-                items,
-                &registry,
-                &environment,
-                &no_owner_providers(),
-            )
+            SafetyPlanner::create_plan(items, &registry, &environment, &no_owner_providers())
         };
 
         std::fs::remove_dir_all(&items[0].path).unwrap();
@@ -472,13 +437,9 @@ mod tests {
             "verified regenerable caches are selected by default"
         );
 
-        let plan = SafetyPlanner::create_plan_with_environment(
-            &items,
-            &registry,
-            &environment,
-            &no_owner_providers(),
-        )
-        .expect("explicitly reviewed cache unit is plannable");
+        let plan =
+            SafetyPlanner::create_plan(&items, &registry, &environment, &no_owner_providers())
+                .expect("explicitly reviewed cache unit is plannable");
         assert_eq!(
             plan.targets[0].structured_state_policy,
             StructuredStatePolicy::VerifiedRegenerableCache
@@ -637,12 +598,8 @@ mod tests {
         );
         assert_eq!(items.len(), 1);
         items[0].is_selected = true;
-        let plan = SafetyPlanner::create_plan_with_environment(
-            &items,
-            &registry,
-            &environment,
-            &no_owner_providers(),
-        );
+        let plan =
+            SafetyPlanner::create_plan(&items, &registry, &environment, &no_owner_providers());
         assert!(matches!(plan, Err(NeatiError::RefusedSelection(_))));
         assert_eq!(std::fs::read(&generated).unwrap(), b"generated cache index");
         assert_eq!(std::fs::read(&protected).unwrap(), b"protected state");
@@ -683,12 +640,8 @@ mod tests {
             assert_eq!(items.len(), 1);
             items[0].is_selected = true;
 
-            let result = SafetyPlanner::create_plan_with_environment(
-                &items,
-                &registry,
-                &environment,
-                &no_owner_providers(),
-            );
+            let result =
+                SafetyPlanner::create_plan(&items, &registry, &environment, &no_owner_providers());
             match result {
                 Err(NeatiError::RefusedSelection(refusals)) => assert_eq!(
                     refusals[0].reason,
@@ -757,8 +710,12 @@ mod tests {
             skipped_entry_count: 0,
         };
 
-        let result =
-            SafetyPlanner::create_plan(&[item], &SignatureRegistry::new(), &no_owner_providers());
+        let result = SafetyPlanner::create_plan(
+            &[item],
+            &SignatureRegistry::new(),
+            &neati_platform::PlatformEnvironment::native(),
+            &no_owner_providers(),
+        );
         match result {
             Err(NeatiError::RefusedSelection(refusals)) => {
                 assert_eq!(refusals.len(), 1);
@@ -830,8 +787,13 @@ mod tests {
         );
         item.is_selected = true;
 
-        let plan = SafetyPlanner::create_plan(&[item.clone()], &registry, &no_owner_providers())
-            .expect("an explicitly selected provider action is plannable");
+        let plan = SafetyPlanner::create_plan(
+            &[item.clone()],
+            &registry,
+            &neati_platform::PlatformEnvironment::native(),
+            &no_owner_providers(),
+        )
+        .expect("an explicitly selected provider action is plannable");
         assert_eq!(plan.targets.len(), 1);
         assert_eq!(plan.targets[0].strategy, CleanStrategy::LifecycleProvider);
         assert_eq!(plan.targets[0].provider_id.as_deref(), Some("test.stated"));
@@ -851,6 +813,7 @@ mod tests {
         let refused = SafetyPlanner::create_plan(
             &[item.clone()],
             &filesystem_registry,
+            &neati_platform::PlatformEnvironment::native(),
             &no_owner_providers(),
         );
         assert!(
@@ -863,7 +826,12 @@ mod tests {
         // the executor would have to guess about.
         let mut unnamed_registry = SignatureRegistry::new();
         unnamed_registry.register(provider_signature(None));
-        let refused = SafetyPlanner::create_plan(&[item], &unnamed_registry, &no_owner_providers());
+        let refused = SafetyPlanner::create_plan(
+            &[item],
+            &unnamed_registry,
+            &neati_platform::PlatformEnvironment::native(),
+            &no_owner_providers(),
+        );
         assert!(
             matches!(&refused, Err(NeatiError::InvalidPlan(message)) if message.contains("names no provider")),
             "a lifecycle signature without a provider id cannot be planned: {refused:?}"
@@ -955,6 +923,7 @@ mod tests {
         let plan = SafetyPlanner::create_plan(
             &[child_item, parent_item],
             &registry,
+            &neati_platform::PlatformEnvironment::native(),
             &no_owner_providers(),
         )
         .expect("the plan is built");
@@ -1053,6 +1022,7 @@ mod tests {
         let result = SafetyPlanner::create_plan(
             &[child_item, parent_item],
             &registry,
+            &neati_platform::PlatformEnvironment::native(),
             &no_owner_providers(),
         );
 
@@ -1151,6 +1121,7 @@ mod tests {
         let plan = SafetyPlanner::create_plan(
             &[first_item, second_item],
             &registry,
+            &neati_platform::PlatformEnvironment::native(),
             &no_owner_providers(),
         )
         .expect("two separate units are plannable");
@@ -1242,8 +1213,12 @@ mod tests {
         item.quality = ObservationQuality::Unavailable;
         item.incomplete_reason = Some("Access was revoked".into());
 
-        let result =
-            SafetyPlanner::create_plan(&[item], &SignatureRegistry::new(), &no_owner_providers());
+        let result = SafetyPlanner::create_plan(
+            &[item],
+            &SignatureRegistry::new(),
+            &neati_platform::PlatformEnvironment::native(),
+            &no_owner_providers(),
+        );
         assert!(matches!(
             result,
             Err(NeatiError::ChangedSinceScan(message))

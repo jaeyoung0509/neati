@@ -175,19 +175,19 @@ fn isolated_scan_service() -> Arc<CleanupService> {
         Arc::new(RecordingCacheProviders::default()),
         environment.clone(),
     ));
-    Arc::new(CleanupService::new(
+    Arc::new(CleanupService::new(CleanupServiceDeps {
         scan_service,
-        Arc::new(PlanStore::new(crate::services::PlanLifecycle::cleanup())),
-        Arc::new(ScanStore::new()),
-        StorageOperationGate::default(),
-        Arc::new(ExecutionBudgets::new()),
+        plan_store: Arc::new(PlanStore::new(crate::services::PlanLifecycle::cleanup())),
+        scan_store: Arc::new(ScanStore::new()),
+        operation_gate: StorageOperationGate::default(),
+        budgets: Arc::new(ExecutionBudgets::new()),
         environment,
         registry,
-        Arc::new(DockerStatusCache::new()),
-        lifecycle,
-        owners,
-        Arc::new(TestCapabilitiesProvider(PlatformCapabilities::current())),
-    ))
+        docker_status_cache: Arc::new(DockerStatusCache::new()),
+        lifecycle_providers: lifecycle,
+        owner_providers: owners,
+        platform_capabilities: Arc::new(TestCapabilitiesProvider(PlatformCapabilities::current())),
+    }))
 }
 
 fn held_scan_progress() -> (
@@ -743,19 +743,19 @@ async fn resumed_developer_scan_keeps_the_original_provider_exclusions() {
         cache_providers.clone(),
         environment.clone(),
     ));
-    let service = CleanupService::new(
+    let service = CleanupService::new(CleanupServiceDeps {
         scan_service,
-        Arc::new(PlanStore::new(crate::services::PlanLifecycle::cleanup())),
-        Arc::new(ScanStore::new()),
-        StorageOperationGate::default(),
-        Arc::new(ExecutionBudgets::new()),
+        plan_store: Arc::new(PlanStore::new(crate::services::PlanLifecycle::cleanup())),
+        scan_store: Arc::new(ScanStore::new()),
+        operation_gate: StorageOperationGate::default(),
+        budgets: Arc::new(ExecutionBudgets::new()),
         environment,
         registry,
-        Arc::new(DockerStatusCache::new()),
-        lifecycle,
-        owners,
-        Arc::new(TestCapabilitiesProvider(PlatformCapabilities::current())),
-    );
+        docker_status_cache: Arc::new(DockerStatusCache::new()),
+        lifecycle_providers: lifecycle,
+        owner_providers: owners,
+        platform_capabilities: Arc::new(TestCapabilitiesProvider(PlatformCapabilities::current())),
+    });
     let progress: Arc<dyn ScanProgressSink> = Arc::new(|_: ScanEvent| {});
     let excluded = vec!["dev.uv.cache".to_string()];
 
@@ -872,19 +872,19 @@ async fn cancelling_a_running_scan_stops_it_and_the_result_says_so() {
         owner_providers.clone(),
         env.clone(),
     ));
-    let service = Arc::new(CleanupService::new(
+    let service = Arc::new(CleanupService::new(CleanupServiceDeps {
         scan_service,
-        Arc::new(PlanStore::new(crate::services::PlanLifecycle::cleanup())),
-        Arc::new(ScanStore::new()),
-        StorageOperationGate::default(),
-        Arc::new(ExecutionBudgets::new()),
-        env.clone(),
+        plan_store: Arc::new(PlanStore::new(crate::services::PlanLifecycle::cleanup())),
+        scan_store: Arc::new(ScanStore::new()),
+        operation_gate: StorageOperationGate::default(),
+        budgets: Arc::new(ExecutionBudgets::new()),
+        environment: env.clone(),
         registry,
-        Arc::new(DockerStatusCache::new()),
-        providers,
+        docker_status_cache: Arc::new(DockerStatusCache::new()),
+        lifecycle_providers: providers,
         owner_providers,
-        Arc::new(TestCapabilitiesProvider(PlatformCapabilities::current())),
-    ));
+        platform_capabilities: Arc::new(TestCapabilitiesProvider(PlatformCapabilities::current())),
+    }));
 
     let result = service
         .start_scan(
@@ -940,19 +940,19 @@ async fn a_bounded_scan_resumes_forward_and_publishes_one_merged_snapshot() {
         owners.clone(),
         environment.clone(),
     ));
-    let service = CleanupService::new(
+    let service = CleanupService::new(CleanupServiceDeps {
         scan_service,
-        Arc::new(PlanStore::new(crate::services::PlanLifecycle::cleanup())),
-        Arc::new(ScanStore::new()),
-        StorageOperationGate::default(),
-        Arc::new(ExecutionBudgets::new()),
+        plan_store: Arc::new(PlanStore::new(crate::services::PlanLifecycle::cleanup())),
+        scan_store: Arc::new(ScanStore::new()),
+        operation_gate: StorageOperationGate::default(),
+        budgets: Arc::new(ExecutionBudgets::new()),
         environment,
         registry,
-        Arc::new(DockerStatusCache::new()),
-        lifecycle,
-        owners,
-        Arc::new(TestCapabilitiesProvider(PlatformCapabilities::current())),
-    );
+        docker_status_cache: Arc::new(DockerStatusCache::new()),
+        lifecycle_providers: lifecycle,
+        owner_providers: owners,
+        platform_capabilities: Arc::new(TestCapabilitiesProvider(PlatformCapabilities::current())),
+    });
     let progress: Arc<dyn ScanProgressSink> = Arc::new(|_: ScanEvent| {});
 
     let first = service
@@ -1028,19 +1028,19 @@ async fn cleanup_service_plan_and_execution_lifecycle() {
     let docker_cache = Arc::new(DockerStatusCache::new());
     let capabilities = Arc::new(TestCapabilitiesProvider(PlatformCapabilities::current()));
 
-    let service = CleanupService::new(
+    let service = CleanupService::new(CleanupServiceDeps {
         scan_service,
-        plan_store.clone(),
-        scan_store.clone(),
+        plan_store: plan_store.clone(),
+        scan_store: scan_store.clone(),
         operation_gate,
         budgets,
-        env,
+        environment: env,
         registry,
-        docker_cache,
-        Arc::new(crate::cleaner::LifecycleProviderRegistry::new(Vec::new())),
+        docker_status_cache: docker_cache,
+        lifecycle_providers: Arc::new(crate::cleaner::LifecycleProviderRegistry::new(Vec::new())),
         owner_providers,
-        capabilities,
-    );
+        platform_capabilities: capabilities,
+    });
 
     // Populate a scan
     let item = make_test_item("item1", RiskTier::Safe, 500);
@@ -1108,19 +1108,19 @@ async fn a_confirmation_required_provider_cannot_execute_without_confirmation() 
     ));
     let plan_store = Arc::new(PlanStore::new(crate::services::PlanLifecycle::cleanup()));
     let scan_store = Arc::new(ScanStore::new());
-    let service = CleanupService::new(
+    let service = CleanupService::new(CleanupServiceDeps {
         scan_service,
         plan_store,
-        scan_store.clone(),
-        StorageOperationGate::default(),
-        Arc::new(ExecutionBudgets::new()),
-        env.clone(),
-        registry.clone(),
-        Arc::new(DockerStatusCache::new()),
-        providers.clone(),
+        scan_store: scan_store.clone(),
+        operation_gate: StorageOperationGate::default(),
+        budgets: Arc::new(ExecutionBudgets::new()),
+        environment: env.clone(),
+        registry: registry.clone(),
+        docker_status_cache: Arc::new(DockerStatusCache::new()),
+        lifecycle_providers: providers.clone(),
         owner_providers,
-        Arc::new(TestCapabilitiesProvider(PlatformCapabilities::current())),
-    );
+        platform_capabilities: Arc::new(TestCapabilitiesProvider(PlatformCapabilities::current())),
+    });
 
     let items = providers.scan_items(&registry, Category::System, false, &[], &env);
     assert_eq!(items.len(), 1);
@@ -1220,19 +1220,19 @@ async fn a_consumed_plan_cannot_be_replayed_through_the_service() {
     ));
     let plan_store = Arc::new(PlanStore::new(crate::services::PlanLifecycle::cleanup()));
     let scan_store = Arc::new(ScanStore::new());
-    let service = CleanupService::new(
+    let service = CleanupService::new(CleanupServiceDeps {
         scan_service,
         plan_store,
-        scan_store.clone(),
-        StorageOperationGate::default(),
-        Arc::new(ExecutionBudgets::new()),
-        env,
+        scan_store: scan_store.clone(),
+        operation_gate: StorageOperationGate::default(),
+        budgets: Arc::new(ExecutionBudgets::new()),
+        environment: env,
         registry,
-        Arc::new(DockerStatusCache::new()),
-        Arc::new(crate::cleaner::LifecycleProviderRegistry::new(Vec::new())),
+        docker_status_cache: Arc::new(DockerStatusCache::new()),
+        lifecycle_providers: Arc::new(crate::cleaner::LifecycleProviderRegistry::new(Vec::new())),
         owner_providers,
-        Arc::new(TestCapabilitiesProvider(PlatformCapabilities::current())),
-    );
+        platform_capabilities: Arc::new(TestCapabilitiesProvider(PlatformCapabilities::current())),
+    });
 
     let published = service
         .start_scan_complete(
@@ -1339,19 +1339,19 @@ async fn quick_clean_executes_verified_items_from_a_partial_scan() {
     ));
     let plan_store = Arc::new(PlanStore::new(crate::services::PlanLifecycle::cleanup()));
     let scan_store = Arc::new(ScanStore::new());
-    let service = CleanupService::new(
+    let service = CleanupService::new(CleanupServiceDeps {
         scan_service,
         plan_store,
-        scan_store.clone(),
-        StorageOperationGate::default(),
-        Arc::new(ExecutionBudgets::new()),
-        env,
+        scan_store: scan_store.clone(),
+        operation_gate: StorageOperationGate::default(),
+        budgets: Arc::new(ExecutionBudgets::new()),
+        environment: env,
         registry,
-        Arc::new(DockerStatusCache::new()),
-        Arc::new(crate::cleaner::LifecycleProviderRegistry::new(Vec::new())),
+        docker_status_cache: Arc::new(DockerStatusCache::new()),
+        lifecycle_providers: Arc::new(crate::cleaner::LifecycleProviderRegistry::new(Vec::new())),
         owner_providers,
-        Arc::new(TestCapabilitiesProvider(PlatformCapabilities::current())),
-    );
+        platform_capabilities: Arc::new(TestCapabilitiesProvider(PlatformCapabilities::current())),
+    });
 
     // A partial scan is the state a cancelled or bounded scan leaves behind:
     // some items were observed, and the machine as a whole was not.
@@ -1431,19 +1431,19 @@ async fn a_reviewed_cache_whose_owner_runs_is_refused() {
     let docker_cache = Arc::new(DockerStatusCache::new());
     let capabilities = Arc::new(TestCapabilitiesProvider(PlatformCapabilities::current()));
 
-    let service = CleanupService::new(
+    let service = CleanupService::new(CleanupServiceDeps {
         scan_service,
         plan_store,
-        scan_store.clone(),
+        scan_store: scan_store.clone(),
         operation_gate,
         budgets,
-        env,
+        environment: env,
         registry,
-        docker_cache,
-        Arc::new(crate::cleaner::LifecycleProviderRegistry::new(Vec::new())),
+        docker_status_cache: docker_cache,
+        lifecycle_providers: Arc::new(crate::cleaner::LifecycleProviderRegistry::new(Vec::new())),
         owner_providers,
-        capabilities,
-    );
+        platform_capabilities: capabilities,
+    });
 
     // A running owner remains outside direct cleanup.
     let mut rebuild_item = make_test_item("item_rebuild", RiskTier::Rebuild, 300);

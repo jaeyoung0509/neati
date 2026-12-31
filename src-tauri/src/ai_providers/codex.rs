@@ -6,6 +6,7 @@ use crate::models::{
     UsageWindow,
 };
 use crate::tooling;
+use neati_platform::PlatformEnvironment;
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::Path;
@@ -34,18 +35,18 @@ impl ProviderAdapter for CodexAdapter {
     }
     fn collect_with_progress(
         &self,
-        _ctx: &CollectionContext<'_>,
+        ctx: &CollectionContext<'_>,
         on_progress: &dyn Fn(AiProviderUsage),
     ) -> Result<AiProviderUsage, ProviderError> {
-        let mut transport = ProcessTransport::start(None)?;
+        let mut transport = ProcessTransport::start(None, ctx.environment)?;
         collect_protocol_with_progress(&mut transport, Instant::now() + DEADLINE, on_progress)
     }
     fn collect_account(
         &self,
-        _ctx: &CollectionContext<'_>,
+        ctx: &CollectionContext<'_>,
         profile: &Path,
     ) -> Result<AiProviderUsage, ProviderError> {
-        let mut transport = ProcessTransport::start(Some(profile))?;
+        let mut transport = ProcessTransport::start(Some(profile), ctx.environment)?;
         // Limits only: an extra account shows no token history.
         collect_limits(&mut transport, Instant::now() + DEADLINE)
     }
@@ -59,8 +60,8 @@ const CODEX_HOME: &str = "CODEX_HOME";
 const CODEX_SIGN_IN_OVERRIDES: &[&str] = &["CODEX_API_KEY", "CODEX_ACCESS_TOKEN", "OPENAI_API_KEY"];
 
 /// The Codex app server, for the default account or for the one in `profile`.
-fn codex_command(profile: Option<&Path>) -> Command {
-    let mut command = tooling::command("codex");
+fn codex_command(profile: Option<&Path>, environment: &PlatformEnvironment) -> Command {
+    let mut command = tooling::command_with("codex", environment);
     // stdio is the documented default, including older supported CLIs.
     command.arg("app-server");
     neati_platform::subprocess::leave_working_directory(&mut command);
@@ -86,8 +87,11 @@ struct ProcessTransport {
 }
 
 impl ProcessTransport {
-    fn start(profile: Option<&Path>) -> Result<Self, ProviderError> {
-        let mut child = codex_command(profile)
+    fn start(
+        profile: Option<&Path>,
+        environment: &PlatformEnvironment,
+    ) -> Result<Self, ProviderError> {
+        let mut child = codex_command(profile, environment)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -539,7 +543,8 @@ mod tests {
     fn an_extra_account_is_selected_by_its_home_folder() {
         use std::ffi::OsStr;
         let folder = Path::new("/Users/person/.codex-work");
-        let command = codex_command(Some(folder));
+        let environment = PlatformEnvironment::simulated(neati_platform::PathFlavor::Posix);
+        let command = codex_command(Some(folder), &environment);
         assert_eq!(command.get_args().collect::<Vec<_>>(), ["app-server"]);
         let env: std::collections::HashMap<_, _> = command.get_envs().collect();
         assert_eq!(
@@ -550,7 +555,7 @@ mod tests {
             assert_eq!(env.get(OsStr::new(name)), Some(&None), "{name}");
         }
 
-        let default = codex_command(None);
+        let default = codex_command(None, &environment);
         assert_eq!(default.get_args().collect::<Vec<_>>(), ["app-server"]);
         assert!(default.get_envs().all(|(name, _)| name != "CODEX_HOME"
             && !CODEX_SIGN_IN_OVERRIDES.iter().any(|item| name == *item)));

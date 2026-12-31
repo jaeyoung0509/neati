@@ -53,10 +53,8 @@ pub fn collect(environment: &neati_platform::PlatformEnvironment) -> AgentActivi
 /// Whether an agent works on this machine right now.
 ///
 /// Keep Awake asks every few seconds, so this reads the process list and
-/// nothing else: no project, no Git. It describes the machine the process runs
-/// on; the command surfaces read the injected environment through [`collect`].
-pub fn has_active_verified_session() -> bool {
-    let environment = neati_platform::PlatformEnvironment::native();
+/// nothing else: no project, no Git.
+pub fn has_active_verified_session(environment: &neati_platform::PlatformEnvironment) -> bool {
     let observed_at = neati_platform::unix_timestamp();
     let store = global_store();
     let mut store = store
@@ -68,7 +66,7 @@ pub fn has_active_verified_session() -> bool {
         &crate::process_owner::ProcessOwner::current(),
         observed_at,
         &mut store,
-        &environment,
+        environment,
     )
 }
 
@@ -378,7 +376,7 @@ fn registry_from_records_with_inactivity_threshold(
         SnapshotQuality::Partial
     };
 
-    let adapters = health_with_integrations(&observed_ids, &HashSet::new());
+    let adapters = health_with_integrations(&observed_ids, &HashSet::new(), environment);
 
     let snapshot = AgentActivitySnapshot {
         observed_at,

@@ -460,7 +460,12 @@ fn test_safety_planner_rejects_unknown_signatures() {
         1,
     );
 
-    let plan_res = SafetyPlanner::create_plan(&[fake_item], &registry, &no_owner_providers());
+    let plan_res = SafetyPlanner::create_plan(
+        &[fake_item],
+        &registry,
+        &neati_platform::PlatformEnvironment::native(),
+        &no_owner_providers(),
+    );
     assert!(plan_res.is_err());
     match plan_res {
         Err(NeatiError::SignatureMismatch(_)) => {}
@@ -514,7 +519,12 @@ fn test_safety_planner_rejects_path_outside_signature_scope() {
     );
     forged_item.unit = CleanupUnit::fixed_path(forged_path.to_string_lossy().into_owned());
 
-    let result = SafetyPlanner::create_plan(&[forged_item], &registry, &no_owner_providers());
+    let result = SafetyPlanner::create_plan(
+        &[forged_item],
+        &registry,
+        &neati_platform::PlatformEnvironment::native(),
+        &no_owner_providers(),
+    );
     assert!(matches!(result, Err(NeatiError::SignatureMismatch(_))));
 }
 
@@ -575,8 +585,13 @@ fn test_cleaner_delete_contents_preserves_root_directory() {
         2,
     );
 
-    let plan = SafetyPlanner::create_plan(&[scan_item], &registry, &no_owner_providers())
-        .expect("create plan");
+    let plan = SafetyPlanner::create_plan(
+        &[scan_item],
+        &registry,
+        &neati_platform::PlatformEnvironment::native(),
+        &no_owner_providers(),
+    )
+    .expect("create plan");
     assert_eq!(plan.targets.len(), 1);
 
     let clean_res = CleanExecutor::execute(
@@ -851,7 +866,7 @@ fn manual_strategy_never_enters_generic_cleaner() {
 
     assert!(
         matches!(
-            SafetyPlanner::create_plan(&[item], &registry, &no_owner_providers()),
+            SafetyPlanner::create_plan(&[item], &registry, &neati_platform::PlatformEnvironment::native(), &no_owner_providers()),
             Err(NeatiError::RefusedSelection(refusals))
                 if refusals[0].reason == neati_lib::models::CleanFailureReason::OwnerManaged
         ),
@@ -890,7 +905,13 @@ fn npm_cache_selection_plans_provider_cleanup_without_deleting_fixture() {
         .expect("the npm entry is in the catalog")
         .ownership();
     item.is_selected = true;
-    let plan = SafetyPlanner::create_plan(&[item], &registry, &no_owner_providers()).unwrap();
+    let plan = SafetyPlanner::create_plan(
+        &[item],
+        &registry,
+        &neati_platform::PlatformEnvironment::native(),
+        &no_owner_providers(),
+    )
+    .unwrap();
     assert_eq!(plan.targets.len(), 1);
     assert_eq!(plan.targets[0].strategy, CleanStrategy::ExternalCommand);
     assert!(plan.targets[0].identity.is_some());
@@ -951,7 +972,13 @@ fn external_command_strategy_never_falls_back_to_filesystem_deletion() {
         .expect("the fixture signature is registered")
         .ownership();
     item.is_selected = true;
-    let plan = SafetyPlanner::create_plan(&[item], &registry, &no_owner_providers()).unwrap();
+    let plan = SafetyPlanner::create_plan(
+        &[item],
+        &registry,
+        &neati_platform::PlatformEnvironment::native(),
+        &no_owner_providers(),
+    )
+    .unwrap();
     let result = CleanExecutor::execute(
         plan,
         &PlatformEnvironment::native(),
@@ -1146,8 +1173,13 @@ fn test_docker_prune_target_can_create_plan() {
         "docker://buildkit/cache".to_string(),
     );
 
-    let plan = SafetyPlanner::create_plan(&[docker_item], &registry, &no_owner_providers())
-        .expect("DockerPrune target must successfully create a plan");
+    let plan = SafetyPlanner::create_plan(
+        &[docker_item],
+        &registry,
+        &neati_platform::PlatformEnvironment::native(),
+        &no_owner_providers(),
+    )
+    .expect("DockerPrune target must successfully create a plan");
     assert_eq!(plan.targets.len(), 1);
     assert_eq!(plan.targets[0].strategy, CleanStrategy::DockerPrune);
 }
@@ -1204,8 +1236,13 @@ fn test_stale_temp_toctou_recheck_aborts_on_new_file() {
         temp_child.to_string_lossy().into_owned(),
     );
 
-    let plan = SafetyPlanner::create_plan(&[scan_item], &registry, &no_owner_providers())
-        .expect("create plan");
+    let plan = SafetyPlanner::create_plan(
+        &[scan_item],
+        &registry,
+        &neati_platform::PlatformEnvironment::native(),
+        &no_owner_providers(),
+    )
+    .expect("create plan");
     assert_eq!(plan.targets[0].min_age_days, Some(3));
 
     let clean_res = CleanExecutor::execute(
@@ -1614,6 +1651,7 @@ fn test_partial_scan_byte_semantics_and_cleanup_gate() {
     let unavailable_plan_res = SafetyPlanner::create_plan(
         std::slice::from_ref(&unavailable_item),
         &registry,
+        &neati_platform::PlatformEnvironment::native(),
         &no_owner_providers(),
     );
     assert!(
@@ -1945,6 +1983,7 @@ fn replaying_a_plan_skips_targets_instead_of_deleting_replacements() {
     let plan = SafetyPlanner::create_plan(
         std::slice::from_ref(&item),
         &registry,
+        &neati_platform::PlatformEnvironment::native(),
         &no_owner_providers(),
     )
     .expect("the first plan is authorized");
@@ -2138,8 +2177,13 @@ fn the_planner_refuses_a_structured_target() {
         database.to_string_lossy().into_owned(),
     );
 
-    let error = SafetyPlanner::create_plan(&[item], &registry, &no_owner_providers())
-        .expect_err("structured state is never plannable");
+    let error = SafetyPlanner::create_plan(
+        &[item],
+        &registry,
+        &neati_platform::PlatformEnvironment::native(),
+        &no_owner_providers(),
+    )
+    .expect_err("structured state is never plannable");
     let NeatiError::RefusedSelection(refusals) = error else {
         panic!("the structured target must be an item-scoped refusal");
     };
@@ -2423,15 +2467,26 @@ fn the_shipped_explorer_cache_entry_scans_and_plans() {
     let mut forged = outside.clone();
     forged.is_selected = true;
     assert!(
-        SafetyPlanner::create_plan(&[forged], &registry, &no_owner_providers()).is_err(),
+        SafetyPlanner::create_plan(
+            &[forged],
+            &registry,
+            &neati_platform::PlatformEnvironment::native(),
+            &no_owner_providers()
+        )
+        .is_err(),
         "observation cannot grant authority even with a forged selection"
     );
 
     // Discovery is not the claim: the plan must be buildable too.
     let mut selected = cache_item.clone();
     selected.is_selected = true;
-    let plan = SafetyPlanner::create_plan(&[selected], &registry, &no_owner_providers())
-        .expect("the cache container is plannable");
+    let plan = SafetyPlanner::create_plan(
+        &[selected],
+        &registry,
+        &neati_platform::PlatformEnvironment::native(),
+        &no_owner_providers(),
+    )
+    .expect("the cache container is plannable");
     assert_eq!(plan.targets.len(), 1);
     assert_eq!(plan.targets[0].path, thumbcache);
     assert!(thumbcache.exists(), "planning does not mutate");
@@ -2539,6 +2594,7 @@ fn generic_rules_that_disagree_about_one_location_do_not_authorize_each_other() 
             SafetyPlanner::create_plan(
                 std::slice::from_ref(&surviving),
                 &registry,
+                &neati_platform::PlatformEnvironment::native(),
                 &no_owner_providers()
             )
             .is_err(),
@@ -2664,8 +2720,13 @@ fn a_mixed_age_cache_namespace_reports_and_prunes_its_stale_remainder() {
 
     let mut selected = item.clone();
     selected.is_selected = true;
-    let plan =
-        SafetyPlanner::create_plan(&[selected], &registry, &no_owner_providers()).expect("plan");
+    let plan = SafetyPlanner::create_plan(
+        &[selected],
+        &registry,
+        &neati_platform::PlatformEnvironment::native(),
+        &no_owner_providers(),
+    )
+    .expect("plan");
     assert_eq!(plan.expected_reclaim_bytes, cleanable);
     let result = CleanExecutor::execute(
         plan.clone(),
@@ -2767,7 +2828,13 @@ fn stale_file_and_directory_units_execute_with_matching_estimates() {
                 item
             })
             .collect();
-        let plan = SafetyPlanner::create_plan(&selected, &registry, &no_owner_providers()).unwrap();
+        let plan = SafetyPlanner::create_plan(
+            &selected,
+            &registry,
+            &neati_platform::PlatformEnvironment::native(),
+            &no_owner_providers(),
+        )
+        .unwrap();
         assert_eq!(plan.targets.len(), 2);
         let estimate = plan.expected_reclaim_bytes;
         let result = CleanExecutor::execute(
@@ -2916,6 +2983,7 @@ fn nested_structured_state_skips_the_whole_cleanup_unit_before_mutation() {
     let error = SafetyPlanner::create_plan(
         std::slice::from_ref(&item),
         &registry,
+        &neati_platform::PlatformEnvironment::native(),
         &no_owner_providers(),
     )
     .expect_err("nested structured state must be rejected before confirmation");
@@ -2968,9 +3036,13 @@ fn nested_structured_state_skips_the_whole_cleanup_unit_before_mutation() {
         1,
     );
     ordinary_item.is_selected = true;
-    let mixed_plan =
-        SafetyPlanner::create_plan(&[ordinary_item, item], &registry, &no_owner_providers())
-            .expect("a refused item must not discard an independently safe target");
+    let mixed_plan = SafetyPlanner::create_plan(
+        &[ordinary_item, item],
+        &registry,
+        &neati_platform::PlatformEnvironment::native(),
+        &no_owner_providers(),
+    )
+    .expect("a refused item must not discard an independently safe target");
     assert_eq!(mixed_plan.targets.len(), 1);
     assert_eq!(mixed_plan.refusals.len(), 1);
     assert_eq!(
@@ -3611,13 +3683,9 @@ fn cargo_package_stores_are_inventoried_and_never_plannable() {
         // selected it is what a plan is built from.
         item.is_selected = item.is_pre_selectable() || item.disposition.is_cleanable();
 
-        let error = SafetyPlanner::create_plan_with_environment(
-            &[item],
-            &registry,
-            &environment,
-            &no_owner_providers(),
-        )
-        .expect_err("an owner-managed store is never a generic filesystem target");
+        let error =
+            SafetyPlanner::create_plan(&[item], &registry, &environment, &no_owner_providers())
+                .expect_err("an owner-managed store is never a generic filesystem target");
         assert!(
             matches!(error, NeatiError::RefusedSelection(_)),
             "the refusal names the item and the provider this build lacks: {error}"
@@ -3650,8 +3718,13 @@ fn an_item_that_cannot_name_its_unit_is_refused_at_planning() {
     item.is_selected = true;
     item.unit = CleanupUnit::default();
 
-    let error = SafetyPlanner::create_plan(&[item], &registry, &no_owner_providers())
-        .expect_err("an undeclared unit is not plannable");
+    let error = SafetyPlanner::create_plan(
+        &[item],
+        &registry,
+        &neati_platform::PlatformEnvironment::native(),
+        &no_owner_providers(),
+    )
+    .expect_err("an undeclared unit is not plannable");
     assert!(matches!(error, NeatiError::ChangedSinceScan(_)));
 }
 
@@ -3778,7 +3851,12 @@ fn test_nested_protected_app_bundle_fails_closed() {
     // Planning even if forced selected must fail closed
     item.is_selected = true;
     let registry = SignatureRegistry::load_embedded().unwrap();
-    let plan_res = SafetyPlanner::create_plan(&[item], &registry, &no_owner_providers());
+    let plan_res = SafetyPlanner::create_plan(
+        &[item],
+        &registry,
+        &neati_platform::PlatformEnvironment::native(),
+        &no_owner_providers(),
+    );
     assert!(
         matches!(plan_res, Err(NeatiError::ChangedSinceScan(_))),
         "Planning must reject items that do not allow cleanup"

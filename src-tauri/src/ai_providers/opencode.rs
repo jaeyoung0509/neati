@@ -19,12 +19,12 @@ impl ProviderAdapter for OpenCodeAdapter {
             .to_descriptor()
     }
 
-    fn collect(&self, _ctx: &CollectionContext<'_>) -> Result<AiProviderUsage, ProviderError> {
+    fn collect(&self, ctx: &CollectionContext<'_>) -> Result<AiProviderUsage, ProviderError> {
         let mut provider = base_provider(ProviderId::OpenCode, "OpenCode", "Provider OAuth");
         provider.support = UsageSupport::Local;
         provider.action_url = Some("https://opencode.ai/docs/providers".into());
 
-        let mut auth_cmd = tooling::command("opencode");
+        let mut auth_cmd = tooling::command_with("opencode", ctx.environment);
         auth_cmd.args(["auth", "list"]);
         let auth =
             match neati_platform::subprocess::run_with_timeout(auth_cmd, Duration::from_secs(4)) {
@@ -56,7 +56,7 @@ impl ProviderAdapter for OpenCodeAdapter {
         provider.status_message =
             "Local activity from `opencode stats`; quotas remain provider-owned.".into();
 
-        let mut stats_cmd = tooling::command("opencode");
+        let mut stats_cmd = tooling::command_with("opencode", ctx.environment);
         stats_cmd.args(["stats", "--days", "7"]);
         if let Ok(output) =
             neati_platform::subprocess::run_with_timeout(stats_cmd, Duration::from_secs(4))

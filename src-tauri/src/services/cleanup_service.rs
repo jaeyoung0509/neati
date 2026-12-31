@@ -228,25 +228,40 @@ pub struct CleanupService {
     growth: Arc<GrowthLog>,
 }
 
+/// What cleanup is built from, by name.
+pub(crate) struct CleanupServiceDeps {
+    pub scan_service: Arc<ScanService>,
+    pub plan_store: Arc<PlanStore<DeletePlan>>,
+    pub scan_store: Arc<ScanStore>,
+    pub operation_gate: StorageOperationGate,
+    pub budgets: Arc<ExecutionBudgets>,
+    pub environment: Arc<PlatformEnvironment>,
+    pub registry: Arc<SignatureRegistry>,
+    pub docker_status_cache: Arc<DockerStatusCache>,
+    pub lifecycle_providers: Arc<LifecycleProviderRegistry>,
+    pub owner_providers: Arc<OwnerProviderRegistry>,
+    pub platform_capabilities: Arc<dyn PlatformCapabilitiesProvider>,
+}
+
 impl CleanupService {
     const SCAN_CATEGORY_SLICE_LIMIT: usize = 2;
     /// One lifecycle owner plus at most seventeen waiting requests. Admission
     /// is immediate or refused; the semaphore itself has no waiting queue.
     const MAX_ADMITTED_SCAN_SESSIONS: usize = 18;
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) fn new(
-        scan_service: Arc<ScanService>,
-        plan_store: Arc<PlanStore<DeletePlan>>,
-        scan_store: Arc<ScanStore>,
-        operation_gate: StorageOperationGate,
-        budgets: Arc<ExecutionBudgets>,
-        environment: Arc<PlatformEnvironment>,
-        registry: Arc<SignatureRegistry>,
-        docker_status_cache: Arc<DockerStatusCache>,
-        lifecycle_providers: Arc<LifecycleProviderRegistry>,
-        owner_providers: Arc<OwnerProviderRegistry>,
-        platform_capabilities: Arc<dyn PlatformCapabilitiesProvider>,
-    ) -> Self {
+    pub(crate) fn new(deps: CleanupServiceDeps) -> Self {
+        let CleanupServiceDeps {
+            scan_service,
+            plan_store,
+            scan_store,
+            operation_gate,
+            budgets,
+            environment,
+            registry,
+            docker_status_cache,
+            lifecycle_providers,
+            owner_providers,
+            platform_capabilities,
+        } = deps;
         Self {
             quit_dependencies: None,
             empty_trash: Arc::new(super::empty_trash::EmptyTrashState::default()),

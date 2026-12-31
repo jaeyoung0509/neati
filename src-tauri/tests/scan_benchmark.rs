@@ -145,7 +145,13 @@ fn disposable_cleanup_fixture_reports_verified_reclaim() {
     let observed_before = items[0].size.observed_bytes();
     assert!(observed_before >= (FILES * FILE_BYTES) as u64);
 
-    let plan = SafetyPlanner::create_plan(&items, &registry, &owners).expect("fixture plan");
+    let plan = SafetyPlanner::create_plan(
+        &items,
+        &registry,
+        &neati_platform::PlatformEnvironment::native(),
+        &owners,
+    )
+    .expect("fixture plan");
     let started = Instant::now();
     let execution = CleanExecutor::execute(plan, &environment, &lifecycle, &owners, |_| {});
     let elapsed_ms = started.elapsed().as_millis();
@@ -245,13 +251,8 @@ fn repeated_cleanup_shapes_report_verified_accounting() {
             assert_eq!(items[0].size.logical, logical_bytes as u64);
             let allocated_bytes = items[0].size.observed_bytes();
             let plan_started = Instant::now();
-            let plan = SafetyPlanner::create_plan_with_environment(
-                &items,
-                &registry,
-                &environment,
-                &owners,
-            )
-            .unwrap();
+            let plan =
+                SafetyPlanner::create_plan(&items, &registry, &environment, &owners).unwrap();
             let plan_us = plan_started.elapsed().as_micros();
             let execute_started = Instant::now();
             let result = CleanExecutor::execute(plan, &environment, &lifecycle, &owners, |_| {});

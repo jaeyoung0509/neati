@@ -266,11 +266,12 @@ fn usage_alerts_read_only_the_cached_snapshot() {
         ["decide.rs", "mod.rs"]
     );
     let collection = [
-        "fetch_usage_snapshot",
+        "UsageSnapshots",
+        ".fetch(",
         ".usage_snapshot(",
         "ProviderCollectionService",
         "collect_parallel",
-        "AiUsageCollector",
+        "collect_request",
         "Command::new",
         "reqwest",
     ];
@@ -298,5 +299,104 @@ fn usage_alerts_read_only_the_cached_snapshot() {
         found.is_empty(),
         "the usage alert decision reaches outward:\n{}",
         found.join("\n")
+    );
+}
+
+/// Every non-test `.rs` file under `directory`, by path from `src`, with its
+/// inline test module left out.
+fn production_sources() -> Vec<(String, String)> {
+    fn walk(directory: &Path, root: &Path, found: &mut Vec<(String, String)>) {
+        for entry in fs::read_dir(directory).expect("source directory").flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                walk(&path, root, found);
+                continue;
+            }
+            let relative = path
+                .strip_prefix(root)
+                .expect("under src")
+                .to_string_lossy()
+                .replace('\\', "/");
+            let name = path.file_stem().unwrap_or_default().to_string_lossy();
+            if path.extension().is_none_or(|extension| extension != "rs")
+                || name == "tests"
+                || name.ends_with("_tests")
+                || relative.contains("/tests/")
+            {
+                continue;
+            }
+            let text = fs::read_to_string(&path).expect("readable source");
+            let end = text.find("\nmod tests {").unwrap_or(text.len());
+            found.push((relative, text[..end].to_string()));
+        }
+    }
+    let root = source("src");
+    let mut found = Vec::new();
+    walk(&root, &root, &mut found);
+    found.sort();
+    assert!(found.len() > 100, "the crate's sources were found");
+    found
+}
+
+#[test]
+fn only_the_transport_and_the_shell_name_the_tauri_api() {
+    // A service states what happened; `events` and `commands` know that the
+    // transport is Tauri. The async runtime is not transport.
+    let allowed = |path: &str| {
+        ["commands/", "events/", "bin/"]
+            .iter()
+            .any(|directory| path.starts_with(directory))
+            || [
+                "blocking.rs",
+                "lib.rs",
+                "startup.rs",
+                "storage_commands.rs",
+                "tray.rs",
+                "window_material.rs",
+                "window_placement.rs",
+                // The updater plugin's client is built from the app handle.
+                "services/update_service.rs",
+            ]
+            .contains(&path)
+    };
+    let sources: Vec<_> = production_sources()
+        .into_iter()
+        .filter(|(path, _)| !allowed(path))
+        .map(|(path, text)| (path, text.replace("tauri::async_runtime", "")))
+        .collect();
+    let found = offenders(&sources, &["tauri::", "tauri_plugin", "AppHandle"]);
+    assert!(
+        found.is_empty(),
+        "Tauri is named outside its adapters:\n{}",
+        found.join("\n")
+    );
+}
+
+#[test]
+fn the_environment_is_read_once_at_the_root() {
+    // Everything else is given the environment, so a simulated machine is
+    // never answered by the one the code happens to run on.
+    const ROOTS: &[&str] = &[
+        "lib.rs",
+        "cli/agent_event.rs",
+        "cli/context.rs",
+        "cli/folders.rs",
+        "cli/mod.rs",
+        "diagnostics/doctor.rs",
+        "diagnostics/mod.rs",
+        "privacy/paths.rs",
+        "signatures/registry.rs",
+    ];
+    let found: Vec<_> = production_sources()
+        .into_iter()
+        .filter(|(path, text)| {
+            !ROOTS.contains(&path.as_str())
+                && code(text).any(|line| line.contains("PlatformEnvironment::native()"))
+        })
+        .map(|(path, _)| path)
+        .collect();
+    assert!(
+        found.is_empty(),
+        "the environment is read again in {found:?}"
     );
 }

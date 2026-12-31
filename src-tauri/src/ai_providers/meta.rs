@@ -18,9 +18,9 @@ impl ProviderAdapter for MuseCodeAdapter {
             .to_descriptor()
     }
 
-    fn collect(&self, _ctx: &CollectionContext<'_>) -> Result<AiProviderUsage, ProviderError> {
-        let installed = command_exists("muse")
-            || command_exists("muse-code")
+    fn collect(&self, ctx: &CollectionContext<'_>) -> Result<AiProviderUsage, ProviderError> {
+        let installed = command_exists("muse", ctx.environment)
+            || command_exists("muse-code", ctx.environment)
             || Path::new("/Applications/Muse.app").exists();
         let mut provider = base_provider(ProviderId::MuseCode, "Muse Code", "Meta CLI");
         provider.installed = installed;

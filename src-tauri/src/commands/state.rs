@@ -30,7 +30,7 @@ pub struct DesktopState {
     ///
     /// A catalog that failed is empty, and an empty catalog scans clean: the
     /// scan refuses while this is set instead of reporting a healthy machine.
-    registry_load_error: Option<String>,
+    pub(crate) registry_load_error: Option<String>,
     /// The single in-memory copy of user preferences.
     pub settings: Arc<SettingsAuthority>,
     pub cleanup: Arc<CleanupService>,
@@ -63,52 +63,10 @@ pub struct DesktopState {
     /// window on mount instead of pushed as an event, so a slow webview load
     /// cannot lose the request it was supposed to render. Only the main window
     /// holds the grant that consumes it.
-    pending_navigation: Mutex<Option<DashboardRoute>>,
+    pub(crate) pending_navigation: Mutex<Option<DashboardRoute>>,
 }
 
 impl DesktopState {
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) fn new(
-        environment: Arc<neati_platform::PlatformEnvironment>,
-        registry: Arc<SignatureRegistry>,
-        registry_load_error: Option<String>,
-        settings: Arc<SettingsAuthority>,
-        cleanup: Arc<CleanupService>,
-        storage: Arc<StorageService>,
-        worktrees: Arc<crate::services::WorktreeService>,
-        ai: Arc<AiService>,
-        agent_waits: Arc<crate::services::agent_waits::AgentWaits>,
-        system: Arc<SystemService>,
-        updates: Arc<UpdateService>,
-        app_updates: Arc<crate::services::app_updates::AppUpdates>,
-        identical_files: Arc<crate::services::identical_files::IdenticalFiles>,
-        disk_map: Arc<crate::services::disk_map::DiskMapService>,
-        developer_tools: Arc<crate::services::developer_tools::DeveloperTools>,
-        startup_items: Arc<crate::services::startup_items::StartupItems>,
-        login_item: Arc<LoginItemService>,
-    ) -> Self {
-        Self {
-            environment,
-            registry,
-            registry_load_error,
-            settings,
-            cleanup,
-            storage,
-            worktrees,
-            ai,
-            agent_waits,
-            system,
-            updates,
-            app_updates,
-            identical_files,
-            disk_map,
-            developer_tools,
-            startup_items,
-            login_item,
-            pending_navigation: Mutex::new(None),
-        }
-    }
-
     /// Records the destination the next activation of the dashboard must open
     /// on, replacing any destination that was never consumed.
     pub fn set_pending_navigation(&self, route: DashboardRoute) {

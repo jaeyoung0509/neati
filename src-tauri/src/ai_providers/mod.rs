@@ -30,6 +30,8 @@ use crate::models::{AiProviderUsage, ProviderId};
 pub struct CollectionContext<'a> {
     pub credentials: &'a dyn CredentialStore,
     pub http_client: &'a reqwest::blocking::Client,
+    /// Where a provider's own tool is looked up.
+    pub environment: &'a neati_platform::PlatformEnvironment,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -93,6 +95,12 @@ pub trait ProviderAdapter: Send + Sync {
 mod tests {
     use super::registry::StaticProviderDescriptor;
     use super::*;
+
+    fn environment() -> Arc<neati_platform::PlatformEnvironment> {
+        Arc::new(neati_platform::PlatformEnvironment::simulated(
+            neati_platform::PathFlavor::Posix,
+        ))
+    }
     use crate::models::ObservationScope;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
@@ -175,7 +183,7 @@ mod tests {
         let active = Arc::new(AtomicUsize::new(0));
         let max_seen = Arc::new(AtomicUsize::new(0));
 
-        let mut service = ProviderCollectionService::new_empty().with_concurrency(3);
+        let mut service = ProviderCollectionService::new_empty(environment()).with_concurrency(3);
         let test_ids = [
             ProviderId::Codex,
             ProviderId::Claude,
@@ -212,7 +220,7 @@ mod tests {
         let active = Arc::new(AtomicUsize::new(0));
         let max_seen = Arc::new(AtomicUsize::new(0));
 
-        let mut service = ProviderCollectionService::new_empty().with_concurrency(4);
+        let mut service = ProviderCollectionService::new_empty(environment()).with_concurrency(4);
 
         service.register(Arc::new(SlowDummyAdapter {
             id: ProviderId::Codex,
@@ -252,7 +260,7 @@ mod tests {
         let active = Arc::new(AtomicUsize::new(0));
         let max_seen = Arc::new(AtomicUsize::new(0));
 
-        let mut service = ProviderCollectionService::new_empty().with_concurrency(4);
+        let mut service = ProviderCollectionService::new_empty(environment()).with_concurrency(4);
         service.register(Arc::new(SlowDummyAdapter {
             id: ProviderId::Codex,
             delay: Duration::from_millis(5),
@@ -284,7 +292,7 @@ mod tests {
         let active = Arc::new(AtomicUsize::new(0));
         let max_seen = Arc::new(AtomicUsize::new(0));
 
-        let mut service = ProviderCollectionService::new_empty().with_concurrency(4);
+        let mut service = ProviderCollectionService::new_empty(environment()).with_concurrency(4);
         let ids = [
             ProviderId::Codex,
             ProviderId::Claude,

@@ -104,7 +104,9 @@ fn collect(
     request: &UsageRequest,
     previous: Option<&AiUsageSnapshot>,
 ) -> (AiUsageSnapshot, Vec<AiProviderUsage>) {
-    let mut service = ProviderCollectionService::new_empty();
+    let mut service = ProviderCollectionService::new_empty(Arc::new(
+        neati_platform::PlatformEnvironment::simulated(neati_platform::PathFlavor::Posix),
+    ));
     service.register(adapter);
     let progress = Arc::new(Mutex::new(Vec::new()));
     let seen = progress.clone();

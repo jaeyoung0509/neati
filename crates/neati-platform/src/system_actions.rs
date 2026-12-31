@@ -145,7 +145,7 @@ impl SystemActionProvider for NativeSystemActions {
 
         #[cfg(target_os = "macos")]
         {
-            Command::new("open")
+            Command::new("/usr/bin/open")
                 .arg("-R")
                 .arg(path)
                 .spawn()
@@ -193,7 +193,7 @@ impl SystemActionProvider for NativeSystemActions {
 
         #[cfg(target_os = "macos")]
         {
-            Command::new("open")
+            Command::new("/usr/bin/open")
                 .arg(path)
                 .spawn()
                 .map_err(|error| format!("Could not open Finder: {error}"))?;
@@ -224,7 +224,7 @@ impl SystemActionProvider for NativeSystemActions {
 
         #[cfg(target_os = "macos")]
         {
-            Command::new("open")
+            Command::new("/usr/bin/open")
                 .args(["-a", "Terminal"])
                 .arg(path)
                 .spawn()
@@ -271,7 +271,7 @@ impl SystemActionProvider for NativeSystemActions {
     fn open_storage_settings(&self) -> Result<(), String> {
         #[cfg(target_os = "macos")]
         {
-            Command::new("open")
+            Command::new("/usr/bin/open")
                 .arg("x-apple.systempreferences:com.apple.Storage-Settings.extension")
                 .spawn()
                 .map_err(|error| format!("Could not open Storage settings: {error}"))?;
@@ -307,7 +307,7 @@ impl SystemActionProvider for NativeSystemActions {
         {
             // This is the Privacy & Security > Full Disk Access pane, not the
             // Storage settings page used by disk-capacity actions.
-            Command::new("open")
+            Command::new("/usr/bin/open")
                 .arg("x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_AllFiles")
                 .spawn()
                 .map_err(|error| format!("Could not open Full Disk Access settings: {error}"))?;

@@ -14,7 +14,8 @@ use projects::{opaque_id, ProjectPass};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
-use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
+use std::time::{Duration, Instant};
+use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 
 pub const SNAPSHOT_TTL_SECONDS: u64 = 10;
 pub const DEFAULT_INACTIVITY_THRESHOLD_SECONDS: u64 = 15 * 60;
@@ -49,28 +50,45 @@ pub fn collect(environment: &neati_platform::PlatformEnvironment) -> AgentActivi
     collect_registry(environment).snapshot
 }
 
-/// Whether a verified agent session is active, answered for the native machine.
+/// Whether an agent works on this machine right now.
 ///
-/// This is the Keep Awake watcher's validator, so it describes the machine the
-/// process runs on. The command surfaces read the injected environment through
-/// [`collect`] instead.
+/// Keep Awake asks every few seconds, so this reads the process list and
+/// nothing else: no project, no Git. It describes the machine the process runs
+/// on; the command surfaces read the injected environment through [`collect`].
 pub fn has_active_verified_session() -> bool {
-    let snapshot = collect(&neati_platform::PlatformEnvironment::native());
-    snapshot
-        .projects
-        .iter()
-        .flat_map(|p| &p.sessions)
-        .chain(&snapshot.unassigned_sessions)
-        .any(|s| {
-            matches!(
-                s.status,
-                AgentActivityStatus::Active
-                    | AgentActivityStatus::Working
-                    | AgentActivityStatus::Starting
-                    | AgentActivityStatus::WaitingForUser
-                    | AgentActivityStatus::Idle
-            )
-        })
+    let environment = neati_platform::PlatformEnvironment::native();
+    let observed_at = neati_platform::unix_timestamp();
+    let store = global_store();
+    let mut store = store
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let records = process_records(ProcessRefreshKind::nothing(), &mut store);
+    any_agent_works(
+        records,
+        &crate::process_owner::ProcessOwner::current(),
+        observed_at,
+        &mut store,
+        &environment,
+    )
+}
+
+fn any_agent_works(
+    records: Vec<ProcessRecord>,
+    current_owner: &crate::process_owner::ProcessOwner,
+    observed_at: u64,
+    store: &mut store::AgentActivityStore,
+    environment: &neati_platform::PlatformEnvironment,
+) -> bool {
+    let mut works = false;
+    let mut observed = HashSet::new();
+    for (record, adapter) in agent_records(records, current_owner, environment) {
+        let id = session_id(adapter.id, record.pid, record.started_at);
+        let active_at = store.observe_process_activity(&id, record.cpu_percent, observed_at);
+        works |= observed_at.saturating_sub(active_at) < DEFAULT_INACTIVITY_THRESHOLD_SECONDS;
+        observed.insert(id);
+    }
+    store.retain_observed_processes(&observed);
+    works
 }
 
 pub fn collect_registry(
@@ -85,25 +103,60 @@ pub fn collect_registry_with_inactivity_threshold(
 ) -> AgentActivityRegistry {
     let observed_at = neati_platform::unix_timestamp();
     let current_owner = crate::process_owner::ProcessOwner::current();
+    let store = global_store();
+    let mut store_guard = store
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let records = process_records(
+        ProcessRefreshKind::nothing()
+            .with_memory()
+            .with_cwd(UpdateKind::Always),
+        &mut store_guard,
+    );
+    registry_from_records_with_inactivity_threshold(
+        records,
+        current_owner,
+        observed_at,
+        &mut store_guard,
+        inactivity_threshold_seconds,
+        environment,
+    )
+}
+
+/// Every process, with what tells an agent apart and whatever `more` asks for.
+fn process_records(
+    more: ProcessRefreshKind,
+    store: &mut store::AgentActivityStore,
+) -> Vec<ProcessRecord> {
     let mut system = System::new();
     system.refresh_processes_specifics(
         ProcessesToUpdate::All,
         true,
-        ProcessRefreshKind::everything(),
+        more.with_cpu()
+            .with_exe(UpdateKind::Always)
+            .with_cmd(UpdateKind::Always)
+            .with_user(UpdateKind::Always),
     );
     let own_uid = system
         .process(sysinfo::Pid::from_u32(std::process::id()))
-        .and_then(|process| process.effective_user_id().or_else(|| process.user_id()))
-        .cloned();
-    let own_uid_ref = own_uid.as_ref();
-    let records = system
+        .and_then(|process| process.effective_user_id().or_else(|| process.user_id()));
+    let cpu = store.cpu_percents(
+        system.processes().iter().map(|(pid, process)| {
+            (
+                (pid.as_u32(), process.start_time()),
+                Duration::from_millis(process.accumulated_cpu_time()),
+            )
+        }),
+        Instant::now(),
+    );
+    system
         .processes()
         .iter()
         .map(|(pid, process)| ProcessRecord {
             pid: pid.as_u32(),
             owner: crate::process_owner::ProcessOwner::verified(
                 process.effective_user_id().or_else(|| process.user_id()),
-                own_uid_ref,
+                own_uid,
             ),
             started_at: process.start_time(),
             executable: process.exe().map(PathBuf::from),
@@ -113,21 +166,33 @@ pub fn collect_registry_with_inactivity_threshold(
                 .map(|s| s.to_string_lossy().to_string())
                 .collect(),
             cwd: process.cwd().map(PathBuf::from),
-            cpu_percent: process.cpu_usage(),
+            cpu_percent: cpu
+                .get(&(pid.as_u32(), process.start_time()))
+                .copied()
+                .unwrap_or_default(),
             memory_bytes: process.memory(),
         })
-        .collect::<Vec<_>>();
+        .collect()
+}
 
-    let store = global_store();
-    let mut store_guard = store.lock().unwrap();
-    registry_from_records_with_inactivity_threshold(
-        records,
-        current_owner,
-        observed_at,
-        &mut store_guard,
-        inactivity_threshold_seconds,
-        environment,
-    )
+/// The agents among these processes that belong to the person.
+fn agent_records<'a>(
+    records: Vec<ProcessRecord>,
+    current_owner: &'a crate::process_owner::ProcessOwner,
+    environment: &'a neati_platform::PlatformEnvironment,
+) -> impl Iterator<Item = (ProcessRecord, &'static adapters::AgentToolAdapter)> + 'a {
+    records.into_iter().filter_map(move |record| {
+        let executable = record.executable.as_deref()?;
+        let adapter = adapters::adapter_for_process(executable, &record.cmd, environment)?;
+        if record.owner.as_ref() != Some(current_owner)
+            || record.started_at == 0
+            || record.pid <= 1
+            || record.pid == std::process::id()
+        {
+            return None;
+        }
+        Some((record, adapter))
+    })
 }
 
 pub fn registry_from_records(
@@ -164,21 +229,7 @@ fn registry_from_records_with_inactivity_threshold(
     let mut current_observed_session_ids = HashSet::new();
     let mut project_pass = ProjectPass::default();
 
-    let eligible_records = records
-        .into_iter()
-        .filter_map(|record| {
-            let executable = record.executable.as_deref()?;
-            let adapter = adapters::adapter_for_process(executable, &record.cmd, environment)?;
-            if record.owner != Some(current_owner.clone())
-                || record.started_at == 0
-                || record.pid <= 1
-                || record.pid == std::process::id()
-            {
-                return None;
-            }
-            Some((record, adapter))
-        })
-        .collect::<Vec<_>>();
+    let eligible_records = agent_records(records, &current_owner, environment).collect::<Vec<_>>();
 
     project_pass.read_ahead(
         eligible_records
@@ -629,6 +680,30 @@ mod tests {
             second.snapshot.projects[0].sessions[0].status,
             AgentActivityStatus::PossiblyInactive
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn keep_awake_counts_an_agent_only_while_it_works() {
+        let owner = crate::process_owner::ProcessOwner::Unix(501);
+        let mut store = store::AgentActivityStore::new();
+        let mut works = |program: &str, cpu_percent, now| {
+            any_agent_works(
+                vec![record_with_pid(42, program, 10, None, cpu_percent)],
+                &owner,
+                now,
+                &mut store,
+                &test_environment(),
+            )
+        };
+        let quiet = DEFAULT_INACTIVITY_THRESHOLD_SECONDS;
+
+        assert!(!works("/usr/bin/vim", 50.0, 1_000));
+        assert!(works("/usr/bin/codex", 0.0, 1_000));
+        assert!(works("/usr/bin/codex", 12.0, 1_000 + quiet));
+        assert!(works("/usr/bin/codex", 0.1, 1_000 + 2 * quiet - 1));
+        assert!(!works("/usr/bin/codex", 0.1, 1_000 + 2 * quiet));
+        assert!(works("/usr/bin/codex", 12.0, 1_000 + 3 * quiet));
     }
 
     #[cfg(unix)]

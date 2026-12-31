@@ -298,6 +298,7 @@ impl AiService {
         };
 
         let cache = self.activity_cache.clone();
+        let generation = self.activity_generation.clone();
         let runtime = self.runtime.clone();
         let environment = self.environment.clone();
         crate::blocking::run_blocking(
@@ -309,9 +310,9 @@ impl AiService {
                     &environment,
                 );
                 if result.is_ok() {
-                    if let Ok(mut cache_guard) = cache.lock() {
-                        *cache_guard = None;
-                    }
+                    // A survey that began before the stop must not bring the
+                    // agent back.
+                    crate::ai_snapshots::invalidate_snapshot(&cache, &generation);
                     runtime.notify_wake();
                 }
                 result

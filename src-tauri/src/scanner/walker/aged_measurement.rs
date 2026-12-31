@@ -7,7 +7,8 @@
 //! results come back in enumeration order, so the items built from them are
 //! the items a serial walk builds.
 
-use super::{DirectoryScanner, TreeObservationPolicy, TreePhaseTimings, TreeStats};
+use super::tree_stats::{TreePhaseTimings, TreeStatsWalk};
+use super::{TreeObservationPolicy, TreeStats};
 use crate::scanner::observation::{NoRootProgress, WalkContext};
 use rayon::prelude::*;
 use rayon::ThreadPool;
@@ -61,18 +62,11 @@ pub(super) fn measure_children(
             WalkContext::new(environment, cancellation, limits, counters, &NoRootProgress);
         worker.permit_application_bundles = permit_application_bundles;
         let started = Instant::now();
-        let mut phases = TreePhaseTimings::default();
-        let stats = DirectoryScanner::measure_tree_stats_profiled(
-            &worker,
-            path,
-            policy,
-            0,
-            stale_policy,
-            &mut phases,
-        );
+        let mut walk = TreeStatsWalk::new(&worker, policy);
+        let stats = walk.measure(path, stale_policy);
         let elapsed = started.elapsed();
         let stopped = cancellation.is_cancelled();
-        Some((MeasuredChild { stats, stopped }, phases, elapsed))
+        Some((MeasuredChild { stats, stopped }, walk.phases, elapsed))
     };
     let started = Instant::now();
     let measured: Vec<_> = match pool {

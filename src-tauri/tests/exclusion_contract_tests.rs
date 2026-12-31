@@ -70,7 +70,7 @@ fn all_three_walkers_preserve_the_same_exclusions_and_count_the_same_payload() {
             &counters,
             &NoRootProgress,
         );
-        let aged = DirectoryScanner::measure_tree_stats(&context, &root, &exclusions, 0, None);
+        let aged = DirectoryScanner::measure_tree_stats(&context, &root, &exclusions, None);
         assert_eq!(size.file_count, 1);
         assert_eq!(size.size.logical, 18);
         assert_eq!(aged.file_count, 1);

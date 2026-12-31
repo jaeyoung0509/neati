@@ -504,7 +504,6 @@ impl SafetyValidator {
                     &context,
                     path,
                     &target.exclusions,
-                    0,
                     stale_policy,
                 );
                 if !stats.complete {

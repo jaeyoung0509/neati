@@ -28,8 +28,11 @@ Part of the [engineering guide](../../AGENTS.md). Read before changing a window,
   Toggle Quick Panel, and Quit neati, and on macOS Check for Updates….
 - Position the quick panel from the tray click coordinates, clamp it to the
   active display, and align its right edge beneath the menu-bar icon.
-- Window labels are `main` and `quick`. Closing the quick panel hides it; it
-  must not terminate the background app. Every frameless window needs an
+- Window labels are `main` and `quick`. Closing the quick panel hides it, and
+  closing the main window releases it; neither ends neati, which stays in the
+  menu bar (#630). Windows are created on first use, so the main window can be
+  the last one: `RunEvent::ExitRequested` without a code is that case and is
+  prevented. Quit neati and the restart after an update carry a code. Every frameless window needs an
   obvious keyboard-accessible close control.
 - Persist user preferences as validated JSON in Tauri's app configuration
   directory. Missing fields must deserialize to safe defaults so upgrades do

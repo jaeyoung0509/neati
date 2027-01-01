@@ -1,4 +1,4 @@
-//! A share as the window sees it (#580).
+//! A share (#580) and an inbox (#636) as the window sees them.
 //!
 //! File names cross, paths never do, and a likely secret crosses as a kind and
 //! a count. The link itself crosses once a share runs, because the person has
@@ -100,4 +100,60 @@ pub struct FileShareStatus {
     pub active: Option<ActiveShare>,
     /// Why the last share ended, until another one starts.
     pub last_end: Option<ShareEnd>,
+}
+
+/// The folder the person picked for received files (#636), held open behind an
+/// id.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+pub struct InboxSelection {
+    #[specta(type = String)]
+    pub id: uuid::Uuid,
+    /// The folder in words, for the person who picked it.
+    pub folder: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+pub struct InboxFile {
+    /// The name it has in the folder.
+    pub name: String,
+    #[serde(with = "crate::ipc_numeric::u64")]
+    #[specta(type = u64)]
+    pub size_bytes: u64,
+}
+
+/// An inbox that takes files right now.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+pub struct ActiveInbox {
+    pub url: String,
+    #[serde(with = "crate::ipc_numeric::u64")]
+    #[specta(type = u64)]
+    pub seconds_left: u64,
+    pub folder: String,
+    /// Files that arrived whole, oldest first.
+    pub files: Vec<InboxFile>,
+    /// Uploads running right now.
+    pub arriving: u32,
+    #[serde(with = "crate::ipc_numeric::u64")]
+    #[specta(type = u64)]
+    pub arriving_bytes: u64,
+    /// Bytes of those uploads that are here already.
+    #[serde(with = "crate::ipc_numeric::u64")]
+    #[specta(type = u64)]
+    pub arrived_bytes: u64,
+}
+
+/// What the last inbox took in, until another one starts.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+pub struct EndedInbox {
+    pub end: ShareEnd,
+    pub folder: String,
+    pub files: Vec<InboxFile>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+pub struct FileInboxStatus {
+    /// This Mac's address on its private network, when it has one.
+    pub local_address: Option<String>,
+    pub active: Option<ActiveInbox>,
+    pub last: Option<EndedInbox>,
 }

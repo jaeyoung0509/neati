@@ -9,7 +9,14 @@
 //! share runs on exactly the files and terms its confirmation named; stopping,
 //! expiry, a lost tunnel and quitting each end the listener and the tunnel;
 //! the window submits ids and answers, never a path.
+//!
+//! [`inbox::InboxDesk`] is the other direction (#636): pick a folder, start, end.
+//! It takes files from this Mac's private network only and never through a
+//! tunnel. The link is its only key, and one inbox runs at a time.
 
 pub mod desk;
+pub mod inbox;
+#[cfg(all(test, target_os = "macos"))]
+mod inbox_tests;
 #[cfg(test)]
 mod tests;

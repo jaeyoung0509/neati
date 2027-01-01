@@ -2,7 +2,7 @@ import { countLabel } from './format';
 import type { ShareEnd, ShareFile, ShareFileWarning, ShareReach, ShareTerms } from '../models/types';
 
 /**
- * Words for sending files (#580). The backend owns which values are allowed;
+ * Words for sending files (#580) and receiving them (#636). The backend owns which values are allowed;
  * these are the choices it accepts, in the order the view offers them.
  */
 export const SHARE_LIFETIMES: readonly { minutes: number; label: string }[] = [
@@ -75,4 +75,11 @@ export const SHARE_END: Record<ShareEnd, { variant: 'info' | 'warning'; title: s
     title: 'The public address was lost',
     message: 'cloudflared ended, so neati ended the share. Start it again to get a new link.',
   },
+};
+
+/** Receiving never uses a tunnel, so its last entry cannot happen. */
+export const INBOX_END: Record<ShareEnd, string> = {
+  stopped: 'Receiving stopped',
+  expired: 'The link expired',
+  tunnel_ended: 'Receiving ended',
 };

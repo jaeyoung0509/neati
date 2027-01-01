@@ -5,8 +5,10 @@ use std::net::{Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 
-use neati_platform::file_share::{ShareListener, ShareOffer};
+use neati_core::domain::share::ShareToken;
+use neati_platform::file_share::{InboxFolder, InboxListener, ShareListener, ShareOffer};
 use neati_platform::PlatformEnvironment;
 
 use crate::services::ports::PortFuture;
@@ -52,6 +54,20 @@ pub trait ShareTransport: Send + Sync {
         origin: SocketAddr,
         cancel: StartCancel,
     ) -> PortFuture<'_, Result<Box<dyn RunningTunnel>, String>>;
+}
+
+/// How files reach this Mac (#636): its own network, and nothing else.
+pub trait InboxTransport: Send + Sync {
+    /// This Mac's address on its private network.
+    fn local_address(&self) -> Option<Ipv4Addr>;
+    /// Starts an inbox on exactly `address`.
+    fn receive(
+        &self,
+        address: Ipv4Addr,
+        token: ShareToken,
+        folder: Arc<InboxFolder>,
+        lifetime: Duration,
+    ) -> PortFuture<'_, Result<InboxListener, String>>;
 }
 
 /// The person's own `cloudflared` and this Mac's network.
@@ -142,6 +158,26 @@ impl ShareTransport for NativeShareTransport {
         _cancel: StartCancel,
     ) -> PortFuture<'_, Result<Box<dyn RunningTunnel>, String>> {
         Box::pin(async { Err(TUNNEL_MISSING.to_string()) })
+    }
+}
+
+impl InboxTransport for NativeShareTransport {
+    fn local_address(&self) -> Option<Ipv4Addr> {
+        neati_platform::file_share::private_address()
+    }
+
+    fn receive(
+        &self,
+        address: Ipv4Addr,
+        token: ShareToken,
+        folder: Arc<InboxFolder>,
+        lifetime: Duration,
+    ) -> PortFuture<'_, Result<InboxListener, String>> {
+        Box::pin(async move {
+            InboxListener::start(address.into(), token, folder, lifetime)
+                .await
+                .map_err(|_| "neati could not open a port to receive files.".to_string())
+        })
     }
 }
 

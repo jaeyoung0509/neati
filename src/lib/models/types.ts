@@ -251,6 +251,9 @@ import type {
   TaskFinishPreview_Serialize,
   DiskGrowth_Serialize,
   ActiveShare_Serialize,
+  FileInboxStatus_Serialize,
+  ActiveInbox_Serialize,
+  InboxFile_Serialize,
   FileShareStatus_Serialize,
   ShareConfirmation_Serialize,
   ShareFile_Serialize,
@@ -273,7 +276,7 @@ export type {
   StartupItem,
 } from '../bindings/tauri';
 // Sending files (#580): names and counts, never a path.
-export type { ShareEnd, ShareFileWarning, ShareReach, ShareTerms } from '../bindings/tauri';
+export type { InboxSelection, ShareEnd, ShareFileWarning, ShareReach, ShareTerms } from '../bindings/tauri';
 // Agent sessions (#508, #509): the window only ever receives these shapes.
 export type {
   AgentSessionIssue,
@@ -305,6 +308,9 @@ export type AgentSessionToolTotal = AgentSessionToolTotal_Serialize;
 export type SessionBundlePreview = SessionBundlePreview_Serialize;
 export type SessionExportOutcome = SessionExportOutcome_Serialize;
 export type ActiveShare = ActiveShare_Serialize;
+export type ActiveInbox = ActiveInbox_Serialize;
+export type FileInboxStatus = FileInboxStatus_Serialize;
+export type InboxFile = InboxFile_Serialize;
 export type FileShareStatus = FileShareStatus_Serialize;
 export type ShareConfirmation = ShareConfirmation_Serialize;
 export type ShareFile = ShareFile_Serialize;

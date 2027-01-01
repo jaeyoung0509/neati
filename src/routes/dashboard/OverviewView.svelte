@@ -281,8 +281,8 @@
 
     {#if shareAvailable}
       <div class="row border-t border-border">
-        <p class="min-w-0 flex-1 text-body">Send files to another device<span class="block text-caption text-muted-foreground">Over this network, or with a link</span></p>
-        <Button variant="outline" size="sm" data-page="share" onclick={() => onNavigateTab?.('share')}>Send files</Button>
+        <p class="min-w-0 flex-1 text-body">Files to and from another device<span class="block text-caption text-muted-foreground">Over this network, or with a link</span></p>
+        <Button variant="outline" size="sm" data-page="share" onclick={() => onNavigateTab?.('share')}>Send or receive</Button>
       </div>
     {/if}
 

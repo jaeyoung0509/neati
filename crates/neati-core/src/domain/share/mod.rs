@@ -7,12 +7,18 @@
 //! workflow that asks the person lives in the desktop crate.
 //!
 //! A request can only ever name a file by its position in the share. No path,
-//! file name or folder is read from a request anywhere in this module.
+//! file name or folder is read from a request for one.
+//!
+//! [`inbox`] holds the rules of the other direction (#636): one folder that
+//! takes files in over an expiring link. There a name does come from the other
+//! side; [`names::received_name`] turns it into one plain file name.
 
 pub mod http;
+pub mod inbox;
 pub mod ledger;
 pub mod names;
 pub mod page;
+pub mod receive_page;
 pub mod token;
 
 use serde::{Deserialize, Serialize};

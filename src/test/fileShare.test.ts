@@ -3,7 +3,8 @@ import { render } from 'svelte/server';
 import { readFileSync } from 'node:fs';
 import ShareView from '../routes/dashboard/ShareView.svelte';
 import * as ipc from '../lib/utils/tauri';
-import { FileShareStore, SHARE_POLL_MS, fileShareStore } from '../lib/stores/fileShare.svelte';
+import { FileShareStore, fileShareStore } from '../lib/stores/fileShare.svelte';
+import { LIVE_POLL_MS } from '../lib/stores/liveStatus.svelte';
 import { createFileShareMock } from '../lib/api/mocks/fileShare';
 import { qrModules, qrPath } from '../lib/utils/qr';
 import { DEFAULT_SHARE_TERMS, timeLeftLabel, warningLabel } from '../lib/utils/fileShare';
@@ -54,7 +55,7 @@ afterEach(() => {
 describe('Share view (#580)', () => {
   it('is a page of Home that Bricks works on, and starts on the narrower reach', () => {
     expect(sectionForRoute('share').id).toBe('home');
-    expect(routeEntry('share')).toMatchObject({ label: 'Send files', under: 'overview', crew: 'bricks' });
+    expect(routeEntry('share')).toMatchObject({ label: 'Send & receive', under: 'overview', crew: 'bricks' });
     expect(fileShareStore.terms.reach).toBe('local_network');
   });
 
@@ -221,19 +222,19 @@ describe('Share store (#580)', () => {
     const status = vi.spyOn(ipc, 'tauriGetFileShareStatus').mockResolvedValue(idle);
     const store = new FileShareStore();
     const leave = store.observe();
-    await vi.advanceTimersByTimeAsync(SHARE_POLL_MS * 5);
+    await vi.advanceTimersByTimeAsync(LIVE_POLL_MS * 5);
     expect(status).toHaveBeenCalledTimes(1);
 
     status.mockResolvedValue({ ...idle, active });
     await store.refresh();
     status.mockClear();
-    await vi.advanceTimersByTimeAsync(SHARE_POLL_MS * 3);
+    await vi.advanceTimersByTimeAsync(LIVE_POLL_MS * 3);
     expect(status.mock.calls.length).toBeGreaterThanOrEqual(3);
 
     leave();
     leave();
     status.mockClear();
-    await vi.advanceTimersByTimeAsync(SHARE_POLL_MS * 5);
+    await vi.advanceTimersByTimeAsync(LIVE_POLL_MS * 5);
     expect(status).not.toHaveBeenCalled();
   });
 });

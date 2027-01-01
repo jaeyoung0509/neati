@@ -1,13 +1,17 @@
-//! Sending files from this Mac (#580): thin adapters over `ShareDesk`.
+//! Sending files from this Mac (#580) and receiving them (#636): thin adapters
+//! over `ShareDesk` and `InboxDesk`.
 //!
-//! The window submits ids and answers. Files come from the system dialog the
-//! backend opens, and no command here accepts a path.
+//! The window submits ids and answers. Files and folders come from the system
+//! dialogs the backend opens, and no command here accepts a path.
 
 use tauri::State;
 use uuid::Uuid;
 
 use crate::composition::ApplicationPorts;
-use crate::models::{ActiveShare, FileShareStatus, ShareConfirmation, ShareSelection, ShareTerms};
+use crate::models::{
+    ActiveInbox, ActiveShare, FileInboxStatus, FileShareStatus, InboxSelection, ShareConfirmation,
+    ShareSelection, ShareTerms,
+};
 
 /// What can be shared from here, and what is shared now.
 #[tauri::command]
@@ -59,4 +63,50 @@ pub async fn start_file_share(
 pub async fn stop_file_share(ports: State<'_, ApplicationPorts>) -> Result<(), String> {
     ports.share_desk.stop().await;
     Ok(())
+}
+
+/// Whether files are being received, and what arrived.
+#[tauri::command]
+#[specta::specta]
+pub async fn get_file_inbox_status(
+    ports: State<'_, ApplicationPorts>,
+) -> Result<FileInboxStatus, String> {
+    let desk = ports.inbox_desk.clone();
+    crate::blocking::run_blocking(move || Ok(desk.status()), "file inbox status").await
+}
+
+/// Asks for the folder received files go to. `null` when the dialog was closed.
+#[tauri::command]
+#[specta::specta]
+pub async fn choose_inbox_folder(
+    ports: State<'_, ApplicationPorts>,
+) -> Result<Option<InboxSelection>, String> {
+    ports.inbox_desk.choose_folder().await
+}
+
+/// Starts taking files from this network into the chosen folder.
+#[tauri::command]
+#[specta::specta]
+pub async fn start_file_inbox(
+    selection_id: Uuid,
+    lifetime_minutes: u32,
+    ports: State<'_, ApplicationPorts>,
+) -> Result<ActiveInbox, String> {
+    ports.inbox_desk.start(selection_id, lifetime_minutes).await
+}
+
+/// Stops receiving and cuts off what is still on its way.
+#[tauri::command]
+#[specta::specta]
+pub async fn stop_file_inbox(ports: State<'_, ApplicationPorts>) -> Result<(), String> {
+    ports.inbox_desk.stop().await;
+    Ok(())
+}
+
+/// Shows what arrived in Finder.
+#[tauri::command]
+#[specta::specta]
+pub async fn show_received_files(ports: State<'_, ApplicationPorts>) -> Result<(), String> {
+    let desk = ports.inbox_desk.clone();
+    crate::blocking::run_blocking(move || desk.reveal(), "show received files").await
 }

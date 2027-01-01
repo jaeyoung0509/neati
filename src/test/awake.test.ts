@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { AwakeRule, AwakeState } from '../lib/models/types';
 import { render } from 'svelte/server';
-import { awakeRuleSummary, awakeSessionLabel, awakeSessionRemaining, toggleAwakeAgent } from '../lib/utils/awake';
+import { awakeAppsSentence, awakeRuleLine, awakeRuleName, awakeSessionLabel, awakeSessionRemaining, toggleAwakeAgent } from '../lib/utils/awake';
 import { awakeStore } from '../lib/stores/awake.svelte';
 import { platformCapabilitiesStore } from '../lib/stores/platformCapabilities.svelte';
 import { goldenCapabilitiesByPlatform } from '../lib/models/platformCapabilities';
@@ -128,29 +128,29 @@ describe('awake models and state handling', () => {
     expect(toggleAwakeAgent(['codex', 'opencode'], 'codex')).toEqual(['opencode']);
   });
 
-  it('summarizes typed rules without exposing legacy pattern syntax', () => {
-    const rule: AwakeRule = {
-      id: 'rule.warp-agents',
-      app_name: 'Warp',
-      executable_pattern: 'warp|stable',
-      requires_process_pattern: 'codex|omp',
-      application: {
-        display_name: 'Warp',
-        executable_name: 'stable',
-        path: '/Applications/Warp.app',
-      },
-      agent_ids: ['codex', 'antigravity', 'opencode'],
-      behavior: 'prevent_system_sleep',
-      power_condition: 'ac_power_only',
-      enabled: false,
-    };
+  const rule = (extra: Partial<AwakeRule>): AwakeRule => ({
+    id: 'rule.warp', app_name: 'Warp', executable_pattern: 'warp|stable', application: null, agent_ids: [],
+    behavior: 'prevent_system_sleep', power_condition: 'ac_power_only', enabled: true, ...extra,
+  });
 
-    const summary = awakeRuleSummary(rule);
-    expect(summary).toContain('Warp is open');
-    expect(summary).toContain('Codex, Antigravity, or OpenCode / OMP');
-    expect(summary).toContain('only while plugged in');
-    expect(summary).toContain('display may sleep');
-    expect(summary).not.toContain('|');
+  it('says what an app does now, and only what differs from the usual', () => {
+    expect(awakeRuleLine(rule({ enabled: false }), 'disabled', false)).toBe('');
+    expect(awakeRuleLine(rule({}), undefined, false)).toBe('');
+    expect(awakeRuleLine(rule({}), 'waiting_process', false)).toBe('Waiting for it to open');
+    expect(awakeRuleLine(rule({}), 'active', true)).toBe('Keeping this Mac awake');
+    expect(awakeRuleLine(rule({}), 'waiting_power', false)).toBe('Open, starts when plugged in');
+    expect(
+      awakeRuleLine(rule({ enabled: false, agent_ids: ['codex', 'claude', 'antigravity'], power_condition: 'always', behavior: 'keep_display_awake' }), 'disabled', false),
+    ).toBe('Only while Codex, Claude Code or Antigravity works · on battery too · display stays on');
+  });
+
+  it('calls the built-in rules by plain names and never shows a pattern', () => {
+    expect(awakeRuleName(rule({ app_name: 'Warp + Codex/OMP (compound)' }))).toBe('Agents in Warp');
+    expect(awakeRuleName(rule({ app_name: 'Nightly build' }))).toBe('Nightly build');
+    expect(awakeAppsSentence([rule({ enabled: false })])).toContain('Pick how long');
+    expect(awakeAppsSentence([rule({})])).toBe('Warp keeps it awake while it is open.');
+    expect(awakeAppsSentence([rule({}), rule({ app_name: 'Codex' })])).toBe('Warp and Codex keep it awake while they are open.');
+    expect(awakeAppsSentence([rule({}), rule({}), rule({})])).toBe('3 apps keep it awake while they are open.');
   });
 });
 
@@ -179,7 +179,7 @@ describe('one reading of the Keep Awake session (#549)', () => {
   it('names a manual session even while a rule also matches', () => {
     expect(awakeSessionLabel(session({ active_process_name: 'Codex' }))).toBe('Manual session');
     expect(awakeSessionLabel(session({ trigger: 'rule', active_process_name: 'Codex' }))).toBe('Codex');
-    expect(awakeSessionLabel(session({ trigger: 'rule' }))).toBe('Rule matched');
+    expect(awakeSessionLabel(session({ trigger: 'rule' }))).toBe('An app needs it');
   });
 
   it('shows the same time left on Home, in the Quick Panel and on its own page', () => {

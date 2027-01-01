@@ -1,4 +1,4 @@
-import type { ApplicationIdentity, AwakeAgentId, AwakeRule, AwakeState } from '../models/types';
+import type { AwakeAgentId, AwakeRule, AwakeRuleStatus, AwakeState } from '../models/types';
 import { formatTimeUntil } from './format';
 
 export const AWAKE_AGENT_OPTIONS: ReadonlyArray<{
@@ -20,10 +20,6 @@ export function awakeAgentLabel(agentId: AwakeAgentId): string {
   return agentLabels.get(agentId) ?? agentId;
 }
 
-export function selectedAwakeAgents(rule: AwakeRule): AwakeAgentId[] {
-  return [...(rule.agent_ids ?? [])];
-}
-
 export function toggleAwakeAgent(
   selected: readonly AwakeAgentId[],
   agentId: AwakeAgentId
@@ -33,45 +29,59 @@ export function toggleAwakeAgent(
     : [...selected, agentId];
 }
 
-function applicationLabel(application: ApplicationIdentity | null | undefined): string {
-  return application?.display_name?.trim() || 'this application';
+/** Names stored by the built-in rules that read like settings, not like apps. */
+const BUILT_IN_NAMES: Readonly<Record<string, string>> = {
+  'Claude Code / Claude Desktop': 'Claude',
+  Opencode: 'OpenCode',
+  'OMP (Opencode)': 'OMP',
+  'Warp + Codex/OMP (compound)': 'Agents in Warp',
+  'Terminal / iTerm2 / Ghostty': 'Terminal, iTerm2 or Ghostty',
+};
+
+function plainName(name: string): string {
+  return BUILT_IN_NAMES[name] ?? name;
 }
 
-function agentClause(agentIds: readonly AwakeAgentId[]): string {
-  if (agentIds.length === 0) return '';
-  const labels = agentIds.map(awakeAgentLabel);
-  const joined = labels.length === 1
-    ? labels[0]
-    : labels.length === 2
-      ? `${labels[0]} or ${labels[1]}`
-      : `${labels.slice(0, -1).join(', ')}, or ${labels.at(-1)}`;
-  return ` and any of ${joined} is active`;
+/** What a rule is called on screen. */
+export function awakeRuleName(rule: AwakeRule): string {
+  return plainName(rule.application?.display_name?.trim() || rule.app_name);
 }
 
-function powerClause(powerCondition: AwakeRule['power_condition']): string {
-  return powerCondition === 'ac_power_only'
-    ? 'only while plugged in'
-    : 'on AC or battery power';
+function listed(words: readonly string[], joiner: 'and' | 'or'): string {
+  return words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} ${joiner} ${words.at(-1)}`;
 }
 
-function behaviorClause(behavior: AwakeRule['behavior']): string {
-  return behavior === 'keep_display_awake'
-    ? 'The display stays awake.'
-    : 'The display may sleep.';
-}
+const WAITING: Readonly<Record<AwakeRuleStatus, string>> = {
+  active: 'Open now',
+  waiting_application: 'Waiting for it to open',
+  waiting_process: 'Waiting for it to open',
+  waiting_agent: 'Open, waiting for an agent to work',
+  waiting_power: 'Open, starts when plugged in',
+  invalid_application: 'This app is gone. Remove it, or add it again.',
+  disabled: '',
+};
 
 /**
- * Creates the user-facing contract for typed rules. It deliberately ignores
- * raw legacy matcher fields so the basic flow never leaks pipe syntax or
- * command-line matching details.
+ * The line under a rule: what it does now, then only what differs from the
+ * usual (plugged in, display may sleep), so a list of apps stays quiet.
  */
-export function awakeRuleSummary(rule: AwakeRule): string {
-  if (!rule.application) {
-    return `Custom process rule: ${rule.app_name || 'unnamed rule'}.`;
-  }
-  return `Keep this computer awake when ${applicationLabel(rule.application)} is open${agentClause(
-    selectedAwakeAgents(rule)
-  )}, ${powerClause(rule.power_condition)}. ${behaviorClause(rule.behavior)}`;
+export function awakeRuleLine(rule: AwakeRule, status: AwakeRuleStatus | undefined, holding: boolean): string {
+  const agents = (rule.agent_ids ?? []).map(awakeAgentLabel);
+  const now = !rule.enabled || !status ? '' : holding ? 'Keeping this Mac awake' : WAITING[status];
+  return [
+    now,
+    agents.length > 0 ? `only while ${listed(agents, 'or')} works` : '',
+    rule.power_condition === 'always' ? 'on battery too' : '',
+    rule.behavior === 'keep_display_awake' ? 'display stays on' : '',
+  ].filter(Boolean).join(' · ').replace(/^./, (first) => first.toUpperCase());
+}
+
+/** What the apps that are turned on do, for the page's headline. */
+export function awakeAppsSentence(rules: readonly AwakeRule[]): string {
+  const names = rules.filter((rule) => rule.enabled).map(awakeRuleName);
+  if (names.length === 0) return 'Pick how long, or turn on the apps it should stay awake for.';
+  if (names.length === 1) return `${names[0]} keeps it awake while it is open.`;
+  return `${names.length === 2 ? listed(names, 'and') : `${names.length} apps`} keep it awake while they are open.`;
 }
 
 export function typedAwakeRule(rule: AwakeRule): boolean {
@@ -81,7 +91,7 @@ export function typedAwakeRule(rule: AwakeRule): boolean {
 /** What keeps the computer awake, for a compact row. */
 export function awakeSessionLabel(state: AwakeState): string {
   if (state.trigger === 'manual') return 'Manual session';
-  return state.active_process_name ?? 'Rule matched';
+  return state.active_process_name ? plainName(state.active_process_name) : 'An app needs it';
 }
 
 /**

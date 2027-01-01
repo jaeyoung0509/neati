@@ -263,10 +263,10 @@
           {awake.is_active ? 'Staying awake' : 'Keep this Mac awake'}
           <span class="block text-caption text-muted-foreground">
             {#if awake.is_active}{awakeSessionLabel(awake)}{awakeRemaining ? ` · ${awakeRemaining}` : ''}
-            {:else}{awake.active_rules_count === 0 ? 'It may sleep now' : `${countLabel(awake.active_rules_count, 'rule')} on, nothing matches now`}{/if}
+            {:else}{awake.active_rules_count === 0 ? 'It may sleep now' : `On for ${countLabel(awake.active_rules_count, 'app')}, none needs it now`}{/if}
           </span>
         </p>
-        <Button variant="ghost" size="sm" onclick={() => onNavigateTab?.('awake')} aria-label="Open Keep Awake">Rules</Button>
+        <Button variant="ghost" size="sm" onclick={() => onNavigateTab?.('awake')} aria-label="Set up Keep awake">Set up</Button>
         {#if awake.is_active}
           <Button variant="outline" size="sm" disabled={awakeStore.isLoading} aria-busy={awakeStore.pending?.kind === 'stop-manual'} onclick={() => void awakeStore.disableManual()} aria-label="Stop keeping this Mac awake">
             <LoadingActionContent busy={awakeStore.pending?.kind === 'stop-manual'} busyLabel="Stopping…">Stop</LoadingActionContent>

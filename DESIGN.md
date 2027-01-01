@@ -592,16 +592,29 @@ and release/termination keeps its verified flow.
 
 ### Keep Awake
 
-Current session, duration, source, start/stop, readable rules, and the native
-application picker. Manual and rule priorities are preserved and the state
+Three questions from top to bottom: for how long, what about a closed lid, and
+for which apps. The headline answers what this Mac does now, and the state
 changes only after the backend confirms it.
 
+The timer is one strip, Off first: one press starts, changes or stops it, and
+the running choice is marked. A timer another window started has only its end in
+common with this one, so no choice is marked for it. The display switch belongs
+to the timer and changes a running one without moving its end.
+
+Apps are a list with one switch each. What neati came with and what the person
+picked stand in the same list, under plain names (`awakeRuleName`), never as
+"rules". Picking an app adds it switched on, plugged in only. Its few options
+open under its own row and save at once; there is no dialog for an app. The line
+under a name says what it does now and only what differs from the usual. Process
+names are for what is not an app, behind one quiet link with a small form.
+
 Working with the lid closed (#640) is one switch with its limits under it. The
-first row says what closing the lid does right now, then each limit stands
-beside the reading it is compared with: `LimitGauge` draws the reading as ticks
-and the limit as a handle on the same scale. A reading nobody has is named, not
-shown as zero. The line below says how the last closed time went and why it
-ended, and the bag warning stays visible while the switch is on. Hoot sits on
+first row says what closing the lid does right now and what is working. The two
+limits stand side by side: `LimitGauge` names the reading, draws it as ticks and
+puts the limit as a handle on the same scale, and its words follow the handle
+while it moves. A reading nobody has is named, not shown as zero. The line below
+says how the last closed time went and why it ended, and the bag warning stays
+visible while the switch is on. Hoot sits on
 the closed laptop only while this Mac is really kept going.
 
 ### Send and receive files

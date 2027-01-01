@@ -147,7 +147,7 @@ describe('Keep Awake busy states', () => {
     const first = store.toggleRule('rule.codex');
     expect(store.pending).toEqual({ kind: 'rule', ruleId: 'rule.codex', action: 'toggle' });
     expect(await store.deleteRule('rule.claude')).toBe(false);
-    expect(await store.enableRecommendedRules()).toBe(false);
+    expect(await store.addApplication({ name: 'Blender', executable_pattern: 'Blender', path: '/Applications/Blender.app' })).toBe(false);
     expect(spy).toHaveBeenCalledTimes(1);
     save.resolve();
     expect(await first).toBe(true);
@@ -157,7 +157,7 @@ describe('Keep Awake busy states', () => {
   it('keeps the first state read from reading as final', () => {
     awakeStore.loadPhase = 'idle';
     const body = render(AwakeView).body;
-    expect(body).toContain('Reading the current session and rules.');
+    expect(body).toContain('Reading what keeps this Mac awake.');
     expect(body).not.toContain('sleeps as usual');
     // Durations wait for the current state before they can be pressed.
     expect(isDisabled(buttonTag(body, '30 min'))).toBe(true);
@@ -165,7 +165,7 @@ describe('Keep Awake busy states', () => {
     awakeStore.loadPhase = 'ready';
     const ready = render(AwakeView).body;
     expect(ready).toContain('sleeps as usual');
-    expect(ready).not.toContain('Reading the current session and rules.');
+    expect(ready).not.toContain('Reading what keeps this Mac awake.');
     expect(isDisabled(buttonTag(ready, '30 min'))).toBe(false);
   });
 
@@ -204,7 +204,7 @@ describe('Keep Awake busy states', () => {
     awakeStore.loadPhase = 'ready';
     settingsStore.hasLoaded = false;
     const unloaded = render(AwakeView).body;
-    const ruleSwitches = (body: string) => inputTags(body, /^Toggle .* rule$/);
+    const ruleSwitches = (body: string) => inputTags(body, /^Keep awake for /);
     expect(ruleSwitches(unloaded).length).toBeGreaterThan(0);
     expect(ruleSwitches(unloaded).every(isDisabled)).toBe(true);
 
@@ -216,6 +216,44 @@ describe('Keep Awake busy states', () => {
     awakeStore.pending = { kind: 'rule', ruleId: 'rule.codex', action: 'delete' };
     const deleting = render(AwakeView).body;
     expect(ruleSwitches(deleting).every(isDisabled)).toBe(true);
-    expect(deleting).toContain('Deleting ');
+  });
+
+  it('adds a picked app switched on, and turns on one that is listed instead of listing it twice', async () => {
+    const before = settingsStore.settings;
+    const save = vi.spyOn(settingsStore, 'save').mockImplementation(async (next) => {
+      settingsStore.settings = { ...settingsStore.settings, ...next } as typeof settingsStore.settings;
+      return true;
+    });
+    const store = new AwakeStore();
+    const blender = { name: 'Blender', executable_pattern: 'Blender', path: '/Applications/Blender.app' };
+    const count = before.awake_rules.length;
+    await store.addApplication(blender);
+    const added = settingsStore.settings.awake_rules.at(-1)!;
+    expect(added).toMatchObject({ app_name: 'Blender', enabled: true, power_condition: 'ac_power_only', application: { path: blender.path } });
+    await store.toggleRule(added.id);
+    await store.addApplication(blender);
+    expect(settingsStore.settings.awake_rules).toHaveLength(count + 1);
+    expect(settingsStore.settings.awake_rules.at(-1)!.enabled).toBe(true);
+    expect(save).toHaveBeenCalledTimes(3);
+    settingsStore.settings = before;
+  });
+
+  it('marks the running duration, and keeps its end when the display choice changes', async () => {
+    const expiresAt = Math.floor(Date.now() / 1000) + 3600;
+    const running: AwakeState = { ...awakeIdle, is_active: true, trigger: 'manual', behavior: 'prevent_system_sleep', manual_expires_at: expiresAt };
+    vi.mocked(tauriGetAwakeState).mockResolvedValue(running);
+    vi.mocked(tauriSetManualAwake).mockReset().mockResolvedValue(undefined);
+    const store = new AwakeStore();
+    await store.refresh();
+    // Started by another window: only its end is known.
+    expect(store.manualDuration).toBeUndefined();
+    await store.setManual(7200);
+    expect(store.manualDuration).toBe(7200);
+    await store.setManualBehavior('keep_display_awake');
+    const [left, behavior] = vi.mocked(tauriSetManualAwake).mock.lastCall!;
+    expect(left).toBeGreaterThan(3590);
+    expect(left).toBeLessThanOrEqual(3600);
+    expect(behavior).toBe('keep_display_awake');
+    expect(store.manualDuration).toBe(7200);
   });
 });

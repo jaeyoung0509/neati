@@ -3,13 +3,13 @@ import type { LidTrip, LidWorkSource, LidWorkState, LidWorkStop } from '../model
 /** Words for working with the lid closed (#640). */
 
 export function lidWorkSource(source: LidWorkSource | null): string {
-  if (!source) return 'Nothing is working right now';
+  if (!source) return 'Nothing is working';
   if (source.kind === 'app') return `${source.name} is working`;
-  return source.kind === 'agent' ? 'A coding agent is working' : 'You started Keep awake';
+  return source.kind === 'agent' ? 'A coding agent is working' : 'Keep awake is on';
 }
 
 const WHY_IT_SLEEPS: Readonly<Record<LidWorkStop, string>> = {
-  nothing_works: 'nothing is working',
+  nothing_works: 'nothing is working right now',
   too_hot: 'it is too warm',
   heat_unknown: 'its temperature cannot be read',
   low_battery: 'the battery is at your limit',
@@ -19,7 +19,7 @@ const WHY_IT_SLEEPS: Readonly<Record<LidWorkStop, string>> = {
 
 /** What closing the lid does right now, in one line. */
 export function lidWorkAnswer(state: LidWorkState): string {
-  if (state.ready) return 'Ready. The work goes on when you close the lid.';
+  if (state.ready) return `You can close it. ${lidWorkSource(state.source)} and goes on.`;
   return state.stop ? `Closed, it sleeps: ${WHY_IT_SLEEPS[state.stop]}.` : 'Closed, it sleeps as usual.';
 }
 

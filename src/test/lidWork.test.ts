@@ -32,16 +32,15 @@ describe('Working with the lid closed (#640)', () => {
 
   it('shows each limit beside what it is compared with', () => {
     const { body } = render(LidWork);
-    expect(body).toContain('Ready. The work goes on when you close the lid.');
-    expect(body).toContain('ChatGPT is working');
-    for (const words of ['64% now', 'sleeps at 30%', '51 °C now', 'sleeps at 85 °C', 'Connected']) expect(body).toContain(words);
+    expect(body).toContain('You can close it. ChatGPT is working and goes on.');
+    for (const words of ['64% now', 'Sleeps at 30%', '51 °C now', 'Sleeps at 85 °C', 'Connected now']) expect(body).toContain(words);
   });
 
   it('is one switch while off, and nothing on a Mac without a lid', () => {
     settingsStore.settings = { ...settingsStore.settings, lid_work: { enabled: false } };
     const off = render(LidWork).body;
     expect(off).toContain('Keep working with the lid closed');
-    expect(off).not.toContain('sleeps at');
+    expect(off).not.toContain('Sleeps at');
     lidWorkStore.state = { ...reading, has_lid: false };
     expect(render(LidWork).body).not.toContain('lid');
   });
@@ -81,7 +80,7 @@ describe('Working with the lid closed (#640)', () => {
   });
 
   it('keeps the handle inside what the limit allows, on the scale of the reading', () => {
-    const { body } = render(LimitGauge, { props: { label: 'Sleep at', value: 60, limit: 85, scale: [20, 100], range: [60, 100], unit: ' °C', onchange: () => {} } });
+    const { body } = render(LimitGauge, { props: { name: 'Heat', now: '60 °C now', label: 'Sleep at', value: 60, limit: 85, scale: [20, 100], range: [60, 100], unit: ' °C', onchange: () => {} } });
     expect(body).toContain('--filled:50%');
     expect(body).toContain('aria-valuetext="85 °C"');
   });

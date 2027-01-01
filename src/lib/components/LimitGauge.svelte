@@ -6,6 +6,11 @@
    * is where to stop. Dragging shows the limit at once and saves on release.
    */
   interface Props {
+    /** What is measured, such as Battery. */
+    name: string;
+    /** The reading in words. */
+    now: string;
+    /** What the handle sets, for assistive technology. */
     label: string;
     /** The reading now; null while it is unknown. */
     value: number | null;
@@ -22,7 +27,7 @@
     onchange: (limit: number) => void;
   }
 
-  let { label, value, limit, scale, range, step = 5, unit, reached = false, disabled = false, onchange }: Props = $props();
+  let { name, now, label, value, limit, scale, range, step = 5, unit, reached = false, disabled = false, onchange }: Props = $props();
 
   /** The limit under the finger, until it is let go. */
   let dragged = $state<number | null>(null);
@@ -36,6 +41,10 @@
   }
 </script>
 
+<div class="flex items-baseline justify-between gap-3">
+  <span class="min-w-0 truncate">{name} <span class="pl-1.5 text-meta text-muted-foreground tabular-nums">{now}</span></span>
+  <span class="shrink-0 text-meta tabular-nums">Sleeps at {shown}{unit}</span>
+</div>
 <div class="limit" class:disabled>
   <TickGauge value={share} height={14} tone={reached ? 'warning' : 'default'} />
   <input

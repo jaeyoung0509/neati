@@ -229,6 +229,11 @@ export const commands = {
 /**  Settings, on the Updates page, with a check started (#598). */
 "updates" | null>("take_pending_navigation"),
 	/**
+	 *  The main window says when its Clean starts and ends, so closing the window
+	 *  in between hides it instead of ending the run (#633).
+	 */
+	setMainWindowWorking: (working: boolean) => __TAURI_INVOKE<void>("set_main_window_working", { working }),
+	/**
 	 *  Reads the signed release manifest. Started by the person, or once at launch
 	 *  when they opted in; never on a timer.
 	 */
@@ -2606,6 +2611,12 @@ export type DiagnosticsSnapshot = {
 	settings_corrupt_recovered: boolean,
 };
 
+export type DiskAlertSettings = {
+	enabled?: boolean,
+	/**  Free space under this many GB is worth saying. */
+	below_gb?: number,
+};
+
 export type DiskEntryKind = "folder" |
 /**  A folder Finder shows as one thing, such as an app. */
 "package" | "file";
@@ -3555,6 +3566,8 @@ export type NeatiSettings_Deserialize = {
 	 *  usage neati already collected. Off by default.
 	 */
 	usage_alerts?: boolean,
+	/**  Disk alerts (#632): say when free space runs low. Off by default. */
+	disk_alerts?: DiskAlertSettings,
 	intensive_cleanup?: boolean,
 	theme?: string,
 	excluded_signatures?: string[],
@@ -3612,6 +3625,8 @@ export type NeatiSettings_Serialize = {
 	 *  usage neati already collected. Off by default.
 	 */
 	usage_alerts: boolean,
+	/**  Disk alerts (#632): say when free space runs low. Off by default. */
+	disk_alerts: DiskAlertSettings,
 	intensive_cleanup: boolean,
 	theme: string,
 	excluded_signatures: string[],

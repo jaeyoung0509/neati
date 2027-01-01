@@ -28,6 +28,7 @@
   import SettingsCommandLine from '../../lib/components/settings/SettingsCommandLine.svelte';
   import SettingsDiagnostics from '../../lib/components/settings/SettingsDiagnostics.svelte';
   import SettingsQuickPanel from '../../lib/components/settings/SettingsQuickPanel.svelte';
+  import SettingsDiskAlerts from '../../lib/components/settings/SettingsDiskAlerts.svelte';
   import SettingsUsageAlerts from '../../lib/components/settings/SettingsUsageAlerts.svelte';
 
   /** One Settings page; the sidebar lists and searches them (#579). */
@@ -153,6 +154,7 @@
       {@render section('Extra accounts', profiles)}
       <SettingsAiAccounts />
     {:else if current.id === 'alerts'}
+      <SettingsDiskAlerts />
       <SettingsUsageAlerts />
       <SettingsAgentNotifications />
     {:else if current.id === 'command-line'}

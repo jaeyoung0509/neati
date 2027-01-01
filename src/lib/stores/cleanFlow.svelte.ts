@@ -3,7 +3,7 @@ import { isActionable } from '../utils/cleanup';
 import type { ProjectCleanOutcome } from '../utils/cleanResult';
 import { quitAndRescan } from '../utils/cleanupQuit';
 import { describeError } from '../utils/errors';
-import { tauriPreviewCleanupQuit, tauriTerminateMemoryGroup } from '../utils/tauri';
+import { tauriPreviewCleanupQuit, tauriSetMainWindowWorking, tauriTerminateMemoryGroup } from '../utils/tauri';
 import { cachePiles, type Pile } from '../utils/cachePiles';
 import { cleanSources, projectNames } from '../utils/cleanReport';
 import { cleanReportStore } from './cleanReport.svelte';
@@ -20,6 +20,12 @@ interface Review {
 
 const everyScannedItem = (): ScanItem[] =>
   scanStore.lastScan?.categories.flatMap((category) => category.items) ?? [];
+
+/** Closing the window while it runs a Clean only hides it (#633). */
+function keepWindow(working: boolean): void {
+  // Without it a closed window ends the run early; the run itself still works.
+  void tauriSetMainWindowWorking(working).catch(() => {});
+}
 
 /**
  * One Clean, from the button to its result (#579). Home cleans caches and
@@ -116,6 +122,7 @@ export class CleanFlow {
   /** Caches first, then project output, then one report for both. */
   private async run(plan: PlanPreview | null, confirmed: boolean, projects: readonly DeveloperArtifact[]): Promise<boolean> {
     this.isRunning = true;
+    keepWindow(true);
     cleanReportStore.clear();
     try {
       const planned = new Set(plan?.targets.map((target) => target.item_id));
@@ -139,6 +146,7 @@ export class CleanFlow {
       return true;
     } finally {
       this.isRunning = false;
+      keepWindow(false);
     }
   }
 

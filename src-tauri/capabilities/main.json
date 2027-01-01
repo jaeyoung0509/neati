@@ -89,6 +89,7 @@
     "allow-show-in-file-manager",
     "allow-open-dashboard-window",
     "allow-take-pending-navigation",
+    "allow-set-main-window-working",
     "allow-check-for-update",
     "allow-get-launch-at-login",
     "allow-suggest-ai-tool-profiles",

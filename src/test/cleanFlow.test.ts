@@ -4,6 +4,7 @@ import { cleanReportStore } from '../lib/stores/cleanReport.svelte';
 import { memoryStore } from '../lib/stores/memory.svelte';
 import { projectCleanupStore } from '../lib/stores/projectCleanup.svelte';
 import { scanStore } from '../lib/stores/scan.svelte';
+import * as tauri from '../lib/utils/tauri';
 
 const plan = (ids: string[]) =>
   ({ requires_confirmation: false, targets: ids.map((item_id) => ({ item_id })) }) as never;
@@ -45,6 +46,19 @@ describe('one Clean, from the button to its result', () => {
     flow.cancelReview();
     expect(await flow.confirmReview()).toBe(false);
     expect(executePlan).not.toHaveBeenCalled();
+  });
+
+  it('keeps the window from the first removal to the report, and lets it go after a failure too', async () => {
+    const working = vi.spyOn(tauri, 'tauriSetMainWindowWorking').mockResolvedValue();
+    cleanProjects.mockImplementation(async () => {
+      expect(working.mock.calls).toEqual([[true]]);
+      throw new Error('stopped');
+    });
+    const flow = new CleanFlow('everything');
+    await flow.start();
+    expect(working).not.toHaveBeenCalled();
+    await expect(flow.confirmReview()).rejects.toThrow('stopped');
+    expect(working.mock.calls).toEqual([[true], [false]]);
   });
 
   it('removes the projects the review named, not the ones selected since', async () => {

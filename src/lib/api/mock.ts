@@ -93,6 +93,9 @@ export const mockApi = {
     return (route as DashboardRoute | null) ?? null;
   },
 
+  /** The browser preview has no window to keep. */
+  async setMainWindowWorking(): Promise<void> {},
+
   getCommandLineStatus: commandLineMock.status,
   installAgentSkill: commandLineMock.install,
   getAgentSessions: agentSessionsMock.inventory,

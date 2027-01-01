@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-set-main-window-working"
+description = "Enables the set_main_window_working command without any pre-configured scope."
+commands.allow = ["set_main_window_working"]
+
+[[permission]]
+identifier = "deny-set-main-window-working"
+description = "Denies the set_main_window_working command without any pre-configured scope."
+commands.deny = ["set_main_window_working"]

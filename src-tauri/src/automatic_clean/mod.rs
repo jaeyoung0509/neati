@@ -101,10 +101,8 @@ impl AutomaticClean {
         state_file: Option<PathBuf>,
     ) -> Self {
         let last_run = state_file
-            .as_ref()
-            .and_then(|path| std::fs::read(path).ok())
-            .and_then(|bytes| serde_json::from_slice::<StateFile>(&bytes).ok())
-            .and_then(|state| state.last_run);
+            .as_deref()
+            .and_then(|path| crate::state_file::load::<StateFile>(path).last_run);
         Self {
             clean,
             settings,
@@ -219,23 +217,11 @@ impl AutomaticClean {
     }
 
     fn persist(&self, run: &AutomaticCleanRun) {
-        let Some(path) = &self.state_file else {
-            return;
-        };
-        let state = StateFile {
-            last_run: Some(run.clone()),
-        };
-        let written = serde_json::to_vec_pretty(&state)
-            .map_err(|error| error.to_string())
-            .and_then(|bytes| {
-                neati_platform::file_ops::atomic_write(path, &bytes)
-                    .map_err(|error| error.to_string())
-            });
-        if let Err(error) = written {
-            crate::diagnostics::log_error(
-                "automatic-clean",
-                &format!("The automatic Clean record could not be saved: {error}"),
-            );
+        if let Some(path) = &self.state_file {
+            let record = StateFile {
+                last_run: Some(run.clone()),
+            };
+            crate::state_file::save(path, &record, "automatic-clean");
         }
     }
 

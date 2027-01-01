@@ -1019,9 +1019,10 @@ impl SettingsChangeReaction for AiService {
         if next.automatic_clean.enabled {
             let _ = notifications.request_permission();
         }
-        // Usage alerts (#536) exist only as notifications: ask when they are
-        // on. As with Automatic Clean, a refusal only silences them.
-        if next.usage_alerts {
+        // Usage alerts (#536) and disk alerts (#632) exist only as
+        // notifications: ask when they are on. As with Automatic Clean, a
+        // refusal only silences them.
+        if next.usage_alerts || next.disk_alerts.enabled {
             let _ = notifications.request_permission();
         }
         Ok(())

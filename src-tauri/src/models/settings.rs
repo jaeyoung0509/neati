@@ -203,6 +203,9 @@ pub struct NeatiSettings {
     /// usage neati already collected. Off by default.
     #[serde(default)]
     pub usage_alerts: bool,
+    /// Disk alerts (#632): say when free space runs low. Off by default.
+    #[serde(default)]
+    pub disk_alerts: crate::models::DiskAlertSettings,
     pub intensive_cleanup: bool,
     pub theme: String,
     pub excluded_signatures: Vec<String>,
@@ -245,6 +248,7 @@ impl Default for NeatiSettings {
             cleanup_rules: crate::models::CleanupRules::default(),
             automatic_clean: crate::models::AutomaticCleanSettings::default(),
             usage_alerts: false,
+            disk_alerts: crate::models::DiskAlertSettings::default(),
             intensive_cleanup: true,
             theme: "light".to_string(),
             excluded_signatures: Vec::new(),
@@ -365,6 +369,7 @@ impl NeatiSettings {
         // field only to accept existing settings; it is no longer a preference.
         self.intensive_cleanup = true;
         self.cleanup_rules = self.cleanup_rules.sanitize();
+        self.disk_alerts = self.disk_alerts.sanitize();
         for profile in &mut self.ai_tool_profiles {
             profile.label = profile
                 .label

@@ -225,6 +225,14 @@ pub fn take_pending_navigation(state: State<'_, DesktopState>) -> Option<Dashboa
     state.take_pending_navigation()
 }
 
+/// The main window says when its Clean starts and ends, so closing the window
+/// in between hides it instead of ending the run (#633).
+#[tauri::command]
+#[specta::specta]
+pub fn set_main_window_working(working: bool, work: State<'_, crate::MainWindowWork>) {
+    work.set(working);
+}
+
 /// Home folders that look like another AI tool profile. Suggestions only.
 #[tauri::command]
 #[specta::specta]

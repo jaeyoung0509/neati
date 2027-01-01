@@ -33,7 +33,6 @@ export const SETTINGS_GROUPS: readonly { label: string; pages: readonly Settings
     label: 'Agents',
     pages: [
       { id: 'accounts', label: 'Accounts', icon: UserRound, move: 'hop', about: 'Every account whose usage neati shows, and the folders they live in.', finds: 'claude codex gemini cursor opencode openrouter profile api key provider' },
-      { id: 'alerts', label: 'Notifications', icon: BellRing, move: 'ring', about: 'What neati tells you about usage and agent sessions.', finds: 'usage alert limit reset finished waiting' },
       { id: 'command-line', label: 'Command line', icon: SquareTerminal, move: 'nudge', about: 'Let a terminal or a coding agent preview and clean.', finds: 'cli path skill terminal agent' },
     ],
   },
@@ -41,6 +40,7 @@ export const SETTINGS_GROUPS: readonly { label: string; pages: readonly Settings
     label: 'App',
     pages: [
       { id: 'appearance', label: 'General', icon: Palette, move: 'sway', about: 'How neati looks and starts.', finds: 'theme dark light login start welcome guide appearance' },
+      { id: 'alerts', label: 'Notifications', icon: BellRing, move: 'ring', about: 'What neati tells you about disk space, usage and agent sessions.', finds: 'free space low usage alert limit reset finished waiting' },
       { id: 'quick-panel', label: 'Quick Panel', icon: LayoutPanelTop, move: 'hop', about: 'What the menu bar panel shows, and in which order.', finds: 'menu bar gauges sections order' },
       { id: 'updates', label: 'Updates', icon: RefreshCw, move: 'spin', about: 'The installed version and where new ones come from.', finds: 'version release about' },
       { id: 'diagnostics', label: 'Diagnostics', icon: ScrollText, move: 'hop', about: 'Logs and checks for when something goes wrong.', finds: 'report logs problem issue' },

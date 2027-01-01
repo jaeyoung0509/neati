@@ -1,4 +1,4 @@
-# Disk space: the disk map and identical files
+# Disk space: the disk map, identical files and disk alerts
 
 Part of the [engineering guide](../../AGENTS.md). Read before changing `disk_map`, `identical_files`,
 `neati_platform::shared_blocks`, their services or their pages.
@@ -59,3 +59,20 @@ of being deleted.
   moved completely.
 - Tests use temporary files on the real file system. None may touch a person's
   folders.
+
+## Disk alerts (#632)
+
+Owner direction, January 1, 2027: say when the disk is nearly full.
+
+- Off by default (`NeatiSettings.disk_alerts`); the limit is 5 to 500 GB and
+  starts at 20. Turning it on asks for notification permission, and a refusal
+  only silences it.
+- A check reads the free space of the system volume and what the scan neati
+  already holds found ready. It never starts a scan and removes nothing. An
+  unknown reading is not a full disk.
+- One shortage is said once, also across a restart. It ends when free space is
+  a quarter above the limit; a limit the person lowered asks again.
+- Only the desktop app checks, every ten minutes. The rule is the pure
+  `disk_alerts::decide::check`.
+- Small records such as this one, the usage alerts' and Automatic Clean's go
+  through `state_file`, and every timer speaks through one `TauriNotifier`.

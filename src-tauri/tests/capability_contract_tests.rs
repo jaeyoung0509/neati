@@ -56,7 +56,7 @@ const QUICK_WINDOW_PERMISSIONS: [&str; 18] = [
 /// surface. Together with [`MUTATING_PERMISSIONS`] this is an exhaustive
 /// partition of the generated command surface, so a new command cannot enter a
 /// capability file before its authority is classified here.
-const READ_ONLY_PERMISSIONS: [&str; 84] = [
+const READ_ONLY_PERMISSIONS: [&str; 85] = [
     // Other apps on this Mac (#610, #611): lists, and opening what the backend
     // already holds. No path or address crosses.
     // Sizes only, on request; ids of the map, never a path (#615).
@@ -130,6 +130,8 @@ const READ_ONLY_PERMISSIONS: [&str; 84] = [
     "allow-start-temporary-storage-scan",
     "allow-start-scan",
     "allow-take-pending-navigation",
+    // Only says that the window runs a clean, so closing it hides it (#633).
+    "allow-set-main-window-working",
     "allow-run-ai-safety-scan",
     // Reads the signed release manifest; nothing is downloaded or changed (#434).
     "allow-check-for-update",

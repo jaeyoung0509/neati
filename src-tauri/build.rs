@@ -80,6 +80,7 @@ fn main() {
         "show_in_file_manager",
         "open_dashboard_window",
         "take_pending_navigation",
+        "set_main_window_working",
         "check_for_update",
         "get_launch_at_login",
         "suggest_ai_tool_profiles",

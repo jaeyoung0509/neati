@@ -34,6 +34,13 @@ Part of the [engineering guide](../../AGENTS.md). Read before changing a window,
   the last one: `RunEvent::ExitRequested` without a code is that case and is
   prevented. Quit neati and the restart after an update carry a code. Every frameless window needs an
   obvious keyboard-accessible close control.
+- Closing the main window while something is being removed only hides it
+  (`window_hold`, #633), so the run ends with its result. The window reports
+  its own Clean with `set_main_window_working`, because the work between two
+  removals holds no lock; every other removal is seen through the operation
+  gate. The main window keeps `backgroundThrottling` at `disabled`: otherwise
+  macOS suspends a hidden page after about five seconds and the run stops. In
+  exchange nothing in the main window may poll while its page is not visible.
 - Persist user preferences as validated JSON in Tauri's app configuration
   directory. Missing fields must deserialize to safe defaults so upgrades do
   not discard existing settings. Reload preferences when the persistent quick

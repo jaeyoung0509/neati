@@ -302,6 +302,28 @@ fn usage_alerts_read_only_the_cached_snapshot() {
     );
 }
 
+#[test]
+fn disk_alerts_read_only_free_space_and_the_held_scan() {
+    // #632: a check must never become a scan.
+    let alerts = files("src/disk_alerts", &[]);
+    assert_eq!(alerts.len(), 2, "decide.rs and mod.rs");
+    let found = offenders(
+        &alerts,
+        &[
+            "ScanService",
+            ".scan(",
+            "run_scan",
+            "CleanUseCase",
+            "Command::new",
+        ],
+    );
+    assert!(
+        found.is_empty(),
+        "disk alerts do more than read:\n{}",
+        found.join("\n")
+    );
+}
+
 /// Every non-test `.rs` file under `directory`, by path from `src`, with its
 /// inline test module left out.
 fn production_sources() -> Vec<(String, String)> {
@@ -352,6 +374,7 @@ fn only_the_transport_and_the_shell_name_the_tauri_api() {
                 "startup.rs",
                 "storage_commands.rs",
                 "tray.rs",
+                "window_hold.rs",
                 "window_material.rs",
                 "window_placement.rs",
                 // The updater plugin's client is built from the app handle.

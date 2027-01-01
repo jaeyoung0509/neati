@@ -521,6 +521,29 @@ impl CleanupService {
         scan_service.scan(request, &sink, &probe)
     }
 
+    /// Whether any storage workflow is removing something right now.
+    pub fn is_removing(&self) -> bool {
+        self.operation_gate.is_mutating()
+    }
+
+    /// What Clean would remove, as the last scan measured it. `None` without a
+    /// scan, and after a clean, which retires it.
+    pub fn ready_bytes(&self, settings: &NeatiSettings) -> Option<u64> {
+        let scan = self.scan_store.get()?;
+        let chosen: std::collections::HashSet<_> =
+            select_quick_clean_safe_candidates(&scan, settings)
+                .into_iter()
+                .collect();
+        Some(
+            scan.categories
+                .iter()
+                .flat_map(|category| &category.items)
+                .filter(|item| chosen.contains(&item.id))
+                .map(|item| item.cleanable_bytes())
+                .sum(),
+        )
+    }
+
     /// Returns the current cached scan result if available.
     pub fn get_last_scan(&self) -> Option<PublishedScan> {
         self.scan_store.get_published()

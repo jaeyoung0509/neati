@@ -3,7 +3,9 @@
 
 use crate::commands::DesktopState;
 use crate::composition::ApplicationPorts;
-use crate::{agent_waits, automatic_clean, disk_growth, events, settings_store, usage_alerts};
+use crate::{
+    agent_waits, automatic_clean, disk_alerts, disk_growth, events, settings_store, usage_alerts,
+};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -14,6 +16,7 @@ pub(crate) fn start(app: &App) {
     start_automatic_clean(app);
     keep_records(app);
     start_usage_alerts(app);
+    start_disk_alerts(app);
     start_keep_awake_rules(app);
     start_advisories(app);
 }
@@ -72,8 +75,9 @@ fn start_automatic_clean(app: &App) {
         Arc::new(automatic_clean::NativeConditions::new(Arc::new(
             crate::power::SystemBatteryProvider::new(),
         ))),
-        Arc::new(events::notifications::TauriAutomaticCleanNotifier::new(
+        Arc::new(events::notifications::TauriNotifier::new(
             app.handle().clone(),
+            "automatic-clean",
         )),
         config_file(app, automatic_clean::STATE_FILE_NAME),
     ));
@@ -107,12 +111,30 @@ fn start_usage_alerts(app: &App) {
     let alerts = Arc::new(usage_alerts::UsageAlerts::new(
         state.ai.clone(),
         state.settings.clone(),
-        Arc::new(events::notifications::TauriUsageAlertNotifier::new(
+        Arc::new(events::notifications::TauriNotifier::new(
             app.handle().clone(),
+            "usage-alerts",
         )),
         config_file(app, usage_alerts::STATE_FILE_NAME),
     ));
     usage_alerts::spawn(alerts);
+}
+
+/// Disk alerts (#632): read the free space on a timer only the app runs.
+fn start_disk_alerts(app: &App) {
+    let state = app.state::<DesktopState>();
+    disk_alerts::spawn(Arc::new(disk_alerts::DiskAlerts::new(
+        Arc::new(disk_alerts::NativeDiskReading::new(
+            state.environment.clone(),
+            state.cleanup.clone(),
+        )),
+        state.settings.clone(),
+        Arc::new(events::notifications::TauriNotifier::new(
+            app.handle().clone(),
+            "disk-alerts",
+        )),
+        config_file(app, disk_alerts::STATE_FILE_NAME),
+    )));
 }
 
 fn start_keep_awake_rules(app: &App) {

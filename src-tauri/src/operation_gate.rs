@@ -32,6 +32,15 @@ impl StorageOperationGate {
         operation()
     }
 
+    /// Whether something is being removed or changed right now. A glance for the
+    /// shell, never a reason to start work: the answer can be old at once.
+    pub fn is_mutating(&self) -> bool {
+        matches!(
+            self.inner.try_read(),
+            Err(std::sync::TryLockError::WouldBlock)
+        )
+    }
+
     /// Backward-compatible alias for mutating/exclusive execution.
     pub fn run<T>(&self, operation: impl FnOnce() -> T) -> T {
         self.run_write(operation)
@@ -89,6 +98,15 @@ mod tests {
 
         generic_work.join().unwrap();
         storage_work.join().unwrap();
+    }
+
+    #[test]
+    fn only_a_mutation_counts_as_mutating() {
+        let gate = StorageOperationGate::default();
+        assert!(!gate.is_mutating());
+        gate.run_read(|| assert!(!gate.is_mutating()));
+        gate.run_write(|| assert!(gate.is_mutating()));
+        assert!(!gate.is_mutating());
     }
 
     #[test]

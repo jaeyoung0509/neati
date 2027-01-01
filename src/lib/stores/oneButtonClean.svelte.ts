@@ -85,6 +85,7 @@ export class OneButtonCleanStore {
     const generation = ++this.generation;
     this.phase = 'cleaning';
     this.error = null;
+    this.outcome = null;
     this.startedAt = Date.now();
     // The id is one-shot: drop it now so nothing can submit it twice.
     this.preview = null;
@@ -107,6 +108,11 @@ export class OneButtonCleanStore {
     } finally {
       if (generation === this.generation) this.activity = '';
     }
+  }
+
+  /** The person has seen the last result, or asked what is there now. */
+  clearOutcome() {
+    this.outcome = null;
   }
 
   /** Forgets the preview, e.g. when the panel hides. */

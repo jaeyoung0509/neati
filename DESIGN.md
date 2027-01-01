@@ -378,6 +378,10 @@ to close them as Caches. A place that was never checked never reads as empty. A 
 - One click cleans exactly the backend's preview. A stale or missing scan offers a
   scan instead and never shows old bytes as cleanable. With nothing eligible,
   Clean stays visible and disabled with a reason and Details.
+- A finished clean is said in the panel, never in a dialog (#634): the amount
+  takes the lead row until there is something to clean again, then one quiet
+  line. What was kept stands under it, each reason once. Closing the panel or
+  asking for another scan clears it.
 - The panel fits between 300 and 740 px within the display's work area once
   settings and capabilities are ready, and keeps those bounds across streaming
   readings. Configured accounts keep their row while loading.
@@ -615,7 +619,8 @@ A grouped list with search on the left (Cleanup, Agents, App) and one subject pe
 page on the right, as cards. A new setting joins the page it belongs to. Search
 finds a page by words its label does not say. No telemetry opt-in, charge limit
 or other invented setting. Usage alerts (#536) are off by default and say they
-come only from usage neati already collected.
+come only from usage neati already collected. Disk alerts (#632) are off by
+default and say that nothing is removed.
 
 ### Storage access setup
 

@@ -19,6 +19,7 @@ pub mod dev_ports;
 pub mod developer_artifacts;
 pub mod developer_tools;
 pub mod diagnostics;
+pub mod disk_alerts;
 pub mod disk_growth;
 pub mod disk_map;
 pub mod docker;
@@ -56,10 +57,12 @@ pub mod settings_store;
 pub mod signatures;
 mod startup;
 pub mod startup_items;
+mod state_file;
 pub mod storage_commands;
 pub mod tooling;
 mod tray;
 pub mod usage_alerts;
+mod window_hold;
 #[cfg(target_os = "macos")]
 mod window_material;
 mod window_placement;
@@ -67,6 +70,8 @@ pub mod worktrees;
 
 use std::sync::Arc;
 use tauri::Manager;
+use window_hold::close_main_window;
+pub(crate) use window_hold::MainWindowWork;
 pub use window_placement::{ensure_window, show_main_window, show_main_window_or_report};
 use window_placement::{hide_quick_panel, is_last_window_closing, QuickPanelVisibility};
 
@@ -98,8 +103,12 @@ pub fn run() {
         .manage(app_state)
         .manage(application_ports)
         .manage(QuickPanelVisibility::default())
+        .manage(MainWindowWork::default())
         .on_window_event(|window, event| {
             if window.label() != "quick" {
+                if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                    close_main_window(window, api);
+                }
                 return;
             }
             match event {
@@ -252,6 +261,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::show_in_file_manager,
             commands::open_dashboard_window,
             commands::take_pending_navigation,
+            commands::set_main_window_working,
             commands::check_for_update,
             commands::get_launch_at_login,
             commands::suggest_ai_tool_profiles,

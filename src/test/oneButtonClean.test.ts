@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'svelte/server';
-import OneButtonResultModal from '../lib/components/OneButtonResultModal.svelte';
+import QuickCleanKept from '../lib/components/QuickCleanKept.svelte';
 import { OneButtonCleanStore } from '../lib/stores/oneButtonClean.svelte';
-import { describeOneButtonActivity, oneButtonOutcomeState } from '../lib/utils/oneButtonClean';
+import { describeOneButtonActivity, oneButtonResult } from '../lib/utils/oneButtonClean';
 import * as tauri from '../lib/utils/tauri';
 import type { OneButtonPreview } from '../lib/models/types';
 
@@ -97,17 +97,34 @@ describe('one-button Clean through the backend use case (#500)', () => {
       .toBe('Removing npm cache · 3 of 5');
     expect(describeOneButtonActivity({ type: 'measuring', project: 'app', kind: 'cargo target' }))
       .toBe('Measuring app · cargo target…');
-    expect(oneButtonOutcomeState({ reclaimed_bytes: 1, removed: 1, skipped: 0, failed: [] })).toBe('success');
-    const failure = { reference: 'r', name: 'n', message: 'In use' };
-    expect(oneButtonOutcomeState({ reclaimed_bytes: 1, removed: 1, skipped: 0, failed: [failure] })).toBe('partial');
-    expect(oneButtonOutcomeState({ reclaimed_bytes: 0, removed: 0, skipped: 0, failed: [failure] })).toBe('failed');
+    expect(oneButtonResult({ reclaimed_bytes: 3 * 1024 * 1024, removed: 2, skipped: 1, failed: [] }))
+      .toEqual({ headline: '3 MB cleaned up', detail: '2 items deleted permanently', kept: [], keptCount: 0 });
+    expect(oneButtonResult({ reclaimed_bytes: 0, removed: 0, skipped: 1, failed: [] }))
+      .toMatchObject({ headline: 'Nothing was removed', detail: '1 item was already gone' });
+  });
 
-    const body = render(OneButtonResultModal, {
-      props: { outcome: { reclaimed_bytes: 3 * 1024 * 1024, removed: 2, skipped: 1, failed: [failure] }, onClose: () => {} },
-    }).body;
-    expect(body).toContain('Some items could not be cleaned');
-    expect(body).toContain('2 items permanently removed · 1 already gone');
-    expect(body).toContain('3 MB');
-    expect(body).toContain('In use');
+  it('states each reason once and never words a failure as a success', () => {
+    const failure = (name: string, message: string) => ({ reference: name, name, message });
+    const result = oneButtonResult({
+      reclaimed_bytes: 0, removed: 0, skipped: 0,
+      failed: [failure('npm', 'In use'), failure('Xcode', 'Not allowed'), failure('bun', 'In use')],
+    });
+    expect(result).toMatchObject({ headline: 'Nothing was removed', detail: '', keptCount: 3 });
+    expect(result.kept).toEqual([{ reason: 'In use', names: ['npm', 'bun'] }, { reason: 'Not allowed', names: ['Xcode'] }]);
+    const body = render(QuickCleanKept, { props: { result } }).body;
+    expect(body).toContain('3 items were not removed');
+    expect(body).toContain('npm and bun');
+    expect(body.match(/In use/g)).toHaveLength(1);
+  });
+
+  it('forgets the last result when the next Clean starts', async () => {
+    const execute = vi.spyOn(tauri, 'tauriExecuteOneButtonClean').mockRejectedValue(new Error('no'));
+    const store = new OneButtonCleanStore(allowed);
+    store.outcome = { reclaimed_bytes: 1, removed: 1, skipped: 0, failed: [] };
+    store.preview = preview('00000000-0000-4000-8000-0000000000dd');
+    store.phase = 'ready';
+    await store.clean();
+    expect(store.outcome).toBeNull();
+    execute.mockRestore();
   });
 });

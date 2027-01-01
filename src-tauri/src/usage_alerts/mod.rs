@@ -24,8 +24,6 @@ use decide::{AlertState, UsageAlert};
 
 /// Name of the state file in the app's configuration directory.
 pub const STATE_FILE_NAME: &str = "usage-alerts.json";
-/// A state file larger than this is not one neati wrote; it is ignored.
-const MAX_STATE_FILE_BYTES: u64 = 256 * 1024;
 /// How often the app checks. A check reads the setting and, while alerts are
 /// off, does nothing else.
 pub const CHECK_INTERVAL: Duration = Duration::from_secs(5 * 60);
@@ -104,39 +102,15 @@ impl UsageAlerts {
     }
 
     fn persist(&self, state: &AlertState) {
-        let Some(path) = &self.state_file else {
-            return;
-        };
-        let written = serde_json::to_vec_pretty(state)
-            .map_err(|error| error.to_string())
-            .and_then(|bytes| {
-                neati_platform::file_ops::atomic_write(path, &bytes)
-                    .map_err(|error| error.to_string())
-            });
-        if let Err(error) = written {
-            crate::diagnostics::log_error(
-                "usage-alerts",
-                &format!("The usage alert record could not be saved: {error}"),
-            );
+        if let Some(path) = &self.state_file {
+            crate::state_file::save(path, state, "usage-alerts");
         }
     }
 }
 
-/// The saved state, or an empty one when the file is missing, oversized or
-/// unreadable. An empty state can only repeat an alert, never lose a setting.
+/// The saved state. An empty one can only repeat an alert.
 fn load_state(path: &std::path::Path) -> AlertState {
-    // A link is not a file neati wrote, so it is not followed.
-    let small = std::fs::symlink_metadata(path)
-        .map(|metadata| metadata.is_file() && metadata.len() <= MAX_STATE_FILE_BYTES)
-        .unwrap_or(false);
-    if !small {
-        return AlertState::default();
-    }
-    std::fs::read(path)
-        .ok()
-        .and_then(|bytes| serde_json::from_slice::<AlertState>(&bytes).ok())
-        .map(AlertState::sanitize)
-        .unwrap_or_default()
+    crate::state_file::load::<AlertState>(path).sanitize()
 }
 
 /// Starts the app's periodic check. Only the desktop app calls this; the CLI

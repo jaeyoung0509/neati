@@ -420,6 +420,10 @@ export const nativeApi = {
     return await commands.takePendingNavigation();
   },
 
+  async setMainWindowWorking(working: boolean): Promise<void> {
+    await commands.setMainWindowWorking(working);
+  },
+
   async getPlatformCapabilities(): Promise<PlatformCapabilities> {
     return await commands.getPlatformCapabilities();
   },

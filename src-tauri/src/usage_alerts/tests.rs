@@ -812,7 +812,11 @@ fn a_corrupt_oversized_or_linked_state_file_reads_as_empty() {
     assert_eq!(load_state(&corrupt), AlertState::default());
 
     let oversized = temp.path().join("oversized.json");
-    std::fs::write(&oversized, vec![b' '; MAX_STATE_FILE_BYTES as usize + 1]).unwrap();
+    std::fs::write(
+        &oversized,
+        vec![b' '; crate::state_file::MAX_BYTES as usize + 1],
+    )
+    .unwrap();
     assert_eq!(load_state(&oversized), AlertState::default());
 
     assert_eq!(

@@ -96,37 +96,38 @@ fn is_notification_kind(kind: RecommendationKind) -> bool {
     )
 }
 
-/// What automatic Clean (#507) tells the person, through the same plugin.
-pub struct TauriAutomaticCleanNotifier {
+/// What neati's own timers tell the person. `source` names the timer in the
+/// log when a notification fails.
+pub struct TauriNotifier {
     app: AppHandle,
+    source: &'static str,
 }
 
-impl TauriAutomaticCleanNotifier {
-    pub fn new(app: AppHandle) -> Self {
-        Self { app }
+impl TauriNotifier {
+    pub fn new(app: AppHandle, source: &'static str) -> Self {
+        Self { app, source }
+    }
+
+    fn show(&self, title: &str, body: &str) {
+        show_if_permitted(&self.app, self.source, title, body);
     }
 }
 
-impl crate::automatic_clean::Notifier for TauriAutomaticCleanNotifier {
+impl crate::automatic_clean::Notifier for TauriNotifier {
     fn notify(&self, title: &str, body: &str) {
-        show_if_permitted(&self.app, "automatic-clean", title, body);
+        self.show(title, body);
     }
 }
 
-/// What usage alerts (#536) tell the person, through the same plugin.
-pub struct TauriUsageAlertNotifier {
-    app: AppHandle,
-}
-
-impl TauriUsageAlertNotifier {
-    pub fn new(app: AppHandle) -> Self {
-        Self { app }
-    }
-}
-
-impl crate::usage_alerts::Notifier for TauriUsageAlertNotifier {
+impl crate::usage_alerts::Notifier for TauriNotifier {
     fn notify(&self, title: &str, body: &str) {
-        show_if_permitted(&self.app, "usage-alerts", title, body);
+        self.show(title, body);
+    }
+}
+
+impl crate::disk_alerts::Notifier for TauriNotifier {
+    fn notify(&self, title: &str, body: &str) {
+        self.show(title, body);
     }
 }
 

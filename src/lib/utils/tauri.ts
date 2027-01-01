@@ -385,6 +385,11 @@ export function tauriTakePendingNavigation(): Promise<DashboardRoute | null> {
   return api.takePendingNavigation();
 }
 
+/** Keeps the window alive while it runs a Clean, even when it is closed (#633). */
+export function tauriSetMainWindowWorking(working: boolean): Promise<void> {
+  return api.setMainWindowWorking(working);
+}
+
 export async function observeDashboardNavigation(onPending: () => void): Promise<() => void> {
   if (!isTauri()) return () => {};
   const { listen } = await import('@tauri-apps/api/event');

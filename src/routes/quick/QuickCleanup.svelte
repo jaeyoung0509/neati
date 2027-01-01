@@ -8,12 +8,13 @@
   import { settingsStore } from '../../lib/stores/settings.svelte';
   import { cleanupSummaryState, scanCompletionNotice } from '../../lib/utils/cleanupSummary';
   import { formatBytes } from '../../lib/utils/format';
+  import { oneButtonResult } from '../../lib/utils/oneButtonClean';
   import { quickCleanupUnavailableReason } from '../../lib/utils/quickCleanupDetails';
   import AnimatedValue from '../../lib/components/AnimatedValue.svelte';
   import Button from '../../lib/components/Button.svelte';
   import ElapsedTime from '../../lib/components/ElapsedTime.svelte';
   import LoadingIndicator from '../../lib/components/LoadingIndicator.svelte';
-  import OneButtonResultModal from '../../lib/components/OneButtonResultModal.svelte';
+  import QuickCleanKept from '../../lib/components/QuickCleanKept.svelte';
   import QuickCleanupDetailsDialog from '../../lib/components/QuickCleanupDetailsDialog.svelte';
   import CrewMember from '../../lib/components/CrewMember.svelte';
   import { ArrowRight } from '@lucide/svelte';
@@ -32,7 +33,6 @@
   let { active, onOpenRoute }: Props = $props();
 
   const oneButton = oneButtonCleanStore;
-  let showResultModal = $state(false);
   let showCleanupDetails = $state(false);
 
   let scan = $derived(scanStore.lastScan);
@@ -125,11 +125,25 @@
     if (!scan || !scanStore.canClean || quickItemCount === 0) return;
     const outcome = await oneButton.clean();
     if (outcome) {
-      showResultModal = true;
       // Measure again; the new scan gets its own preview.
       void scanStore.runScan();
     }
   }
+
+  function scanAgain() {
+    oneButton.clearOutcome();
+    void scanStore.runScan();
+  }
+
+  // The result stays in the panel until the person has seen it and closed it
+  // (#634). One that arrives while the panel is hidden waits for the next look.
+  let result = $derived(oneButton.outcome ? oneButtonResult(oneButton.outcome) : null);
+  // It takes the headline until there is something to clean again.
+  let resultLeads = $derived(result !== null && quickItemCount === 0);
+  $effect(() => {
+    if (!active) return;
+    return () => untrack(() => oneButton.clearOutcome());
+  });
 </script>
 
 <section id="quick-cleanup-summary" tabindex="-1" class="quick-list-section quick-cleanup-summary outline-none" aria-label="Cleanup">
@@ -139,6 +153,9 @@
       <div class="min-w-0" aria-busy={cleanupBusy} title={cleanupDetail}>
         <p class="sr-only">Cleanup</p>
         <div class="quick-cleanup-state min-h-5">
+        {#if result && resultLeads}
+          <p class="quick-cleanup-value whitespace-nowrap tabular-nums text-foreground">{result.headline}</p>
+        {/if}
         {#if cleanupBusy}
           <p class="quick-cleanup-status mt-0.5 flex items-center gap-1.5 text-caption text-muted-foreground" role="status">
             <LoadingIndicator active={active && !scanStore.isCancelling} size="xs" class="text-primary" />
@@ -147,6 +164,8 @@
               <span aria-hidden="true">·</span><ElapsedTime since={oneButton.startedAt} class="shrink-0" />
             {/if}
           </p>
+        {:else if result && resultLeads}
+          <p class="text-caption text-muted-foreground">{result.detail}</p>
         {:else if cleanupState === 'ready' || (cleanupState === 'partial' && quickCleanableBytes > 0)}
           <!-- The panel's one headline (#548): what Clean would free. -->
           <p class="quick-cleanup-value whitespace-nowrap tabular-nums text-foreground"><AnimatedValue value={cleanupValue} active={active} />{#if cleanupState === 'partial'}<span class="ml-1.5 align-middle text-caption text-muted-foreground" title={cleanupDetail} aria-label="Partial scan">Partial</span>{/if}</p>
@@ -159,7 +178,7 @@
       </div>
     </div>
     {#if cleanupAvailable && (cleanupState === 'stale' || cleanupState === 'unknown' || cleanupState === 'failed' || cleanupState === 'stopped')}
-      <Button variant="secondary" size="sm" onclick={() => void scanStore.runScan()} title={cleanupDetail} class="shrink-0">
+      <Button variant="secondary" size="sm" onclick={scanAgain} title={cleanupDetail} class="shrink-0">
         {cleanupState === 'unknown' ? 'Scan Now' : 'Scan Again'}
       </Button>
     {:else if cleanupState === 'ready' || (cleanupState === 'partial' && quickItemCount > 0)}
@@ -176,7 +195,15 @@
       </Button>
     {/if}
   </div>
-  {#if scan && !cleanupBusy && quickItemCount === 0 && (cleanupState === 'partial' || cleanupState === 'clean')}
+  <!-- Always here, so a result that arrives is announced once. -->
+  <p class="sr-only" role="status">{result ? `${result.headline}. ${result.detail}` : ''}</p>
+  {#if result}
+    {#if !resultLeads}
+      <p class="mt-2 text-caption tabular-nums text-muted-foreground">{result.headline} · {result.detail}</p>
+    {/if}
+    <QuickCleanKept {result} />
+  {/if}
+  {#if scan && !cleanupBusy && !result && quickItemCount === 0 && (cleanupState === 'partial' || cleanupState === 'clean')}
     <div class="mt-2 flex items-center justify-between gap-2 text-caption text-muted-foreground">
       <p>{quickCleanupUnavailableReason(scan)}</p>
       <Button variant="ghost" size="xs" onclick={() => (showCleanupDetails = true)} class="shrink-0">Details</Button>
@@ -195,13 +222,6 @@
   {/if}
 </section>
 
-{#if showResultModal && oneButton.outcome}
-  <OneButtonResultModal
-    outcome={oneButton.outcome}
-    onClose={() => (showResultModal = false)}
-    returnFocusTargetId="quick-open-neati-button"
-  />
-{/if}
 {#if showCleanupDetails && scan}
   <QuickCleanupDetailsDialog
     {scan}
@@ -209,6 +229,6 @@
     busy={cleanupBusy}
     onClose={() => (showCleanupDetails = false)}
     onReview={() => { showCleanupDetails = false; onOpenRoute('storage'); }}
-    onRescan={() => { showCleanupDetails = false; void scanStore.runScan(); }}
+    onRescan={() => { showCleanupDetails = false; scanAgain(); }}
   />
 {/if}

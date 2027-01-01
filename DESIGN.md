@@ -30,7 +30,7 @@ versions. The history is in Git; do not bring parts of it back.
   states its answer as a headline ("41 GB free"), then the rows that explain it,
   then one floating action. Lists sit directly on the page and separate by a
   hairline; there are no grey cards around them.
-- **Four clay friends do the work**, and the app is organised by them. Each owns
+- **Five clay friends do the work**, and the app is organised by them. Each owns
   one section and one job, and its movement means that job:
 
   | Who | Section | Job | At work |
@@ -38,7 +38,8 @@ versions. The history is in Git; do not bring parts of it back.
   | Dusty | Caches | Caches, containers, models, temporary folders | Vacuums with both hands on the pipe |
   | Bricks | Apps & projects | Apps, build output, large files, sending files | Empties crates |
   | Twig | Worktrees | Finished worktrees, sessions, ports | Prunes and walks the line |
-  | Tally | Usage | AI usage, this Mac, disks, Keep Awake | Counts |
+  | Tally | Usage | AI usage, this Mac, disks | Counts |
+  | Hoot | Keep awake | Timers, rules, working with the lid closed | Sits on the closed laptop with a lamp and keeps watch |
 
 - **Colour belongs to the crew, to tool logos and to a state that needs you.**
   The interface itself stays neutral. No gradients, gloss, bevels or tinted
@@ -230,7 +231,8 @@ Bricks    Apps · Projects · Large files
 Twig      Worktrees · Sessions
 Tally     Usage · This Mac
             Usage: Workspaces, Controls
-            This Mac: Memory, CPU, Disks, Battery, Ports, Keep awake
+            This Mac: Memory, CPU, Disks, Battery, Ports
+Hoot      Keep awake
 Settings  Cleanup · Agents · App, as a searchable list beside its page
 ```
 
@@ -593,6 +595,14 @@ and release/termination keeps its verified flow.
 Current session, duration, source, start/stop, readable rules, and the native
 application picker. Manual and rule priorities are preserved and the state
 changes only after the backend confirms it.
+
+Working with the lid closed (#640) is one switch with its limits under it. The
+first row says what closing the lid does right now, then each limit stands
+beside the reading it is compared with: `LimitGauge` draws the reading as ticks
+and the limit as a handle on the same scale. A reading nobody has is named, not
+shown as zero. The line below says how the last closed time went and why it
+ended, and the bag warning stays visible while the switch is on. Hoot sits on
+the closed laptop only while this Mac is really kept going.
 
 ### Send and receive files
 

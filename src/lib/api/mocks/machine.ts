@@ -1,6 +1,7 @@
 /** Memory, processor, battery, disks and Docker as the preview shows them. */
 import type {
   BatteryMetrics,
+  LidWorkState,
   CpuMetrics,
   DiskGrowth,
   DiskVolume,
@@ -8,6 +9,7 @@ import type {
   LocalModelInventory,
   MemoryMetrics,
 } from '../../models/types';
+import { settingsMock } from './settings';
 
 export const machineMock = {
   async getMemoryMetrics(): Promise<MemoryMetrics> {
@@ -50,6 +52,31 @@ export const machineMock = {
       cores: 8,
       reason: null,
       heat: { level: 'normal', chip_celsius: Math.round(52 + wave * 6) },
+    };
+  },
+
+  async getLidWork(): Promise<LidWorkState> {
+    const now = Math.floor(Date.now() / 1000);
+    const { lid_work: limits } = await settingsMock.getSettings();
+    return {
+      has_lid: true,
+      ready: limits.enabled ?? false,
+      source: { kind: 'app', name: 'Claude' },
+      stop: null,
+      plugged_in: false,
+      battery_percent: 76,
+      online: true,
+      heat: 'normal',
+      chip_celsius: 52,
+      last_trip: {
+        closed_at: now - 3 * 3600,
+        ended_at: now - 3 * 3600 + 47 * 60,
+        battery_at_start: 91,
+        battery_at_end: 84,
+        stop: 'nothing_works',
+        slept_anyway: false,
+      },
+      error: null,
     };
   },
 

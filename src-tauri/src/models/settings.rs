@@ -206,6 +206,9 @@ pub struct NeatiSettings {
     /// Disk alerts (#632): say when free space runs low. Off by default.
     #[serde(default)]
     pub disk_alerts: crate::models::DiskAlertSettings,
+    /// Working with the lid closed (#640). Off by default.
+    #[serde(default)]
+    pub lid_work: crate::models::LidWorkSettings,
     pub intensive_cleanup: bool,
     pub theme: String,
     pub excluded_signatures: Vec<String>,
@@ -249,6 +252,7 @@ impl Default for NeatiSettings {
             automatic_clean: crate::models::AutomaticCleanSettings::default(),
             usage_alerts: false,
             disk_alerts: crate::models::DiskAlertSettings::default(),
+            lid_work: crate::models::LidWorkSettings::default(),
             intensive_cleanup: true,
             theme: "light".to_string(),
             excluded_signatures: Vec::new(),
@@ -370,6 +374,7 @@ impl NeatiSettings {
         self.intensive_cleanup = true;
         self.cleanup_rules = self.cleanup_rules.sanitize();
         self.disk_alerts = self.disk_alerts.sanitize();
+        self.lid_work = self.lid_work.sanitize();
         for profile in &mut self.ai_tool_profiles {
             profile.label = profile
                 .label

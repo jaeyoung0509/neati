@@ -71,6 +71,18 @@ pub fn desktop_state_with_catalog(
     let heat_sampler = Arc::new(crate::metrics::HeatSampler::new());
     let battery_provider: Arc<dyn crate::power::BatteryProvider> =
         Arc::new(crate::power::SystemBatteryProvider::new());
+    let lid_work = Arc::new(crate::lid_work::LidWork::new(
+        Box::new(crate::lid_work::native::NativeLidWorkSenses::new(
+            environment.clone(),
+            awake_manager.clone(),
+            battery_provider.clone(),
+            heat_sampler.clone(),
+        )),
+        Box::new(crate::lid_work::native::NativeLidSleep::new(
+            std::env::current_exe().ok(),
+        )),
+        settings.clone(),
+    ));
     let dev_port_store = Arc::new(Mutex::new(crate::dev_ports::DevelopmentPortStore::default()));
     let docker_status = Arc::new(DockerStatusCache::new());
 
@@ -289,6 +301,7 @@ pub fn desktop_state_with_catalog(
         ai: ai_service,
         agent_waits,
         system: system_service,
+        lid_work,
         updates: Arc::new(UpdateService::new()),
         app_updates,
         identical_files,

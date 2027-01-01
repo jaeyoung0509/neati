@@ -20,7 +20,8 @@ brew install --cask jaeyoung0509/neati/neati
 | **Dusty** | Caches | What tools can download again: caches, containers, local models, temporary folders |
 | **Bricks** | Apps & projects | Uninstalling and updating apps, what opens at login, build output and dependencies, large files |
 | **Twig** | Worktrees | Finished Git worktrees, agent sessions |
-| **Tally** | Usage | Limits of every AI account side by side, this Mac, disks, ports, Keep Awake |
+| **Tally** | Usage | Limits of every AI account side by side, this Mac, disks, ports |
+| **Hoot** | Keep awake | Timers and rules, and work that goes on with the lid closed |
 
 neati helps identify reclaimable caches created by AI tools, compilers, package
 managers, containers, and local model runtimes. Cleanup candidates are classified
@@ -30,7 +31,7 @@ remain outside the cleanup boundary.
 ## Features
 
 **Home** shows your free space, what the crew found and one button that cleans
-it all after you review it. The four sections above hold everything else, and
+it all after you review it. The five sections above hold everything else, and
 **Settings** is searchable.
 
 Containers, Models, Ports and the AI views are labelled **Beta**: they work, but
@@ -125,6 +126,10 @@ What those sections cover:
   [docs/design/tool-logos.md](docs/design/tool-logos.md). A tool without a mark
   gets its first letter on a colour of its own.
 - Native Keep Awake rules for selected applications and manual timers.
+- Work that goes on with the lid closed, for when you are on the move: Claude,
+  ChatGPT and coding agents keep going until they are done, the battery or the
+  chip temperature reaches the limit you set, or the internet is gone. Off by
+  default.
 - Persistent theme, menu-bar layout, provider priority, cleanup defaults, and
   Keep Awake rules.
 

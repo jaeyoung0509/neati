@@ -555,6 +555,12 @@
           "markdownDescription": "Enables the get_launch_at_login command without any pre-configured scope."
         },
         {
+          "description": "Enables the get_lid_work command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-lid-work",
+          "markdownDescription": "Enables the get_lid_work command without any pre-configured scope."
+        },
+        {
           "description": "Enables the get_local_models command without any pre-configured scope.",
           "type": "string",
           "const": "allow-get-local-models",
@@ -1459,6 +1465,12 @@
           "type": "string",
           "const": "deny-get-launch-at-login",
           "markdownDescription": "Denies the get_launch_at_login command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_lid_work command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-lid-work",
+          "markdownDescription": "Denies the get_lid_work command without any pre-configured scope."
         },
         {
           "description": "Denies the get_local_models command without any pre-configured scope.",

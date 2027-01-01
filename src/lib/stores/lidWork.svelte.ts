@@ -1,0 +1,31 @@
+import type { LidWorkSettings, LidWorkState } from '../models/types';
+import { describeError } from '../utils/errors';
+import { tauriGetLidWork } from '../utils/tauri';
+import { settingsStore } from './settings.svelte';
+
+/** Working with the lid closed (#640). The backend judges; this only shows. */
+export class LidWorkStore {
+  state = $state<LidWorkState | null>(null);
+  /** Why the latest reading failed; cleared by the next one. */
+  error = $state<string | null>(null);
+
+  get limits(): Required<LidWorkSettings> {
+    return { enabled: false, min_battery_percent: 30, max_chip_celsius: 85, needs_internet: true, ...settingsStore.settings.lid_work };
+  }
+
+  async refresh(): Promise<void> {
+    try {
+      this.state = await tauriGetLidWork();
+      this.error = null;
+    } catch (error) {
+      this.error = describeError(error) || 'This Mac could not be read.';
+    }
+  }
+
+  /** Saves, then asks again at once: the backend acts on what was saved. */
+  async save(next: LidWorkSettings): Promise<void> {
+    if (await settingsStore.save({ lid_work: { ...this.limits, ...next } })) await this.refresh();
+  }
+}
+
+export const lidWorkStore = new LidWorkStore();

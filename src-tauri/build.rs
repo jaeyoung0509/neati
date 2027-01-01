@@ -68,6 +68,7 @@ fn main() {
         "get_memory_metrics",
         "get_cpu_metrics",
         "get_battery_metrics",
+        "get_lid_work",
         "terminate_memory_group",
         "pick_keep_awake_application",
         "get_disk_volumes",

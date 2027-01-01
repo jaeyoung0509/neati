@@ -74,6 +74,7 @@
     "allow-get-memory-metrics",
     "allow-get-cpu-metrics",
     "allow-get-battery-metrics",
+    "allow-get-lid-work",
     "allow-terminate-memory-group",
     "allow-pick-keep-awake-application",
     "allow-get-disk-volumes",

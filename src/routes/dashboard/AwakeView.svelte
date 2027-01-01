@@ -2,9 +2,11 @@
   import { countLabel } from '../../lib/utils/format';
   import { onMount } from 'svelte';
   import { awakeStore } from '../../lib/stores/awake.svelte';
+  import { lidWorkStore } from '../../lib/stores/lidWork.svelte';
   import { settingsStore } from '../../lib/stores/settings.svelte';
   import AwakeRuleEditor from '../../lib/components/AwakeRuleEditor.svelte';
   import AwakeRuleActions from '../../lib/components/AwakeRuleActions.svelte';
+  import LidWork from '../../lib/components/LidWork.svelte';
   import AwakeManualDurations from '../../lib/components/AwakeManualDurations.svelte';
   import LoadingActionContent from '../../lib/components/LoadingActionContent.svelte';
   import { awaitingFirstAnswer } from '../../lib/utils/loadPhase';
@@ -15,6 +17,7 @@
     awakeSessionRemaining,
     typedAwakeRule,
   } from '../../lib/utils/awake';
+  import { lidWorkSource } from '../../lib/utils/lidWork';
   import type { AwakeRule, AwakeRuleStatus } from '../../lib/models/types';
   import Button from '../../lib/components/Button.svelte';
   import ToolLogo from '../../lib/components/ToolLogo.svelte';
@@ -33,7 +36,7 @@
     // UI countdown/read ownership follows the visible route. The backend
     // Keep Awake watcher remains independent and keeps enabled rules active.
     const stopCountdown = observeWhileVisible(() => { now = Date.now(); }, 1000);
-    const stopRefresh = observeWhileVisible(() => { void awakeStore.refresh(); }, 5000);
+    const stopRefresh = observeWhileVisible(() => { void awakeStore.refresh(); void lidWorkStore.refresh(); }, 5000);
     return () => {
       stopCountdown();
       stopRefresh();
@@ -85,10 +88,12 @@
     disabled: 'secondary',
   };
 
+  let lidReady = $derived(lidWorkStore.state?.ready === true);
+
   let title = $derived.by(() => {
     if (checking) return 'Keep awake';
     if (unread) return 'Keep awake state unknown';
-    if (!awakeState.is_active) return 'This Mac sleeps as usual';
+    if (!awakeState.is_active) return lidReady ? 'You can close the lid' : 'This Mac sleeps as usual';
     if (remaining) return `Awake for ${remaining.replace(/ (remaining|left)$/, '')}`;
     return activeRule ? `Awake for ${activeRule.app_name}` : 'Awake until you stop it';
   });
@@ -102,6 +107,7 @@
       if (activeRule) return awakeRuleSummary(activeRule);
       return awakeState.active_process_name ? `Because ${awakeState.active_process_name} is running. ${display}` : display;
     }
+    if (lidReady) return `${lidWorkSource(lidWorkStore.state?.source ?? null)}, and it goes on with the lid closed.`;
     const count = awakeState.active_rules_count;
     return count > 0
       ? `${countLabel(count, 'rule is', 'rules are')} watching. Starting it yourself always wins.`
@@ -112,7 +118,7 @@
 </script>
 
 <div class="space-y-6">
-  <PageHeader {title} {subtitle} working={!checking && awakeState.is_active}>
+  <PageHeader {title} {subtitle} working={!checking && (awakeState.is_active || lidReady)}>
     {#snippet actions()}
       <span class="px-2 text-meta text-muted-foreground" aria-label="Current power source">{power[awakeState.power_source] ?? 'Power unknown'}</span>
     {/snippet}
@@ -169,11 +175,9 @@
     {/if}
   {/if}
 
-  <div>
-    <AwakeManualDurations />
-    <!-- An unprivileged app cannot hold off lid sleep (#592); say so instead of failing quietly. -->
-    <p class="pt-3 text-meta text-pretty text-muted-foreground">Keep the lid open. macOS puts a closed MacBook to sleep whatever an app asks for, unless it is plugged in with an external display connected.</p>
-  </div>
+  <AwakeManualDurations />
+
+  <LidWork />
 
   <section class="pt-3" aria-labelledby="automatic-heading">
     <div class="flex items-center justify-between gap-4 pb-2">

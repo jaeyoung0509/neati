@@ -730,6 +730,13 @@ AI Control Center enforces strict safety and privacy boundaries:
   power as ineligible, and automatically releases its assertion when verified
   sessions exit. Recommendations never kill processes, close ports, or delete
   files automatically.
+- **A closed Mac never runs without limits (#640):** Working with the lid closed
+  is off by default. It stops at the battery and chip temperature the person
+  set, at once when macOS itself reports the machine hot, after five minutes
+  without internet and three minutes without work. An unknown reading counts as
+  the limit reached. A separate guard process puts normal lid sleep back when
+  neati quits, crashes or hangs; the remaining case is that both are ended by
+  force, which a restart of neati or of the Mac repairs.
 - **Opaque action previews:** Actionable recommendations generate opaque,
   expiring (120-second), one-shot preview tokens. Consuming a preview navigates
   the user to the corresponding review workflow; it never performs mutations

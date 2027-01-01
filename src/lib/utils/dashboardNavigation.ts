@@ -3,13 +3,13 @@ import type { CrewName } from './crew';
 
 /**
  * Navigation model (#579, simplified in #606): Home, one section for each of
- * the four crew members, and Settings. A section has at most three tabs: the
+ * the five crew members, and Settings. A section has at most three tabs: the
  * places people go back and forth between. Every other view is a page `under`
  * the tab someone would look in for it, opened from a row there and left
  * through one Back control. Route ids are unchanged, so the tray, the Quick
  * Panel and saved deep links keep working.
  */
-export type SectionId = 'home' | 'caches' | 'projects' | 'worktrees' | 'usage' | 'settings';
+export type SectionId = 'home' | 'caches' | 'projects' | 'worktrees' | 'usage' | 'awake' | 'settings';
 
 export interface SectionRoute {
   /** The route this tab or page opens. */
@@ -101,8 +101,13 @@ export const SECTIONS: readonly SectionDef[] = [
       { route: 'battery', label: 'Battery', under: 'performance', needs: 'battery_metrics' },
       { route: 'disks', label: 'Disks', under: 'performance', needs: 'cleanup' },
       { route: 'development_servers', label: 'Ports', under: 'performance', note: 'Servers still listening, and what started them', needs: 'development_ports' },
-      { route: 'awake', label: 'Keep awake', under: 'performance', note: 'Rules that stop this Mac from sleeping', needs: 'keep_awake' },
     ],
+  },
+  {
+    id: 'awake',
+    label: 'Keep awake',
+    crew: { who: 'hoot', name: 'Hoot' },
+    routes: [{ route: 'awake', label: 'Keep awake', needs: 'keep_awake' }],
   },
   { id: 'settings', label: 'Settings', routes: [{ route: 'settings', label: 'Settings' }] },
 ];

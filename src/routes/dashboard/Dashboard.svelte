@@ -76,6 +76,7 @@
       caches: scanStore.reclaimableBytes > 0 ? formatBytes(scanStore.reclaimableBytes) : undefined,
       projects: projectCleanupStore.readyBytes > 0 ? formatBytes(projectCleanupStore.readyBytes) : undefined,
       worktrees: finished > 0 ? String(finished) : undefined,
+      awake: awakeStore.state.is_active ? 'On' : undefined,
     };
   });
   let working = $derived.by((): SectionId | null => {

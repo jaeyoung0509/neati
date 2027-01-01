@@ -3,7 +3,7 @@
  * Bakes neati's clay artwork. Everything 3D happens here, at authoring time:
  * the app ships still frames and never opens a WebGL context.
  *
- *   node design/crew/bake.mjs sprites   src/lib/assets/crew/*
+ *   node design/crew/bake.mjs sprites   src/lib/assets/crew/*  (add a name to bake only that member)
  *   node design/crew/bake.mjs logo      src-tauri/icons/neati-clay.png
  *   node design/crew/bake.mjs film      docs/media/neati-intro.webp (needs ffmpeg)
  *
@@ -95,9 +95,11 @@ async function bakeSprites(page) {
     ['twig-idle', 'twig', { I: 1, zoom: 1.22, X: 0.09 }],
     ['tally-idle', 'tally', { I: 1, zoom: 1.22, X: 0.14 }],
     ['tally-count', 'tally', { yaw: -0.35, A: 0.6, I: 1, zoom: 1.2, X: 0.14 }],
-  ];
+    ['hoot-idle', 'hoot', { I: 1, zoom: 1.16, yaw: -0.3, X: 0.1, C: 0 }],
+    ['hoot-watch', 'hoot', { I: 1, zoom: 1.1, yaw: -0.35, X: 0.06 }],
+  ].filter(([, who]) => !only || who === only);
   for (const [file, who, pose] of strips) save(join(out, `${file}.webp`), await page.run(`strip('${who}',96,${JSON.stringify(pose)})`));
-  save(join(out, 'crate.png'), await page.run(`crew('crate',96,{yaw:-.62,zoom:1.2})`));
+  if (!only) save(join(out, 'crate.png'), await page.run(`crew('crate',96,{yaw:-.62,zoom:1.2})`));
 }
 
 const LOGO_POSE = '{yaw:-.3,zoom:1.5}';
@@ -145,6 +147,7 @@ async function recordFilm(origin) {
 }
 
 const job = process.argv[2];
+const only = process.argv[3];
 if (!['sprites', 'logo', 'film'].includes(job)) {
   console.error('Usage: node design/crew/bake.mjs sprites|logo|film');
   process.exit(2);

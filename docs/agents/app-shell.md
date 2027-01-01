@@ -60,6 +60,18 @@ Part of the [engineering guide](../../AGENTS.md). Read before changing a window,
 - Native app selection for Keep Awake starts in `/Applications`, reads
   `CFBundleExecutable`, and returns only the display name, executable name, and
   bundle path. Cancellation is a normal empty result, not an error.
+- Working with the lid closed (#640, owner direction January 1, 2027) is off by
+  default and macOS only. `neati_core::domain::lid_work` decides, and every
+  reading it cannot get means sleep: battery (on battery only), chip
+  temperature, internet, and whether anything works. Work is an AI app that
+  holds a sleep assertion, a verified coding agent, or Keep Awake. Do not add
+  a source that is merely running.
+- The kernel keeps the lid switch after the program that set it ends, so only
+  the guard sets it: neati's own executable started with `--hold-lid-sleep`
+  (`neati_platform::lid_hold`). It puts the switch back when its pipe closes,
+  after 45 seconds of silence and on a signal. Never set the switch from the
+  app's process. After a sleep with the lid closed nothing holds again before
+  the lid opens. It asks for no administrator rights and sends no packet.
 - macOS dialogs go through `neati_platform::dialogs`: one static script, the
   question as an argument, NUL-ended paths. Do not write another `osascript`
   picker.

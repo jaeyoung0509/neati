@@ -16,9 +16,9 @@ use crate::events::notifications::TauriNotifications;
 use crate::models::{
     AiToolProfileSuggestion, AwakeBehavior, AwakeState, BatteryMetrics, CpuMetrics, DashboardRoute,
     DevelopmentListener, DiagnosticsSnapshot, DiskVolume, DockerStatus, LaunchAtLogin,
-    LocalModelInventory, MemoryMetrics, MemoryTerminationMode, MemoryTerminationResult,
-    NeatiSettings, PlatformCapabilities, PlatformContext, ReleaseDevelopmentListenerResult,
-    ReleaseMode, SelectedApplication, UpdateCheck,
+    LidWorkState, LocalModelInventory, MemoryMetrics, MemoryTerminationMode,
+    MemoryTerminationResult, NeatiSettings, PlatformCapabilities, PlatformContext,
+    ReleaseDevelopmentListenerResult, ReleaseMode, SelectedApplication, UpdateCheck,
 };
 
 #[tauri::command]
@@ -39,6 +39,14 @@ pub async fn get_cpu_metrics(state: State<'_, DesktopState>) -> Result<CpuMetric
 #[specta::specta]
 pub async fn get_battery_metrics(state: State<'_, DesktopState>) -> Result<BatteryMetrics, String> {
     state.system.battery_metrics().await
+}
+
+/// Whether this Mac would work on with its lid closed, and why not (#640).
+#[tauri::command]
+#[specta::specta]
+pub async fn get_lid_work(state: State<'_, DesktopState>) -> Result<LidWorkState, String> {
+    let lid_work = state.lid_work.clone();
+    run_blocking(move || Ok(lid_work.look()), "Lid work").await
 }
 
 #[tauri::command]

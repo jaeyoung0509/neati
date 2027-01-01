@@ -260,6 +260,14 @@ impl KeepAwakeManager {
             .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(Arc::new(validator));
     }
 
+    /// Whether a session or a rule keeps this Mac awake right now.
+    pub fn is_active(&self) -> bool {
+        self.active_assertion
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .is_some()
+    }
+
     /// Gets current Keep Awake state.
     pub fn get_state(&self) -> AwakeState {
         let assertion = self

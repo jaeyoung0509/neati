@@ -28,6 +28,7 @@ import type {
   AwakeBehavior,
   AwakeState,
   BatteryMetrics,
+  LidWorkState,
   Category,
   CleanEvent,
   CleanResult,
@@ -351,6 +352,10 @@ export const nativeApi = {
 
   async getCpuMetrics(): Promise<CpuMetrics> {
     return await unwrap(commands.getCpuMetrics());
+  },
+
+  async getLidWork(): Promise<LidWorkState> {
+    return await unwrap(commands.getLidWork());
   },
 
   async getBatteryMetrics(): Promise<BatteryMetrics> {

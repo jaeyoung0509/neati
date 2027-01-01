@@ -99,6 +99,15 @@ pub fn ensure_window<R: Runtime>(
     Ok(window)
 }
 
+/// Whether an exit request is only the last window closing (#630).
+///
+/// Windows are created on first use, so the main window is often the only one,
+/// and Tauri ends the app with its last window. neati lives in the menu bar
+/// instead. Quitting and the restart after an update carry a code.
+pub(crate) fn is_last_window_closing(exit_code: Option<i32>) -> bool {
+    exit_code.is_none()
+}
+
 /// Tracks a pending trailing tray release so a tray click that dismisses the
 /// quick panel does not immediately reopen it on mouse-up.
 #[derive(Default)]
@@ -367,6 +376,7 @@ fn show_quick_panel_tracked(
 
 #[cfg(test)]
 mod tests {
+    use super::is_last_window_closing;
     use super::platform_window_config;
     use super::quick_panel_display_size;
     use super::quick_panel_position;
@@ -379,6 +389,16 @@ mod tests {
     use tauri::utils::config::WindowConfig;
     use tauri::utils::TitleBarStyle;
     use tauri::{LogicalSize, PhysicalPosition, PhysicalSize};
+
+    #[test]
+    fn only_the_last_window_closing_leaves_the_app_running() {
+        assert!(is_last_window_closing(None));
+        assert!(!is_last_window_closing(Some(0)), "Quit neati");
+        assert!(
+            !is_last_window_closing(Some(tauri::RESTART_EXIT_CODE)),
+            "the restart after an update"
+        );
+    }
 
     #[test]
     fn quick_panel_is_right_aligned_below_tray_icon() {

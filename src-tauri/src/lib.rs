@@ -68,7 +68,7 @@ pub mod worktrees;
 use std::sync::Arc;
 use tauri::Manager;
 pub use window_placement::{ensure_window, show_main_window, show_main_window_or_report};
-use window_placement::{hide_quick_panel, QuickPanelVisibility};
+use window_placement::{hide_quick_panel, is_last_window_closing, QuickPanelVisibility};
 
 pub fn run() {
     neati_platform::subprocess::set_error_sink(|message| {
@@ -154,6 +154,10 @@ pub fn run() {
         #[cfg(target_os = "macos")]
         tauri::RunEvent::Reopen { .. } => {
             show_main_window_or_report(app);
+        }
+        // Closing the main window leaves neati in the menu bar.
+        tauri::RunEvent::ExitRequested { code, api, .. } if is_last_window_closing(code) => {
+            api.prevent_exit();
         }
         // A running share ends with neati, before the process does (#580).
         tauri::RunEvent::Exit => {

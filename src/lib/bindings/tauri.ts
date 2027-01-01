@@ -154,6 +154,20 @@ export const commands = {
 	startFileShare: (confirmationId: string, includeLikelySecrets: boolean) => typedError<ActiveShare_Serialize, string>(__TAURI_INVOKE("start_file_share", { confirmationId, includeLikelySecrets })),
 	/**  Ends the running share, or the start of one. */
 	stopFileShare: () => typedError<null, string>(__TAURI_INVOKE("stop_file_share")),
+	/**  Whether files are being received, and what arrived. */
+	getFileInboxStatus: () => typedError<FileInboxStatus_Serialize, string>(__TAURI_INVOKE("get_file_inbox_status")),
+	/**  Asks for the folder received files go to. `null` when the dialog was closed. */
+	chooseInboxFolder: () => typedError<{
+	id: string,
+	/**  The folder in words, for the person who picked it. */
+	folder: string,
+} | null, string>(__TAURI_INVOKE("choose_inbox_folder")),
+	/**  Starts taking files from this network into the chosen folder. */
+	startFileInbox: (selectionId: string, lifetimeMinutes: number) => typedError<ActiveInbox_Serialize, string>(__TAURI_INVOKE("start_file_inbox", { selectionId, lifetimeMinutes })),
+	/**  Stops receiving and cuts off what is still on its way. */
+	stopFileInbox: () => typedError<null, string>(__TAURI_INVOKE("stop_file_inbox")),
+	/**  Shows what arrived in Finder. */
+	showReceivedFiles: () => typedError<null, string>(__TAURI_INVOKE("show_received_files")),
 	getMemoryMetrics: () => typedError<MemoryMetrics_Serialize, string>(__TAURI_INVOKE("get_memory_metrics")),
 	/**  The system-wide CPU share, with the state that says how current it is. */
 	getCpuMetrics: () => typedError<CpuMetrics_Serialize, string>(__TAURI_INVOKE("get_cpu_metrics")),
@@ -387,6 +401,37 @@ export const commands = {
 };
 
 /* Types */
+/**  An inbox that takes files right now. */
+export type ActiveInbox = ActiveInbox_Serialize | ActiveInbox_Deserialize;
+
+/**  An inbox that takes files right now. */
+export type ActiveInbox_Deserialize = {
+	url: string,
+	seconds_left: number,
+	folder: string,
+	/**  Files that arrived whole, oldest first. */
+	files: InboxFile_Deserialize[],
+	/**  Uploads running right now. */
+	arriving: number,
+	arriving_bytes: number,
+	/**  Bytes of those uploads that are here already. */
+	arrived_bytes: number,
+};
+
+/**  An inbox that takes files right now. */
+export type ActiveInbox_Serialize = {
+	url: string,
+	seconds_left: number,
+	folder: string,
+	/**  Files that arrived whole, oldest first. */
+	files: InboxFile_Serialize[],
+	/**  Uploads running right now. */
+	arriving: number,
+	arriving_bytes: number,
+	/**  Bytes of those uploads that are here already. */
+	arrived_bytes: number,
+};
+
 export type ActiveShare = ActiveShare_Serialize | ActiveShare_Deserialize;
 
 export type ActiveShare_Deserialize = {
@@ -3008,6 +3053,23 @@ export type EmptyTrashResult_Serialize = {
 	items: EmptyTrashItemResult[],
 };
 
+/**  What the last inbox took in, until another one starts. */
+export type EndedInbox = EndedInbox_Serialize | EndedInbox_Deserialize;
+
+/**  What the last inbox took in, until another one starts. */
+export type EndedInbox_Deserialize = {
+	end: ShareEnd,
+	folder: string,
+	files: InboxFile_Deserialize[],
+};
+
+/**  What the last inbox took in, until another one starts. */
+export type EndedInbox_Serialize = {
+	end: ShareEnd,
+	folder: string,
+	files: InboxFile_Serialize[],
+};
+
 /**  The entry kind the caller observed, as far as the shared rule needs it. */
 export type EntryKind = "file" | "directory" |
 /**  Neither a regular file nor a directory: a socket, a fifo, a device. */
@@ -3018,6 +3080,22 @@ export type EnvironmentReport = {
 	fingerprint: string[],
 	checks: SelfCheckRow[],
 	failures: number,
+};
+
+export type FileInboxStatus = FileInboxStatus_Serialize | FileInboxStatus_Deserialize;
+
+export type FileInboxStatus_Deserialize = {
+	/**  This Mac's address on its private network, when it has one. */
+	local_address: string | null,
+	active: ActiveInbox_Deserialize | null,
+	last: EndedInbox_Deserialize | null,
+};
+
+export type FileInboxStatus_Serialize = {
+	/**  This Mac's address on its private network, when it has one. */
+	local_address: string | null,
+	active: ActiveInbox_Serialize | null,
+	last: EndedInbox_Serialize | null,
 };
 
 /**  What can be shared from here, and what is shared now. */
@@ -3181,6 +3259,30 @@ export type IdenticalSearchProgress_Serialize = {
 export type IdleRule = {
 	enabled?: boolean,
 	idle_days?: number,
+};
+
+export type InboxFile = InboxFile_Serialize | InboxFile_Deserialize;
+
+export type InboxFile_Deserialize = {
+	/**  The name it has in the folder. */
+	name: string,
+	size_bytes: number,
+};
+
+export type InboxFile_Serialize = {
+	/**  The name it has in the folder. */
+	name: string,
+	size_bytes: number,
+};
+
+/**
+ *  The folder the person picked for received files (#636), held open behind an
+ *  id.
+ */
+export type InboxSelection = {
+	id: string,
+	/**  The folder in words, for the person who picked it. */
+	folder: string,
 };
 
 export type InstalledApp = InstalledApp_Serialize | InstalledApp_Deserialize;

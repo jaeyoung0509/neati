@@ -261,6 +261,12 @@
           "markdownDescription": "Enables the check_for_update command without any pre-configured scope."
         },
         {
+          "description": "Enables the choose_inbox_folder command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-choose-inbox-folder",
+          "markdownDescription": "Enables the choose_inbox_folder command without any pre-configured scope."
+        },
+        {
           "description": "Enables the choose_share_files command without any pre-configured scope.",
           "type": "string",
           "const": "allow-choose-share-files",
@@ -517,6 +523,12 @@
           "type": "string",
           "const": "allow-get-docker-status",
           "markdownDescription": "Enables the get_docker_status command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_file_inbox_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-file-inbox-status",
+          "markdownDescription": "Enables the get_file_inbox_status command without any pre-configured scope."
         },
         {
           "description": "Enables the get_file_share_status command without any pre-configured scope.",
@@ -969,6 +981,12 @@
           "markdownDescription": "Enables the show_in_file_manager command without any pre-configured scope."
         },
         {
+          "description": "Enables the show_received_files command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-show-received-files",
+          "markdownDescription": "Enables the show_received_files command without any pre-configured scope."
+        },
+        {
           "description": "Enables the start_developer_artifact_scan command without any pre-configured scope.",
           "type": "string",
           "const": "allow-start-developer-artifact-scan",
@@ -979,6 +997,12 @@
           "type": "string",
           "const": "allow-start-disk-map",
           "markdownDescription": "Enables the start_disk_map command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the start_file_inbox command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-start-file-inbox",
+          "markdownDescription": "Enables the start_file_inbox command without any pre-configured scope."
         },
         {
           "description": "Enables the start_file_share command without any pre-configured scope.",
@@ -1009,6 +1033,12 @@
           "type": "string",
           "const": "allow-stop-agent-leftovers",
           "markdownDescription": "Enables the stop_agent_leftovers command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the stop_file_inbox command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-stop-file-inbox",
+          "markdownDescription": "Enables the stop_file_inbox command without any pre-configured scope."
         },
         {
           "description": "Enables the stop_file_share command without any pre-configured scope.",
@@ -1135,6 +1165,12 @@
           "type": "string",
           "const": "deny-check-for-update",
           "markdownDescription": "Denies the check_for_update command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the choose_inbox_folder command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-choose-inbox-folder",
+          "markdownDescription": "Denies the choose_inbox_folder command without any pre-configured scope."
         },
         {
           "description": "Denies the choose_share_files command without any pre-configured scope.",
@@ -1393,6 +1429,12 @@
           "type": "string",
           "const": "deny-get-docker-status",
           "markdownDescription": "Denies the get_docker_status command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_file_inbox_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-file-inbox-status",
+          "markdownDescription": "Denies the get_file_inbox_status command without any pre-configured scope."
         },
         {
           "description": "Denies the get_file_share_status command without any pre-configured scope.",
@@ -1845,6 +1887,12 @@
           "markdownDescription": "Denies the show_in_file_manager command without any pre-configured scope."
         },
         {
+          "description": "Denies the show_received_files command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-show-received-files",
+          "markdownDescription": "Denies the show_received_files command without any pre-configured scope."
+        },
+        {
           "description": "Denies the start_developer_artifact_scan command without any pre-configured scope.",
           "type": "string",
           "const": "deny-start-developer-artifact-scan",
@@ -1855,6 +1903,12 @@
           "type": "string",
           "const": "deny-start-disk-map",
           "markdownDescription": "Denies the start_disk_map command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the start_file_inbox command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-start-file-inbox",
+          "markdownDescription": "Denies the start_file_inbox command without any pre-configured scope."
         },
         {
           "description": "Denies the start_file_share command without any pre-configured scope.",
@@ -1885,6 +1939,12 @@
           "type": "string",
           "const": "deny-stop-agent-leftovers",
           "markdownDescription": "Denies the stop_agent_leftovers command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the stop_file_inbox command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-stop-file-inbox",
+          "markdownDescription": "Denies the stop_file_inbox command without any pre-configured scope."
         },
         {
           "description": "Denies the stop_file_share command without any pre-configured scope.",

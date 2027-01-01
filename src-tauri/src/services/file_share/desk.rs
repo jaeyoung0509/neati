@@ -91,15 +91,15 @@ struct Current {
 }
 
 type Shared = Arc<Mutex<Current>>;
-type Held<L> = Arc<Mutex<LeaseStore<L, Instant, Duration>>>;
+pub(super) type Held<L> = Arc<Mutex<LeaseStore<L, Instant, Duration>>>;
 
-fn held<L>(ttl: Duration) -> Held<L> {
+pub(super) fn held<L>(ttl: Duration) -> Held<L> {
     Arc::new(Mutex::new(LeaseStore::new(HELD, ttl)))
 }
 
 /// Holds `lease` for `ttl` and then closes its files, whether or not anyone
 /// comes back to look.
-fn hold<L: Send + 'static>(store: &Held<L>, id: Uuid, lease: L, ttl: Duration) {
+pub(super) fn hold<L: Send + 'static>(store: &Held<L>, id: Uuid, lease: L, ttl: Duration) {
     lock(store).insert(id.to_string(), lease, Instant::now());
     let store = store.clone();
     tokio::spawn(async move {
@@ -108,7 +108,7 @@ fn hold<L: Send + 'static>(store: &Held<L>, id: Uuid, lease: L, ttl: Duration) {
     });
 }
 
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(super) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -119,7 +119,7 @@ fn expired() -> String {
 }
 
 /// Only fixed sentences reach the log: no name, path, token or address.
-fn log(message: &'static str) {
+pub(super) fn log(message: &'static str) {
     crate::diagnostics::log_error("file-share", message);
 }
 

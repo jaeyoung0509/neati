@@ -56,7 +56,7 @@ const QUICK_WINDOW_PERMISSIONS: [&str; 18] = [
 /// surface. Together with [`MUTATING_PERMISSIONS`] this is an exhaustive
 /// partition of the generated command surface, so a new command cannot enter a
 /// capability file before its authority is classified here.
-const READ_ONLY_PERMISSIONS: [&str; 86] = [
+const READ_ONLY_PERMISSIONS: [&str; 89] = [
     // Other apps on this Mac (#610, #611): lists, and opening what the backend
     // already holds. No path or address crosses.
     // Sizes only, on request; ids of the map, never a path (#615).
@@ -161,6 +161,12 @@ const READ_ONLY_PERMISSIONS: [&str; 86] = [
     "allow-choose-share-files",
     // Freezes picked files and terms for one confirmation; starts nothing (#580).
     "allow-prepare-file-share",
+    // Reads whether files are being received and what arrived (#636).
+    "allow-get-file-inbox-status",
+    // Opens the folder the person picked in the system dialog; writes nothing (#636).
+    "allow-choose-inbox-folder",
+    // Shows received files in Finder (#636).
+    "allow-show-received-files",
 ];
 
 /// Command permissions that change machine or persistent state, spawn a
@@ -173,7 +179,7 @@ const READ_ONLY_PERMISSIONS: [&str; 86] = [
 /// permission that a rename retires is caught by
 /// [`mutation_guards_name_permissions_the_build_generates`], so the list cannot
 /// rot into an empty set of comparisons.
-const MUTATING_PERMISSIONS: [&str; 60] = [
+const MUTATING_PERMISSIONS: [&str; 62] = [
     "allow-upgrade-app",
     // Replaces a file with a clone of an identical one, for a group the backend holds (#616).
     "allow-share-identical-files",
@@ -245,6 +251,10 @@ const MUTATING_PERMISSIONS: [&str; 60] = [
     "allow-start-file-share",
     // Ends the running share and its tunnel (#580).
     "allow-stop-file-share",
+    // Takes files from the local network into the picked folder (#636).
+    "allow-start-file-inbox",
+    // Stops receiving and removes unfinished files (#636).
+    "allow-stop-file-inbox",
 ];
 
 /// The quick panel's deliberately narrow mutating use case. The backend

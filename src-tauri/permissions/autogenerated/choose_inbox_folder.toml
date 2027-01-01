@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-choose-inbox-folder"
+description = "Enables the choose_inbox_folder command without any pre-configured scope."
+commands.allow = ["choose_inbox_folder"]
+
+[[permission]]
+identifier = "deny-choose-inbox-folder"
+description = "Denies the choose_inbox_folder command without any pre-configured scope."
+commands.deny = ["choose_inbox_folder"]

@@ -1,8 +1,9 @@
 //! Reading a request: what it asks for, and which bytes.
 //!
-//! The listener understands exactly two kinds of address, the page and a
-//! numbered file, and two methods, `GET` and `HEAD`. Everything else gets the
-//! same answer as an unknown link.
+//! A share understands exactly two kinds of address, the page and a numbered
+//! file, and two methods, `GET` and `HEAD`. An inbox (#636) understands its page
+//! and `PUT` to that page. Everything else gets the same answer as an unknown
+//! link.
 
 use super::token::ShareToken;
 
@@ -13,7 +14,8 @@ pub const MAX_HEAD_BYTES: usize = 8 * 1024;
 pub enum Method {
     Get,
     Head,
-    /// Anything that could carry an upload; refused without reading a body.
+    /// One file for an inbox; a share refuses it without reading a body.
+    Put,
     Other,
 }
 
@@ -24,7 +26,19 @@ pub struct RequestHead {
     target: String,
     pub range: Option<String>,
     pub if_range: Option<String>,
+    /// Bytes of body the request declares. Without it nothing is taken in.
+    pub content_length: Option<u64>,
+    /// The body comes in an encoding of its own, which is not understood.
+    pub encoded_body: bool,
+    /// The client waits for a go-ahead before it sends the body.
+    pub expects_continue: bool,
+    /// The sender's name for an uploaded file, still percent-encoded.
+    pub file_name: Option<String>,
 }
+
+/// The header an inbox page puts the file's name in. Being no header a plain
+/// form can set, it also keeps other sites from sending to an inbox.
+pub const FILE_NAME_HEADER: &str = "X-File-Name";
 
 impl std::fmt::Debug for RequestHead {
     /// The target holds the token, so it is not printed.
@@ -61,22 +75,47 @@ impl RequestHead {
             method: match method {
                 "GET" => Method::Get,
                 "HEAD" => Method::Head,
+                "PUT" => Method::Put,
                 _ => Method::Other,
             },
             target: target.to_string(),
             range: None,
             if_range: None,
+            content_length: None,
+            encoded_body: false,
+            expects_continue: false,
+            file_name: None,
         };
         for line in lines.take_while(|line| !line.is_empty()) {
             let (name, value) = line.split_once(':').ok_or(Malformed)?;
+            let value = value.trim();
+            if name.eq_ignore_ascii_case("content-length") {
+                let length = whole_number(value).ok_or(Malformed)?;
+                if head.content_length.replace(length).is_some() {
+                    return Err(Malformed);
+                }
+                continue;
+            }
+            if name.eq_ignore_ascii_case("transfer-encoding")
+                || name.eq_ignore_ascii_case("content-encoding")
+            {
+                head.encoded_body = true;
+                continue;
+            }
+            if name.eq_ignore_ascii_case("expect") {
+                head.expects_continue = value.eq_ignore_ascii_case("100-continue");
+                continue;
+            }
             let slot = if name.eq_ignore_ascii_case("range") {
                 &mut head.range
             } else if name.eq_ignore_ascii_case("if-range") {
                 &mut head.if_range
+            } else if name.eq_ignore_ascii_case(FILE_NAME_HEADER) {
+                &mut head.file_name
             } else {
                 continue;
             };
-            if slot.replace(value.trim().to_string()).is_some() {
+            if slot.replace(value.to_string()).is_some() {
                 return Err(Malformed);
             }
         }
@@ -104,6 +143,13 @@ impl RequestHead {
             None => Route::Unknown,
         }
     }
+}
+
+/// Digits only: no sign, no space, nothing that overflows.
+fn whole_number(text: &str) -> Option<u64> {
+    (!text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit()))
+        .then(|| text.parse().ok())
+        .flatten()
 }
 
 /// `1` to `files`, written exactly that way. Not a name and not a path.
@@ -168,22 +214,17 @@ pub fn requested_range(head: &RequestHead, etag: &str, size: u64) -> ByteRange {
     else {
         return ByteRange::Full;
     };
-    let number = |text: &str| -> Option<u64> {
-        (!text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit()))
-            .then(|| text.parse().ok())
-            .flatten()
-    };
     let (start, end) = match (first, last) {
-        ("", last) => match number(last) {
+        ("", last) => match whole_number(last) {
             Some(0) => return ByteRange::Unsatisfiable,
             Some(suffix) => (size.saturating_sub(suffix), size),
             None => return ByteRange::Full,
         },
-        (first, "") => match number(first) {
+        (first, "") => match whole_number(first) {
             Some(start) => (start, size),
             None => return ByteRange::Full,
         },
-        (first, last) => match (number(first), number(last)) {
+        (first, last) => match (whole_number(first), whole_number(last)) {
             (Some(start), Some(last)) if start <= last => (start, last.saturating_add(1).min(size)),
             _ => return ByteRange::Full,
         },
@@ -281,6 +322,10 @@ mod tests {
             "GET / HTTP/2\r\n\r\n",
             "GET / HTTP/1.1\r\nnocolon\r\n\r\n",
             "GET / HTTP/1.1\r\nRange: bytes=0-1\r\nRange: bytes=2-3\r\n\r\n",
+            "PUT / HTTP/1.1\r\nContent-Length: 1\r\nContent-Length: 2\r\n\r\n",
+            "PUT / HTTP/1.1\r\nContent-Length: +1\r\n\r\n",
+            "PUT / HTTP/1.1\r\nContent-Length: 99999999999999999999\r\n\r\n",
+            "PUT / HTTP/1.1\r\nX-File-Name: a\r\nx-file-name: b\r\n\r\n",
         ] {
             assert_eq!(
                 RequestHead::parse(head.as_bytes()),
@@ -289,8 +334,23 @@ mod tests {
             );
         }
         assert_eq!(RequestHead::parse(&[0xff, 0xfe]), Err(Malformed));
-        let upload = RequestHead::parse(b"PUT /s/x HTTP/1.1\r\n\r\n").unwrap();
-        assert_eq!(upload.method, Method::Other);
+        let post = RequestHead::parse(b"POST /s/x HTTP/1.1\r\n\r\n").unwrap();
+        assert_eq!(post.method, Method::Other);
+    }
+
+    #[test]
+    fn an_upload_declares_its_length_and_name() {
+        let head = RequestHead::parse(
+            b"PUT /s/x/ HTTP/1.1\r\ncontent-length: 12\r\nX-FILE-NAME: a%20b.txt\r\nExpect: 100-continue\r\n\r\n",
+        )
+        .unwrap();
+        assert_eq!(head.method, Method::Put);
+        assert_eq!(head.content_length, Some(12));
+        assert_eq!(head.file_name.as_deref(), Some("a%20b.txt"));
+        assert!(head.expects_continue && !head.encoded_body);
+        let chunked =
+            RequestHead::parse(b"PUT / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n").unwrap();
+        assert!(chunked.encoded_body);
     }
 
     #[test]

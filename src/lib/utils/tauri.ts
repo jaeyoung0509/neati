@@ -39,7 +39,10 @@ import type {
   AppUpdateReport,
   StartupInventory,
   StartupItem,
+  ActiveInbox,
+  FileInboxStatus,
   FileShareStatus,
+  InboxSelection,
   ShareConfirmation,
   ShareSelection,
   ShareTerms,
@@ -653,6 +656,30 @@ export function tauriStartFileShare(confirmationId: string, includeLikelySecrets
 /** Ends the running share, or the start of one. */
 export function tauriStopFileShare(): Promise<void> {
   return api.stopFileShare();
+}
+
+/** Whether files are being received, and what arrived (#636). */
+export function tauriGetFileInboxStatus(): Promise<FileInboxStatus> {
+  return api.getFileInboxStatus();
+}
+
+/** Asks for the folder received files go to; `null` when it was closed. */
+export function tauriChooseInboxFolder(): Promise<InboxSelection | null> {
+  return api.chooseInboxFolder();
+}
+
+/** Starts taking files from this network into the picked folder. */
+export function tauriStartFileInbox(selectionId: string, lifetimeMinutes: number): Promise<ActiveInbox> {
+  return api.startFileInbox(selectionId, lifetimeMinutes);
+}
+
+export function tauriStopFileInbox(): Promise<void> {
+  return api.stopFileInbox();
+}
+
+/** Shows what arrived in Finder. */
+export function tauriShowReceivedFiles(): Promise<void> {
+  return api.showReceivedFiles();
 }
 
 export function tauriGetLaunchAtLogin(): Promise<LaunchAtLogin> {

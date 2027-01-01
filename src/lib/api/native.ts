@@ -51,12 +51,15 @@ import type {
   SessionExportPreview,
   SessionImportOutcome,
   SessionRemap,
+  ActiveInbox,
   ActiveShare,
   AppUpdate,
   AppUpdateReport,
   StartupInventory,
   StartupItem,
+  FileInboxStatus,
   FileShareStatus,
+  InboxSelection,
   ShareConfirmation,
   ShareSelection,
   ShareTerms,
@@ -659,6 +662,26 @@ export const nativeApi = {
 
   async stopFileShare(): Promise<void> {
     await unwrap(commands.stopFileShare());
+  },
+
+  async getFileInboxStatus(): Promise<FileInboxStatus> {
+    return await unwrap(commands.getFileInboxStatus());
+  },
+
+  async chooseInboxFolder(): Promise<InboxSelection | null> {
+    return await unwrap(commands.chooseInboxFolder());
+  },
+
+  async startFileInbox(selectionId: string, lifetimeMinutes: number): Promise<ActiveInbox> {
+    return await unwrap(commands.startFileInbox(selectionId, lifetimeMinutes));
+  },
+
+  async stopFileInbox(): Promise<void> {
+    await unwrap(commands.stopFileInbox());
+  },
+
+  async showReceivedFiles(): Promise<void> {
+    await unwrap(commands.showReceivedFiles());
   },
 
   async startTemporaryStorageScan(

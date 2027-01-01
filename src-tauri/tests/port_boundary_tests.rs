@@ -195,12 +195,12 @@ fn the_session_use_case_names_no_interface() {
 #[test]
 fn the_share_use_case_names_no_interface_and_no_native_adapter() {
     // #580: the desk drives the picker and the transport through their ports.
-    let core = files("src/services/file_share", &[]);
+    let core = files("src/services/file_share", &["inbox_tests.rs"]);
     assert_eq!(
         core.iter()
             .map(|(name, _)| name.as_str())
             .collect::<Vec<_>>(),
-        ["desk.rs", "mod.rs"]
+        ["desk.rs", "inbox.rs", "mod.rs"]
     );
     let mut forbidden = CONCRETE_SERVICES.to_vec();
     forbidden.extend([
@@ -209,6 +209,8 @@ fn the_share_use_case_names_no_interface_and_no_native_adapter() {
         "eprintln!",
         "std::process",
         "NativeShareFilePicker",
+        "NativeInboxFolderPicker",
+        "InboxListener::start",
         "NativeShareTransport",
         "Tunnel::open",
         "ShareListener::start",
@@ -232,6 +234,7 @@ fn ports_are_bound_only_in_the_composition_root() {
                     || line.contains("NativeBundlePicker")
                     || line.contains("AgentSessionLibrary::new")
                     || line.contains("NativeShareFilePicker")
+                    || line.contains("NativeInboxFolderPicker")
                     || line.contains("NativeShareTransport::new")
             }) {
                 bindings.push(format!("{directory}/{name}"));
@@ -249,6 +252,7 @@ fn ports_are_bound_only_in_the_composition_root() {
     assert!(composition.contains("NativeBundlePicker"));
     assert!(composition.contains("AgentSessionLibrary::new"));
     assert!(composition.contains("NativeShareFilePicker"));
+    assert!(composition.contains("NativeInboxFolderPicker"));
     assert!(composition.contains("NativeShareTransport::new"));
 }
 

@@ -15,6 +15,7 @@ import { createIdenticalFilesMock } from './mocks/identicalFiles';
 import { createDiskMapMock } from './mocks/diskMap';
 import { createDeveloperToolsMock } from './mocks/developerTools';
 import { createAppUpdatesMock, createStartupItemsMock } from './mocks/apps';
+import { createFileInboxMock } from './mocks/fileInbox';
 import { createFileShareMock } from './mocks/fileShare';
 import { previewPlatform } from './mocks/previewPlatform';
 import { goldenCapabilitiesByPlatform } from '../models/platformCapabilities';
@@ -38,6 +39,7 @@ const agentAftermathMock = createAgentAftermathMock(
   async () => (await (await import('./mocks/storage')).mockStorageApi.scanWorktrees()).items,
   async () => (await agentSessionsMock.inventory()).projects.flatMap((project) => project.sessions),
 );
+const fileInboxMock = createFileInboxMock();
 const fileShareMock = createFileShareMock();
 const agentWaits = createAgentWaitsMock();
 const identicalFilesMock = createIdenticalFilesMock();
@@ -155,6 +157,11 @@ export const mockApi = {
   prepareFileShare: fileShareMock.prepare,
   startFileShare: fileShareMock.start,
   stopFileShare: fileShareMock.stop,
+  getFileInboxStatus: fileInboxMock.status,
+  chooseInboxFolder: fileInboxMock.choose,
+  startFileInbox: fileInboxMock.start,
+  stopFileInbox: fileInboxMock.stop,
+  showReceivedFiles: fileInboxMock.show,
   listDevelopmentListeners: developmentPortsMock.list,
   releaseDevelopmentListener: developmentPortsMock.release,
 

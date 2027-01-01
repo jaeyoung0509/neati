@@ -594,7 +594,7 @@ Current session, duration, source, start/stop, readable rules, and the native
 application picker. Manual and rule priorities are preserved and the state
 changes only after the backend confirms it.
 
-### Send files
+### Send and receive files
 
 Bricks carries crates, so Bricks stands on this page (#580). It opens from Home,
 because sending has nothing to do with apps or projects (#606). The
@@ -612,6 +612,14 @@ in words. Its primary action repeats the reach ("Share on the internet"). While
 a share runs, the link replaces the form, and the floating bar holds Copy link
 and Stop sharing. Counts say "downloads used" and "finished", because neati
 cannot know what the recipient kept. An ended share says why.
+
+A small Send / Receive switch at the right end of the page's tools picks the
+direction (#636), and the page comes back to the one used last. Receiving is the
+same path with one step less: choose a folder, then Start receiving, whose bar
+says who can send and that files travel unencrypted, so no dialog follows. While
+it runs, the code and the link stand on top, the headline counts what arrived
+and the line below it what is on its way, and the newest file is first. After
+the end, one notice says how many files arrived where, with Show in Finder.
 
 ### Settings
 

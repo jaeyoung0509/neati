@@ -168,11 +168,12 @@ pub fn run() {
         tauri::RunEvent::ExitRequested { code, api, .. } if is_last_window_closing(code) => {
             api.prevent_exit();
         }
-        // A running share ends with neati, before the process does (#580).
+        // A running share or inbox ends with neati, before the process does
+        // (#580, #636).
         tauri::RunEvent::Exit => {
-            app.state::<composition::ApplicationPorts>()
-                .share_desk
-                .shut_down();
+            let ports = app.state::<composition::ApplicationPorts>();
+            ports.share_desk.shut_down();
+            ports.inbox_desk.shut_down();
         }
         _ => {}
     });
@@ -241,6 +242,11 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::prepare_file_share,
             commands::start_file_share,
             commands::stop_file_share,
+            commands::get_file_inbox_status,
+            commands::choose_inbox_folder,
+            commands::start_file_inbox,
+            commands::stop_file_inbox,
+            commands::show_received_files,
             commands::get_memory_metrics,
             commands::get_cpu_metrics,
             commands::get_battery_metrics,

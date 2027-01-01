@@ -90,7 +90,8 @@ pub use neati_core::application::dto::disk_map::{
     DiskMapFolder, DiskMapItem, DiskMapProgress, DiskMapStep,
 };
 pub use neati_core::application::dto::file_share::{
-    ActiveShare, FileShareStatus, ShareConfirmation, ShareFile, ShareFileWarning, ShareRefusedFile,
+    ActiveInbox, ActiveShare, EndedInbox, FileInboxStatus, FileShareStatus, InboxFile,
+    InboxSelection, ShareConfirmation, ShareFile, ShareFileWarning, ShareRefusedFile,
     ShareSelection, SharedFileProgress,
 };
 pub use neati_core::application::dto::identical_files::{

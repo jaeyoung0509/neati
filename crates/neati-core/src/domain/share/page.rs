@@ -38,7 +38,7 @@ fn escape(text: &str) -> String {
 }
 
 /// Time left in the words a recipient needs, rounded down.
-fn time_left(seconds: u64) -> String {
+pub(super) fn time_left(seconds: u64) -> String {
     let plural =
         |count: u64, unit: &str| format!("{count} {unit}{}", if count == 1 { "" } else { "s" });
     match seconds {

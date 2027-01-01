@@ -49,7 +49,7 @@ export const SECTIONS: readonly SectionDef[] = [
     label: 'Home',
     routes: [
       { route: 'overview', label: 'Home' },
-      { route: 'share', label: 'Send files', under: 'overview', crew: 'bricks', needs: 'file_share' },
+      { route: 'share', label: 'Send & receive', under: 'overview', crew: 'bricks', needs: 'file_share' },
     ],
   },
   {

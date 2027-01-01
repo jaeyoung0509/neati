@@ -1,4 +1,5 @@
-//! File names: as a recipient sees them, and as a hint of what is inside.
+//! File names: as a recipient sees them, as a hint of what is inside, and as
+//! one a sender chose becomes the name of a file on this Mac.
 
 use crate::domain::cleanup::structured::{classify_structured_state, PathFacts};
 use crate::domain::{EntryKind, StructuredStateKind};
@@ -32,6 +33,77 @@ pub fn display_name(name: &str) -> String {
     } else {
         trimmed.to_string()
     }
+}
+
+/// Bytes a received name may have: what one folder entry holds, less room for
+/// the number that keeps two of a name apart.
+const MAX_RECEIVED_BYTES: usize = 240;
+
+/// The name a received file gets in the chosen folder.
+///
+/// `encoded` is whatever the sender said, percent-encoded. The answer is always
+/// one visible file name: no separator, no leading dot (which would hide it, or
+/// make it a setting some program reads), and short enough to create.
+pub fn received_name(encoded: &str) -> String {
+    let decoded = String::from_utf8_lossy(&percent_decode(encoded)).into_owned();
+    let cleaned: String = display_name(&decoded)
+        .chars()
+        // Finder shows a colon as a slash.
+        .map(|character| if character == ':' { '_' } else { character })
+        .collect();
+    let visible = cleaned.trim_start_matches(['.', ' ']).trim_end();
+    if visible.is_empty() {
+        return UNNAMED.to_string();
+    }
+    let (stem, extension) = split_extension(visible);
+    let room = MAX_RECEIVED_BYTES - extension.len();
+    let mut end = stem.len().min(room);
+    while !stem.is_char_boundary(end) {
+        end -= 1;
+    }
+    format!("{}{extension}", &stem[..end])
+}
+
+/// `name` as the `number`th of its kind, the way Finder counts: `a 2.txt`.
+pub fn numbered_name(name: &str, number: u32) -> String {
+    if number < 2 {
+        return name.to_string();
+    }
+    let (stem, extension) = split_extension(name);
+    format!("{stem} {number}{extension}")
+}
+
+/// Splits before a short last extension; a longer one is part of the name.
+fn split_extension(name: &str) -> (&str, &str) {
+    match name.rfind('.') {
+        Some(dot) if dot > 0 && name.len() - dot <= 16 => name.split_at(dot),
+        _ => (name, ""),
+    }
+}
+
+/// Undoes percent-encoding. A `%` that encodes nothing stays as it is.
+fn percent_decode(text: &str) -> Vec<u8> {
+    let digit = |byte: Option<&u8>| byte.and_then(|byte| char::from(*byte).to_digit(16));
+    let bytes = text.as_bytes();
+    let mut decoded = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        match (
+            bytes[index],
+            digit(bytes.get(index + 1)),
+            digit(bytes.get(index + 2)),
+        ) {
+            (b'%', Some(high), Some(low)) => {
+                decoded.push((high * 16 + low) as u8);
+                index += 3;
+            }
+            (byte, ..) => {
+                decoded.push(byte);
+                index += 1;
+            }
+        }
+    }
+    decoded
 }
 
 /// Whether a file of this name usually holds a key, a token or a password.
@@ -91,6 +163,43 @@ mod tests {
         let header = content_disposition("a\"b\r\nSet-Cookie: x.txt");
         assert!(!header.contains('\r') && !header.contains('\n'));
         assert!(header.starts_with("attachment; filename=\"a_b__Set-Cookie: x.txt\";"));
+    }
+
+    #[test]
+    fn a_sent_name_becomes_one_visible_file_name() {
+        for (sent, kept) in [
+            ("report.pdf", "report.pdf"),
+            ("%ED%95%9C%EA%B8%80.txt", "한글.txt"),
+            ("..%2F..%2Fetc%2Fpasswd", "_.._etc_passwd"),
+            ("../../.zshrc", "_.._.zshrc"),
+            (".zshrc", "zshrc"),
+            ("%2Essh", "ssh"),
+            ("a%00b%0Ac.txt", "a_b_c.txt"),
+            ("C%3A%5Cx.txt", "C__x.txt"),
+            ("invoice%E2%80%AEfdp.exe", "invoicefdp.exe"),
+            ("100%.txt", "100%.txt"),
+            ("", "file"),
+            ("%2E%2E", "file"),
+            ("...", "file"),
+            ("%FF.bin", "\u{FFFD}.bin"),
+        ] {
+            let name = received_name(sent);
+            assert_eq!(name, kept, "{sent}");
+            assert!(!name.contains(['/', '\0']) && !name.starts_with('.'));
+        }
+        let long = received_name(&format!("{}.jpeg", "가".repeat(400)));
+        assert!(long.len() <= MAX_RECEIVED_BYTES && long.ends_with("가.jpeg"));
+    }
+
+    #[test]
+    fn two_of_a_name_are_counted_before_the_extension() {
+        assert_eq!(numbered_name("a.txt", 1), "a.txt");
+        assert_eq!(numbered_name("a.txt", 2), "a 2.txt");
+        assert_eq!(numbered_name("README", 3), "README 3");
+        assert_eq!(
+            numbered_name("v1.release notes and more", 2),
+            "v1.release notes and more 2"
+        );
     }
 
     #[test]

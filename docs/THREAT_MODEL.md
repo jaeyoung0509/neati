@@ -102,6 +102,32 @@ What this does not protect against:
   is not proof that a file holds no secret.
 - A recipient can pass on the link, or the files.
 
+### Receiving files (#636)
+
+An inbox lets strangers write to this Mac, so it is narrower than a share.
+
+- **Off until started, and local only.** It listens on this Mac's private
+  address, never on every interface and never through a tunnel. One inbox runs
+  at a time and ends on stop, expiry or quit, which also cuts running uploads.
+- **One folder, held open.** Files are created, named and removed relative to
+  the folder opened when it was picked. The home folder itself, hidden folders
+  and Library (except cloud drives) cannot be picked.
+- **A sent name is only a name.** It loses separators, control and direction
+  characters and leading dots, and is cut to a length the disk takes. A rename
+  that cannot replace anything gives it to the finished file.
+- **Bounded.** 200 files, 50 GiB, and 5 GiB of the disk always left free, all
+  booked at the declared length before a byte is read. An upload without a
+  length is refused, and one that breaks off leaves nothing.
+- **Inert.** A file is marked as downloaded before its first byte, is never
+  executable, and is never opened, unpacked or run by neati.
+- **The page** shows nothing of this Mac. Its one script is allowed by a nonce
+  and can reach only the address it came from.
+
+It does not protect against what an authorized sender puts in a file, against
+others on an untrusted network who read the link, or against someone with the
+link filling the allowance. If neati crashes during an upload, its unfinished
+`Receiving ….neati-part` file stays in the folder.
+
 ## Workspace-supplied repository content
 
 neati inspects the projects an AI agent is observed working in. Those

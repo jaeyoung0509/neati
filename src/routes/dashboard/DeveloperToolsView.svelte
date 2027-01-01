@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import type { ToolUpdate } from '../../lib/models/types';
+  import type { ClaudeVersion, ToolUpdate } from '../../lib/models/types';
   import AnimatedValue from '../../lib/components/AnimatedValue.svelte';
   import Button from '../../lib/components/Button.svelte';
   import ConfirmDialog from '../../lib/components/ConfirmDialog.svelte';
@@ -9,17 +9,22 @@
   import PageHeader from '../../lib/components/PageHeader.svelte';
   import ToolLogo from '../../lib/components/ToolLogo.svelte';
   import { developerToolsStore as tools, type ToolQuestion } from '../../lib/stores/developerTools.svelte';
-  import { toolchainFacts, toolchainName } from '../../lib/utils/developerTools';
+  import { claudeVersionFacts, toolchainFacts, toolchainName } from '../../lib/utils/developerTools';
   import { countLabel, formatBytes, formatTimeAgo } from '../../lib/utils/format';
   import { RotateCw } from '@lucide/svelte';
 
-  /** Command-line tools with a newer version, and the Rust versions here (#614). */
-  onMount(() => void tools.loadToolchains());
+  /** Command-line tools with a newer version, and the Rust (#614) and Claude Code (#635) versions here. */
+  onMount(() => {
+    void tools.loadToolchains();
+    void tools.loadClaudeVersions();
+  });
 
   let mine = $derived(tools.report?.updates.filter((tool) => tool.asked_for) ?? []);
   let others = $derived(tools.report?.updates.filter((tool) => !tool.asked_for) ?? []);
   let unneeded = $derived(tools.report?.unneeded ?? null);
   let unneededBytes = $derived(unneeded?.tools.reduce((sum, tool) => sum + tool.bytes, 0) ?? 0);
+  let oldClaude = $derived(tools.claudeVersions.filter((one) => one.used_by === 'free'));
+  const total = (versions: ClaudeVersion[]) => formatBytes(versions.reduce((sum, one) => sum + one.bytes, 0));
   let failed = $derived(Object.keys(tools.failures).length);
   let title = $derived(
     tools.checking ? 'Asking Homebrew'
@@ -146,6 +151,30 @@
       </ul>
     </section>
   {/if}
+
+  {#if tools.claudeVersions.length > 0}
+    <section class="space-y-3" aria-label="Claude Code versions">
+      <div class="flex items-center justify-between gap-3">
+        <h2 class="text-meta text-muted-foreground">Claude Code versions</h2>
+        {#if oldClaude.length > 1}<Button variant="outline" size="sm" disabled={tools.busy} onclick={(event) => ask(event, { kind: 'claude', versions: oldClaude })}>Remove {oldClaude.length} old versions…</Button>{/if}
+      </div>
+      <ul class="rows border-y border-border">
+        {#each tools.claudeVersions as one (one.id)}
+          <li class="row min-h-[56px]">
+            <ToolLogo names={['claude']} size={24} />
+            <div class="min-w-0 flex-1">
+              <p class="truncate tabular-nums">{one.version}</p>
+              <p class="truncate text-meta text-muted-foreground">{claudeVersionFacts(one.used_by)}</p>
+            </div>
+            {#if one.bytes > 0}<span class="shrink-0 tabular-nums">{formatBytes(one.bytes)}</span>{/if}
+            {#if one.used_by === 'free'}
+              <Button variant="outline" size="sm" disabled={tools.busy} aria-label={`Remove Claude Code ${one.version}`} onclick={(event) => ask(event, { kind: 'claude', versions: [one] })}>Remove…</Button>
+            {/if}
+          </li>
+        {/each}
+      </ul>
+    </section>
+  {/if}
 </div>
 
 {#if tools.asked?.kind === 'update'}
@@ -174,6 +203,16 @@
     detail={`rustup deletes this version permanently, ${formatBytes(toolchain.bytes)}. A project that asks for it later downloads it again.`}
     confirmLabel="Remove" tone="destructive"
     busy={tools.removing} busyLabel="rustup is removing it…" error={tools.askedError}
+    returnFocusTarget={() => asker} onCancel={() => tools.dismiss()} onConfirm={() => void tools.confirm()}
+  />
+{:else if tools.asked?.kind === 'claude'}
+  {@const old = tools.asked.versions}
+  <ConfirmDialog
+    title={old.length === 1 ? `Remove Claude Code ${old[0].version}?` : `Remove ${old.length} old Claude Code versions?`}
+    detail={`Deleted permanently, ${total(old)}. The version you use, your conversations and your settings stay.`}
+    items={old.length > 1 ? old.map((one) => ({ id: one.id, name: one.version, size: formatBytes(one.bytes), logo: 'claude' })) : undefined}
+    itemsLabel="Versions to remove" confirmLabel="Remove" tone="destructive"
+    busy={tools.removing} busyLabel="Removing…" error={tools.askedError}
     returnFocusTarget={() => asker} onCancel={() => tools.dismiss()} onConfirm={() => void tools.confirm()}
   />
 {/if}

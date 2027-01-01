@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'svelte/server';
-import type { ToolReport, ToolUpdate } from '../lib/models/types';
+import type { ClaudeVersion, ClaudeVersionUse, ToolReport, ToolUpdate } from '../lib/models/types';
 
-const bridge = vi.hoisted(() => ({ check: vi.fn(), upgrade: vi.fn(), unneeded: vi.fn(), toolchains: vi.fn(), remove: vi.fn() }));
+const bridge = vi.hoisted(() => ({ check: vi.fn(), upgrade: vi.fn(), unneeded: vi.fn(), toolchains: vi.fn(), remove: vi.fn(), claude: vi.fn() }));
 vi.mock('../lib/utils/tauri', async (original) => ({
   ...(await original<object>()),
   tauriCheckDeveloperTools: bridge.check,
@@ -10,6 +10,7 @@ vi.mock('../lib/utils/tauri', async (original) => ({
   tauriRemoveUnneededTools: bridge.unneeded,
   tauriGetRustToolchains: bridge.toolchains,
   tauriRemoveRustToolchain: bridge.remove,
+  tauriRemoveClaudeVersion: bridge.claude,
 }));
 
 import DeveloperToolsView from '../routes/dashboard/DeveloperToolsView.svelte';
@@ -24,6 +25,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   developerToolsStore.report = null;
   developerToolsStore.asked = null;
+  developerToolsStore.claudeVersions = [];
 });
 
 describe('Developer tools (#614)', () => {
@@ -82,6 +84,25 @@ describe('Developer tools (#614)', () => {
     await store.confirm();
     expect(bridge.remove).toHaveBeenCalledWith('r1');
     expect(store.toolchains).toEqual([]);
+  });
+
+  it('offers only old Claude Code versions, and a failure leaves the rest of the question (#635)', async () => {
+    const version = (id: string, used_by: ClaudeVersionUse): ClaudeVersion => ({ id, version: id, bytes: 1_000_000, used_by });
+    const all = [version('3.0.0', 'newest'), version('2.9.0', 'current'), version('2.8.0', 'running'), version('1.1.0', 'free'), version('1.0.0', 'free')];
+    developerToolsStore.claudeVersions = all;
+    const { body } = render(DeveloperToolsView);
+    expect(body.match(/aria-label="Remove Claude Code /g)).toHaveLength(2);
+    expect(body).toContain('The one you use');
+
+    const store = new DeveloperToolsStore();
+    store.claudeVersions = all;
+    bridge.claude.mockResolvedValueOnce(undefined).mockRejectedValueOnce('1.0.0 is in use now, so it stays.');
+    store.ask({ kind: 'claude', versions: all.slice(3) });
+    await store.confirm();
+    expect(bridge.claude.mock.calls).toEqual([['1.1.0'], ['1.0.0']]);
+    expect(store.askedError).toContain('in use now');
+    expect(store.asked).toMatchObject({ kind: 'claude', versions: [{ id: '1.0.0' }] });
+    expect(store.claudeVersions.map((row) => row.id)).toEqual(['3.0.0', '2.9.0', '2.8.0', '1.0.0']);
   });
 
   it('says who asks for a Rust version and claims no more than it looked at', () => {

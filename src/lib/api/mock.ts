@@ -122,6 +122,8 @@ export const mockApi = {
   removeUnneededTools: developerToolsMock.removeUnneeded,
   getRustToolchains: developerToolsMock.toolchains,
   removeRustToolchain: developerToolsMock.removeToolchain,
+  getClaudeVersions: developerToolsMock.claudeVersions,
+  removeClaudeVersion: developerToolsMock.removeClaudeVersion,
   findIdenticalFiles: identicalFilesMock.find,
   cancelIdenticalFiles: identicalFilesMock.cancel,
   shareIdenticalFiles: identicalFilesMock.share,

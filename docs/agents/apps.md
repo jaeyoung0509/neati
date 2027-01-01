@@ -56,6 +56,24 @@ Owner direction, December 30, 2026.
 - neati never deletes a file of Homebrew's or rustup's itself. Tests use fakes;
   none may run a real `brew upgrade`, `brew autoremove` or `rustup` change.
 
+## Claude Code versions (#635)
+
+Owner direction, January 1, 2027: let the person remove old versions.
+
+- Only the person's own pick on Developer tools removes one, after a question
+  that names it. Never preselected, never part of Clean, Automatic Clean or the
+  CLI; the catalog entry stays observation-only.
+- `developer_tools::claude_code` understands exactly one layout: real folders
+  down to `~/.local/share/claude/versions`, holding single program files named
+  `x.y.z`, and `~/.local/bin/claude` linking to one of them. Any other entry, a
+  second hard link or a command that leads elsewhere makes every version
+  `Unknown`, and it stays.
+- The version the command starts, the newest one and one a process has open are
+  never removable. An open-file check that proves nothing counts as in use.
+- `ClaudeVersions` takes an id from its last answer, holds the operation gate,
+  and judges everything again after the native inspection, right before the
+  identity-bound removal. Tests use a temporary home, never the real folder.
+
 ## Other programs' bundles
 
 - An app is a folder somebody else made. Read its `Info.plist` through

@@ -1,7 +1,10 @@
 //! The tools developers install beside their apps (#614): Homebrew's
 //! command-line tools and rustup's toolchains. Each stays its owner's: neati
 //! asks `brew` and `rustup`, with fixed arguments, and never deletes for them.
+//! Claude Code has no command that removes an old version, so neati removes
+//! that one file itself (#635).
 
+pub mod claude_code;
 pub mod homebrew;
 pub mod rustup;
 

@@ -6,8 +6,8 @@ use tauri::State;
 use super::state::DesktopState;
 use crate::blocking::run_blocking;
 use crate::models::{
-    AppUpdate, AppUpdateReport, RustToolchain, StartupInventory, StartupItem, ToolReport,
-    UnneededTools,
+    AppUpdate, AppUpdateReport, ClaudeVersion, RustToolchain, StartupInventory, StartupItem,
+    ToolReport, UnneededTools,
 };
 use crate::services::{app_updates, startup_items};
 
@@ -190,6 +190,35 @@ pub async fn remove_rust_toolchain(
     run_blocking(
         move || tools.remove_toolchain(&toolchain_id),
         "Developer tools worker panicked",
+    )
+    .await
+}
+
+/// The Claude Code versions its installer kept on this Mac (#635).
+#[tauri::command]
+#[specta::specta]
+pub async fn get_claude_versions(
+    state: State<'_, DesktopState>,
+) -> Result<Vec<ClaudeVersion>, String> {
+    let versions = state.claude_versions.clone();
+    run_blocking(
+        move || Ok(versions.list()),
+        "Claude Code versions worker panicked",
+    )
+    .await
+}
+
+/// Permanently removes one older version nothing uses.
+#[tauri::command]
+#[specta::specta]
+pub async fn remove_claude_version(
+    version_id: String,
+    state: State<'_, DesktopState>,
+) -> Result<(), String> {
+    let versions = state.claude_versions.clone();
+    run_blocking(
+        move || versions.remove(&version_id),
+        "Claude Code versions worker panicked",
     )
     .await
 }

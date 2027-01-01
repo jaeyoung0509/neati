@@ -307,6 +307,8 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::remove_unneeded_tools,
             commands::get_rust_toolchains,
             commands::remove_rust_toolchain,
+            commands::get_claude_versions,
+            commands::remove_claude_version,
             commands::upgrade_app,
             commands::open_app_update,
             commands::get_app_update_icon,

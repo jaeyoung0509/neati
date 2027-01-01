@@ -465,6 +465,12 @@
           "markdownDescription": "Enables the get_battery_metrics command without any pre-configured scope."
         },
         {
+          "description": "Enables the get_claude_versions command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-claude-versions",
+          "markdownDescription": "Enables the get_claude_versions command without any pre-configured scope."
+        },
+        {
           "description": "Enables the get_cleanup_history command without any pre-configured scope.",
           "type": "string",
           "const": "allow-get-cleanup-history",
@@ -817,6 +823,12 @@
           "type": "string",
           "const": "allow-remove-agent-integration",
           "markdownDescription": "Enables the remove_agent_integration command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the remove_claude_version command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-remove-claude-version",
+          "markdownDescription": "Enables the remove_claude_version command without any pre-configured scope."
         },
         {
           "description": "Enables the remove_rust_toolchain command without any pre-configured scope.",
@@ -1329,6 +1341,12 @@
           "markdownDescription": "Denies the get_battery_metrics command without any pre-configured scope."
         },
         {
+          "description": "Denies the get_claude_versions command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-claude-versions",
+          "markdownDescription": "Denies the get_claude_versions command without any pre-configured scope."
+        },
+        {
           "description": "Denies the get_cleanup_history command without any pre-configured scope.",
           "type": "string",
           "const": "deny-get-cleanup-history",
@@ -1681,6 +1699,12 @@
           "type": "string",
           "const": "deny-remove-agent-integration",
           "markdownDescription": "Denies the remove_agent_integration command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the remove_claude_version command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-remove-claude-version",
+          "markdownDescription": "Denies the remove_claude_version command without any pre-configured scope."
         },
         {
           "description": "Denies the remove_rust_toolchain command without any pre-configured scope.",

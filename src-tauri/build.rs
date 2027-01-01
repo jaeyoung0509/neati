@@ -127,6 +127,8 @@ fn main() {
         "remove_unneeded_tools",
         "get_rust_toolchains",
         "remove_rust_toolchain",
+        "get_claude_versions",
+        "remove_claude_version",
         "upgrade_app",
         "open_app_update",
         "get_app_update_icon",

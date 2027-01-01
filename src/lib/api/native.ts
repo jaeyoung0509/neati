@@ -22,6 +22,7 @@ import type {
   DiskMapFolder,
   DiskMapProgress,
   RustToolchain,
+  ClaudeVersion,
   ToolReport,
   UnneededTools,
   AwakeBehavior,
@@ -558,6 +559,14 @@ export const nativeApi = {
 
   async removeRustToolchain(toolchainId: string): Promise<void> {
     await unwrap(commands.removeRustToolchain(toolchainId));
+  },
+
+  async getClaudeVersions(): Promise<ClaudeVersion[]> {
+    return await unwrap(commands.getClaudeVersions());
+  },
+
+  async removeClaudeVersion(versionId: string): Promise<void> {
+    await unwrap(commands.removeClaudeVersion(versionId));
   },
 
   async findIdenticalFiles(onProgress: (progress: IdenticalSearchProgress) => void): Promise<IdenticalReport> {

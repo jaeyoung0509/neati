@@ -101,6 +101,7 @@ import type {
   DiskMapFolder,
   DiskMapProgress,
   RustToolchain,
+  ClaudeVersion,
   ToolReport,
   UnneededTools,
 } from '../models/types';
@@ -548,6 +549,14 @@ export function tauriGetRustToolchains(): Promise<RustToolchain[]> {
 
 export function tauriRemoveRustToolchain(toolchainId: string): Promise<void> {
   return api.removeRustToolchain(toolchainId);
+}
+
+export function tauriGetClaudeVersions(): Promise<ClaudeVersion[]> {
+  return api.getClaudeVersions();
+}
+
+export function tauriRemoveClaudeVersion(versionId: string): Promise<void> {
+  return api.removeClaudeVersion(versionId);
 }
 
 export function tauriFindIdenticalFiles(onProgress: (progress: IdenticalSearchProgress) => void): Promise<IdenticalReport> {

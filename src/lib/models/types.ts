@@ -33,6 +33,8 @@ export type {
   DiskEntryKind,
   KnownPlace,
   RustToolchain,
+  ClaudeVersion,
+  ClaudeVersionUse,
   ToolReport,
   ToolUpdate,
   ToolchainUse,

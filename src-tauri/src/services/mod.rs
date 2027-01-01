@@ -7,6 +7,7 @@ mod app_quit;
 pub mod app_updates;
 pub mod cancellation;
 mod chosen_folders;
+pub mod claude_versions;
 mod cleanup_quit;
 pub mod command_line;
 pub mod desktop_notifications;

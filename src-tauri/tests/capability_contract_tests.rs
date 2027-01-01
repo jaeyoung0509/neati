@@ -56,7 +56,7 @@ const QUICK_WINDOW_PERMISSIONS: [&str; 18] = [
 /// surface. Together with [`MUTATING_PERMISSIONS`] this is an exhaustive
 /// partition of the generated command surface, so a new command cannot enter a
 /// capability file before its authority is classified here.
-const READ_ONLY_PERMISSIONS: [&str; 85] = [
+const READ_ONLY_PERMISSIONS: [&str; 86] = [
     // Other apps on this Mac (#610, #611): lists, and opening what the backend
     // already holds. No path or address crosses.
     // Sizes only, on request; ids of the map, never a path (#615).
@@ -70,6 +70,7 @@ const READ_ONLY_PERMISSIONS: [&str; 85] = [
     "allow-check-app-updates",
     "allow-check-developer-tools",
     "allow-get-rust-toolchains",
+    "allow-get-claude-versions",
     "allow-get-app-update-icon",
     "allow-open-app-update",
     "allow-get-startup-items",
@@ -172,7 +173,7 @@ const READ_ONLY_PERMISSIONS: [&str; 85] = [
 /// permission that a rename retires is caught by
 /// [`mutation_guards_name_permissions_the_build_generates`], so the list cannot
 /// rot into an empty set of comparisons.
-const MUTATING_PERMISSIONS: [&str; 59] = [
+const MUTATING_PERMISSIONS: [&str; 60] = [
     "allow-upgrade-app",
     // Replaces a file with a clone of an identical one, for a group the backend holds (#616).
     "allow-share-identical-files",
@@ -180,6 +181,7 @@ const MUTATING_PERMISSIONS: [&str; 59] = [
     "allow-upgrade-developer-tool",
     "allow-remove-unneeded-tools",
     "allow-remove-rust-toolchain",
+    "allow-remove-claude-version",
     "allow-set-startup-item-enabled",
     "allow-remove-startup-leftover",
     "allow-keep-agent-sessions",

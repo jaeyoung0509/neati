@@ -50,6 +50,7 @@ pub struct DesktopState {
     /// What fills the disk (#615).
     pub disk_map: Arc<crate::services::disk_map::DiskMapService>,
     /// Command-line tools and Rust toolchains (#614).
+    pub claude_versions: Arc<crate::services::claude_versions::ClaudeVersions>,
     pub developer_tools: Arc<crate::services::developer_tools::DeveloperTools>,
     /// What opens at login, and turning it off (#611).
     pub startup_items: Arc<crate::services::startup_items::StartupItems>,

@@ -1,4 +1,4 @@
-import type { RustToolchain } from '../models/types';
+import type { ClaudeVersionUse, RustToolchain } from '../models/types';
 
 /** `1.94.0-aarch64-apple-darwin` is 1.94.0 on the Mac it was made for. */
 export function toolchainName(name: string): string {
@@ -12,5 +12,15 @@ export function toolchainFacts(toolchain: RustToolchain): string {
     case 'linked': return 'Belongs to another program';
     case 'unknown': return 'Too many projects to check';
     case 'free': return 'No project in your saved folders asks for it';
+  }
+}
+
+export function claudeVersionFacts(used: ClaudeVersionUse): string {
+  switch (used) {
+    case 'current': return 'The one you use';
+    case 'newest': return 'The newest one here';
+    case 'running': return 'Running now';
+    case 'unknown': return 'Something may need it';
+    case 'free': return 'An older version nothing uses';
   }
 }

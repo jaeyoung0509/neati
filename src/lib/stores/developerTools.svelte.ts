@@ -1,8 +1,10 @@
-import type { RustToolchain, ToolReport, ToolUpdate, UnneededTools } from '../models/types';
+import type { ClaudeVersion, RustToolchain, ToolReport, ToolUpdate, UnneededTools } from '../models/types';
 import { describeError } from '../utils/errors';
 import {
   tauriCheckDeveloperTools,
+  tauriGetClaudeVersions,
   tauriGetRustToolchains,
+  tauriRemoveClaudeVersion,
   tauriRemoveRustToolchain,
   tauriRemoveUnneededTools,
   tauriUpgradeDeveloperTool,
@@ -12,7 +14,8 @@ import {
 export type ToolQuestion =
   | { kind: 'update'; tools: ToolUpdate[] }
   | { kind: 'unneeded'; list: UnneededTools }
-  | { kind: 'toolchain'; toolchain: RustToolchain };
+  | { kind: 'toolchain'; toolchain: RustToolchain }
+  | { kind: 'claude'; versions: ClaudeVersion[] };
 
 /**
  * Command-line tools and Rust toolchains (#614). Homebrew is asked only when
@@ -28,6 +31,9 @@ export class DeveloperToolsStore {
 
   toolchains = $state<RustToolchain[] | null>(null);
   toolchainsError = $state<string | null>(null);
+
+  /** Claude Code's versions, newest first (#635). */
+  claudeVersions = $state<ClaudeVersion[]>([]);
 
   asked = $state<ToolQuestion | null>(null);
   askedError = $state<string | null>(null);
@@ -68,6 +74,15 @@ export class DeveloperToolsStore {
     }
   }
 
+  /** Without an answer the section stays away: nothing else depends on it. */
+  async loadClaudeVersions(): Promise<void> {
+    try {
+      this.claudeVersions = await tauriGetClaudeVersions();
+    } catch {
+      this.claudeVersions = [];
+    }
+  }
+
   ask(question: ToolQuestion): void {
     if (this.busy) return;
     this.askedError = null;
@@ -92,13 +107,20 @@ export class DeveloperToolsStore {
       if (question.kind === 'unneeded') {
         const unneeded = await tauriRemoveUnneededTools(question.list.id);
         if (this.report) this.report = { ...this.report, unneeded };
+      } else if (question.kind === 'claude') {
+        for (const { id } of question.versions) {
+          await tauriRemoveClaudeVersion(id);
+          this.claudeVersions = this.claudeVersions.filter((row) => row.id !== id);
+          // What is gone leaves the question, so a retry asks for the rest.
+          this.asked = { kind: 'claude', versions: question.versions.filter((row) => this.claudeVersions.some((left) => left.id === row.id)) };
+        }
       } else {
         await tauriRemoveRustToolchain(question.toolchain.id);
         this.toolchains = (this.toolchains ?? []).filter((row) => row.id !== question.toolchain.id);
       }
       this.asked = null;
     } catch (error) {
-      this.askedError = describeError(error, 'Nothing was removed.');
+      this.askedError = describeError(error, 'It was not removed.');
     } finally {
       this.removing = false;
     }

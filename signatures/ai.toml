@@ -42,7 +42,7 @@ platforms = ["macos"]
 paths = ["~/.local/share/claude/versions"]
 # Contract: reported for review only. `~/.local/bin/claude` links into this folder, and Claude Code
 # decides which version it still needs.
-description = "Every version of Claude Code its installer kept, including the one you use."
+description = "Claude Code versions the installer kept. Remove old ones in Apps, under Developer tools."
 
 [[signatures]]
 id = "ai.cursor.cache"

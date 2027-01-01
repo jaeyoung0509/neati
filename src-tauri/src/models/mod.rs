@@ -83,7 +83,8 @@ pub use neati_core::application::dto::cleanup::{
     CleanupFailureScope, CleanupProgressSink, PlanPreview, PlanRefusalPreview, PlanTargetPreview,
 };
 pub use neati_core::application::dto::developer_tools::{
-    RustToolchain, ToolReport, ToolUpdate, ToolchainUse, UnneededTool, UnneededTools,
+    ClaudeVersion, ClaudeVersionUse, RustToolchain, ToolReport, ToolUpdate, ToolchainUse,
+    UnneededTool, UnneededTools,
 };
 pub use neati_core::application::dto::disk_map::{
     DiskMapFolder, DiskMapItem, DiskMapProgress, DiskMapStep,

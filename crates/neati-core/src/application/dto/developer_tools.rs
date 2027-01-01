@@ -67,3 +67,30 @@ pub struct RustToolchain {
     pub bytes: u64,
     pub used_by: ToolchainUse,
 }
+
+/// Why a Claude Code version stays, or that it may go (#635).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub enum ClaudeVersionUse {
+    /// What the `claude` command starts.
+    Current,
+    /// The newest one here. An update puts it there before it is used.
+    Newest,
+    /// A process has it open right now.
+    Running,
+    /// neati cannot rule out that something needs it.
+    Unknown,
+    /// An older version nothing uses.
+    Free,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+pub struct ClaudeVersion {
+    /// Names this version to the backend until the next reading.
+    pub id: String,
+    pub version: String,
+    #[serde(with = "crate::ipc_numeric::u64")]
+    #[specta(type = u64)]
+    pub bytes: u64,
+    pub used_by: ClaudeVersionUse,
+}

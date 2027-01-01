@@ -249,6 +249,12 @@ pub fn desktop_state_with_catalog(
             environment.clone(),
         )),
     ));
+    let claude_versions = Arc::new(crate::services::claude_versions::ClaudeVersions::new(
+        environment.clone(),
+        Arc::new(neati_platform::open_files::NativeOpenFileProbe),
+        removal_backend.clone(),
+        operation_gate.clone(),
+    ));
     let startup_items = Arc::new(crate::services::startup_items::StartupItems::new(
         environment.clone(),
         Arc::new(crate::startup_items::launchd::NativeLaunchControl::new(
@@ -287,6 +293,7 @@ pub fn desktop_state_with_catalog(
         app_updates,
         identical_files,
         disk_map,
+        claude_versions,
         developer_tools,
         startup_items,
         login_item,

@@ -1,4 +1,4 @@
-import type { RustToolchain, ToolReport, ToolUpdate, UnneededTools } from '../../models/types';
+import type { ClaudeVersion, RustToolchain, ToolReport, ToolUpdate, UnneededTools } from '../../models/types';
 
 /** Browser-preview fixtures for command-line tools and Rust toolchains (#614). */
 export function createDeveloperToolsMock() {
@@ -15,6 +15,12 @@ export function createDeveloperToolsMock() {
     { id: 'rust-1.95', name: '1.95.0-aarch64-apple-darwin', bytes: 1_436_069_888, used_by: { kind: 'project', name: 'neati' } },
     { id: 'rust-1.94', name: '1.94.0-aarch64-apple-darwin', bytes: 525_225_984, used_by: { kind: 'free' } },
     { id: 'rust-solana', name: '1.89.0-sbpf-solana-v1.52', bytes: 0, used_by: { kind: 'linked' } },
+  ];
+  let claude: ClaudeVersion[] = [
+    { id: 'claude-346', version: '2.1.346', bytes: 319_537_152, used_by: 'current' },
+    { id: 'claude-326', version: '2.1.326', bytes: 353_038_336, used_by: 'running' },
+    { id: 'claude-204', version: '2.1.204', bytes: 241_172_480, used_by: 'free' },
+    { id: 'claude-037', version: '2.0.37', bytes: 161_865_728, used_by: 'free' },
   ];
   const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
   return {
@@ -42,6 +48,13 @@ export function createDeveloperToolsMock() {
     async removeToolchain(id: string): Promise<void> {
       await wait(700);
       toolchains = toolchains.filter((row) => row.id !== id);
+    },
+    async claudeVersions(): Promise<ClaudeVersion[]> {
+      return claude.map((row) => ({ ...row }));
+    },
+    async removeClaudeVersion(id: string): Promise<void> {
+      await wait(500);
+      claude = claude.filter((row) => row.id !== id);
     },
   };
 }

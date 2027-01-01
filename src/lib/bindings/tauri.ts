@@ -357,6 +357,10 @@ export const commands = {
 	getRustToolchains: () => typedError<RustToolchain_Serialize[], string>(__TAURI_INVOKE("get_rust_toolchains")),
 	/**  Lets rustup remove one toolchain nothing asks for. */
 	removeRustToolchain: (toolchainId: string) => typedError<null, string>(__TAURI_INVOKE("remove_rust_toolchain", { toolchainId })),
+	/**  The Claude Code versions its installer kept on this Mac (#635). */
+	getClaudeVersions: () => typedError<ClaudeVersion_Serialize[], string>(__TAURI_INVOKE("get_claude_versions")),
+	/**  Permanently removes one older version nothing uses. */
+	removeClaudeVersion: (versionId: string) => typedError<null, string>(__TAURI_INVOKE("remove_claude_version", { versionId })),
 	/**  Lets Homebrew replace one app with the version the window showed. */
 	upgradeApp: (updateId: string, version: string) => typedError<AppUpdate, string>(__TAURI_INVOKE("upgrade_app", { updateId, version })),
 	/**  Opens the app, its website or the App Store, whichever has the update. */
@@ -1645,6 +1649,37 @@ export type CategoryResult_Serialize = {
 	 */
 	ambiguous_overlap_count: number,
 	ambiguous_overlap_bytes: number,
+};
+
+export type ClaudeVersion = ClaudeVersion_Serialize | ClaudeVersion_Deserialize;
+
+/**  Why a Claude Code version stays, or that it may go (#635). */
+export type ClaudeVersionUse =
+/**  What the `claude` command starts. */
+"current" |
+/**  The newest one here. An update puts it there before it is used. */
+"newest" |
+/**  A process has it open right now. */
+"running" |
+/**  neati cannot rule out that something needs it. */
+"unknown" |
+/**  An older version nothing uses. */
+"free";
+
+export type ClaudeVersion_Deserialize = {
+	/**  Names this version to the backend until the next reading. */
+	id: string,
+	version: string,
+	bytes: number,
+	used_by: ClaudeVersionUse,
+};
+
+export type ClaudeVersion_Serialize = {
+	/**  Names this version to the backend until the next reading. */
+	id: string,
+	version: string,
+	bytes: number,
+	used_by: ClaudeVersionUse,
 };
 
 export type CleanEvent = CleanEvent_Serialize | CleanEvent_Deserialize;

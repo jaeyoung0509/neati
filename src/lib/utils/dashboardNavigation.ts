@@ -70,7 +70,7 @@ export const SECTIONS: readonly SectionDef[] = [
     routes: [
       { route: 'applications', label: 'Apps', needs: 'cleanup', reads: 'installed_apps' },
       { route: 'app-updates', label: 'Updates', under: 'applications', note: 'Which apps have a newer version', needs: 'cleanup', reads: 'installed_apps' },
-      { route: 'developer-tools', label: 'Developer tools', under: 'applications', note: 'Command-line tools and Rust versions', needs: 'cleanup', reads: 'installed_apps' },
+      { route: 'developer-tools', label: 'Developer tools', under: 'applications', note: 'Command-line tools, Rust and Claude Code versions', needs: 'cleanup', reads: 'installed_apps' },
       { route: 'startup-items', label: 'Opens at login', under: 'applications', note: 'What starts by itself, and turning it off', needs: 'cleanup', reads: 'installed_apps' },
       { route: 'developer-artifacts', label: 'Projects', needs: 'developer_artifacts' },
       { route: 'large-files', label: 'Large files', needs: 'cleanup' },

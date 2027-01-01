@@ -133,6 +133,8 @@
     "allow-remove-unneeded-tools",
     "allow-get-rust-toolchains",
     "allow-remove-rust-toolchain",
+    "allow-get-claude-versions",
+    "allow-remove-claude-version",
     "allow-upgrade-app",
     "allow-open-app-update",
     "allow-get-app-update-icon",

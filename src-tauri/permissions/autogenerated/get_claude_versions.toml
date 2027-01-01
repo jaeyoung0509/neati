@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-get-claude-versions"
+description = "Enables the get_claude_versions command without any pre-configured scope."
+commands.allow = ["get_claude_versions"]
+
+[[permission]]
+identifier = "deny-get-claude-versions"
+description = "Denies the get_claude_versions command without any pre-configured scope."
+commands.deny = ["get_claude_versions"]

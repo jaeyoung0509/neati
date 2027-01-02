@@ -65,7 +65,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "incomplete_items": items.iter().filter(|item| item.quality != ObservationQuality::Fresh).count(),
         })
     }).collect();
-    let resources = neati_lib::applications::leftovers::scan(&environment);
+    // Only classes are counted here, so no app needs a name.
+    let names = neati_lib::applications::installed::InstalledApps::default();
+    let resources = neati_lib::applications::leftovers::scan(&environment, &names);
     let mut classifications = std::collections::BTreeMap::<String, usize>::new();
     for item in &resources.items {
         let label = serde_json::to_value(item.classification)?;

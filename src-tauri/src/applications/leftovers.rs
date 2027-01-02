@@ -468,6 +468,7 @@ fn measure<P: AppFsProbe>(
 mod tests {
     use super::*;
     use crate::applications::installed::{AppFolder, InstalledApps};
+
     /// The check as a window asks for it, with the apps every list names.
     fn review(env: &PlatformEnvironment) -> AppLeftoverInventory {
         scan(env, &InstalledApps::read(&AppFolder::native(env)))

@@ -4,7 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Tests load the Svelte that renders text. These pictures are read after a row
 // is on the page, so this file takes the one a window uses.
+// @ts-expect-error Svelte has no types for the files behind its entry points.
 vi.mock('svelte', () => import('../../node_modules/svelte/src/index-client.js'));
+// @ts-expect-error The same.
 vi.mock('svelte/reactivity', () => import('../../node_modules/svelte/src/reactivity/index-client.js'));
 const findIcons = vi.fn<(apps: string[][]) => Promise<(string | null)[]>>();
 vi.mock('../lib/utils/tauri', () => ({ tauriFindAppIcons: (apps: string[][]) => findIcons(apps) }));

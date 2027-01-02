@@ -114,7 +114,7 @@ describe('which picture a row shows (#643)', () => {
   it('keeps the icons of apps out of the list of command line tools', () => {
     // Homebrew's `dash` is a shell, and Dash is an app.
     const page = readFileSync(new URL('../routes/dashboard/DeveloperToolsView.svelte', import.meta.url), 'utf8');
-    expect(page).toContain('<ToolLogo names={[tool.name]} command ');
+    expect(page).toContain('<ToolLogo names={[commandOf(tool)]} command ');
   });
 
   it('renders markup from the bundled files alone, and an icon only as an image', () => {

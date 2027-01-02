@@ -31,7 +31,8 @@ export function cacheLogo(item: ScanItem): CacheLogo {
   const owner = item.ownership?.owner;
   // By the app and not by the row, so that an app and its updater look the same.
   if (item.app) return { names: [owner, item.app], app: true };
+  const provider = declaredProvider(item);
   // The catalog picks these folders by the tool their name starts with: `vite-cache-8f3c`.
-  const tool = item.signature_id.startsWith('system.developer_temp') ? owner?.split(/[-_]/)[0] : null;
-  return { names: [declaredProvider(item), tool, item.signature_id, owner, item.name], app: false };
+  const tool = !provider && item.signature_id.startsWith('system.developer_temp') ? owner?.split(/[-_]/)[0] : null;
+  return { names: [provider, tool, item.signature_id, owner, item.name], app: false };
 }

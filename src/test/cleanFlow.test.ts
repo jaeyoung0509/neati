@@ -268,7 +268,7 @@ describe('one Clean, from the button to its result', () => {
 /** Each kind of cache has its own page, and that page's Clean stops there. */
 describe('a Clean from one kind of cache', () => {
   const item = (id: string) => ({
-    id, exists: true, risk: 'safe', size: { logical: 10, allocated: 10 }, owner_running: false,
+    id, signature_id: id, exists: true, risk: 'safe', size: { logical: 10, allocated: 10 }, owner_running: false,
     disposition: { eligibility: 'auto_cleanable', reason: null, cleanable_bytes: 10 },
   });
   const node = [item('node-1'), item('node-2')];

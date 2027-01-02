@@ -8,6 +8,7 @@
 
 pub mod native;
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -32,6 +33,8 @@ pub trait LidWorkSenses: Send + Sync {
     fn power(&self) -> (Option<bool>, Option<f32>);
     fn online(&self) -> Option<bool>;
     fn heat(&self) -> HeatReading;
+    /// The AI apps that are on this Mac, by the names the rules know.
+    fn ai_apps(&self) -> Vec<String>;
 }
 
 /// Keeps the Mac going with a closed lid. Dropping it lets the Mac sleep.
@@ -62,6 +65,8 @@ pub struct LidWork {
     sleep: Box<dyn LidSleep>,
     settings: Arc<SettingsAuthority>,
     run: Mutex<Run>,
+    /// What the last check said, for a window that must not wait for the next.
+    ready: AtomicBool,
     wake: tokio::sync::Notify,
 }
 
@@ -92,6 +97,7 @@ impl LidWork {
             sleep,
             settings,
             run: Mutex::new(Run::default()),
+            ready: AtomicBool::new(false),
             wake: tokio::sync::Notify::new(),
         }
     }
@@ -100,9 +106,23 @@ impl LidWork {
     /// while its page is open, also with the setting off, to show the readings
     /// beside the limits.
     pub fn look(&self) -> LidWorkState {
-        let state = self.check(Now::read());
+        let mut state = self.check(Now::read());
         self.wake.notify_one();
+        if state.has_lid {
+            state.ai_apps = self.senses.ai_apps();
+        }
         state
+    }
+
+    /// Whether this Mac goes on with its lid closed, without looking again.
+    pub fn is_ready(&self) -> bool {
+        self.ready.load(Ordering::Relaxed)
+    }
+
+    /// Whether the next check has something to do. Switched off while it holds
+    /// this Mac, one more lets go, also when no window asks for it.
+    fn has_work(&self) -> bool {
+        self.limits().enabled || self.is_ready()
     }
 
     /// Lets the Mac sleep again, when neati ends.
@@ -130,6 +150,7 @@ impl LidWork {
         let mut run = self.run();
         let Some(lid_closed) = self.senses.lid_closed() else {
             *run = Run::default();
+            self.ready.store(false, Ordering::Relaxed);
             return run.state.clone();
         };
         let slept_since = run
@@ -162,6 +183,7 @@ impl LidWork {
             }
         };
         let ready = run.hold.is_some();
+        self.ready.store(ready, Ordering::Relaxed);
         let stop = verdict.err();
         let last_trip = follow_trip(
             run.state.last_trip.take(),
@@ -185,6 +207,7 @@ impl LidWork {
             heat: heat.level,
             chip_celsius: heat.chip_celsius,
             last_trip,
+            ai_apps: Vec::new(),
             error,
         };
         run.state.clone()
@@ -254,7 +277,7 @@ pub fn spawn(work: Arc<LidWork>) {
             work.sleep.release_left_over();
         }
         loop {
-            if work.limits().enabled {
+            if work.has_work() {
                 let check = work.clone();
                 let _ =
                     tauri::async_runtime::spawn_blocking(move || check.check(Now::read())).await;

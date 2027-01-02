@@ -50,6 +50,9 @@ pub struct LidWorkState {
     pub heat: Option<HeatLevel>,
     pub chip_celsius: Option<f32>,
     pub last_trip: Option<LidTrip>,
+    /// The AI apps on this Mac, to choose from. Only the window needs them, so
+    /// the check in the background leaves this empty.
+    pub ai_apps: Vec<String>,
     /// macOS refused to keep this Mac going.
     pub error: Option<String>,
 }

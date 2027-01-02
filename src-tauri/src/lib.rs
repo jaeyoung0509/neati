@@ -255,6 +255,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::get_lid_work,
             commands::terminate_memory_group,
             commands::pick_keep_awake_application,
+            commands::list_open_applications,
             commands::get_disk_volumes,
             commands::open_storage_settings,
             commands::open_full_disk_access_settings,

@@ -1,6 +1,5 @@
 use crate::models::SelectedApplication;
 use std::path::Path;
-use std::process::Command;
 
 pub struct ApplicationPicker;
 
@@ -48,20 +47,10 @@ impl ApplicationPicker {
             .and_then(|value| value.to_str())
             .ok_or_else(|| "The selected application has an invalid name".to_string())?
             .to_string();
-        let info_plist = path.join("Contents/Info.plist");
-        let mut plutil_cmd = Command::new("plutil");
-        plutil_cmd
-            .args(["-extract", "CFBundleExecutable", "raw", "-o", "-"])
-            .arg(&info_plist);
-        let executable_pattern = neati_platform::subprocess::run_with_timeout(
-            plutil_cmd,
-            std::time::Duration::from_secs(3),
-        )
-        .ok()
-        .filter(|output| output.status.success())
-        .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_string())
-        .filter(|value| !value.is_empty())
-        .unwrap_or_else(|| name.clone());
+        // The same answer the list of open apps gives.
+        let executable_pattern = super::open_apps::read_facts(path)
+            .and_then(|facts| facts.executable)
+            .unwrap_or_else(|| name.clone());
 
         Ok(SelectedApplication {
             name,
@@ -117,6 +106,27 @@ mod tests {
         let selection = ApplicationPicker::selection_from_app(&app).unwrap();
         assert_eq!(selection.name, "Render Worker");
         assert_eq!(selection.executable_pattern, "Render Worker");
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    #[test]
+    fn takes_the_program_the_bundle_names() {
+        let dir = tempdir().unwrap();
+        let app = dir.path().join("Warp.app");
+        fs::create_dir_all(app.join("Contents")).unwrap();
+        let info = [(
+            "CFBundleExecutable".to_owned(),
+            plist::Value::from("stable"),
+        )]
+        .into_iter()
+        .collect();
+        plist::Value::Dictionary(info)
+            .to_file_xml(app.join("Contents/Info.plist"))
+            .unwrap();
+        let selection = ApplicationPicker::selection_from_app(&app).unwrap();
+        assert_eq!(selection.name, "Warp");
+        assert_eq!(selection.executable_pattern, "stable");
+        assert_eq!(selection.path, app.to_string_lossy());
     }
 
     #[test]

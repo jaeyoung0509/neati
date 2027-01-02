@@ -77,6 +77,7 @@ export const machineMock = {
         stop: 'nothing_works',
         slept_anyway: false,
       },
+      ai_apps: ['Claude', 'ChatGPT', 'Codex'],
       error: null,
     };
   },

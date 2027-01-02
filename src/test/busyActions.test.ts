@@ -6,7 +6,8 @@ import AwakeAppList from '../lib/components/AwakeAppList.svelte';
 import AwakeView from '../routes/dashboard/AwakeView.svelte';
 import { UsageStore } from '../lib/stores/usage.svelte';
 import { AwakeStore, awakeStore } from '../lib/stores/awake.svelte';
-import { settingsStore } from '../lib/stores/settings.svelte';
+import { OpenRow } from '../lib/utils/openRow.svelte';
+import { SettingsStore, settingsStore } from '../lib/stores/settings.svelte';
 import { OPENROUTER_SIGN_IN_TIMEOUT_SECONDS, openRouterWaitHint } from '../lib/utils/providerSignIn';
 import {
   tauriConnectOpenRouter,
@@ -108,7 +109,7 @@ describe('OpenRouter sign-in wait', () => {
 
 const awakeIdle: AwakeState = {
   is_active: false, behavior: null, trigger: null, active_process_name: null, active_rule_id: null,
-  manual_expires_at: null, active_rules_count: 0, power_source: 'ac', last_error: null, rule_evaluations: [],
+  manual_expires_at: null, active_rules_count: 0, power_source: 'ac', last_error: null, lid_ready: false, rule_evaluations: [],
   evaluation_health: { status: 'healthy', last_completed_at: null, last_failed_at: null, last_failure_reason: null },
 };
 
@@ -141,18 +142,28 @@ describe('Keep Awake busy states', () => {
     expect(store.loadPhase).toBe('ready');
   });
 
-  it('ignores a second rule save while one is in flight', async () => {
-    const save = deferred();
-    const spy = vi.spyOn(settingsStore, 'save').mockImplementation(() => save.promise.then(() => true));
+  it('keeps every app that is switched while an earlier one still saves, and while the timer does', async () => {
+    const before = settingsStore.settings;
+    const first = deferred();
+    const written: string[][] = [];
+    const backend = new SettingsStore(async () => before, async (next) => {
+      written.push(next.awake_rules.filter((rule) => rule.enabled).map((rule) => rule.id));
+      if (written.length === 1) await first.promise;
+    });
+    await backend.load();
+    vi.spyOn(settingsStore, 'save').mockImplementation(async (next) => {
+      const saved = backend.save(next);
+      settingsStore.settings = backend.settings;
+      return saved;
+    });
     const store = new AwakeStore();
-    const first = store.toggleRule('rule.codex');
-    expect(store.pending).toEqual({ kind: 'rule', ruleId: 'rule.codex', action: 'toggle' });
-    expect(await store.deleteRule('rule.claude')).toBe(false);
-    expect(await store.addApplication({ name: 'Blender', executable_pattern: 'Blender', path: '/Applications/Blender.app' })).toBe(false);
-    expect(spy).toHaveBeenCalledTimes(1);
-    save.resolve();
-    expect(await first).toBe(true);
-    expect(store.pending).toBeNull();
+    store.pending = { kind: 'manual', durationSecs: 3600 };
+    const changes = [store.toggleRule('rule.codex'), store.toggleRule('rule.claude'), store.toggleRule('rule.codex')];
+    expect(settingsStore.settings.awake_rules.filter((rule) => rule.enabled).map((rule) => rule.id)).toEqual(['rule.claude']);
+    first.resolve();
+    expect(await Promise.all(changes)).toEqual([true, true, true]);
+    expect(written).toEqual([['rule.codex'], ['rule.codex', 'rule.claude'], ['rule.claude']]);
+    settingsStore.settings = before;
   });
 
   it('keeps the first state read from reading as final', () => {
@@ -197,22 +208,14 @@ describe('Keep Awake busy states', () => {
     expect(start).toContain('aria-busy="true"');
   });
 
-  it('locks rule switches until settings load and while a change saves', () => {
-    awakeStore.loadPhase = 'ready';
+  it('locks the switches of the apps until settings load, and not while the timer saves', () => {
+    const switches = () => inputTags(render(AwakeAppList, { props: { row: new OpenRow<'apps' | 'power' | 'list'>() } }).body, /^Keep awake for /);
     settingsStore.hasLoaded = false;
-    const unloaded = render(AwakeAppList).body;
-    const ruleSwitches = (body: string) => inputTags(body, /^Keep awake for /);
-    expect(ruleSwitches(unloaded).length).toBeGreaterThan(0);
-    expect(ruleSwitches(unloaded).every(isDisabled)).toBe(true);
-
+    expect(switches().length).toBeGreaterThan(0);
+    expect(switches().every(isDisabled)).toBe(true);
     settingsStore.hasLoaded = true;
-    awakeStore.pending = null;
-    const idle = render(AwakeAppList).body;
-    expect(ruleSwitches(idle).some(isDisabled)).toBe(false);
-
-    awakeStore.pending = { kind: 'rule', ruleId: 'rule.codex', action: 'delete' };
-    const deleting = render(AwakeAppList).body;
-    expect(ruleSwitches(deleting).every(isDisabled)).toBe(true);
+    awakeStore.pending = { kind: 'manual', durationSecs: 3600 };
+    expect(switches().some(isDisabled)).toBe(false);
   });
 
   it('adds a picked app switched on, and turns on one that is listed instead of listing it twice', async () => {
@@ -232,20 +235,45 @@ describe('Keep Awake busy states', () => {
     expect(settingsStore.settings.awake_rules).toHaveLength(count + 1);
     expect(settingsStore.settings.awake_rules.at(-1)!.enabled).toBe(true);
     expect(save).toHaveBeenCalledTimes(3);
+
+    // What is chosen next counts like the chosen ones, so the sentence stays true for all.
+    await store.setPower('always');
+    await store.switchOn(settingsStore.settings.awake_rules.find((rule) => rule.id === 'rule.codex')!);
+    await store.addApplication({ name: 'Figma', executable_pattern: 'Figma', path: '/Applications/Figma.app' });
+    const chosen = settingsStore.settings.awake_rules.filter((rule) => rule.enabled);
+    expect(chosen.map((rule) => [rule.app_name, rule.power_condition])).toEqual([['Codex', 'always'], ['Blender', 'always'], ['Figma', 'always']]);
+    expect(settingsStore.settings.awake_rules.find((rule) => rule.id === 'rule.claude')!.power_condition).toBe('ac_power_only');
     settingsStore.settings = before;
   });
 
-  it('keeps the end of a running timer when the display choice changes', async () => {
+  it('keeps the end of a running timer when the screen choice changes', async () => {
     const expiresAt = Math.floor(Date.now() / 1000) + 3600;
     const running: AwakeState = { ...awakeIdle, is_active: true, trigger: 'manual', behavior: 'prevent_system_sleep', manual_expires_at: expiresAt };
     vi.mocked(tauriGetAwakeState).mockResolvedValue(running);
     vi.mocked(tauriSetManualAwake).mockReset().mockResolvedValue(undefined);
+    const save = vi.spyOn(settingsStore, 'save').mockResolvedValue(true);
     const store = new AwakeStore();
     await store.refresh();
-    await store.setManualBehavior('keep_display_awake');
+    await store.setTimerBehavior('keep_display_awake');
     const [left, behavior] = vi.mocked(tauriSetManualAwake).mock.lastCall!;
     expect(left).toBeGreaterThan(3590);
     expect(left).toBeLessThanOrEqual(3600);
     expect(behavior).toBe('keep_display_awake');
+    expect(save).toHaveBeenCalledWith({ awake_timer: { minutes: 60, behavior: 'keep_display_awake' } });
+  });
+
+  it('remembers the length of a timer that started, and not of one macOS refused', async () => {
+    vi.mocked(tauriSetManualAwake).mockReset().mockResolvedValueOnce(undefined).mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('refused'));
+    const save = vi.spyOn(settingsStore, 'save').mockResolvedValue(true);
+    const store = new AwakeStore();
+    expect(await store.startTimer()).toBe(true);
+    expect(tauriSetManualAwake).toHaveBeenLastCalledWith(3600, 'prevent_system_sleep');
+    expect(save).not.toHaveBeenCalled();
+    expect(await store.startTimer(null)).toBe(true);
+    expect(tauriSetManualAwake).toHaveBeenLastCalledWith(null, 'prevent_system_sleep');
+    expect(save).toHaveBeenLastCalledWith({ awake_timer: { minutes: null, behavior: 'prevent_system_sleep' } });
+    expect(await store.startTimer(120)).toBe(false);
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(store.error).toContain('refused');
   });
 });

@@ -20,6 +20,7 @@
   import OverviewView from './OverviewView.svelte';
   import LazyView from '../../lib/components/LazyView.svelte';
   import { lazyCategoryDetailView, lazyDashboardViews } from './dashboardViews';
+  import { awakeSessionLabel } from '../../lib/utils/awake';
   import { formatBytes } from '../../lib/utils/format';
   import { routeEntry, sectionForRoute, sectionRouteLabel, sectionTabForRoute, sectionTabs, dashboardStage, dashboardViewForRoute, BETA_NOTE, type SectionId } from '../../lib/utils/dashboardNavigation';
   import { providePageHeaderSlot } from '../../lib/utils/pageHeaderSlot.svelte';
@@ -76,7 +77,7 @@
       caches: scanStore.reclaimableBytes > 0 ? formatBytes(scanStore.reclaimableBytes) : undefined,
       projects: projectCleanupStore.readyBytes > 0 ? formatBytes(projectCleanupStore.readyBytes) : undefined,
       worktrees: finished > 0 ? String(finished) : undefined,
-      awake: awakeStore.state.is_active ? 'On' : undefined,
+      awake: awakeSessionLabel(awakeStore.state) ? 'On' : undefined,
     };
   });
   let working = $derived.by((): SectionId | null => {

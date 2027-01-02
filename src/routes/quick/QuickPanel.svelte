@@ -16,6 +16,7 @@
   import { usageStore } from '../../lib/stores/usage.svelte';
   import { formatBytes, formatTimeAgo } from '../../lib/utils/format';
   import { awakeSessionLabel, awakeSessionRemaining } from '../../lib/utils/awake';
+  import { nextTimerButton, nextTimerLabel, nextTimerNote } from '../../lib/utils/awakeTimer';
   import { batteryChargeStateLabel, memoryPressureLabel } from '../../lib/utils/systemReadings';
   import {
     isAcceleratorPressed,
@@ -434,7 +435,7 @@
       <span class="flex h-7 w-7 shrink-0 items-center justify-center" aria-hidden="true"><Moon size={17} strokeWidth={1.5} /></span>
       <span class="shrink-0 text-meta">Keep awake</span>
       <span class="min-w-0 flex-1 truncate text-right text-caption text-muted-foreground">
-        {#if !awakeAvailable}{awakeCapability?.reason ?? 'Unavailable on this platform.'}{:else if awakeState.is_active}{awakeRemaining ?? awakeSessionLabel(awakeState)}{/if}
+        {#if !awakeAvailable}{awakeCapability?.reason ?? 'Unavailable on this platform.'}{:else}{awakeRemaining ?? awakeSessionLabel(awakeState) ?? nextTimerNote(awakeStore.nextTimer)}{/if}
       </span>
       {#if awakeAvailable}
         <Button
@@ -442,10 +443,11 @@
           size="sm"
           class="text-meta shrink-0"
           disabled={awakeStore.isLoading}
-          onclick={() => (awakeState.is_active ? awakeStore.disableManual() : awakeStore.setManual(3600, 'prevent_system_sleep'))}
-          aria-label={awakeState.is_active ? 'Stop keeping this Mac awake' : 'Keep this Mac awake for one hour'}
+          onclick={() => void (awakeStore.timerRuns ? awakeStore.disableManual() : awakeStore.startTimer())}
+          aria-label={awakeStore.timerRuns ? 'Stop keeping this Mac awake' : nextTimerLabel(awakeStore.nextTimer)}
+          title={awakeStore.timerRuns ? undefined : nextTimerLabel(awakeStore.nextTimer)}
         >
-          <span>{awakeState.is_active ? 'Stop' : '1 hour'}</span>
+          <span>{awakeStore.timerRuns ? 'Stop' : nextTimerButton(awakeStore.nextTimer)}</span>
         </Button>
       {/if}
     </section>

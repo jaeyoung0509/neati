@@ -1,8 +1,12 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { AwakeRule, AwakeState } from '../lib/models/types';
 import { render } from 'svelte/server';
-import { shortList, awakeRuleLine, awakeRuleName, awakeSessionLabel, awakeSessionRemaining, toggleAwakeAgent } from '../lib/utils/awake';
+import {
+  awakeAppChoices, awakeAppsNote, awakeHolder, awakeRuleLine, awakeRuleLogo, awakeRuleName, awakeRuleWord, awakeSessionLabel, awakeSessionRemaining, byRuleName, chosenPower, chosenPowerWords,
+  shortList, toggleAwakeAgent,
+} from '../lib/utils/awake';
 import { awakeStore } from '../lib/stores/awake.svelte';
+import { settingsStore } from '../lib/stores/settings.svelte';
 import { platformCapabilitiesStore } from '../lib/stores/platformCapabilities.svelte';
 import { goldenCapabilitiesByPlatform } from '../lib/models/platformCapabilities';
 import OverviewView from '../routes/dashboard/OverviewView.svelte';
@@ -138,19 +142,90 @@ describe('awake models and state handling', () => {
     expect(awakeRuleLine(rule({}), undefined, false)).toBe('');
     expect(awakeRuleLine(rule({}), 'waiting_process', false)).toBe('Waiting for it to open');
     expect(awakeRuleLine(rule({}), 'active', true)).toBe('Keeping this Mac awake');
-    expect(awakeRuleLine(rule({}), 'waiting_power', false)).toBe('Open, starts when plugged in');
+    expect(awakeRuleLine(rule({}), 'waiting_power', false)).toBe('Open, but not plugged in');
     expect(
       awakeRuleLine(rule({ enabled: false, agent_ids: ['codex', 'claude', 'antigravity'], power_condition: 'always', behavior: 'keep_display_awake' }), 'disabled', false),
-    ).toBe('Only while Codex, Claude Code or Antigravity works · on battery too · display stays on');
+    ).toBe('Only while Codex, Claude Code or Antigravity works · on battery too · screen stays on');
+    expect(awakeRuleLine(rule({ agent_ids: ['codex', 'claude', 'antigravity', 'opencode'] }), undefined, false)).toBe('Only while an agent works in it');
   });
 
   it('calls the built-in rules by plain names and never shows a pattern', () => {
-    expect(awakeRuleName(rule({ app_name: 'Warp + Codex/OMP (compound)' }))).toBe('Agents in Warp');
+    const warpWithAgent = rule({ app_name: 'Warp + Codex/OMP (compound)' });
+    expect([awakeRuleName(warpWithAgent), awakeRuleWord(warpWithAgent), awakeRuleLogo(warpWithAgent)]).toEqual(['Warp with an agent', 'Warp with an agent', 'Warp']);
     expect(awakeRuleName(rule({ app_name: 'Nightly build' }))).toBe('Nightly build');
     expect(shortList([])).toBe('');
     expect(shortList(['Warp', 'Codex'])).toBe('Warp or Codex');
     expect(shortList(['Warp', 'Codex', 'Claude'])).toBe('Warp, Codex or Claude');
     expect(shortList(['Warp', 'Codex', 'Claude', 'Cursor'])).toBe('Warp, Codex or 2 more');
+    // In the sentence "Stay awake while … is open".
+    expect(awakeRuleWord(rule({ app_name: 'Terminal / iTerm2 / Ghostty' }))).toBe('a terminal');
+    expect(awakeRuleWord(rule({ agent_ids: ['codex'] }))).toBe('Warp with an agent');
+  });
+
+  const opened = (name: string) => ({ name, executable_pattern: name, path: `/Applications/${name}.app` });
+  const picked = (name: string, extra: Partial<AwakeRule> = {}) =>
+    rule({ id: `rule.${name}`, app_name: name, application: { display_name: name, executable_name: name, path: `/Applications/${name}.app` }, ...extra });
+
+  it('offers what is open, chosen or added once each, and a built-in rule for its app', () => {
+    const rules = [
+      rule({ id: 'rule.claude', app_name: 'Claude Code / Claude Desktop', enabled: false }),
+      rule({ id: 'rule.docker', app_name: 'Docker Desktop', enabled: false }),
+      rule({ id: 'rule.opencode', app_name: 'Opencode', enabled: false }),
+      rule({ id: 'rule.codex', app_name: 'Codex' }),
+      picked('Figma', { enabled: false }),
+    ];
+    const choices = awakeAppChoices(rules, [opened('Docker'), opened('Claude'), opened('zoom.us'), opened('Figma')], []);
+    expect(choices.map(({ name, rule: of }) => [name, of?.id ?? null])).toEqual([
+      ['Claude', 'rule.claude'], ['Codex', 'rule.codex'], ['Docker', 'rule.docker'], ['Figma', 'rule.Figma'], ['zoom.us', null],
+    ]);
+    expect(choices.at(-1)!.app).toEqual(opened('zoom.us'));
+    expect(awakeAppChoices(rules, [], ['rule.opencode']).map(({ name }) => name)).toEqual(['Codex', 'Figma', 'OpenCode']);
+  });
+
+  it('keeps the id of an app that becomes a rule, and the order when one is switched', () => {
+    expect(awakeAppChoices([], [opened('Figma')], [])[0].id).toBe(awakeAppChoices([picked('Figma')], [opened('Figma')], [])[0].id);
+    const rules = [rule({ id: 'b', app_name: 'Warp' }), rule({ id: 'a', app_name: 'Codex', enabled: false })];
+    expect(byRuleName(rules).map(({ id }) => id)).toEqual(['a', 'b']);
+    expect(byRuleName(rules.map((other) => ({ ...other, enabled: !other.enabled }))).map(({ id }) => id)).toEqual(['a', 'b']);
+  });
+
+  it('reads when the chosen apps count as one word, whatever the others say', () => {
+    expect(chosenPower([rule({ enabled: false })])).toBeNull();
+    expect(chosenPower([rule({}), rule({ enabled: false, power_condition: 'always' })])).toBe('ac_power_only');
+    expect(chosenPower([rule({}), rule({ power_condition: 'always' })])).toBe('mixed');
+    // A rule saved before there was a choice counts on battery too.
+    expect(chosenPower([rule({ power_condition: undefined })])).toBe('always');
+  });
+
+  it('names the apps that use the battery when the others do not', () => {
+    const onBattery = (name: string, enabled = true) => picked(name, { power_condition: 'always', enabled, agent_ids: ['codex'] });
+    const claude = picked('Claude');
+    expect(chosenPowerWords([claude, picked('Figma')])).toBe('only when plugged in');
+    expect(chosenPowerWords([onBattery('Slack'), onBattery('Figma')])).toBe('on battery too');
+    expect(chosenPowerWords([claude, onBattery('Slack'), onBattery('Zed', false)])).toBe('on battery only Slack');
+    expect(chosenPowerWords([onBattery('Slack'), claude, onBattery('Figma')])).toBe('on battery only Figma and Slack');
+    expect(chosenPowerWords([onBattery('Slack'), claude, onBattery('Figma'), onBattery('Zed')])).toBe('on battery only some');
+  });
+
+  it('says which app keeps this Mac awake, or why an open one does not', () => {
+    const rules = [picked('Claude'), picked('Figma'), picked('Old'), picked('Slack', { enabled: false })];
+    const note = (statuses: Record<string, AwakeState['rule_evaluations'][number]['status']>, extra: Partial<AwakeState> = {}) => awakeAppsNote(rules, {
+      ...awakeStore.state,
+      rule_evaluations: Object.entries(statuses).map(([name, status]) => ({ rule_id: `rule.${name}`, status, is_process_running: true, is_power_eligible: false })),
+      ...extra,
+    });
+    expect(note({ Claude: 'waiting_application', Slack: 'waiting_power' })).toBe('');
+    expect(note({ Claude: 'waiting_power' })).toBe('Claude is open, but this Mac is not plugged in.');
+    expect(note({ Claude: 'waiting_power', Figma: 'waiting_power', Old: 'invalid_application' })).toBe(
+      'Claude and Figma are open, but this Mac is not plugged in. Old is not on this Mac any more.',
+    );
+    const byRule = { is_active: true, trigger: 'rule', active_process_name: 'Claude Code / Claude Desktop' } as const;
+    expect(note({ Claude: 'active', Figma: 'waiting_power' }, byRule)).toBe('Claude keeps this Mac awake now.');
+    // The timer says so itself.
+    expect(note({ Claude: 'active', Figma: 'waiting_power' }, { ...byRule, trigger: 'manual' })).toBe('');
+    expect(awakeHolder({ ...awakeStore.state, ...byRule, trigger: 'manual' })).toBe('The timer');
+    expect(awakeHolder({ ...awakeStore.state, ...byRule, active_process_name: null })).toBe('An app');
+    expect(awakeHolder({ ...awakeStore.state, is_active: false })).toBeNull();
   });
 });
 
@@ -176,10 +251,27 @@ describe('one reading of the Keep Awake session (#549)', () => {
     expect(awakeSessionRemaining(session({}), nowMs)).toBeNull();
   });
 
-  it('names a manual session even while a rule also matches', () => {
-    expect(awakeSessionLabel(session({ active_process_name: 'Codex' }))).toBe('Manual session');
+  it('names the timer even while a rule also matches', () => {
+    expect(awakeSessionLabel(session({ active_process_name: 'Codex' }))).toBe('Until you stop it');
+    expect(awakeSessionLabel(session({ active_process_name: 'Codex', manual_expires_at: 1_800_000_000 }))).toBe('Timer');
     expect(awakeSessionLabel(session({ trigger: 'rule', active_process_name: 'Codex' }))).toBe('Codex');
     expect(awakeSessionLabel(session({ trigger: 'rule' }))).toBe('An app needs it');
+    expect(awakeSessionLabel(idle)).toBeNull();
+  });
+
+  it('says on Home and in the Quick Panel that the lid can be closed (#640)', () => {
+    platformCapabilitiesStore.capabilities = goldenCapabilitiesByPlatform.macos;
+    awakeStore.loadPhase = 'ready';
+    const said = (View: unknown) => text(render(View as typeof OverviewView).body);
+    for (const View of [OverviewView, QuickPanel]) expect(said(View)).not.toContain('You can close the lid');
+    expect(said(OverviewView)).toContain('It may sleep now');
+
+    awakeStore.state = { ...idle, lid_ready: true };
+    for (const View of [OverviewView, QuickPanel]) expect(said(View)).toContain('You can close the lid');
+    expect(said(OverviewView)).not.toContain('It may sleep now');
+    // A timer is what the button beside it stops, so it is named first.
+    awakeStore.state = session({ lid_ready: true });
+    for (const View of [OverviewView, QuickPanel]) expect(said(View)).toContain('Until you stop it');
   });
 
   it('shows the same time left on Home, in the Quick Panel and on its own page', () => {
@@ -194,5 +286,24 @@ describe('one reading of the Keep Awake session (#549)', () => {
     }
     awakeStore.state = session({});
     expect(text(render(OverviewView).body)).not.toMatch(/\d+[hms] left/);
+  });
+
+  it('starts the remembered timer from Home and the Quick Panel, and stops only a timer', () => {
+    const before = settingsStore.settings;
+    platformCapabilitiesStore.capabilities = goldenCapabilitiesByPlatform.macos;
+    awakeStore.loadPhase = 'ready';
+    settingsStore.settings = { ...before, awake_timer: { minutes: 120, behavior: 'keep_display_awake' } };
+    for (const View of [OverviewView, QuickPanel]) {
+      awakeStore.state = idle;
+      expect(render(View as typeof OverviewView).body).toContain('aria-label="Keep this Mac and its screen on for 2 hours"');
+      // An app keeps it awake: there is no timer to stop, and one can still be started.
+      awakeStore.state = session({ trigger: 'rule', active_process_name: 'Codex' });
+      const byApp = render(View as typeof OverviewView).body;
+      expect(byApp).toContain('aria-label="Keep this Mac and its screen on for 2 hours"');
+      expect(text(byApp)).not.toMatch(/ Stop /);
+      awakeStore.state = session({});
+      expect(text(render(View as typeof OverviewView).body)).toMatch(/ Stop /);
+    }
+    settingsStore.settings = before;
   });
 });

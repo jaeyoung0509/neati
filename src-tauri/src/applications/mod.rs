@@ -9,6 +9,8 @@ use bundle::*;
 use measure::*;
 pub(crate) use running::executable_owns_namespace;
 pub use running::RunningApplications;
+#[cfg(not(target_os = "windows"))]
+pub(crate) use scan::is_neati_identity;
 pub use scan::ApplicationScanner;
 
 use crate::large_files::identity_from_path;

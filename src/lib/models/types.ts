@@ -52,6 +52,7 @@ export type {
   AwakeBehavior,
   AwakeRule,
   AwakeRuleEvaluation,
+  AwakeTimerSettings,
   BatteryChargeState,
   BatteryMetrics,
   LidTrip,

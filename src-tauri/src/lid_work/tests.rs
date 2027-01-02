@@ -49,6 +49,9 @@ impl LidWorkSenses for Arc<Mutex<Machine>> {
             chip_celsius: Some(self.lock().unwrap().chip_celsius),
         }
     }
+    fn ai_apps(&self) -> Vec<String> {
+        vec!["Claude".to_owned()]
+    }
 }
 
 #[derive(Default)]
@@ -92,26 +95,32 @@ struct Scene {
     work: LidWork,
     machine: Arc<Mutex<Machine>>,
     switch: Arc<Switch>,
+    settings: Arc<SettingsAuthority>,
 }
 
-fn scene(enabled: bool) -> Scene {
-    let machine = Arc::new(Mutex::new(Machine::default()));
-    let switch = Arc::new(Switch::default());
-    let settings = NeatiSettings {
+fn saved(enabled: bool) -> NeatiSettings {
+    NeatiSettings {
         lid_work: LidWorkSettings {
             enabled,
             ..LidWorkSettings::default()
         },
         ..NeatiSettings::default()
-    };
+    }
+}
+
+fn scene(enabled: bool) -> Scene {
+    let machine = Arc::new(Mutex::new(Machine::default()));
+    let switch = Arc::new(Switch::default());
+    let settings = Arc::new(SettingsAuthority::new(saved(enabled)));
     Scene {
         work: LidWork::new(
             Box::new(machine.clone()),
             Box::new(switch.clone()),
-            Arc::new(SettingsAuthority::new(settings)),
+            settings.clone(),
         ),
         machine,
         switch,
+        settings,
     }
 }
 
@@ -268,4 +277,59 @@ fn only_the_chosen_apps_keep_a_closed_mac_going() {
     assert_eq!(state.stop, Some(LidWorkStop::NothingWorks));
     machine.lock().unwrap().source = Some(LidWorkSource::App("ChatGPT".to_owned()));
     assert!(at(5).ready);
+}
+
+#[test]
+fn switched_off_it_lets_go_without_a_window_that_asks() {
+    let scene = scene(true);
+    assert!(scene.at(0).ready);
+    scene.settings.replace(saved(false)).unwrap();
+    assert!(scene.work.has_work(), "it still holds this Mac");
+    assert!(!scene.at(5).ready);
+    assert_eq!(scene.held(), 0);
+    assert!(!scene.work.has_work(), "then nothing runs");
+}
+
+#[test]
+fn another_window_hears_what_the_last_check_said() {
+    let scene = scene(true);
+    assert!(!scene.work.is_ready(), "nobody has looked yet");
+    for (second, change, ready) in [
+        (0, (|_| {}) as fn(&mut Machine), true),
+        (5, |machine| machine.percent = 12.0, false),
+        (10, |machine| machine.percent = 90.0, true),
+        (15, |machine| machine.lid_closed = None, false),
+    ] {
+        scene.change(change);
+        assert_eq!(scene.at(second).ready, ready, "at {second}");
+        assert_eq!(scene.work.is_ready(), ready, "at {second}");
+    }
+}
+
+#[test]
+fn only_the_window_asks_which_ai_apps_there_are() {
+    let scene = scene(true);
+    assert!(scene.at(0).ai_apps.is_empty(), "a check needs no names");
+    assert_eq!(scene.work.look().ai_apps, ["Claude"]);
+    scene.change(|machine| machine.lid_closed = None);
+    assert!(scene.work.look().ai_apps.is_empty(), "nothing to choose");
+}
+
+#[test]
+fn an_ai_app_is_offered_when_it_is_on_this_mac() {
+    let home = tempfile::tempdir().unwrap();
+    let apps = home.path().join("Applications");
+    for app in ["Cursor.app", "Claude.app", "Solitaire.app"] {
+        std::fs::create_dir_all(apps.join(app)).unwrap();
+    }
+    std::fs::write(apps.join("Gemini.app"), "not an app").unwrap();
+    let environment = neati_platform::PlatformEnvironment::simulated(
+        neati_platform::path_algebra::PathFlavor::Posix,
+    )
+    .with_home(home.path());
+    // In the order of the rules, whatever the folder says first.
+    assert_eq!(
+        native::installed_ai_apps(&environment),
+        ["Claude", "Cursor"]
+    );
 }

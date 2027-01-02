@@ -209,6 +209,9 @@ pub struct NeatiSettings {
     /// Working with the lid closed (#640). Off by default.
     #[serde(default)]
     pub lid_work: crate::models::LidWorkSettings,
+    /// What the Keep awake timer starts with, in every window (#640).
+    #[serde(default)]
+    pub awake_timer: crate::models::AwakeTimerSettings,
     pub intensive_cleanup: bool,
     pub theme: String,
     pub excluded_signatures: Vec<String>,
@@ -253,6 +256,7 @@ impl Default for NeatiSettings {
             usage_alerts: false,
             disk_alerts: crate::models::DiskAlertSettings::default(),
             lid_work: crate::models::LidWorkSettings::default(),
+            awake_timer: crate::models::AwakeTimerSettings::default(),
             intensive_cleanup: true,
             theme: "light".to_string(),
             excluded_signatures: Vec::new(),
@@ -375,6 +379,7 @@ impl NeatiSettings {
         self.cleanup_rules = self.cleanup_rules.sanitize();
         self.disk_alerts = self.disk_alerts.sanitize();
         self.lid_work = self.lid_work.sanitize();
+        self.awake_timer = self.awake_timer.sanitize();
         for profile in &mut self.ai_tool_profiles {
             profile.label = profile
                 .label
@@ -595,7 +600,7 @@ fn legacy_dashboard_tabs_revision() -> u8 {
 
 #[cfg(test)]
 mod tests {
-    use crate::models::{ApplicationIdentity, AwakeAgentId};
+    use crate::models::{ApplicationIdentity, AwakeAgentId, AwakeBehavior, AwakeTimerSettings};
 
     use super::{DashboardTab, NeatiSettings, ProviderId, QuickPanelSection};
 
@@ -659,6 +664,32 @@ mod tests {
                 .count(),
             1
         );
+    }
+
+    #[test]
+    fn the_last_timer_is_remembered_and_older_files_start_with_an_hour() {
+        let timer = |json: &str| {
+            serde_json::from_str::<NeatiSettings>(json)
+                .unwrap()
+                .sanitize()
+                .awake_timer
+        };
+        let hour = timer(r#"{"theme":"dark"}"#);
+        assert_eq!(hour, AwakeTimerSettings::default());
+        assert_eq!(hour.minutes, Some(60));
+        assert_eq!(hour.behavior, AwakeBehavior::PreventSystemSleep);
+        assert_eq!(timer(r#"{"awake_timer":{}}"#), hour);
+
+        let evening = timer(r#"{"awake_timer":{"minutes":240,"behavior":"keep_display_awake"}}"#);
+        assert_eq!(evening.minutes, Some(240));
+        assert_eq!(evening.behavior, AwakeBehavior::KeepDisplayAwake);
+        // No end is a choice of its own, not a missing value.
+        assert_eq!(timer(r#"{"awake_timer":{"minutes":null}}"#).minutes, None);
+
+        for (stored, kept) in [(0, 15), (14, 15), (1440, 1440), (u32::MAX, 1440)] {
+            let json = format!(r#"{{"awake_timer":{{"minutes":{stored}}}}}"#);
+            assert_eq!(timer(&json).minutes, Some(kept));
+        }
     }
 
     #[test]

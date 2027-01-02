@@ -283,12 +283,14 @@ line; the friend steps aside in a narrow window.
   says what happened, the reason, and one action. `role="alert"` only for
   `destructive`. Ink on the page with one coloured mark, never a tinted box.
 - **Badge**: plain text with a small dot of its tone.
-- **LimitGauge**: a reading and the limit for it on one solid flat bar (#640):
-  filled up to now, a round white handle for the limit, and the part past the
-  limit tinted amber. Only for a limit on a live reading, never for choosing an
-  amount or a time. It shows the new value while dragging, saves on release and
-  ignores a press where the limit cannot go. Ticks are for readings nobody can
-  move.
+- **ChoiceRow**: how a word in a sentence is changed (#640): plain words in one
+  row right under it, the chosen ones in a soft clay tint, and one line below
+  that helps to choose with the reading it is about. One press chooses. A single
+  choice closes the row at once; a row of apps stays open, so several can be
+  picked. No boxes, bars, sliders or switches inside. Arrow keys move without
+  choosing. Opened with a key, the focus goes into the choices, and a choice or
+  Escape brings it back to the word (`OpenRow`). A press elsewhere closes
+  nothing.
 - **TickGauge**: every gauge that only reads is a row of thin flat ticks, 5 px apart, filled up
   to the reading; amber when spent or tight, red only when critical. No track,
   gloss or gradient. An unknown value has no filled tick and no 0%.
@@ -602,31 +604,47 @@ Chosen by the owner from three drawings on January 2, 2027, because a page of
 buttons, bars and rows felt cluttered: one big number, then sentences. At rest
 the page holds nothing else, and a control is not added beside them.
 
-Hoot stands over the number: how long the timer will run, grey, or the time left
-once it runs, in ink. − and + beside it take small steps for short times and
-larger ones for long, and one button starts or stops. Pressing the number or the
-time under it opens the common lengths, a clock time to end at and the display
-switch. All of them change the same number, before and during a run. A clock time
-that has passed says "tomorrow". Without an end the number is ∞.
+Everything is set in one way: press an underlined word (`SentenceValue`), press
+one choice in the `ChoiceRow` under that sentence, and the sentence says it. Each
+sentence opens one row at a time, so nothing above it moves, and all of them are
+closed when the page opens. What is true right now is one line in ink under its
+sentence; everything that only helps is grey.
 
-Everything else is a `SettingSentence`, whose underlined words
-(`SentenceValue`) change it. What they open stands right under the sentence, one
-at a time, and is closed when the page opens.
-
-- **With the lid closed** (#640) says whose work goes on and where it stops, with
-  one switch. Its first word opens the apps that count: any AI app, or only the
-  chosen ones. Its numbers open the two `LimitGauge`s side by side, the internet
-  switch and how the last closed time went. The line under it says what closing
-  the lid does right now, and the bag warning stays there while it is on. A
-  reading nobody has is named, not shown as zero.
-- **Stay awake while an app is open** opens the list, one switch per app. What
-  neati came with and what the person picked stand in it together, under plain
-  names (`awakeRuleName`), never as "rules". Picking an app adds it switched on,
-  plugged in only. Its few options open under its own row and save at once.
-  Process names are behind one quiet link with a small form.
+- **The timer.** Hoot stands over the number: how long the timer will run, grey,
+  or the time left once it runs, in ink. − and + beside it take 15 minutes below
+  an hour, 30 up to three hours and whole hours above, and one button starts or
+  stops. The sentence under it says the length in words and its end, because
+  "1:00" alone can be a minute. Pressing the number or that word opens the common
+  lengths, with a clock time to end at as the last one; that row stays open until
+  Start. The other word says what the screen does. All of them change the same
+  timer, before and during a run. A clock time that has passed says "tomorrow".
+  Without an end the number is ∞. The next timer starts like the last one, here,
+  on Home and in the Quick Panel, whose one button says for how long. A clock
+  time is not remembered: it means today.
+- **With the lid closed** (#640) is a `SettingSentence` with one switch. It says
+  whose work goes on and where it stops: the battery, the heat of the chip and
+  the internet. Only AI apps that are on this Mac are offered, with "Any AI app"
+  first. A saved limit that is not one of the usual ones stands among them. The
+  help under a limit tells the reading it is compared with and how the last
+  closed time went; a reading nobody has is named, not shown as zero. The line
+  that says what closing the lid does right now stays while it is on, with the
+  short warning about a bag, and so does a last time that a limit or macOS cut
+  short. A choice never turns the switch on. While it is off, the line says so
+  after a choice, and as long as a timer or an app keeps this Mac awake, because
+  a closed lid ends both.
+- **Stay awake while an app is open** offers the apps that are open right now,
+  the chosen and the added ones, by name, and "Another app…" for any other. An
+  open app that neati has a rule for is that rule, never a second one. The other
+  word says whether they count on battery too, for all of them or for each, and
+  then names the ones that do. What is picked next counts like the rest, so the
+  sentence stays true. The line under it says which app keeps this Mac awake, or
+  why an open one does not. Every app with its own power, screen, agents and
+  process name is behind "More options". Names are plain (`awakeRuleName`), and
+  nothing is called a "rule".
 
 The state changes only after the backend confirms it. Hoot works only while this
-Mac is really kept going.
+Mac is really kept going, and a lid that can be closed is that too: "On" in the
+sidebar, Home and the Quick Panel say so (`awakeSessionLabel`).
 
 ### Send and receive files
 

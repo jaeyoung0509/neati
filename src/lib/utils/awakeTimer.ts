@@ -1,31 +1,58 @@
+import type { AwakeBehavior } from '../models/types';
+
 /** Words and arithmetic for the Keep awake timer. */
 const MINUTE = 60;
-const HOUR = 60 * MINUTE;
-const SHORTEST = 15 * MINUTE;
-const LONGEST = 24 * HOUR;
 
-/** The common lengths; `null` has no end. */
-export const TIMER_LENGTHS: readonly { seconds: number | null; label: string }[] = [
-  { seconds: 30 * MINUTE, label: '30 min' },
-  { seconds: HOUR, label: '1 hour' },
-  { seconds: 2 * HOUR, label: '2 hours' },
-  { seconds: 4 * HOUR, label: '4 hours' },
-  { seconds: 8 * HOUR, label: '8 hours' },
-  { seconds: null, label: 'No end' },
-];
+/** Where − and + stop, in minutes: 15 apart below an hour, 30 up to three, then whole hours. */
+const STOPS = [15, 30, 45, 60, 90, 120, 150, ...Array.from({ length: 22 }, (_, index) => (index + 3) * 60)];
 
-/** One press of − or +: small steps for short times, larger ones for long. */
-export function stepTimer(seconds: number, direction: -1 | 1): number {
-  // Going down from a boundary takes the step that led up to it.
-  const at = direction < 0 ? seconds - 1 : seconds;
-  const step = at < 2 * HOUR ? 15 * MINUTE : at < 6 * HOUR ? 30 * MINUTE : HOUR;
-  return Math.min(LONGEST, Math.max(SHORTEST, seconds + direction * step));
+/** The common lengths in minutes; `null` has no end. */
+export const TIMER_LENGTHS: readonly { id: number | null; name: string }[] =
+  [30, 60, 120, 240, 480, null].map((minutes) => ({ id: minutes, name: timerLength(minutes) }));
+
+/** "30 min", "1 hour", "1 h 30 min", or "No end". */
+export function timerLength(minutes: number | null): string {
+  if (minutes === null) return 'No end';
+  const hours = Math.floor(minutes / 60);
+  if (hours === 0) return `${minutes} min`;
+  if (minutes % 60 > 0) return `${hours} h ${minutes % 60} min`;
+  return hours === 1 ? '1 hour' : `${hours} hours`;
 }
 
-/** `1:30`, counting a started minute as a whole one; `∞` without an end. */
+type NextTimer = { minutes: number | null; behavior: AwakeBehavior };
+
+/** The one button that starts the next timer where there is no room to set it. */
+export function nextTimerButton({ minutes }: NextTimer): string {
+  return minutes === null ? 'Start' : timerLength(minutes);
+}
+
+/** The same button in full. */
+export function nextTimerLabel({ minutes, behavior }: NextTimer): string {
+  const length = minutes === null ? 'until you stop it' : `for ${timerLength(minutes)}`;
+  return `Keep this Mac ${behavior === 'keep_display_awake' ? 'and its screen on' : 'awake'} ${length}`;
+}
+
+/** What that button does not say: that the screen stays on, or that it has no end. */
+export function nextTimerNote({ minutes, behavior }: NextTimer): string {
+  return [minutes === null ? 'Until you stop it' : '', behavior === 'keep_display_awake' ? 'Screen stays on' : ''].filter(Boolean).join(' · ');
+}
+
+/** What is left as the person reads it: a started minute counts as a whole one. */
+function shownMinutes(seconds: number): number {
+  return Math.max(0, Math.ceil(seconds / MINUTE));
+}
+
+/** One press of − or +, in minutes: the next stop that way, or `null` at the end. */
+export function stepTimer(seconds: number | null, direction: -1 | 1): number | null {
+  if (seconds === null) return null;
+  const shown = shownMinutes(seconds);
+  return (direction > 0 ? STOPS.find((stop) => stop > shown) : STOPS.findLast((stop) => stop < shown)) ?? null;
+}
+
+/** `1:30`, or `∞` without an end. */
 export function timerNumber(seconds: number | null): string {
   if (seconds === null) return '∞';
-  const minutes = Math.max(0, Math.ceil(seconds / MINUTE));
+  const minutes = shownMinutes(seconds);
   return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}`;
 }
 

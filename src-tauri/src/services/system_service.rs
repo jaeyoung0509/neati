@@ -30,7 +30,7 @@ use crate::models::{
     AwakeBehavior, AwakeState, BatteryMetrics, CapabilityAccess, CpuMetrics, DevelopmentListener,
     DiagnosticsSnapshot, DiskMetrics, DiskVolume, DockerStatus, LocalModelInventory, MemoryMetrics,
     MemoryTerminationMode, MemoryTerminationResult, NeatiSettings, PlatformCapabilities,
-    PlatformFeature, ReleaseDevelopmentListenerResult, ReleaseMode,
+    PlatformFeature, ReleaseDevelopmentListenerResult, ReleaseMode, SelectedApplication,
 };
 use crate::models_inventory::{LocalModelManager, LocalModelScanner};
 use crate::operation_gate::StorageOperationGate;
@@ -520,6 +520,17 @@ impl SystemService {
         .await
     }
 
+    /// The apps that are open right now, for the person to choose from.
+    pub async fn open_applications(&self) -> Result<Vec<SelectedApplication>, String> {
+        self.require(PlatformFeature::KeepAwake, CapabilityAccess::Inspect)?;
+        let environment = self.environment.clone();
+        crate::blocking::run_blocking(
+            move || crate::power::open_apps::open_applications(&environment),
+            "Open applications worker panicked",
+        )
+        .await
+    }
+
     pub fn settings(&self) -> Result<NeatiSettings, String> {
         self.settings.snapshot()
     }
@@ -896,12 +907,14 @@ mod tests {
             .expect_err("manual awake requires Keep Awake"),
             tauri::async_runtime::block_on(service.disable_manual_awake())
                 .expect_err("disabling manual awake requires Keep Awake"),
+            tauri::async_runtime::block_on(service.open_applications())
+                .expect_err("nobody can choose an app where Keep Awake does not work"),
         ];
         assert!(
             keep_awake_errors
                 .iter()
                 .all(|error| error.contains("KeepAwake")),
-            "every Keep Awake mutation must fail at the same service gate: {keep_awake_errors:?}"
+            "every Keep Awake request must fail at the same service gate: {keep_awake_errors:?}"
         );
 
         // The project-scoped terminal opener moved to the AI surfaces, where

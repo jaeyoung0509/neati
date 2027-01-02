@@ -21,6 +21,7 @@ describe('serializeSettingsSnapshot', () => {
     usage_alerts: false,
     disk_alerts: { enabled: false, below_gb: 20 },
     lid_work: { enabled: false, min_battery_percent: 30, max_chip_celsius: 85, needs_internet: true, apps: [] },
+    awake_timer: { minutes: 60, behavior: 'prevent_system_sleep' },
     intensive_cleanup: false,
     theme: 'dark',
     excluded_signatures: ['sig1', 'sig2'],

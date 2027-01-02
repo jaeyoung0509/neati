@@ -322,6 +322,10 @@ export function tauriPickKeepAwakeApplication(): Promise<SelectedApplication | n
   return api.pickKeepAwakeApplication();
 }
 
+export function tauriListOpenApplications(): Promise<SelectedApplication[]> {
+  return api.listOpenApplications();
+}
+
 export function tauriGetDiskGrowth(): Promise<DiskGrowth | null> {
   return api.getDiskGrowth();
 }

@@ -16,6 +16,36 @@ impl AwakeBehavior {
     }
 }
 
+/// What a Keep awake timer starts with: how long the last one ran and whether
+/// it kept the screen on, so the next one is a single press (#640).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(default)]
+pub struct AwakeTimerSettings {
+    /// Unset runs until the person stops it.
+    pub minutes: Option<u32>,
+    pub behavior: AwakeBehavior,
+}
+
+impl AwakeTimerSettings {
+    const MINUTES: std::ops::RangeInclusive<u32> = 15..=24 * 60;
+
+    pub fn sanitize(mut self) -> Self {
+        self.minutes = self
+            .minutes
+            .map(|minutes| minutes.clamp(*Self::MINUTES.start(), *Self::MINUTES.end()));
+        self
+    }
+}
+
+impl Default for AwakeTimerSettings {
+    fn default() -> Self {
+        Self {
+            minutes: Some(60),
+            behavior: AwakeBehavior::PreventSystemSleep,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "snake_case")]
 pub enum PowerCondition {
@@ -183,6 +213,10 @@ pub struct AwakeState {
     pub active_rules_count: usize,
     pub power_source: PowerSourceType,
     pub last_error: Option<String>,
+    /// This Mac goes on with its lid closed, which keeps it awake as well
+    /// (#640). Nothing here decides that, so the command adds it.
+    #[serde(default)]
+    pub lid_ready: bool,
     pub rule_evaluations: Vec<AwakeRuleEvaluation>,
     /// Health of the background loop that produces this state, so the
     /// interface never presents a stale evaluation as current.

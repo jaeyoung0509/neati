@@ -71,6 +71,7 @@ fn main() {
         "get_lid_work",
         "terminate_memory_group",
         "pick_keep_awake_application",
+        "list_open_applications",
         "get_disk_volumes",
         "open_storage_settings",
         "open_full_disk_access_settings",

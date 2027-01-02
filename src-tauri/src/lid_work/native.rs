@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use neati_core::domain::lid_work::{ai_app_of, TERMINAL_AGENTS};
+use neati_core::domain::lid_work::{ai_app_of, AI_APPS, TERMINAL_AGENTS};
 use neati_platform::PlatformEnvironment;
 
 use super::{LidHold, LidSleep, LidWorkSenses};
@@ -75,6 +75,23 @@ impl LidWorkSenses for NativeLidWorkSenses {
     fn heat(&self) -> HeatReading {
         self.heat.observe()
     }
+
+    fn ai_apps(&self) -> Vec<String> {
+        installed_ai_apps(&self.environment)
+    }
+}
+
+pub(super) fn installed_ai_apps(environment: &PlatformEnvironment) -> Vec<String> {
+    let folders = crate::power::open_apps::application_folders(environment);
+    AI_APPS
+        .into_iter()
+        .filter(|app| {
+            folders
+                .iter()
+                .any(|folder| folder.join(format!("{app}.app")).is_dir())
+        })
+        .map(str::to_owned)
+        .collect()
 }
 
 /// Lid sleep is held by a guard process; `program` is neati's own executable.

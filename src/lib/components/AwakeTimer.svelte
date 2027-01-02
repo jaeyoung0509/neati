@@ -1,136 +1,148 @@
 <script lang="ts">
   import { Minus, Plus } from '@lucide/svelte';
-  import type { AwakeBehavior } from '../models/types';
   import { awakeStore } from '../stores/awake.svelte';
-  import { awakeSessionLabel } from '../utils/awake';
-  import { TIMER_LENGTHS, clockLabel, clockValue, secondsUntilClock, stepTimer, timerNumber } from '../utils/awakeTimer';
+  import { settingsStore } from '../stores/settings.svelte';
+  import { SCREEN_CHOICES } from '../utils/awake';
+  import { TIMER_LENGTHS, clockLabel, clockValue, secondsUntilClock, stepTimer, timerLength, timerNumber } from '../utils/awakeTimer';
   import { awaitingFirstAnswer } from '../utils/loadPhase';
+  import { OpenRow } from '../utils/openRow.svelte';
   import Button from './Button.svelte';
+  import ChoiceRow from './ChoiceRow.svelte';
   import CrewMember from './CrewMember.svelte';
   import LoadingActionContent from './LoadingActionContent.svelte';
   import SentenceValue from './SentenceValue.svelte';
-  import Switch from './Switch.svelte';
 
   /**
    * The timer: one number, − and + beside it, and one button. The number is how
    * long it will run, or the time left once it does, and everything that changes
-   * it works the same in both. Nothing starts before the current state has been
-   * read, and one change is saved at a time (#491).
+   * it works the same in both. It starts with what the last timer had. Nothing
+   * starts before the current state has been read (#491).
    */
   let { now, working }: { now: number; working: boolean } = $props();
 
-  /** What the next timer runs for: a length, or up to a clock time. */
-  let next = $state<{ seconds: number | null } | { until: string }>({ seconds: 3600 });
-  /** What the next timer keeps on; a running one answers for itself. */
-  let nextBehavior = $state<AwakeBehavior>('prevent_system_sleep');
-  let open = $state(false);
-  /** A clock time that is typed but not taken over. */
+  const row = new OpenRow<'length' | 'screen'>();
+  const id = $props.id();
+
+  /** What the next timer runs for, once it was changed here: a length, or up to a clock time. */
+  let next = $state.raw<{ minutes: number | null } | { until: string } | null>(null);
+  /** A change to the running timer that still saves: shown at once, and only the last one is sent. */
+  let asked = $state.raw<{ seconds: number | null } | null>(null);
+  /** A clock time typed for the running timer, which is not disturbed by every key. */
   let typed = $state<string | null>(null);
 
   let unread = $derived(awaitingFirstAnswer(awakeStore.loadPhase));
-  let running = $derived(awakeStore.state.is_active && awakeStore.state.trigger === 'manual');
-  let behavior = $derived(running ? awakeStore.state.behavior ?? nextBehavior : nextBehavior);
-  let seconds = $derived.by(() => {
-    if (!running) return 'until' in next ? secondsUntilClock(next.until, now) : next.seconds;
+  let running = $derived(awakeStore.timerRuns);
+  let length = $derived(next ?? { minutes: awakeStore.nextTimer.minutes });
+  let behavior = $derived((running ? awakeStore.state.behavior : null) ?? awakeStore.nextTimer.behavior);
+  /** How long it still runs, and when that ends; `null` has no end. */
+  let time = $derived.by((): { seconds: number; endsAt: number } | null => {
     const expiresAt = awakeStore.state.manual_expires_at ?? null;
-    return expiresAt === null ? null : Math.max(0, expiresAt - now / 1000);
+    if (running && !asked) return expiresAt === null ? null : { seconds: Math.max(0, Math.floor(expiresAt - now / 1000)), endsAt: expiresAt * 1000 };
+    const seconds = running && asked ? asked.seconds : 'until' in length ? secondsUntilClock(length.until, now) : length.minutes === null ? null : length.minutes * 60;
+    return seconds === null ? null : { seconds, endsAt: now + seconds * 1000 };
   });
-  let end = $derived(seconds === null ? 'you stop it' : clockLabel(now + seconds * 1000, now));
+  /** A length is said with its end, so that nobody reads "1:00" as a minute. */
+  let said = $derived.by((): { before?: string; word: string; after?: string } => {
+    if (!time) return { word: 'until you stop it' };
+    const end = clockLabel(time.endsAt, now);
+    return running || 'until' in length ? { before: 'until ', word: end } : { before: 'for ', word: timerLength(length.minutes), after: `until ${end}.` };
+  });
+  let shorter = $derived(stepTimer(time?.seconds ?? null, -1));
+  let longer = $derived(stepTimer(time?.seconds ?? null, 1));
   let busy = $derived(awakeStore.pending?.kind === 'manual' || awakeStore.pending?.kind === 'stop-manual');
 
-  // A rejected change is already recorded in the store's error.
-  function start(length: number | null) {
-    void awakeStore.setManual(length === null ? null : Math.ceil(length), behavior).catch(() => undefined);
+  $effect(() => {
+    if (row.name !== 'length') typed = null;
+  });
+
+  /** Changes the running timer. Quick presses do not wait for each other. */
+  async function change(seconds: number | null) {
+    const saving = asked !== null;
+    asked = { seconds };
+    if (saving) return;
+    while (asked) {
+      const sent: { seconds: number | null } = asked;
+      await awakeStore.setManual(sent.seconds === null ? null : Math.ceil(sent.seconds), behavior);
+      if (asked === sent) asked = null;
+    }
   }
 
-  function set(length: number | null) {
-    typed = null;
-    if (running) start(length);
-    else next = { seconds: length };
+  function set(minutes: number | null) {
+    if (running) void change(minutes === null ? null : minutes * 60);
+    else next = { minutes };
   }
 
-  function step(direction: -1 | 1) {
-    if (seconds !== null) set(stepTimer(seconds, direction));
+  function endAt(clock: string) {
+    if (running) typed = clock;
+    // An empty field is one that is still being typed.
+    else if (clock) next = { until: clock };
   }
 
   function takeTyped() {
-    const length = typed === null ? null : secondsUntilClock(typed, Date.now());
-    if (typed === null || length === null) return;
-    if (running) start(length);
-    else next = { until: typed };
-    typed = null;
+    const seconds = typed ? secondsUntilClock(typed, Date.now()) : null;
+    if (seconds === null) return;
+    void change(seconds);
+    row.close();
   }
 
-  function startOrStop() {
-    if (running) void awakeStore.disableManual();
-    else {
-      takeTyped();
-      start('until' in next ? secondsUntilClock(next.until, Date.now()) : next.seconds);
-    }
-    open = false;
-  }
-
-  function keepDisplay(on: boolean) {
-    nextBehavior = on ? 'keep_display_awake' : 'prevent_system_sleep';
-    if (running) void awakeStore.setManualBehavior(nextBehavior).catch(() => undefined);
+  async function start() {
+    row.close();
+    const started = 'until' in length
+      ? await awakeStore.setManual(secondsUntilClock(length.until, Date.now()), behavior)
+      : await awakeStore.startTimer(length.minutes);
+    // What comes after this one is what this one had.
+    if (started) next = null;
   }
 </script>
+
+{#snippet step(minutes: number | null, label: string, Icon: typeof Minus)}
+  <button type="button" class="step" aria-label={label} title={minutes === null ? label : timerLength(minutes)} disabled={unread || minutes === null} onclick={() => set(minutes)}><Icon size={18} strokeWidth={1.5} aria-hidden="true" /></button>
+{/snippet}
 
 <section aria-label="Timer" class="text-center">
   <div class="flex justify-center"><CrewMember who="hoot" size={116} active motion={working ? 'work' : 'idle'} /></div>
 
   <div class="flex items-center justify-center gap-3 pt-2">
-    <button type="button" class="step" aria-label="Shorter" title="Shorter" disabled={unread || seconds === null} onclick={() => step(-1)}><Minus size={18} strokeWidth={1.5} aria-hidden="true" /></button>
-    <button type="button" class="number" class:running aria-label={`${timerNumber(seconds)}. Choose how long`} aria-expanded={open} disabled={unread} onclick={() => (open = !open)}>{timerNumber(seconds)}</button>
-    <button type="button" class="step" aria-label="Longer" title="Longer" disabled={unread || seconds === null} onclick={() => step(1)}><Plus size={18} strokeWidth={1.5} aria-hidden="true" /></button>
+    {@render step(shorter, 'Shorter', Minus)}
+    <button type="button" class="number" class:running aria-label={`${timerNumber(time?.seconds ?? null)}. Choose how long`} aria-expanded={row.name === 'length'} title={timerLength(time && Math.ceil(time.seconds / 60))} disabled={unread} onclick={(event) => row.press('length', event)}>{timerNumber(time?.seconds ?? null)}</button>
+    {@render step(longer, 'Longer', Plus)}
   </div>
 
   <p class="text-muted-foreground">
     {#if unread}
       Reading what keeps this Mac awake.
     {:else}
-      {running ? 'Awake until' : 'Stay awake until'} <SentenceValue text={end} label="Choose how long" {open} onclick={() => (open = !open)} />
+      {running ? 'Awake' : 'Stay awake'} {said.before}<SentenceValue {row} name="length" text={said.word} label="Choose how long" then={said.after ? ',' : '.'} /> {said.after} The screen <SentenceValue {row} name="screen" text={behavior === 'keep_display_awake' ? 'stays on' : 'turns off as usual'} label="Choose whether the screen stays on" then="." />
     {/if}
   </p>
 
-  {#if open}
-    <div class="enter-reveal mx-auto max-w-[30rem] pt-4">
-      <div class="flex flex-wrap justify-center gap-1" role="group" aria-label="Common lengths">
-        {#each TIMER_LENGTHS as length (length.label)}
-          <Button variant="ghost" size="sm" disabled={unread} onclick={() => set(length.seconds)}>{length.label}</Button>
-        {/each}
-      </div>
-      <div class="flex flex-wrap items-center justify-center gap-x-7 gap-y-2 pt-3 text-meta text-muted-foreground">
-        <span class="flex items-center gap-2">
-          <label for="awake-until">End at</label>
+  {#if row.name === 'length'}
+    <div class="pt-3">
+      <ChoiceRow {row} centered label="How long" choices={TIMER_LENGTHS} chosen={running ? (time ? [] : [null]) : 'minutes' in length ? [length.minutes] : []} stays={!running} disabled={unread} onchoose={set}>
+        <span class="end" class:chosen={!running && 'until' in length}>
+          <label for={`${id}-end`}>End at</label>
           <input
-            id="awake-until"
+            id={`${id}-end`}
             type="time"
-            value={typed ?? (seconds === null ? '' : clockValue(now + seconds * 1000))}
-            oninput={(event) => { typed = event.currentTarget.value; }}
-            onkeydown={(event) => {
-              if (event.key === 'Enter') takeTyped();
-              else if (event.key === 'Escape') typed = null;
-            }}
+            value={typed ?? (time ? clockValue(time.endsAt) : '')}
+            oninput={(event) => endAt(event.currentTarget.value)}
+            onkeydown={(event) => { if (event.key === 'Enter') takeTyped(); }}
           />
-          {#if typed}<Button variant="secondary" size="sm" onclick={takeTyped}>Set</Button>{/if}
         </span>
-        <span class="flex items-center gap-2">
-          Display stays on
-          <Switch checked={behavior === 'keep_display_awake'} disabled={unread || busy} ariaLabel="Keep the display on too" onchange={keepDisplay} />
-        </span>
-      </div>
+        {#if typed}<Button variant="secondary" size="sm" onclick={takeTyped}>Set</Button>{/if}
+      </ChoiceRow>
+    </div>
+  {:else if row.name === 'screen'}
+    <div class="pt-3">
+      <ChoiceRow {row} centered label="The screen" choices={SCREEN_CHOICES} chosen={[behavior]} disabled={unread || !settingsStore.hasLoaded} onchoose={(next) => void awakeStore.setTimerBehavior(next)} />
     </div>
   {/if}
 
   <div class="pt-5">
-    <Button size="lg" class="min-w-28 rounded-full px-7" disabled={unread || awakeStore.isLoading} aria-busy={busy} onclick={startOrStop}>
+    <Button size="lg" class="min-w-28 rounded-full px-7" disabled={unread || awakeStore.isLoading} aria-busy={busy} onclick={() => void (running ? awakeStore.disableManual() : start())}>
       <LoadingActionContent {busy} busyLabel="">{running ? 'Stop' : 'Start'}</LoadingActionContent>
     </Button>
   </div>
-  {#if !running && awakeStore.state.is_active}
-    <p class="pt-3 text-meta text-muted-foreground">{awakeSessionLabel(awakeStore.state)} keeps it awake now.</p>
-  {/if}
 </section>
 
 <style>
@@ -159,17 +171,12 @@
   .step:active:not(:disabled) { scale: 0.94; }
   .step:disabled { opacity: 0.4; }
   .step:focus-visible, .number:focus-visible { outline: none; box-shadow: 0 0 0 2px hsl(var(--ring)); }
-  input[type='time'] {
-    height: 2rem;
-    padding: 0 0.625rem;
-    border: 0;
-    border-radius: 9px;
-    background: hsl(var(--foreground) / 0.06);
-    color: hsl(var(--foreground));
-    font: inherit;
-    font-variant-numeric: tabular-nums;
-  }
-  input[type='time']:focus-visible { outline: none; box-shadow: 0 0 0 2px hsl(var(--ring)); }
+  /* A clock time is one more choice in the row, and typed right in its place. */
+  .end { display: inline-flex; align-items: center; gap: 0.35rem; height: 2rem; padding: 0 0.7rem; border-radius: 999px; transition: background-color var(--duration-fast); }
+  .end.chosen { background: hsl(var(--switch) / 0.14); }
+  .end:focus-within { box-shadow: 0 0 0 2px hsl(var(--ring)); }
+  input[type='time'] { border: 0; background: none; color: inherit; font: inherit; font-variant-numeric: tabular-nums; }
+  input[type='time']:focus-visible { outline: none; }
   input[type='time']::-webkit-calendar-picker-indicator { display: none; }
   :global(.dark) input[type='time'] { color-scheme: dark; }
   @container (max-width: 30rem) { .number { min-width: 11rem; font-size: 4rem; } }

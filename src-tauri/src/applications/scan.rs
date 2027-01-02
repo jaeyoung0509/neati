@@ -544,7 +544,7 @@ pub(super) fn empty_inventory() -> AppInventory {
     }
 }
 
-pub(super) fn is_neati_identity(name: &str, bundle_id: Option<&str>) -> bool {
+pub(crate) fn is_neati_identity(name: &str, bundle_id: Option<&str>) -> bool {
     name == "neati" || bundle_id == Some("com.neati.desktop")
 }
 

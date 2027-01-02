@@ -42,6 +42,20 @@ pub fn running_programs() -> Option<Vec<PathBuf>> {
     )
 }
 
+/// The app a program belongs to: the outermost bundle, because a helper app
+/// inside belongs to the app around it.
+pub fn outermost_app(program: &Path) -> Option<PathBuf> {
+    program
+        .ancestors()
+        .filter(|folder| {
+            folder
+                .extension()
+                .is_some_and(|extension| extension == "app")
+        })
+        .last()
+        .map(Path::to_path_buf)
+}
+
 /// Whether any of these programs lies inside `folder`.
 pub fn runs_inside(programs: &[PathBuf], folder: &Path) -> bool {
     programs.iter().any(|program| {
@@ -67,6 +81,17 @@ mod tests {
         let process = system.process(own).expect("this test is running");
         assert!(!process.cmd().is_empty());
         assert!(process.exe().is_some());
+    }
+
+    #[test]
+    fn a_helper_belongs_to_the_app_around_it() {
+        let helper =
+            "/Applications/Code.app/Contents/Frameworks/Code Helper.app/Contents/MacOS/Code Helper";
+        assert_eq!(
+            outermost_app(Path::new(helper)),
+            Some(PathBuf::from("/Applications/Code.app"))
+        );
+        assert_eq!(outermost_app(Path::new("/bin/zsh")), None);
     }
 
     #[test]

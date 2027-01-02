@@ -181,6 +181,8 @@ export const commands = {
 	executable_pattern: string,
 	path: string,
 } | null, string>(__TAURI_INVOKE("pick_keep_awake_application")),
+	/**  The apps that are open right now, as choices for Keep awake (#640). */
+	listOpenApplications: () => typedError<SelectedApplication[], string>(__TAURI_INVOKE("list_open_applications")),
 	getDiskVolumes: () => typedError<DiskVolume_Serialize[], string>(__TAURI_INVOKE("get_disk_volumes")),
 	openStorageSettings: () => typedError<null, string>(__TAURI_INVOKE("open_storage_settings")),
 	/**
@@ -1429,6 +1431,11 @@ export type AwakeState_Deserialize = {
 	active_rules_count: number,
 	power_source: PowerSourceType,
 	last_error: string | null,
+	/**
+	 *  This Mac goes on with its lid closed, which keeps it awake as well
+	 *  (#640). Nothing here decides that, so the command adds it.
+	 */
+	lid_ready?: boolean,
 	rule_evaluations: AwakeRuleEvaluation[],
 	/**
 	 *  Health of the background loop that produces this state, so the
@@ -1448,12 +1455,27 @@ export type AwakeState_Serialize = {
 	active_rules_count: number,
 	power_source: PowerSourceType,
 	last_error: string | null,
+	/**
+	 *  This Mac goes on with its lid closed, which keeps it awake as well
+	 *  (#640). Nothing here decides that, so the command adds it.
+	 */
+	lid_ready: boolean,
 	rule_evaluations: AwakeRuleEvaluation[],
 	/**
 	 *  Health of the background loop that produces this state, so the
 	 *  interface never presents a stale evaluation as current.
 	 */
 	evaluation_health: BackgroundLoopHealth_Serialize,
+};
+
+/**
+ *  What a Keep awake timer starts with: how long the last one ran and whether
+ *  it kept the screen on, so the next one is a single press (#640).
+ */
+export type AwakeTimerSettings = {
+	/**  Unset runs until the person stops it. */
+	minutes?: number | null,
+	behavior?: AwakeBehavior,
 };
 
 /**  What keeps the computer awake right now. */
@@ -3584,6 +3606,11 @@ export type LidWorkState_Deserialize = {
 	heat: HeatLevel | null,
 	chip_celsius: number | null,
 	last_trip: LidTrip_Deserialize | null,
+	/**
+	 *  The AI apps on this Mac, to choose from. Only the window needs them, so
+	 *  the check in the background leaves this empty.
+	 */
+	ai_apps: string[],
 	/**  macOS refused to keep this Mac going. */
 	error: string | null,
 };
@@ -3602,6 +3629,11 @@ export type LidWorkState_Serialize = {
 	heat: HeatLevel | null,
 	chip_celsius: number | null,
 	last_trip: LidTrip_Serialize | null,
+	/**
+	 *  The AI apps on this Mac, to choose from. Only the window needs them, so
+	 *  the check in the background leaves this empty.
+	 */
+	ai_apps: string[],
 	/**  macOS refused to keep this Mac going. */
 	error: string | null,
 };
@@ -3814,6 +3846,8 @@ export type NeatiSettings_Deserialize = {
 	disk_alerts?: DiskAlertSettings,
 	/**  Working with the lid closed (#640). Off by default. */
 	lid_work?: LidWorkSettings,
+	/**  What the Keep awake timer starts with, in every window (#640). */
+	awake_timer?: AwakeTimerSettings,
 	intensive_cleanup?: boolean,
 	theme?: string,
 	excluded_signatures?: string[],
@@ -3875,6 +3909,8 @@ export type NeatiSettings_Serialize = {
 	disk_alerts: DiskAlertSettings,
 	/**  Working with the lid closed (#640). Off by default. */
 	lid_work: LidWorkSettings,
+	/**  What the Keep awake timer starts with, in every window (#640). */
+	awake_timer: AwakeTimerSettings,
 	intensive_cleanup: boolean,
 	theme: string,
 	excluded_signatures: string[],

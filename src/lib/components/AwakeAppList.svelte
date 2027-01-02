@@ -1,128 +1,105 @@
 <script lang="ts">
-  import { ChevronDown, Plus } from '@lucide/svelte';
+  import { onMount } from 'svelte';
+  import { ChevronDown } from '@lucide/svelte';
   import type { AwakeRule } from '../models/types';
   import { awakeStore } from '../stores/awake.svelte';
   import { settingsStore } from '../stores/settings.svelte';
-  import { AWAKE_AGENT_OPTIONS, awakeRuleLine, awakeRuleName, toggleAwakeAgent, typedAwakeRule } from '../utils/awake';
-  import { describeError } from '../utils/errors';
-  import { tauriPickKeepAwakeApplication } from '../utils/tauri';
+  import { AWAKE_AGENT_OPTIONS, POWER_CHOICES, SCREEN_CHOICES, awakeRuleLine, awakeRuleLogo, awakeRuleName, byRuleName, rulePower, toggleAwakeAgent, typedAwakeRule } from '../utils/awake';
+  import { intoView, type OpenRow } from '../utils/openRow.svelte';
   import AwakeRuleEditor from './AwakeRuleEditor.svelte';
-  import Button from './Button.svelte';
-  import InlineNotice from './InlineNotice.svelte';
-  import LoadingActionContent from './LoadingActionContent.svelte';
+  import ChoiceRow from './ChoiceRow.svelte';
   import Switch from './Switch.svelte';
   import ToolLogo from './ToolLogo.svelte';
 
   /**
-   * The apps this Mac stays awake for: one switch each. Picking an app is all
-   * it takes to add one, and the few options open under its own row and save at
-   * once. While a change saves every control waits, so a second click cannot
-   * race the first (#491).
+   * Every app this Mac can stay awake for, one switch each, and under its name
+   * what only some people need: its own power and screen, which agents have to
+   * work in it, and the process it looks for. A change counts at once.
    */
-  let rules = $derived(settingsStore.settings.awake_rules);
-  /** What the person picked stands above what neati came with. */
-  let apps = $derived([...rules.filter(typedAwakeRule), ...rules.filter((rule) => !typedAwakeRule(rule))]);
-  let locked = $derived(awakeStore.isLoading || !settingsStore.hasLoaded);
+  let { row }: { row: OpenRow<'apps' | 'power' | 'list'> } = $props();
+
+  let apps = $derived(byRuleName(settingsStore.settings.awake_rules));
+  let locked = $derived(!settingsStore.hasLoaded);
   let openId = $state<string | null>(null);
-  let picking = $state(false);
-  let problem = $state<string | null>(null);
   /** The process-name editor: a rule, `new`, or closed. */
   let editing = $state<AwakeRule | 'new' | null>(null);
+  let list: HTMLUListElement;
 
-  function isPending(rule: AwakeRule, action: 'toggle' | 'delete' | 'save'): boolean {
-    const pending = awakeStore.pending;
-    return pending?.kind === 'rule' && pending.ruleId === rule.id && pending.action === action;
-  }
+  onMount(() => row.entered(list));
 
   function change(rule: AwakeRule, next: Partial<AwakeRule>) {
     void awakeStore.updateRule({ ...rule, ...next });
+  }
+
+  /** Being open is enough, or an agent has to work in it. At first every agent counts, and pressing one leaves it out. */
+  function needsAgent(rule: AwakeRule, needed: boolean) {
+    if (needed !== (rule.agent_ids ?? []).length > 0) change(rule, { agent_ids: needed ? AWAKE_AGENT_OPTIONS.map(({ id }) => id) : [] });
   }
 
   /** `a|b` in words. */
   function anyOf(pattern: string): string {
     return pattern.split('|').join(' or ');
   }
-
-  async function addApp() {
-    if (picking || locked) return;
-    picking = true;
-    problem = null;
-    try {
-      const app = await tauriPickKeepAwakeApplication();
-      if (app) await awakeStore.addApplication(app);
-    } catch (error) {
-      problem = describeError(error) || 'The app could not be added.';
-    } finally {
-      picking = false;
-    }
-  }
 </script>
 
-{#if problem}<InlineNotice class="mb-3" variant="destructive" message={problem} />{/if}
-
-{#if apps.length === 0}
-  <p class="py-6 text-center text-meta text-balance text-muted-foreground">No apps yet. Add one, and this Mac stays awake while it is open.</p>
-{:else}
-  <ul>
-    {#each apps as rule (rule.id)}
-      {@const name = awakeRuleName(rule)}
-      {@const open = openId === rule.id}
-      {@const status = awakeStore.state.rule_evaluations.find((evaluation) => evaluation.rule_id === rule.id)?.status}
-      {@const line = awakeRuleLine(rule, status, awakeStore.state.active_rule_id === rule.id)}
-      <li class="app" aria-busy={isPending(rule, 'toggle') || isPending(rule, 'delete') || isPending(rule, 'save')}>
-        <div class="flex items-center gap-3">
-          <button type="button" class="head" aria-expanded={open} aria-label={`${name} options`} onclick={() => (openId = open ? null : rule.id)}>
-            <ToolLogo names={[name.replace(/^Agents in /, '')]} size={22} />
-            <span class="min-w-0">
-              <span class="block truncate" title={rule.application?.path}>{name}</span>
-              {#if line}<span class="block truncate text-meta text-muted-foreground" title={line}>{line}</span>{/if}
+<ul bind:this={list} class="enter-reveal" aria-label="All apps">
+  {#each apps as rule (rule.id)}
+    {@const name = awakeRuleName(rule)}
+    {@const open = openId === rule.id}
+    {@const status = awakeStore.state.rule_evaluations.find((evaluation) => evaluation.rule_id === rule.id)?.status}
+    {@const line = awakeRuleLine(rule, status, awakeStore.state.active_rule_id === rule.id)}
+    {@const agents = rule.agent_ids ?? []}
+    <li class="app">
+      <div class="flex items-center gap-3">
+        <button type="button" class="head" aria-expanded={open} aria-label={`${name} options`} onclick={() => (openId = open ? null : rule.id)}>
+          <ToolLogo names={[awakeRuleLogo(rule)]} size={20} />
+          <span class="min-w-0">
+            <span class="flex items-center gap-1.5">
+              <span class="truncate" title={rule.application?.path}>{name}</span>
+              <ChevronDown size={14} strokeWidth={1.6} aria-hidden="true" class="shrink-0 text-muted-foreground transition-[rotate] duration-fast {open ? 'rotate-180' : ''}" />
             </span>
-            <ChevronDown size={14} strokeWidth={1.6} aria-hidden="true" class="chevron shrink-0 text-muted-foreground transition-[rotate,opacity] duration-fast {open ? 'rotate-180' : ''}" />
-          </button>
-          <Switch checked={rule.enabled} disabled={locked} onchange={() => void awakeStore.toggleRule(rule.id)} ariaLabel={`Keep awake for ${name}`} />
-        </div>
+            {#if line}<span class="block truncate text-meta text-muted-foreground" title={line}>{line}</span>{/if}
+          </span>
+        </button>
+        <Switch checked={rule.enabled} disabled={locked} onchange={() => void awakeStore.toggleRule(rule.id)} ariaLabel={`Keep awake for ${name}`} />
+      </div>
 
-        {#if open}
-          <div class="options enter-reveal">
-            <div class="option">
-              <span>On battery too</span>
-              <Switch checked={rule.power_condition === 'always'} disabled={locked} ariaLabel={`${name}: on battery too`} onchange={(on) => change(rule, { power_condition: on ? 'always' : 'ac_power_only' })} />
-            </div>
-            <div class="option">
-              <span>Keep the display on</span>
-              <Switch checked={rule.behavior === 'keep_display_awake'} disabled={locked} ariaLabel={`${name}: keep the display on`} onchange={(on) => change(rule, { behavior: on ? 'keep_display_awake' : 'prevent_system_sleep' })} />
-            </div>
-            {#if typedAwakeRule(rule)}
-              <div class="pt-1.5 pb-1">
-                <p id={`agents-${rule.id}`}>Only while one of these works in it</p>
-                <div class="flex flex-wrap gap-1.5 pt-2" role="group" aria-labelledby={`agents-${rule.id}`}>
-                  {#each AWAKE_AGENT_OPTIONS as agent (agent.id)}
-                    <button type="button" class="agent" title={agent.hint} disabled={locked} aria-pressed={(rule.agent_ids ?? []).includes(agent.id)} onclick={() => change(rule, { agent_ids: toggleAwakeAgent(rule.agent_ids ?? [], agent.id) })}>
-                      <ToolLogo names={[agent.label]} size={14} />{agent.label}
-                    </button>
-                  {/each}
-                </div>
-              </div>
-            {/if}
-            <div class="flex flex-wrap items-center gap-2 pt-2">
-              {#if !typedAwakeRule(rule)}
-                <span class="min-w-0 flex-1 text-muted-foreground [overflow-wrap:anywhere]">Looks for {anyOf(rule.executable_pattern)}{rule.requires_process_pattern ? `, together with ${anyOf(rule.requires_process_pattern)}` : ''}</span>
-                <Button variant="ghost" size="sm" disabled={locked} onclick={() => (editing = rule)}>Edit</Button>
-              {/if}
-              <Button variant="ghost" size="sm" class={typedAwakeRule(rule) ? '-ml-3' : ''} disabled={locked} aria-label={`Remove ${name}`} onclick={() => void awakeStore.deleteRule(rule.id)}>{isPending(rule, 'delete') ? 'Removing…' : 'Remove'}</Button>
-            </div>
+      {#if open}
+        <div class="options enter-reveal" {@attach intoView}>
+          <div class="option">
+            <span>Power</span>
+            <ChoiceRow label={`When ${name} counts`} choices={POWER_CHOICES} chosen={[rulePower(rule)]} disabled={locked} onchoose={(power_condition) => change(rule, { power_condition })} />
           </div>
-        {/if}
-      </li>
-    {/each}
-  </ul>
-{/if}
+          <div class="option">
+            <span>Screen</span>
+            <ChoiceRow label={`The screen while ${name} keeps this Mac awake`} choices={SCREEN_CHOICES} chosen={[rule.behavior]} disabled={locked} onchoose={(behavior) => change(rule, { behavior })} />
+          </div>
+          {#if typedAwakeRule(rule)}
+            <div class="option">
+              <span>Awake</span>
+              <div class="grid gap-1">
+                <ChoiceRow label={`When ${name} keeps this Mac awake`} choices={[{ id: 'open' as const, name: 'While it is open' }, { id: 'agent' as const, name: 'While an agent works in it' }]} chosen={[agents.length > 0 ? 'agent' as const : 'open' as const]} disabled={locked} onchoose={(id) => needsAgent(rule, id === 'agent')} />
+                {#if agents.length > 0}
+                  <ChoiceRow several label={`Agents that count in ${name}`} choices={AWAKE_AGENT_OPTIONS.map(({ id, label }) => ({ id, name: label, logo: label }))} chosen={agents} disabled={locked} onchoose={(id) => change(rule, { agent_ids: toggleAwakeAgent(agents, id) })} />
+                {/if}
+              </div>
+            </div>
+          {:else}
+            <div class="option">
+              <span>Looks for</span>
+              <span class="min-w-0 [overflow-wrap:anywhere]">{anyOf(rule.executable_pattern)}{rule.requires_process_pattern ? `, together with ${anyOf(rule.requires_process_pattern)}` : ''} <button type="button" class="link ml-1" disabled={locked} aria-label={`Edit ${name}`} onclick={() => (editing = rule)}>Edit</button></span>
+            </div>
+          {/if}
+          <button type="button" class="quiet mt-1.5" disabled={locked} aria-label={`Remove ${name}`} onclick={() => void awakeStore.deleteRule(rule.id)}>Remove from this list</button>
+        </div>
+      {/if}
+    </li>
+  {/each}
+</ul>
 
-<div class="flex flex-wrap items-center gap-x-4 gap-y-1 pt-3">
-  <Button variant="secondary" size="sm" disabled={locked || picking} aria-busy={picking} onclick={() => void addApp()}>
-    <LoadingActionContent busy={picking} busyLabel="Choosing…"><Plus size={14} strokeWidth={1.6} aria-hidden="true" />Add app</LoadingActionContent>
-  </Button>
-  <button type="button" class="rounded text-meta text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50" disabled={locked} onclick={() => (editing = 'new')}>Not an app? Add it by process name</button>
+<div class="flex flex-wrap items-center gap-x-5 gap-y-1 pt-3">
+  <button type="button" class="quiet" onclick={(event) => row.show('apps', event)}>Fewer options</button>
+  <button type="button" class="quiet" disabled={locked} onclick={() => (editing = 'new')}>Add a program that is not an app</button>
 </div>
 
 {#if editing}
@@ -133,13 +110,12 @@
 
 <style>
   .app + .app { border-top: 1px solid hsl(var(--border)); }
-  .head { display: flex; flex: 1; min-width: 0; min-height: 3.25rem; align-items: center; gap: 0.875rem; text-align: left; border-radius: 8px; }
-  .head:focus-visible { outline: none; box-shadow: 0 0 0 2px hsl(var(--ring)); }
-  .options { padding: 0 0 0.75rem calc(22px + 0.875rem); font-size: var(--text-meta); }
-  .option { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 2.25rem; }
-  .agent { display: inline-flex; align-items: center; gap: 0.4rem; height: 1.875rem; padding: 0 0.7rem; border-radius: 999px; color: hsl(var(--muted-foreground)); background: hsl(var(--foreground) / 0.05); transition: background-color var(--duration-fast), color var(--duration-fast); }
-  .agent:hover:not(:disabled) { color: hsl(var(--foreground)); }
-  .agent[aria-pressed='true'] { color: hsl(var(--foreground)); background: hsl(var(--switch) / 0.16); box-shadow: inset 0 0 0 1px hsl(var(--switch) / 0.7); }
-  .agent:focus-visible { outline: none; box-shadow: 0 0 0 2px hsl(var(--ring)); }
-  .agent:disabled { opacity: 0.6; }
+  .head { display: flex; flex: 1; min-width: 0; min-height: 3rem; align-items: center; gap: 0.75rem; text-align: left; border-radius: 8px; }
+  .options { padding: 0 0 0.75rem calc(20px + 0.75rem); }
+  .option { display: grid; grid-template-columns: 5rem minmax(0, 1fr); gap: 0 1.25rem; padding-block: 0.125rem; line-height: 2rem; }
+  .option > :first-child, .quiet { color: hsl(var(--muted-foreground)); }
+  .quiet { border-radius: 4px; transition: color var(--duration-fast); }
+  .quiet:hover:not(:disabled) { color: hsl(var(--foreground)); }
+  .head:focus-visible, .quiet:focus-visible { outline: none; box-shadow: 0 0 0 2px hsl(var(--ring)); }
+  .quiet:disabled { opacity: 0.6; }
 </style>

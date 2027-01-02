@@ -1,6 +1,7 @@
 import type { LidWorkSettings, LidWorkState } from '../models/types';
 import { describeError } from '../utils/errors';
 import { tauriGetLidWork } from '../utils/tauri';
+import { awakeStore } from './awake.svelte';
 import { settingsStore } from './settings.svelte';
 
 /** Working with the lid closed (#640). The backend judges; this only shows. */
@@ -22,9 +23,11 @@ export class LidWorkStore {
     }
   }
 
-  /** Saves, then asks again at once: the backend acts on what was saved. */
+  /** Saves, then asks again at once: the backend acts on what was saved, and that can keep this Mac awake. */
   async save(next: LidWorkSettings): Promise<void> {
-    if (await settingsStore.save({ lid_work: { ...this.limits, ...next } })) await this.refresh();
+    if (!(await settingsStore.save({ lid_work: { ...this.limits, ...next } }))) return;
+    await this.refresh();
+    await awakeStore.refresh();
   }
 }
 

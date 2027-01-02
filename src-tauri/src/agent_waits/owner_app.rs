@@ -1,8 +1,10 @@
 //! The app whose window an agent runs in.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use sysinfo::Pid;
+
+use crate::process_list::outermost_app;
 
 /// A shell in an editor in a helper is a handful of steps; more is a loop.
 const MOST_PARENTS: usize = 24;
@@ -21,32 +23,4 @@ pub fn of_process(pid: u32) -> Option<PathBuf> {
         next = process.parent();
     }
     found
-}
-
-fn outermost_app(program: &Path) -> Option<PathBuf> {
-    program
-        .ancestors()
-        .filter(|folder| {
-            folder
-                .extension()
-                .is_some_and(|extension| extension == "app")
-        })
-        .last()
-        .map(Path::to_path_buf)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_helper_belongs_to_the_app_around_it() {
-        let helper =
-            "/Applications/Code.app/Contents/Frameworks/Code Helper.app/Contents/MacOS/Code Helper";
-        assert_eq!(
-            outermost_app(Path::new(helper)),
-            Some(PathBuf::from("/Applications/Code.app"))
-        );
-        assert_eq!(outermost_app(Path::new("/bin/zsh")), None);
-    }
 }

@@ -21,7 +21,7 @@ brew install --cask jaeyoung0509/neati/neati
 | **Bricks** | Apps & projects | Uninstalling and updating apps, what opens at login, build output and dependencies, large files |
 | **Twig** | Worktrees | Finished Git worktrees, agent sessions |
 | **Tally** | Usage | Limits of every AI account side by side, this Mac, disks, ports |
-| **Hoot** | Keep awake | Timers and rules, and work that goes on with the lid closed |
+| **Hoot** | Keep awake | A timer, the apps you pick, and work that goes on with the lid closed |
 
 neati helps identify reclaimable caches created by AI tools, compilers, package
 managers, containers, and local model runtimes. Cleanup candidates are classified

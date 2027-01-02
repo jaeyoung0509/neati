@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "quick",
-  "description": "Read-mostly menu-bar panel with backend-owned safe cleanup plans.",
+  "description": "Read-mostly menu-bar panel with backend-owned safe cleanup plans and the Keep awake timer.",
   "windows": ["quick"],
   "permissions": [
     "core:default",
@@ -23,6 +23,8 @@
     "allow-get-battery-metrics",
     "allow-get-disk-volumes",
     "allow-get-awake-state",
+    "allow-set-manual-awake",
+    "allow-disable-manual-awake",
     "allow-get-settings",
     "allow-get-platform-capabilities",
     "allow-get-platform-context",

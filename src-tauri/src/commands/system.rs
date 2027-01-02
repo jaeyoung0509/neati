@@ -69,6 +69,15 @@ pub async fn pick_keep_awake_application() -> Result<Option<SelectedApplication>
     .await
 }
 
+/// The apps that are open right now, as choices for Keep awake (#640).
+#[tauri::command]
+#[specta::specta]
+pub async fn list_open_applications(
+    state: State<'_, DesktopState>,
+) -> Result<Vec<SelectedApplication>, String> {
+    state.system.open_applications().await
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn get_disk_volumes(state: State<'_, DesktopState>) -> Result<Vec<DiskVolume>, String> {
@@ -142,7 +151,10 @@ pub async fn delete_local_model(
 #[tauri::command]
 #[specta::specta]
 pub fn get_awake_state(state: State<'_, DesktopState>) -> Result<AwakeState, String> {
-    Ok(state.system.awake_state())
+    Ok(AwakeState {
+        lid_ready: state.lid_work.is_ready(),
+        ..state.system.awake_state()
+    })
 }
 
 #[tauri::command]

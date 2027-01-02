@@ -333,6 +333,7 @@ impl KeepAwakeManager {
             active_rules_count: rules_count,
             power_source,
             last_error,
+            lid_ready: false,
             rule_evaluations,
             evaluation_health,
         }

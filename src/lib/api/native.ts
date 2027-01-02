@@ -350,6 +350,10 @@ export const nativeApi = {
     return await unwrap(commands.pickKeepAwakeApplication());
   },
 
+  async listOpenApplications(): Promise<SelectedApplication[]> {
+    return await unwrap(commands.listOpenApplications());
+  },
+
   async getCpuMetrics(): Promise<CpuMetrics> {
     return await unwrap(commands.getCpuMetrics());
   },

@@ -1,5 +1,6 @@
 pub mod app_picker;
 pub mod assertion;
+pub mod open_apps;
 pub mod source;
 pub mod watcher;
 #[cfg(windows)]

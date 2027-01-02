@@ -59,7 +59,15 @@ Part of the [engineering guide](../../AGENTS.md). Read before changing a window,
   offer graceful termination before force termination.
 - Native app selection for Keep Awake starts in `/Applications`, reads
   `CFBundleExecutable`, and returns only the display name, executable name, and
-  bundle path. Cancellation is a normal empty result, not an error.
+  bundle path. Cancellation is a normal empty result, not an error. The apps that
+  are open (`list_open_applications`, #640) come in the same shape from one read
+  of the process list each time the choices open, never on a timer, and only for
+  the main window: the outermost bundle whose own program runs, in the folders
+  for apps, without neati and apps that only work in the background, at most 40.
+- The Keep Awake timer starts like the last one in every window:
+  `NeatiSettings.awake_timer`, a length or no end, and whether the screen stays
+  on. The Quick Panel may start and stop that timer and change nothing else about
+  Keep Awake; it reads the settings again each time it opens.
 - Working with the lid closed (#640, owner direction January 1, 2027) is off by
   default and macOS only. `neati_core::domain::lid_work` decides, and every
   reading it cannot get means sleep: battery (on battery only), chip
@@ -67,7 +75,10 @@ Part of the [engineering guide](../../AGENTS.md). Read before changing a window,
   holds a sleep assertion, a verified coding agent, or Keep Awake. Do not add
   a source that is merely running. `LidWorkSettings.apps` narrows the first two
   to the chosen names (`AI_APPS`, `TERMINAL_AGENTS`); empty means all of them,
-  and an active Keep Awake session always counts.
+  and an active Keep Awake session always counts. Which of these apps are on this
+  Mac is looked up only when the window asks (`LidWorkState.ai_apps`). Other pages
+  and the Quick Panel read the last answer with the Keep Awake state
+  (`AwakeState.lid_ready`) and never cause a check.
 - The kernel keeps the lid switch after the program that set it ends, so only
   the guard sets it: neati's own executable started with `--hold-lid-sleep`
   (`neati_platform::lid_hold`). It puts the switch back when its pipe closes,

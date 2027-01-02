@@ -3,14 +3,13 @@ import { render } from 'svelte/server';
 import AccountUsageRow from '../lib/components/AccountUsageRow.svelte';
 import type { AiAccountUsage, AiProviderUsage, LimitScope, UsageWindow } from '../lib/models/types';
 import { formatQuickProviderUsage, quickAccountLines, quickProviderUsageWindow, quickUsageReading } from '../lib/utils/quickPanel';
-import { accountStanding, accountsOf, spentModels, usageHeadline } from '../lib/utils/usageAccounts';
+import { accountStanding, accountsOf, mainWindows, spentModels, usageHeadline } from '../lib/utils/usageAccounts';
 
 /** Whole seconds, so that a time reads the same wherever it is rounded. */
 const NOW = Math.floor(Date.now() / 1000) * 1000;
 const HOUR = 3_600;
 const DAY = 24 * HOUR;
-/** A little over, so that the rendered row, which reads the clock itself, agrees. */
-const after = (seconds: number) => NOW / 1000 + seconds + 30;
+const after = (seconds: number) => NOW / 1000 + seconds;
 
 const limit = (label: string, used_percent: number | null, resets_at: number | null = null, scope: LimitScope = { kind: 'account' }): UsageWindow =>
   ({ label, scope, used_percent, resets_at });
@@ -18,6 +17,8 @@ const session = (used: number | null, resets_at: number | null = null) => limit(
 const weekly = (used: number | null, resets_at: number | null = null) => limit('Weekly', used, resets_at);
 const fable = (used: number, resets_at: number | null = null) => limit('Weekly · Fable', used, resets_at, { kind: 'model', name: 'Fable' });
 const credits = (used: number, resets_at: number | null = null) => limit('Credit limit', used, resets_at, { kind: 'credits' });
+const gemini = (label: string, used: number, resets_at: number) => limit(`Gemini · ${label}`, used, resets_at, { kind: 'model', name: 'Gemini' });
+const claude = (label: string, used: number, resets_at: number) => limit(`Claude/GPT · ${label}`, used, resets_at, { kind: 'model', name: 'Claude/GPT' });
 const onCredits = { plan_label: null, continues_on_credits: true, reset_credits: [] };
 
 function tool(windows: UsageWindow[], extra: Partial<AiProviderUsage> = {}): AiProviderUsage {
@@ -39,7 +40,7 @@ function quickLine(provider: AiProviderUsage) {
 }
 
 const row = (provider: AiProviderUsage) =>
-  render(AccountUsageRow, { props: { account: accountsOf(provider)[0], provider } }).body.replace(/<!--.*?-->|<[^>]+>/g, ' ').replace(/\s+/g, ' ').replace(/ %/g, '%');
+  render(AccountUsageRow, { props: { account: accountsOf(provider)[0], provider, now: NOW } }).body.replace(/<!--.*?-->|<[^>]+>/g, ' ').replace(/\s+/g, ' ').replace(/ %/g, '%');
 
 /** Each case reads the same on Home, in Usage and in the Quick Panel. */
 const cases: { name: string; provider: AiProviderUsage; home: [string, string]; row: string[]; quick: object | null; text: string }[] = [
@@ -66,6 +67,14 @@ const cases: { name: string; provider: AiProviderUsage; home: [string, string]; 
     row: ['Working on credits', '87%', 'resets in 2d'],
     quick: { used: 87, scope: 'credits', value: '87%', spent: false },
     text: 'Weekly limit spent · credits 87% used · Resets in 5d',
+  },
+  {
+    name: 'the spent limit that credits carry on for is shown, however many there are',
+    provider: tool([credits(20, after(5 * DAY)), session(40, after(HOUR)), weekly(100, after(2 * DAY))], { subscription: onCredits }),
+    home: ['Codex has 80% of its credits left', 'The plan is back in 2d.'],
+    row: ['Credit limit 20%', 'Weekly resets in 2d'],
+    quick: { used: 20, scope: 'credits', value: '20%', spent: false },
+    text: 'Weekly limit spent · credits 20% used · Resets in 5d',
   },
   {
     name: 'credits without a limit of their own are not a spent account either',
@@ -134,9 +143,17 @@ describe('whether work can go on with an account', () => {
     expect(quickLine(over)).toBeNull();
   });
 
+  it('shows two limits at most, in the order the tool states them', () => {
+    const shown = (...windows: UsageWindow[]) => mainWindows({ windows }, NOW).map(({ label }) => label);
+    const monthly = (used: number) => limit('Monthly', used);
+    expect(shown(session(10), weekly(20), monthly(90))).toEqual(['Weekly', 'Monthly']);
+    expect(shown(session(100, after(HOUR)), weekly(20), monthly(90))).toEqual(['5h', 'Monthly']);
+    // A credit limit that is not in use says less than any limit of the plan.
+    expect(shown(credits(100), session(40), weekly(60))).toEqual(['5h', 'Weekly']);
+    expect(shown(session(null), weekly(60), credits(10))).toEqual(['5h', 'Weekly']);
+  });
+
   it('counts a model once and waits for the last of its limits', () => {
-    const gemini = (label: string, used: number, resets_at: number) => limit(`Gemini · ${label}`, used, resets_at, { kind: 'model', name: 'Gemini' });
-    const claude = (label: string, used: number, resets_at: number) => limit(`Claude/GPT · ${label}`, used, resets_at, { kind: 'model', name: 'Claude/GPT' });
     const some = tool([gemini('5h', 100, after(HOUR)), gemini('Weekly', 100, after(3 * DAY)), claude('5h', 20, after(HOUR))]);
     expect(spentModels(some, NOW)).toEqual(['Gemini']);
     expect(quickLine(some)).toEqual({ used: 20, scope: 'Claude/GPT', value: '20%', spent: false });
@@ -172,6 +189,30 @@ describe('which of several accounts to use', () => {
   it('says so when all have run out, with the first one back', () => {
     const provider = tool([weekly(100, after(3 * DAY))], { accounts: [account('Work', [weekly(100, after(DAY))]), account('Client', [weekly(100)])] });
     expect(usageHeadline([provider], NOW)).toEqual({ title: 'Every account has run out', detail: 'Work is back in 1d.' });
+  });
+
+  it('judges a tool that limits only its models by them', () => {
+    const codex = (used: number) => tool([weekly(used, after(2 * DAY))]);
+    const antigravity = (...windows: UsageWindow[]) => tool(windows, { id: 'antigravity', name: 'Antigravity' });
+    const some = antigravity(gemini('5h', 100, after(HOUR)), claude('5h', 20, after(HOUR)));
+    expect(usageHeadline([codex(100), some], NOW)).toEqual({ title: 'Antigravity has the most room', detail: 'Codex is back in 2d.' });
+    expect(usageHeadline([some], NOW)).toEqual({ title: 'Antigravity has 80% left for Claude/GPT', detail: 'No account has run out.' });
+    const none = antigravity(gemini('5h', 100, after(HOUR)), claude('5h', 100, after(4 * HOUR)));
+    expect(usageHeadline([codex(20), none], NOW)).toEqual({ title: 'Codex has the most room', detail: 'Antigravity is back in 1h.' });
+    expect(usageHeadline([codex(100), none], NOW)).toEqual({ title: 'Every account has run out', detail: 'Antigravity is back in 1h.' });
+  });
+
+  it('speaks of every account only when every one answered', () => {
+    const codex = (used: number) => tool([weekly(used, after(2 * DAY))], { accounts: [account('Work', [weekly(used, after(DAY))])] });
+    const late = tool([], { id: 'claude', name: 'Claude Code', connected: false, collection_status: 'timeout' });
+    const spent = { title: 'Every account neati could read has run out', detail: 'Work is back in 1d.' };
+    expect(usageHeadline([codex(100), late], NOW)).toEqual(spent);
+    expect(usageHeadline([codex(100)], NOW, true)).toEqual(spent);
+    expect(usageHeadline([codex(40), late], NOW).detail).toBe('No account neati could read has run out.');
+    // One that is signed out or not here at all has nothing to run out of.
+    for (const collection_status of ['signed_out', 'not_installed', 'unsupported_account'] as const) {
+      expect(usageHeadline([codex(100), { ...late, collection_status }], NOW).title).toBe('Every account has run out');
+    }
   });
 });
 

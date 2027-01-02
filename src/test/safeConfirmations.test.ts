@@ -25,7 +25,7 @@ function deferred<T>() {
 
 const preview = (count: number): RemovalPlanPreview => ({
   id: 'plan', item_count: count, logical_size: 10, allocated_size: 10,
-  expires_at: Math.floor(Date.now() / 1000) + 300, size_is_lower_bound: false,
+  expires_at: Math.floor(Date.now() / 1000) + 300, size_is_lower_bound: false, left_out: [],
 });
 
 const released = { terminated_count: 1, outcome: 'released' as const, fresh_lease_id: null };

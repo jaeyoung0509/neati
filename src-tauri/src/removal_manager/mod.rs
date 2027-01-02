@@ -4,13 +4,13 @@
 
 use crate::applications::AppInspectionRecord;
 use crate::developer_artifacts::artifact_relative_is_allowed;
-use crate::developer_artifacts::DeveloperArtifactInventory;
+use crate::developer_artifacts::{DeveloperArtifactInventory, DeveloperArtifactRecord};
 use crate::large_files::{
     allowed_large_file_root, identity_from_path, is_allowed_large_file_path, LargeFileInventory,
 };
 use crate::models::{
-    CleanStatus, DeveloperArtifactKind, DeveloperArtifactStatus, RemovalPlanPreview, RemovalResult,
-    ReviewedFileIdentity,
+    CleanStatus, DeveloperArtifactKind, DeveloperArtifactStatus, RemovalItemResult,
+    RemovalPlanPreview, RemovalResult, ReviewedFileIdentity,
 };
 use crate::safety::{Blacklist, SymlinkGuard};
 use neati_platform::description::PlatformEnvironment;
@@ -77,6 +77,9 @@ pub struct RemovalPlan {
     /// The cleanup rules that chose the targets, when no person reviewed them
     /// one by one. They are asked again right before each removal.
     pub chosen_by: Option<crate::models::CleanupRules>,
+    /// Chosen items that changed since the scan, each with why it stays. The
+    /// result names them like any other item.
+    pub left_out: Vec<RemovalItemResult>,
 }
 
 impl crate::services::OneShotPlan for RemovalPlan {
@@ -122,6 +125,7 @@ impl RemovalPlan {
                 .sum(),
             expires_at: self.created_at.saturating_add(ttl_secs),
             size_is_lower_bound: self.targets.iter().any(|target| target.size_is_lower_bound),
+            left_out: self.left_out.clone(),
         }
     }
 }

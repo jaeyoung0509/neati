@@ -33,7 +33,10 @@ export function savedAccounts(
   if (profiles.length !== provider.accounts.length) return [];
   return provider.accounts.flatMap((account, index) => {
     const now = saved.find((profile) => hasProfile([profile], profiles[index]));
-    return now ? [{ ...account, label: now.label ?? account.label }] : [];
+    if (!now) return [];
+    // A name that was cleared is gone too; the next answer derives one.
+    const unnamed = profiles[index].label ? profileFolderName(now.path) : account.label;
+    return [{ ...account, label: now.label || unnamed }];
   });
 }
 

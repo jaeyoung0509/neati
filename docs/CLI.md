@@ -316,16 +316,21 @@ never submits a path.
   `~/.codex/archived_sessions`. Links are never followed. At most 5,000
   sessions per tool are listed, newest first (100,000 for an export or a copy).
   What a listing leaves out is in `incomplete_reasons`. Each file gives 64 KiB of head,
-  growing to 1 MiB until a typed prompt is found, and 64 KiB of tail, within
-  a 512 MiB budget for the whole inventory. A whole transcript is never
-  parsed. The title is the first typed prompt, capped at 120 characters.
+  growing to 1 MiB until a typed prompt and a project folder are found, and
+  64 KiB of tail, within a 512 MiB budget for the whole inventory. An export, a
+  copy and a deletion open the named sessions only, have no shared budget, and
+  let a head grow to 32 MiB for a first prompt with pictures in it. A whole
+  transcript is never parsed. The title is the first typed prompt, capped at
+  120 characters.
   It is shown locally and never logged. A project folder that is gone is
   flagged. A network location (`/net`, `/Network`) is never checked.
 - **Export.** `--only` takes inventory keys or session ids. An unknown or
   ambiguous reference refuses the whole export. Without `--only`, every
   session is exported. Sessions that a bundle cannot hold whole are named
-  (`left_out` with `--json`): a folder that could not be read, a link out of
-  the tool's folder, a file no import would accept. Nothing is written then
+  (`left_out` with `--json`): a session or folder that could not be read, a
+  link out of the tool's folder, a name or folder no import would accept. What
+  is too much for one bundle is refused before anything is written. Nothing is
+  written then
   without `--allow-partial`, and the command exits 1. Every byte is checked for
   likely secrets first: private key blocks, `sk-ant-`, `sk-`, `ghp_`,
   `github_pat_`, `AKIA`, `xoxb-`/`xoxp-`. Findings are counts per kind. With

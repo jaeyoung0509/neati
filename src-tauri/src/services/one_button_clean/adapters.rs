@@ -8,8 +8,8 @@
 use std::sync::Arc;
 
 use crate::models::{
-    CleanEvent, CleanFailureReason, CleanStatus, CleanupProgressSink, DeveloperArtifactScanEvent,
-    ScanEvent, ScanProgressSink, ScanRequest, ScanResult,
+    CleanEvent, CleanFailureReason, CleanItemResult, CleanStatus, CleanupProgressSink,
+    DeveloperArtifactScanEvent, ScanEvent, ScanProgressSink, ScanRequest, ScanResult,
 };
 use crate::services::ports::{Activity, ActivityPort, PortFuture};
 use crate::services::progress::DeveloperArtifactScanSink;
@@ -111,8 +111,7 @@ impl CacheCleanup for ServiceCacheCleanup {
                 units: cleaned
                     .items
                     .into_iter()
-                    // Already gone is what the run was for, not something kept.
-                    .filter(|item| item.failure_reason != Some(CleanFailureReason::NotFound))
+                    .filter(|item| !was_already_gone(item))
                     .map(|item| UnitReport {
                         backend_id: item.item_id,
                         status: item.status,
@@ -122,6 +121,12 @@ impl CacheCleanup for ServiceCacheCleanup {
             })
         })
     }
+}
+
+/// A cache that was gone before the run is what the run was for, not something
+/// kept. One that lost a file while neati removed it is a result of its own.
+fn was_already_gone(item: &CleanItemResult) -> bool {
+    item.status == CleanStatus::Skipped && item.failure_reason == Some(CleanFailureReason::NotFound)
 }
 
 /// [`ProjectCleanup`] over [`StorageService`].
@@ -302,5 +307,38 @@ impl super::ports::WorktreeCleanup for ServiceWorktreeCleanup {
                 units: removed.chain(left).collect(),
             })
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ended(status: CleanStatus, failure_reason: Option<CleanFailureReason>) -> CleanItemResult {
+        CleanItemResult {
+            item_id: "cache:fixture".to_string(),
+            name: "Fixture".to_string(),
+            path: "/fixture".to_string(),
+            status,
+            success: matches!(status, CleanStatus::Success | CleanStatus::Partial),
+            estimated_bytes: 10,
+            bytes_reclaimed: 4,
+            failure_reason,
+            error_message: None,
+        }
+    }
+
+    #[test]
+    fn only_a_cache_gone_before_the_run_is_left_out_of_its_result() {
+        let missing = Some(CleanFailureReason::NotFound);
+        assert!(was_already_gone(&ended(CleanStatus::Skipped, missing)));
+        for (status, reason) in [
+            (CleanStatus::Partial, missing),
+            (CleanStatus::Failed, missing),
+            (CleanStatus::Skipped, Some(CleanFailureReason::InUse)),
+            (CleanStatus::Success, None),
+        ] {
+            assert!(!was_already_gone(&ended(status, reason)), "{status:?}");
+        }
     }
 }

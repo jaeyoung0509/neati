@@ -101,13 +101,15 @@ pub fn remove(
     observation: &Observation<'_>,
 ) -> Result<u64, RemovalError> {
     still_removable(environment, record, observation).map_err(RemovalError::Kept)?;
-    run_git_removal(environment, &record.repository, &record.path).map_err(RemovalError::Failed)?;
-    if fs::symlink_metadata(&record.path).is_ok() {
-        return Err(RemovalError::Stopped(
-            "Git reported success, but the folder is still there.".into(),
-        ));
+    let answer = run_git_removal(environment, record);
+    if fs::symlink_metadata(&record.path).is_err() {
+        // Gone, even if Git then failed with its own record of it.
+        return Ok(record.item.allocated_bytes);
     }
-    Ok(record.item.allocated_bytes)
+    answer?;
+    Err(RemovalError::Stopped(
+        "Git reported success, but the folder is still there.".into(),
+    ))
 }
 
 /// Everything that decided the worktree is finished, asked again.
@@ -142,16 +144,36 @@ fn still_removable(
     }
 }
 
+/// Lets Git remove the checkout. Once Git started, it deletes up to the first
+/// file it cannot delete and then forgets the worktree all the same. So only a
+/// worktree that is still listed was left as it was.
 fn run_git_removal(
     environment: &PlatformEnvironment,
-    repository: &Path,
-    path: &Path,
-) -> Result<(), String> {
-    run_git(
+    record: &WorktreeRecord,
+) -> Result<(), RemovalError> {
+    let refused = |reason: String| RemovalError::Failed(format!("Git did not remove it: {reason}"));
+    let command = git(
         environment,
-        repository,
-        &[os("worktree"), os("remove"), path.as_os_str()],
-        REMOVE_TIMEOUT,
+        &record.repository,
+        &[os("worktree"), os("remove"), record.path.as_os_str()],
     )
-    .map_err(|reason| format!("Git did not remove it: {reason}"))
+    .map_err(refused)?;
+    let output = subprocess::run_with_timeout(command, REMOVE_TIMEOUT);
+    let ran_out_of_time = matches!(output, Err(SubprocessError::Timeout(..)));
+    let Err(reason) = answer(output) else {
+        return Ok(());
+    };
+    let still_listed = listed_entry(environment, record).is_ok();
+    if still_listed && !ran_out_of_time {
+        return Err(refused(reason));
+    }
+    let forgotten = if still_listed {
+        ""
+    } else {
+        " and no longer knows this worktree"
+    };
+    Err(RemovalError::Stopped(format!(
+        "Git stopped midway{forgotten}: {reason}. What is left is in {}. The branch and its commits are still in the repository.",
+        record.item.path
+    )))
 }

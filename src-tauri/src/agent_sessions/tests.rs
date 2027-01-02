@@ -12,7 +12,7 @@ use super::bundle::{
     ManifestFile, ManifestSession, SCHEMA,
 };
 use super::inventory::{
-    discover, project_inventory, DiscoveredSession, Discovery, InventoryLimits,
+    discover, discover_named, project_inventory, DiscoveredSession, Discovery, InventoryLimits,
 };
 use super::{SessionCancel, SessionRoots};
 use crate::models::{
@@ -376,13 +376,65 @@ fn sessions_that_are_not_listed_are_named() {
         .iter()
         .any(|reason| reason == "Claude Code: 2 older sessions were not read (limit 1)."));
 
-    // Titles that were not read are no missing session.
+    // A list whose titles were not read still names every session. A copy
+    // needs more than a name: `a_session_a_bundle_cannot_hold_is_named`.
     let starved = InventoryLimits {
         read_budget: 0,
         ..InventoryLimits::default()
     };
     let starved = discover(&home.roots, &starved, &SessionCancel::new());
     assert_eq!(starved.missing, missing(&home));
+}
+
+/// What the sessions before it hold never decides what a copy knows.
+#[test]
+fn a_named_session_is_read_however_many_others_there_are() {
+    let home = Home::populated();
+    let cancel = SessionCancel::new();
+    let codex = |discovery: Discovery| {
+        let mut sessions = discovery.sessions.into_iter();
+        let codex = sessions.find(|session| session.session_id == CODEX_ID);
+        codex.expect("the Codex session")
+    };
+    // Claude's sessions are read first and use all of it up.
+    let limits = InventoryLimits {
+        read_budget: 2_000,
+        ..InventoryLimits::default()
+    };
+    let starved = codex(discover(&home.roots, &limits, &cancel));
+    assert_eq!(starved.issue, Some(AgentSessionIssue::NotRead));
+
+    for reference in [CODEX_ID.to_string(), starved.key] {
+        let named = discover_named(&home.roots, &[reference], &limits, &cancel);
+        assert_eq!(named.sessions.len(), 1);
+        let codex = codex(named);
+        assert_eq!(codex.cwd.as_deref(), home.missing.to_str());
+        assert_eq!(codex.title.as_deref(), Some("Add the sessions tab"));
+    }
+    let unknown = discover_named(&home.roots, &["nope".to_string()], &limits, &cancel);
+    assert!(unknown.sessions.is_empty());
+}
+
+#[test]
+fn a_first_prompt_with_a_picture_still_tells_a_copy_the_folder() {
+    let home = Home::empty();
+    let picture = "A".repeat(3 * 1024 * 1024 / 2);
+    let prompt = format!(
+        r#"{{"type":"user","cwd":"/work/app","sessionId":"{CLAUDE_ID}","timestamp":"2026-11-20T09:00:01.000Z","message":{{"role":"user","content":[{{"type":"image","source":{{"data":"{picture}"}}}},{{"type":"text","text":"what is this"}}]}}}}"#
+    );
+    let path = home.roots.claude_projects.join("-work-app");
+    write(
+        &path.join(format!("{CLAUDE_ID}.jsonl")),
+        format!("{{\"type\":\"queue-operation\"}}\n{prompt}\n").as_bytes(),
+    );
+    let read = |limits| {
+        let discovery = discover(&home.roots, &limits, &SessionCancel::new());
+        let session = discovery.sessions.into_iter().next().expect("a session");
+        (session.cwd, session.title)
+    };
+    assert_eq!(read(InventoryLimits::default()), (None, None));
+    let known = (Some("/work/app".into()), Some("what is this".into()));
+    assert_eq!(read(InventoryLimits::for_copies()), known);
 }
 
 /// Worktrees of one project are often given one session folder this way.
@@ -1090,6 +1142,103 @@ fn moved_folders_mean_the_same_in_any_order() {
         let outer = target.session(AgentSessionTool::Claude, CLAUDE_ID);
         assert_eq!(outer.cwd.as_deref(), Some(new.as_str()));
     }
+}
+
+/// Bundles that neati 0.3.175 made of a large history can lack the folder of
+/// a session. Its own records still name it.
+#[test]
+fn a_bundle_without_a_project_folder_takes_it_from_the_session() {
+    const OTHER_ID: &str = "0b5c7e2a-3333-4c3e-9a1b-2c3d4e5f6a7b";
+    let source = Home::empty();
+    let old = source.missing.to_str().unwrap().to_string();
+    let claude = source
+        .roots
+        .claude_projects
+        .join(Home::claude_folder(&source.missing));
+    write(
+        &claude.join(format!("{CLAUDE_ID}.jsonl")),
+        claude_session(CLAUDE_ID, &old, "hello", "").as_bytes(),
+    );
+    // This one never says where it was, but something beside it does.
+    write(
+        &claude.join(format!("{OTHER_ID}.jsonl")),
+        b"{\"type\":\"mode\"}\n",
+    );
+    write(
+        &claude.join(OTHER_ID).join("subagents/agent-a1.jsonl"),
+        claude_session("agent-a1", &old, "sub task", "").as_bytes(),
+    );
+    write(
+        &source
+            .roots
+            .codex_home
+            .join(format!("sessions/2026/11/21/rollout-{CODEX_ID}.jsonl")),
+        codex_session(CODEX_ID, &old, "hello").as_bytes(),
+    );
+    let mut sessions = export_of(&source.discover().sessions);
+    for session in &mut sessions {
+        session.original_cwd = None;
+    }
+    let out = tempfile::tempdir().unwrap();
+    let path = out.path().join("s.neati-sessions");
+    let cancel = SessionCancel::new();
+    write_bundle(&sessions, &path, false, "0.3.175", &cancel).unwrap();
+    let mut bundle = read_bundle(&path, &cancel).unwrap();
+    bundle.fill_folders().unwrap();
+    let folder_of = |id: &str| {
+        let mut sessions = bundle.manifest.sessions.iter();
+        let session = sessions.find(|session| session.session_id == id);
+        session.expect("a session").original_cwd.clone()
+    };
+    assert_eq!(folder_of(CLAUDE_ID), Some(old.clone()));
+    assert_eq!(folder_of(CODEX_ID), Some(old.clone()));
+    assert_eq!(folder_of(OTHER_ID), None);
+
+    let target = Home::empty();
+    let new = target.present.to_str().unwrap().to_string();
+    let remaps = [SessionRemap {
+        from: old,
+        to: new.clone(),
+    }];
+    import_bundle(&bundle, &target.roots, &remaps, &folder_state, &cancel).unwrap();
+    let moved = target.session(AgentSessionTool::Claude, CLAUDE_ID);
+    assert_eq!(moved.cwd.as_deref(), Some(new.as_str()));
+    assert_eq!(
+        moved.claude_folder,
+        Some(Home::claude_folder(&target.present))
+    );
+    let codex = target.session(AgentSessionTool::Codex, CODEX_ID);
+    assert_eq!(codex.cwd.as_deref(), Some(new.as_str()));
+    // It stays in the folder it was in, so nothing in it may say otherwise.
+    let unknown = source.session(AgentSessionTool::Claude, OTHER_ID);
+    for file in &unknown.files {
+        assert_eq!(
+            std::fs::read(target.roots.claude_projects.join(&file.relative)).unwrap(),
+            std::fs::read(&file.path).unwrap()
+        );
+    }
+}
+
+#[test]
+fn a_copy_keeps_the_name_it_was_listed_with() {
+    use super::kept::{Kept, KeptCopies};
+    let home = Home::populated();
+    let copies = KeptCopies::new(home.root.join("neati").join("kept"));
+    let cancel = SessionCancel::new();
+    let mut session = home.session(AgentSessionTool::Claude, CLAUDE_ID);
+    let keep = |session: &DiscoveredSession| copies.keep(session, 1, "1", &cancel).unwrap();
+    assert!(matches!(keep(&session), Kept::Written { .. }));
+    // The same files, found by a look that did not learn their title.
+    session.title = None;
+    session.cwd = None;
+    assert_eq!(keep(&session), Kept::AlreadyCurrent);
+    let listed = copies.list(&[], &home.roots);
+    assert_eq!(listed.len(), 1);
+    assert_eq!(
+        listed[0].title.as_deref(),
+        Some("Fix the flaky parser test")
+    );
+    assert_eq!(listed[0].cwd.as_deref(), home.present.to_str());
 }
 
 #[test]

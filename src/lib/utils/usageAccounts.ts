@@ -12,10 +12,15 @@ export interface UsageAccount {
   plan: string | null;
   connected: boolean;
   signedOut: boolean;
+  /** It was asked, and no answer came: nothing is known about it. */
+  unread: boolean;
   message: string;
   windows: readonly UsageWindow[];
   subscription: AiAccountUsage['subscription'];
 }
+
+const wasNotRead = (status: AiAccountUsage['collection_status']) =>
+  status === 'timeout' || status === 'unavailable' || status === 'protocol_error';
 
 /** The account a tool uses unless it is told otherwise. */
 export const DEFAULT_ACCOUNT_LABEL = 'Main';
@@ -31,6 +36,7 @@ export function accountsOf(provider: AiProviderUsage): UsageAccount[] {
       plan: provider.subscription?.plan_label ?? null,
       connected: provider.connected,
       signedOut: provider.collection_status === 'signed_out',
+      unread: wasNotRead(provider.collection_status ?? null),
       message: provider.status_message,
       windows: provider.windows,
       subscription: provider.subscription ?? null,
@@ -42,6 +48,7 @@ export function accountsOf(provider: AiProviderUsage): UsageAccount[] {
       plan: account.subscription?.plan_label ?? null,
       connected: account.connected,
       signedOut: account.collection_status === 'signed_out',
+      unread: wasNotRead(account.collection_status),
       message: account.status_message,
       windows: account.windows,
       subscription: account.subscription,
@@ -86,6 +93,8 @@ type Limits = { windows: readonly UsageWindow[]; subscription?: UsageAccount['su
 /** An unknown reset time counts as the last: nothing earlier can be promised. */
 const resetTime = (limit: UsageWindow) => limit.resets_at ?? Infinity;
 const closer = (a: UsageWindow, b: UsageWindow) => (b.used_percent! > a.used_percent! ? b : a);
+const roomier = (a: UsageWindow, b: UsageWindow) => (b.used_percent! < a.used_percent! ? b : a);
+const sooner = (a: UsageWindow, b: UsageWindow) => (resetTime(b) < resetTime(a) ? b : a);
 
 /**
  * The limit that decides for limits that must all have room: the last of the
@@ -100,14 +109,16 @@ function decidingLimit(limits: readonly UsageWindow[], now: number): UsageWindow
 
 /** Whether work can go on with an account, and the limit that says so. */
 export type AccountStanding =
-  /** The tool stated no limit on the whole account. */
+  /** The tool stated no limit, or the last reading is over. */
   | { kind: 'unknown' }
-  /** The plan has room. */
+  /** The plan has room. With limits on models only, `limit` is the roomiest one's. */
   | { kind: 'open'; limit: UsageWindow; left: number }
   /** A plan limit is spent and work goes on with credits, `left` of them when that is limited. */
   | { kind: 'credits'; spent: UsageWindow; limit: UsageWindow | null; left: number | null }
   /** Nothing goes on until `backAt`; null when no time was stated. */
   | { kind: 'spent'; limit: UsageWindow; backAt: number | null };
+
+const hasRoom = (limit: UsageWindow): AccountStanding => ({ kind: 'open', limit, left: 100 - Math.max(0, limit.used_percent!) });
 
 /**
  * One rule for Home, Usage and the Quick Panel. A spent plan limit stops the
@@ -116,12 +127,27 @@ export type AccountStanding =
  * credit limit stops nothing while the plan has room.
  */
 export function accountStanding(account: Limits, now = Date.now()): AccountStanding {
-  const limit = decidingLimit(account.windows.filter((window) => window.scope.kind === 'account'), now);
+  const whole = account.windows.filter((window) => window.scope.kind === 'account');
+  if (whole.length === 0) return standingByModels(account, now);
+  const limit = decidingLimit(whole, now);
   if (!limit) return { kind: 'unknown' };
-  if (!isSpent(limit, now)) return { kind: 'open', limit, left: 100 - Math.max(0, limit.used_percent!) };
+  if (!isSpent(limit, now)) return hasRoom(limit);
   if (!account.subscription?.continues_on_credits) return { kind: 'spent', limit, backAt: limit.resets_at };
   const credits = account.windows.find((window) => window.scope.kind === 'credits' && usedPercent(window, now) !== null) ?? null;
   return { kind: 'credits', spent: limit, limit: credits, left: credits && Math.max(0, 100 - credits.used_percent!) };
+}
+
+/**
+ * Some tools limit their models and never the account. Work goes on with the
+ * others while one model has room, and comes back with the first one.
+ */
+function standingByModels(account: Limits, now: number): AccountStanding {
+  const limits = modelLimits(account, now).map(({ limit }) => limit);
+  if (limits.length === 0) return { kind: 'unknown' };
+  const open = limits.filter((limit) => !isSpent(limit, now));
+  if (open.length > 0) return hasRoom(open.reduce(roomier));
+  const first = limits.reduce(sooner);
+  return { kind: 'spent', limit: first, backAt: first.resets_at };
 }
 
 /** The deciding limit of each model that has one of its own. */
@@ -155,17 +181,24 @@ export function leadingLimit(account: Limits, now = Date.now()): UsageWindow | n
   const open = models.filter((limit) => !isSpent(limit, now));
   if (standing.kind === 'open') open.unshift(standing.limit);
   if (open.length > 0) return open.reduce(closer);
-  // Only models have limits here, and all are spent: the first one back.
-  return models.length > 0 ? models.reduce((a, b) => (resetTime(b) < resetTime(a) ? b : a)) : null;
+  return models.length > 0 ? models.reduce(sooner) : null;
 }
 
 /**
- * At most two limits for a row: those on the whole account, or the deciding one
- * of each model when the tool states no other.
+ * At most two limits for a row, in the order the tool states them: those on the
+ * whole account, or the deciding one of each model when the tool states no
+ * other. Of more than two, the one that decides stays, then the fullest, and a
+ * credit limit that is not in use comes last.
  */
 export function mainWindows(account: Limits, now = Date.now()): UsageWindow[] {
   const whole = account.windows.filter((window) => windowModel(window) === null);
-  return (whole.length > 0 ? whole : modelLimits(account, now).map(({ limit }) => limit)).slice(0, 2);
+  const limits = whole.length > 0 ? whole : modelLimits(account, now).map(({ limit }) => limit);
+  const standing = accountStanding(account, now);
+  const deciding = standing.kind === 'unknown' ? [] : standing.kind === 'credits' ? [standing.spent, standing.limit] : [standing.limit];
+  const weight = (limit: UsageWindow) =>
+    deciding.includes(limit) ? Infinity : limit.scope.kind === 'credits' ? -2 : usedPercent(limit, now) ?? -1;
+  const shown = [...limits].sort((a, b) => weight(b) - weight(a) || 0).slice(0, 2);
+  return limits.filter((limit) => shown.includes(limit));
 }
 
 /**
@@ -192,12 +225,17 @@ function room(standing: AccountStanding): number {
   return standing.kind === 'credits' ? standing.left ?? 0 : -1;
 }
 
-/** Which account to use next, and when a spent one is back. */
-export function usageHeadline(providers: readonly AiProviderUsage[], now = Date.now()): { title: string; detail: string } {
-  const known = providers.flatMap(accountsOf).flatMap((account) => {
+/**
+ * Which account to use next, and when a spent one is back. `waiting` says that
+ * some tools have yet to answer; nothing is said of every account before.
+ */
+export function usageHeadline(providers: readonly AiProviderUsage[], now = Date.now(), waiting = false): { title: string; detail: string } {
+  const accounts = providers.flatMap(accountsOf);
+  const known = accounts.flatMap((account) => {
     const standing = accountStanding(account, now);
     return standing.kind === 'unknown' ? [] : [{ account, standing }];
   });
+  const readable = waiting || accounts.some((account) => account.unread) ? 'account neati could read' : 'account';
   if (known.length === 0) {
     return { title: 'What is left on your AI accounts', detail: 'Limits from the tools you are signed in to.' };
   }
@@ -210,20 +248,21 @@ export function usageHeadline(providers: readonly AiProviderUsage[], now = Date.
   const name = nameOf(best.account);
   const alone = known.length === 1;
   const { standing } = best;
-  const title = standing.kind === 'spent' ? (alone ? `${name} has run out` : 'Every account has run out')
+  const model = standing.kind === 'open' ? windowModel(standing.limit) : null;
+  const title = standing.kind === 'spent' ? (alone ? `${name} has run out` : `Every ${readable} has run out`)
     : !alone ? `${name} has the most room`
-    : standing.kind === 'open' ? `${name} has ${percentLeft(standing.left)} left`
+    : standing.kind === 'open' ? `${name} has ${percentLeft(standing.left)} left${model ? ` for ${model}` : ''}`
     : standing.left === null ? `${name} works on credits`
     : `${name} has ${percentLeft(standing.left)} of its credits left`;
 
-  const waiting = known.flatMap(({ account, standing }) =>
+  const comingBack = known.flatMap(({ account, standing }) =>
     standing.kind === 'spent' ? [{ name: nameOf(account), at: standing.backAt }]
     : standing.kind === 'credits' && alone ? [{ name: 'The plan', at: standing.spent.resets_at }] : []);
-  const first = waiting.filter(({ at }) => at !== null).sort((a, b) => a.at! - b.at!)[0];
+  const first = comingBack.filter(({ at }) => at !== null).sort((a, b) => a.at! - b.at!)[0];
   const onCredits = alone ? [] : known.filter(({ standing }) => standing.kind === 'credits').map(({ account }) => nameOf(account));
   const facts = [
-    ...(first ? [`${first.name} is back in ${formatTimeUntil(first.at!, now)}.`] : waiting.length > 0 ? ['No reset time is known yet.'] : []),
+    ...(first ? [`${first.name} is back in ${formatTimeUntil(first.at!, now)}.`] : comingBack.length > 0 ? ['No reset time is known yet.'] : []),
     ...(onCredits.length > 0 ? [`${onCredits.join(' and ')} ${onCredits.length === 1 ? 'works' : 'work'} on credits.`] : []),
   ];
-  return { title, detail: facts.length > 0 ? facts.join(' ') : 'No account has run out.' };
+  return { title, detail: facts.length > 0 ? facts.join(' ') : `No ${readable} has run out.` };
 }

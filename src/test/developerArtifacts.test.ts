@@ -7,6 +7,8 @@ import { mockStorageApi } from '../lib/api/mocks/storage';
 import { artifactPathsOverlap, nonOverlappingArtifactIds, remainingArtifactScopes, toggleArtifactSelection } from '../lib/utils/developerArtifactSelection';
 import { frameworkArtifactFixtures } from '../lib/api/mocks/frameworkArtifacts';
 import { setPreviewPlatform } from '../lib/api/mocks/previewPlatform';
+import type { DeveloperArtifact, DeveloperArtifactScanResult } from '../lib/models/types';
+import { artifactQuestionRows } from '../lib/utils/developerArtifactKinds';
 
 describe('developer artifact review workflow', () => {
   it('keeps framework mutation unavailable in Windows and Linux preview fixtures', async () => {
@@ -170,8 +172,39 @@ describe('developer artifact review workflow', () => {
   it('says what is preselected, supported and out of scope once folders are scanned', async () => {
     const result = await mockStorageApi.startDeveloperArtifactScan(['workspace-myproject'], () => undefined);
     const body = render(DeveloperArtifactsView, { props: { initialResult: result } }).body;
-    expect(body).toContain('Idle build output is selected for you. Source code, manifests and lockfiles are never removed.');
+    expect(body).toContain('Idle build output is selected for you. neati asks before it takes any file of yours.');
     expect(body).toContain('System, password and media folders are never scanned.');
+  });
+
+  it('says that nothing is there only after looking everywhere', () => {
+    const nothing: DeveloperArtifactScanResult = {
+      scan_id: 'scan', items: [], discovered_count: 0, measured_count: 0, skipped_entries: 0,
+      cancelled: false, truncated: false, uninspected: [],
+    };
+    const page = (result: DeveloperArtifactScanResult) => render(DeveloperArtifactsView, { props: { initialResult: result } }).body;
+    expect(page(nothing)).toContain('Nothing to rebuild here');
+    const refused = { path: '/p/x', name: 'x', reason: 'permission_denied' as const, retryable: true };
+    for (const [partial, title] of [
+      [{ cancelled: true }, 'The scan stopped early'],
+      [{ uninspected: [refused] }, 'Nothing found where neati could look'],
+    ] as const) {
+      const body = page({ ...nothing, ...partial, uninspected: [...('uninspected' in partial ? partial.uninspected : [])] });
+      expect(body).toContain(title);
+      expect(body).not.toContain('Nothing to rebuild here');
+    }
+  });
+
+  it('lists every file of yours that goes along, under its folder', () => {
+    const other_files = ['notes.md', 'keys/api.txt', 'plan.md', 'draft.md'];
+    const folder = { id: 'a', project_name: 'app', path: '/p/app/target', kind: 'cargo_target', status: 'complete', allocated_bytes: 1024 ** 2 };
+    const rows = artifactQuestionRows([
+      { ...folder, other_files },
+      { ...folder, id: 'b', project_name: 'site', status: 'measurement_incomplete', other_files: null },
+    ] as unknown as DeveloperArtifact[]);
+    expect(rows.map((row) => row.name)).toEqual(['app', ...other_files, 'site']);
+    expect(rows.filter((row) => row.inside).map((row) => row.name)).toEqual(other_files);
+    expect(new Set(rows.map((row) => row.id)).size).toBe(rows.length);
+    expect(rows.at(-1)?.size).toBe('≥ 1 MB');
   });
 
   it('aligns artifact sizes and keeps evidence behind a disclosure', async () => {

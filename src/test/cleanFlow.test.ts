@@ -10,8 +10,11 @@ const plan = (ids: string[]) =>
   ({ requires_confirmation: false, targets: ids.map((item_id) => ({ item_id })) }) as never;
 const project = (id: string) => ({ id }) as never;
 /** What the backend agreed to remove, as the store hands it on. */
-const held = (items: readonly { id: string }[], scanId = 'projects-1') =>
-  ({ scanId, items, plan: { id: `plan-${scanId}` } }) as never;
+const held = (items: readonly { id: string }[], scanId = 'projects-1', leftOut: string[] = []) =>
+  ({
+    scanId, items,
+    plan: { id: `plan-${scanId}`, left_out: leftOut.map((item_id) => ({ item_id, status: 'skipped', message: 'It changed.' })) },
+  }) as never;
 
 /** What a person approves is what a Clean removes, no more and no less (#547). */
 describe('one Clean, from the button to its result', () => {
@@ -104,13 +107,48 @@ describe('one Clean, from the button to its result', () => {
     expect(flow.review?.projectsLeftOut).toBeNull();
   });
 
+  it('looks once more when a project changed, and then asks about all of them', async () => {
+    selectedProjects = [project('p1'), project('p2')];
+    prepareProjects.mockResolvedValueOnce(held([project('p1')], 'projects-1', ['p2']));
+    const flow = new CleanFlow('everything');
+    await flow.start();
+    expect(refreshProjects).toHaveBeenCalledOnce();
+    expect(flow.review?.projects?.items.map((item) => item.id)).toEqual(['p1', 'p2']);
+    expect(flow.review?.projectsLeftOut).toBeNull();
+  });
+
+  it('says which project stays when it keeps changing, and removes the others', async () => {
+    selectedProjects = [project('p1'), { id: 'p2', project_name: 'app' } as never];
+    const rest = held([project('p1')], 'projects-1', ['p2']);
+    prepareProjects.mockResolvedValue(rest);
+    const flow = new CleanFlow('everything');
+    await flow.start();
+    expect(refreshProjects).toHaveBeenCalledOnce();
+    expect(flow.review?.projectsLeftOut).toBe('app stays. It changed.');
+    expect(await flow.confirmReview()).toBe(true);
+    expect(cleanProjects).toHaveBeenCalledExactlyOnceWith(rest);
+  });
+
+  it('forgets why a run did not start once it looks around again', async () => {
+    vi.spyOn(scanStore, 'runScan').mockResolvedValue(undefined as never);
+    renewProjects.mockResolvedValue(null);
+    const flow = new CleanFlow('everything');
+    await flow.start();
+    await flow.confirmReview();
+    expect(flow.refusal).not.toBeNull();
+    flow.lookAgain();
+    expect(flow.refusal).toBeNull();
+    expect(scanStore.runScan).toHaveBeenCalledOnce();
+    expect(refreshProjects).toHaveBeenCalledOnce();
+  });
+
   it('asks about the caches alone, and says why, when the project folders cannot be held', async () => {
     prepareProjects.mockResolvedValue(null);
     projectCleanupStore.error = 'This folder is locked.';
     const flow = new CleanFlow('everything');
     await flow.start();
     expect(flow.review?.projects).toBeNull();
-    expect(flow.review?.projectsLeftOut).toBe('This folder is locked.');
+    expect(flow.review?.projectsLeftOut).toBe('Your project folders are not part of this. This folder is locked.');
     expect(await flow.confirmReview()).toBe(true);
     expect(cleanProjects).not.toHaveBeenCalled();
   });

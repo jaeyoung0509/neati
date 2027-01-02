@@ -16,7 +16,7 @@
   import { ArtifactReviewStore } from '../../lib/stores/artifactReview.svelte';
   import { platformContextStore } from '../../lib/stores/platformContext.svelte';
   import { ProjectFoldersStore } from '../../lib/stores/projectFolders.svelte';
-  import { developerArtifactKindLabel, removalConsequence } from '../../lib/utils/developerArtifactKinds';
+  import { artifactQuestionRows, developerArtifactKindLabel, removalConsequence } from '../../lib/utils/developerArtifactKinds';
   import { countLabel, formatBytes } from '../../lib/utils/format';
   import { planSizeLabel } from '../../lib/utils/removalPlan';
   import InlineNotice from '../../lib/components/InlineNotice.svelte';
@@ -58,7 +58,11 @@
     folders.workspaces.length > 0 && folders.selectedIds.length === 0
       ? { title: 'No folder chosen', description: 'Tick the folders to look through.' }
       : review.result && folders.selectedIds.every((id) => review.scannedIds.includes(id))
-        ? { title: 'Nothing to rebuild here', description: 'No build output or dependencies found in these folders.' }
+        ? review.result.cancelled
+          ? { title: 'The scan stopped early', description: 'Nothing was found before that. Scan again to look through the rest.' }
+          : review.uninspected.length > 0
+            ? { title: 'Nothing found where neati could look', description: 'The folders above were not checked.' }
+            : { title: 'Nothing to rebuild here', description: 'No build output or dependencies found in these folders.' }
         : { title: 'Not scanned yet', description: 'Rust, Node, Python, Java, PHP, Ruby, .NET, C++, Swift, Dart, Elixir, Terraform and Go projects are recognized.' }
   );
   let totalBytes = $derived(review.items.reduce((sum, item) => sum + item.allocated_bytes, 0));
@@ -72,7 +76,7 @@
   let subtitle = $derived(
     askForFirst
       ? 'neati remembers the folder and checks it for build output. Nothing is deleted until you review it.'
-      : 'Idle build output is selected for you. Source code, manifests and lockfiles are never removed.',
+      : 'Idle build output is selected for you. neati asks before it takes any file of yours.',
   );
   let sortedItems = $derived(
     [...review.items].sort((left, right) => {
@@ -118,17 +122,16 @@
     <ConfirmDialog
       title={`Delete ${countLabel(review.plan.item_count, 'folder')}?`}
       detail={`This frees ${planSizeLabel(review.plan)}. ${removalConsequence(review.plannedItems)}`}
-      items={review.plannedItems.map((item) => ({
-        id: item.id, name: item.project_name, detail: `${developerArtifactKindLabel(item.kind)} · ${item.path}`,
-        size: `${item.status === 'measurement_incomplete' ? '≥ ' : ''}${formatBytes(item.allocated_bytes)}`, logo: developerArtifactKindLabel(item.kind),
-      }))}
-      itemsLabel="Folders this deletes"
+      items={artifactQuestionRows(review.plannedItems)}
+      itemsLabel="What this deletes"
       consents={review.consents}
       tone="destructive" confirmLabel="Delete" busy={review.isExecuting} busyLabel="Deleting…" error={review.error}
       expiresAt={review.plan.expires_at} onExpiryAction={() => { review.dismissPlan(); void folders.scan(); }}
       onCancel={() => review.dismissPlan()}
       onConfirm={() => { review.consented = true; void review.execute(); }}
-    />
+    >
+      {#if review.leftOut}<p class="text-muted-foreground">{review.leftOut}</p>{/if}
+    </ConfirmDialog>
   {/if}
 
   {#if !askForFirst}

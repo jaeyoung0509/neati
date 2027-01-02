@@ -49,8 +49,10 @@ pub enum SubprocessError {
     SpawnFailed(String, std::io::Error),
     WaitFailed(String, std::io::Error),
     Cancelled(String),
-    /// The child ended, but not everything it wrote could be read.
-    Incomplete(String),
+    /// The child ended, but not everything it wrote could be read. This is the
+    /// part that was: it can prove that something is there, never that nothing
+    /// is.
+    Incomplete(String, Box<Output>),
 }
 
 impl std::fmt::Display for SubprocessError {
@@ -60,7 +62,7 @@ impl std::fmt::Display for SubprocessError {
             Self::SpawnFailed(cmd, err) => write!(f, "Failed to spawn `{cmd}`: {err}"),
             Self::WaitFailed(cmd, err) => write!(f, "Failed to wait on `{cmd}`: {err}"),
             Self::Cancelled(cmd) => write!(f, "Command `{cmd}` was cancelled"),
-            Self::Incomplete(cmd) => {
+            Self::Incomplete(cmd, _) => {
                 write!(f, "Command `{cmd}` answered more than neati could read")
             }
         }
@@ -160,7 +162,10 @@ pub fn run_for_whole_output_cancellable(
     if captured.whole {
         Ok(captured.output)
     } else {
-        Err(SubprocessError::Incomplete(program))
+        Err(SubprocessError::Incomplete(
+            program,
+            Box::new(captured.output),
+        ))
     }
 }
 
@@ -468,16 +473,16 @@ mod tests {
         };
         let most = super::MAX_CAPTURE_BYTES;
         assert_eq!(ask(most).unwrap().stdout.len(), most);
-        assert!(matches!(
-            ask(most + 1),
-            Err(super::SubprocessError::Incomplete(_))
-        ));
+        match ask(most + 1) {
+            Err(super::SubprocessError::Incomplete(_, part)) => assert_eq!(part.stdout.len(), most),
+            other => panic!("{other:?}"),
+        }
 
         let mut warned = std::process::Command::new("sh");
         warned.args(["-c", "echo all; yes x | head -c 2097152 >&2"]);
         assert!(matches!(
             super::run_for_whole_output(warned, std::time::Duration::from_secs(10)),
-            Err(super::SubprocessError::Incomplete(_))
+            Err(super::SubprocessError::Incomplete(..))
         ));
     }
 
@@ -490,16 +495,18 @@ mod tests {
         // In a group of its own, so ending the child's group does not reach it.
         cmd.args([
             "-c",
-            "perl -e 'use POSIX; fork and exit; POSIX::setsid(); sleep 8' & sleep 1; echo part",
+            "perl -e 'use POSIX; fork and exit; POSIX::setsid(); sleep 30' & sleep 1; echo part",
         ]);
         cmd.process_group(0);
         let start = std::time::Instant::now();
-        let answer = super::run_for_whole_output(cmd, std::time::Duration::from_secs(5));
+        let answer = super::run_for_whole_output(cmd, std::time::Duration::from_secs(30));
         assert!(
-            matches!(answer, Err(super::SubprocessError::Incomplete(_))),
+            matches!(answer, Err(super::SubprocessError::Incomplete(..))),
             "{answer:?}"
         );
-        assert!(start.elapsed() < std::time::Duration::from_secs(8));
+        // It takes about 7 seconds. A busy runner may need longer, but not as
+        // long as the other one holds on.
+        assert!(start.elapsed() < std::time::Duration::from_secs(25));
     }
 
     #[cfg(unix)]

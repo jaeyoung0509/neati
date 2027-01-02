@@ -497,7 +497,12 @@ impl SafeTreeDeleter {
             // Recurse with the child's own verified descriptor.
             let child_permissions =
                 match Self::prepare_directory_at(dir_file, &file_name, metadata, &child_path) {
-                    Ok(snapshot) => snapshot,
+                    Ok(Some(snapshot)) => snapshot,
+                    // Gone since it was looked at: neutral, like a file.
+                    Ok(None) => {
+                        report.skipped_files += 1;
+                        continue;
+                    }
                     Err(error) => {
                         report.errors.push(error);
                         continue;

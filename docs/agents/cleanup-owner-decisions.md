@@ -56,9 +56,12 @@ Part of the [engineering guide](../../AGENTS.md). Read with [Cleanup safety](cle
   is an owner decision.
 - Clean in the window has two halves, caches and project folders (#642). Both
   plans are held before the person is asked and nothing is deleted until both
-  are agreed. A project check that failed offers nothing, a folder that was
-  unticked is never ticked again by a later check, and a folder taken off the
-  saved list takes its finds along. `ProjectScans` keeps the last three scans, so
+  are agreed. A project check that failed offers nothing, and a folder that was
+  unticked is not ticked again by a later check while the window is open. A
+  folder taken off the saved list takes its finds along, the last one too. A
+  folder that changed since the scan stays and is named with its reason
+  (`RemovalPlan.left_out`); the others still go. The question lists every file
+  that no build wrote. `ProjectScans` keeps the last three scans, so
   a look at one folder does not take away the list another window is about to
   clean.
 

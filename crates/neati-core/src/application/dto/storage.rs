@@ -215,6 +215,10 @@ pub struct RemovalPlanPreview {
     pub expires_at: u64,
     #[serde(default)]
     pub size_is_lower_bound: bool,
+    /// Chosen items the plan leaves alone because they changed since the scan.
+    /// The counts and sizes above do not include them.
+    #[serde(default)]
+    pub left_out: Vec<RemovalItemResult>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]

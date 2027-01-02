@@ -45,6 +45,7 @@ impl RemovalPlanner {
             inventory_id: inventory.scan_id.clone(),
             targets,
             chosen_by: None,
+            left_out: Vec::new(),
         })
     }
 
@@ -94,6 +95,7 @@ impl RemovalPlanner {
             inventory_id: inspection.inspection.inspection_id.clone(),
             targets,
             chosen_by: None,
+            left_out: Vec::new(),
         })
     }
 
@@ -113,6 +115,7 @@ impl RemovalPlanner {
             );
         }
         let mut targets = Vec::with_capacity(selected_ids.len());
+        let mut left_out = Vec::new();
         let mut seen = HashSet::with_capacity(selected_ids.len());
         for id in selected_ids {
             if !seen.insert(id) {
@@ -166,51 +169,19 @@ impl RemovalPlanner {
                     continue;
                 }
             }
-            let target = RemovalTarget {
-                item_id: id.clone(),
-                path: record.path.clone(),
-                identity: record.identity.clone(),
-                logical_size: record.artifact.logical_bytes,
-                allocated_size: record.artifact.allocated_bytes,
-                size_is_lower_bound: record.artifact.status
-                    == DeveloperArtifactStatus::MeasurementIncomplete,
-                scope: RemovalScope::DeveloperArtifact {
-                    workspace_root: record.workspace_path.clone(),
-                    workspace_identity: Box::new(record.workspace_identity.clone()),
-                    project_root: record.project_root.clone(),
-                    project_identity: Box::new(record.project_identity.clone()),
-                    artifact_relative: record.artifact_relative.clone(),
-                    marker_identities: record.marker_identities.clone(),
-                    kind: record.artifact.kind,
-                    framework_fingerprint:
-                        crate::developer_artifacts::verify_framework_generated_contract(
-                            environment,
-                            &record.project_root,
-                            &record.path,
-                            record.artifact.kind,
-                            &AtomicBool::new(false),
-                        )?,
-                    framework_snapshot: crate::developer_artifacts::framework_generated_kind(
-                        record.artifact.kind,
-                    )
-                    .map(|format| {
-                        neati_platform::temporary_storage::snapshot_framework_unit(
-                            environment,
-                            &record.project_root,
-                            &record.path,
-                            format,
-                            &AtomicBool::new(false),
-                        )
-                    })
-                    .transpose()?
-                    .map(Box::new),
-                    stale_units: record.stale_units.clone(),
-                    by_hand: record.by_hand.clone(),
-                },
+            let target = match artifact_target(environment, record) {
+                Ok(target) => target,
+                // Somebody works in this project. The other folders are still
+                // what was chosen, so only this one stays.
+                Err(message) => {
+                    left_out.push(RemovalItemResult {
+                        item_id: id.clone(),
+                        status: CleanStatus::Skipped,
+                        message,
+                    });
+                    continue;
+                }
             };
-            // Preparation re-derives ownership and scope rather than trusting
-            // a discovery verdict or a complete byte measurement.
-            validate_target(environment, &target)?;
             if targets.iter().any(|prior: &RemovalTarget| {
                 prior.path.starts_with(&target.path) || target.path.starts_with(&prior.path)
             }) {
@@ -219,9 +190,10 @@ impl RemovalPlanner {
             targets.push(target);
         }
         if targets.is_empty() {
-            return Err(
-                "Select at least one developer artifact to permanently delete.".to_string(),
-            );
+            return Err(left_out.into_iter().next().map_or_else(
+                || "Select at least one developer artifact to permanently delete.".to_string(),
+                |first| first.message,
+            ));
         }
         Ok(RemovalPlan {
             id: Uuid::new_v4(),
@@ -229,6 +201,59 @@ impl RemovalPlanner {
             inventory_id: inventory.scan_id.clone(),
             targets,
             chosen_by: None,
+            left_out,
         })
     }
+}
+
+/// One chosen folder as it is now. Preparation re-derives ownership and scope
+/// rather than trusting a discovery verdict or a complete byte measurement.
+fn artifact_target(
+    environment: &PlatformEnvironment,
+    record: &DeveloperArtifactRecord,
+) -> Result<RemovalTarget, String> {
+    let kind = record.artifact.kind;
+    let framework_fingerprint = crate::developer_artifacts::verify_framework_generated_contract(
+        environment,
+        &record.project_root,
+        &record.path,
+        kind,
+        &AtomicBool::new(false),
+    )?;
+    let framework_snapshot = crate::developer_artifacts::framework_generated_kind(kind)
+        .map(|format| {
+            neati_platform::temporary_storage::snapshot_framework_unit(
+                environment,
+                &record.project_root,
+                &record.path,
+                format,
+                &AtomicBool::new(false),
+            )
+        })
+        .transpose()?
+        .map(Box::new);
+    let target = RemovalTarget {
+        item_id: record.artifact.id.clone(),
+        path: record.path.clone(),
+        identity: record.identity.clone(),
+        logical_size: record.artifact.logical_bytes,
+        allocated_size: record.artifact.allocated_bytes,
+        size_is_lower_bound: record.artifact.status
+            == DeveloperArtifactStatus::MeasurementIncomplete,
+        scope: RemovalScope::DeveloperArtifact {
+            workspace_root: record.workspace_path.clone(),
+            workspace_identity: Box::new(record.workspace_identity.clone()),
+            project_root: record.project_root.clone(),
+            project_identity: Box::new(record.project_identity.clone()),
+            artifact_relative: record.artifact_relative.clone(),
+            marker_identities: record.marker_identities.clone(),
+            kind,
+            framework_fingerprint,
+            framework_snapshot,
+            stale_units: record.stale_units.clone(),
+            by_hand: record.by_hand.clone(),
+        },
+    };
+    validate_target(environment, &target)?;
+    Ok(target)
 }

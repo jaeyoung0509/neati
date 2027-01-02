@@ -8,8 +8,10 @@ use neati_platform::PlatformEnvironment;
 
 use super::desk::SessionDesk;
 use super::ports::{ExportConsent, SessionLibrary, SessionSelection};
-use super::{resolve_selection, AgentSessionLibrary};
-use crate::agent_sessions::inventory::{DiscoveredSession, SessionFile};
+use super::{resolve, AgentSessionLibrary};
+use crate::agent_sessions::inventory::{
+    DiscoveredSession, Discovery, InventoryLimits, SessionFile,
+};
 use crate::agent_sessions::picker::BundlePicker;
 use crate::agent_sessions::SessionCancel;
 use crate::models::{AgentSessionTool, PlatformKind, SessionRemap};
@@ -102,38 +104,31 @@ fn session(key: &str, id: &str) -> DiscoveredSession {
 
 #[test]
 fn references_resolve_by_key_or_unique_id_and_refuse_otherwise() {
-    let sessions = vec![session("k1", "a"), session("k2", "b"), session("k3", "b")];
-    let only = |references: &[&str]| {
-        SessionSelection::Only(
-            references
-                .iter()
-                .map(|reference| reference.to_string())
-                .collect(),
-        )
+    let mut discovery = Discovery {
+        sessions: vec![session("k1", "a"), session("k2", "b"), session("k3", "b")],
+        ..Discovery::default()
     };
-    let chosen = resolve_selection(&sessions, &only(&["k1", "k3"])).unwrap();
-    assert_eq!(
-        chosen.iter().map(|s| s.key.as_str()).collect::<Vec<_>>(),
-        ["k1", "k3"]
-    );
-    assert_eq!(
-        resolve_selection(&sessions, &only(&["a"])).unwrap()[0].key,
-        "k1"
-    );
-    assert!(resolve_selection(&sessions, &only(&["b"]))
+    let only = |discovery: &Discovery, references: &[&str]| {
+        let references: Vec<String> = references.iter().map(|one| one.to_string()).collect();
+        resolve(discovery, &references)
+            .map(|chosen| chosen.into_iter().map(|one| one.key).collect::<Vec<_>>())
+    };
+    assert_eq!(only(&discovery, &["k1", "k3"]).unwrap(), ["k1", "k3"]);
+    assert_eq!(only(&discovery, &["a"]).unwrap(), ["k1"]);
+    assert!(only(&discovery, &["b"])
         .unwrap_err()
         .contains("more than one"));
-    assert!(resolve_selection(&sessions, &only(&["k1", "nope"]))
-        .unwrap_err()
-        .contains("Nothing was changed"));
-    assert!(resolve_selection(&sessions, &only(&[])).is_err());
+    assert!(only(&discovery, &[]).is_err());
     assert_eq!(
-        resolve_selection(&sessions, &SessionSelection::All)
-            .unwrap()
-            .len(),
-        3
+        only(&discovery, &["k1", "nope"]).unwrap_err(),
+        "nope is not a session neati can find. Nothing was changed."
     );
-    assert!(resolve_selection(&[], &SessionSelection::All).is_err());
+    discovery.missing = vec!["Codex: 1 file or folder could not be read.".into()];
+    assert_eq!(
+        only(&discovery, &["nope"]).unwrap_err(),
+        "nope is not a session neati can find. Codex: 1 file or folder could not be read. \
+         Nothing was changed."
+    );
 }
 
 #[test]
@@ -675,9 +670,141 @@ fn an_export_of_every_session_names_what_it_leaves_behind() {
     assert!(error.starts_with("No session can be exported."), "{error}");
 }
 
+/// One of these in the history must cost that one only, and say which it is.
+#[cfg(unix)]
+#[test]
+fn a_session_a_bundle_cannot_hold_is_named() {
+    use std::os::unix::fs::PermissionsExt;
+    const ODD: &str = "0b5c7e2a-2222-4c3e-9a1b-2c3d4e5f6a7b";
+    let close = |path: &Path| {
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o000)).unwrap();
+    };
+    let side = |folder: &Path, name: &str| {
+        std::fs::create_dir_all(folder.join(ODD)).unwrap();
+        std::fs::write(folder.join(ODD).join(name), "x").unwrap();
+        folder.join(ODD).join(name)
+    };
+    let odd_name = |folder: &Path| drop(side(folder, "a:b.txt"));
+    let closed_side = |folder: &Path| close(&side(folder, "r1.txt"));
+    let closed_main = |folder: &Path| close(&folder.join(format!("{ODD}.jsonl")));
+    let odd_folder = |folder: &Path| {
+        let path = folder.join(format!("{ODD}.jsonl"));
+        let text = std::fs::read_to_string(&path).unwrap();
+        std::fs::write(&path, text.replace("/work/app", "/work/\\u0007app")).unwrap();
+    };
+    let cases: [(&dyn Fn(&Path), &str); 4] = [
+        (&odd_name, "has a file whose name a bundle cannot hold"),
+        (&closed_side, "could not be read"),
+        (&closed_main, "could not be read"),
+        (&odd_folder, "a folder whose name a bundle cannot hold"),
+    ];
+    for (spoil, why) in cases {
+        let home = home_with_session(false);
+        let folder = project_folder(home.path());
+        std::fs::copy(main_file(home.path()), folder.join(format!("{ODD}.jsonl"))).unwrap();
+        spoil(&folder);
+        let library = AgentSessionLibrary::new(environment(home.path()));
+        let prepare = |selection| {
+            tauri::async_runtime::block_on(library.prepare_export(selection, SessionCancel::new()))
+        };
+        let all = prepare(SessionSelection::All).unwrap();
+        assert_eq!(all.sessions.len(), 1, "{why}");
+        assert_eq!(all.sessions[0].session_id, ID);
+        assert_eq!(all.left_out.len(), 1, "{:?}", all.left_out);
+        assert!(all.left_out[0].contains(why), "{:?}", all.left_out);
+        let error = prepare(SessionSelection::Only(vec![ID.into(), ODD.into()])).unwrap_err();
+        assert!(error.contains(why) && error.contains("Nothing was written"));
+    }
+}
+
+/// A bundle without the project folder could not be moved to another Mac's.
+#[test]
+fn a_session_that_was_not_read_is_not_exported_without_its_folder() {
+    let home = home_with_session(false);
+    let library = AgentSessionLibrary::new(environment(home.path())).with_limits(InventoryLimits {
+        read_budget: 0,
+        ..InventoryLimits::default()
+    });
+    let all = library.prepare_export(SessionSelection::All, SessionCancel::new());
+    let error = tauri::async_runtime::block_on(all).unwrap_err();
+    assert!(error.starts_with("No session can be exported."), "{error}");
+    assert!(error.ends_with("could not be read."), "{error}");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_folder_that_could_not_be_read_is_not_an_empty_history() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = home_with_session(false);
+    let export = || {
+        let library = AgentSessionLibrary::new(environment(home.path()));
+        let all = library.prepare_export(SessionSelection::All, SessionCancel::new());
+        tauri::async_runtime::block_on(all).unwrap_err()
+    };
+    let folder = project_folder(home.path());
+    let set = |mode| {
+        std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(mode)).unwrap();
+    };
+    set(0o000);
+    let error = export();
+    set(0o755);
+    assert_eq!(
+        error,
+        "No session can be exported. Claude Code: 1 file or folder could not be read."
+    );
+    std::fs::remove_file(main_file(home.path())).unwrap();
+    assert_eq!(export(), "There are no agent sessions to export.");
+}
+
+/// A list leaves out sessions that are there.
+#[cfg(unix)]
+#[test]
+fn only_a_missing_file_says_that_the_original_is_gone() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = home_with_session(false);
+    keep_all(home.path());
+    let folder = project_folder(home.path());
+    let set = |mode| {
+        std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(mode)).unwrap();
+    };
+    let present = |limits: InventoryLimits| {
+        let library = AgentSessionLibrary::new(environment(home.path())).with_limits(limits);
+        let inventory = library.inventory(SessionCancel::new());
+        let inventory = tauri::async_runtime::block_on(inventory).unwrap();
+        assert!(inventory.projects.is_empty());
+        inventory.kept_copies[0].original_present
+    };
+    let none = InventoryLimits {
+        max_sessions_per_tool: 0,
+        ..InventoryLimits::default()
+    };
+    assert!(present(none), "over the cap of a list");
+    set(0o000);
+    assert!(present(InventoryLimits::default()), "in a closed folder");
+    set(0o755);
+    std::fs::remove_file(main_file(home.path())).unwrap();
+    assert!(!present(InventoryLimits::default()));
+}
+
+/// The list and the copy go by one limit, so a full copy is called one.
+#[cfg(unix)]
+#[test]
+fn a_session_with_thousands_of_side_files_has_a_current_copy() {
+    let home = home_with_session(false);
+    for number in 0..2_001 {
+        std::fs::write(
+            side_file(home.path(), &format!("tool-results/{number}")),
+            "",
+        )
+        .unwrap();
+    }
+    assert_eq!(keep_all(home.path()), (1, 0));
+    let current = Some(KeptCopyState::Current);
+    assert_eq!(copy_states(home.path()), (current, current));
+}
+
 #[test]
 fn sessions_over_a_cap_are_left_out_by_name_and_not_in_silence() {
-    use crate::agent_sessions::inventory::InventoryLimits;
     let home = home_with_session(false);
     let second = "0b5c7e2a-2222-4c3e-9a1b-2c3d4e5f6a7b";
     let other = project_folder(home.path()).join(format!("{second}.jsonl"));

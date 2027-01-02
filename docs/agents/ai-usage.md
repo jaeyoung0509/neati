@@ -29,9 +29,13 @@ Part of the [engineering guide](../../AGENTS.md). Read before touching a provide
   model or credits. An account is stopped while a limit of its plan is spent and
   it does not go on with credits. It is back when **all** of those have reset, so
   the latest time counts, and one without a time promises nothing. A model's own
-  limit stops that model only. Across accounts the earliest return counts. Less
+  limit stops that model only. An account whose tool limits only its models goes
+  on while one of them has room. Across accounts the earliest return counts. Less
   than all is never rounded to 100%, and a spent limit whose reset has passed is
   no reading any more.
+- Nothing is said of every account unless every one was read.
+- Limits reset while a screen is open and no tool answers, so what shows them
+  takes the clock (`now`) of its page.
 - `src/lib/utils/usageAccounts.ts` is the one place for that rule. Home, Usage and
   the Quick Panel show the same account the same way because
   `src/test/usageAccounts.test.ts` checks each case on all three. Add a case

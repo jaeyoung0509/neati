@@ -148,7 +148,7 @@ pub struct KeptSession {
     #[serde(with = "crate::ipc_numeric::u64")]
     #[specta(type = u64)]
     pub bytes: u64,
-    /// The tool still has the session itself.
+    /// The tool still has the session itself. Only a missing file says no.
     pub original_present: bool,
 }
 

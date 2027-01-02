@@ -15,6 +15,7 @@ import {
 } from '../utils/developerArtifactSelection';
 import { describeError } from '../utils/errors';
 import { takenIds } from '../utils/removalOutcome';
+import { leftOutNote, withoutLeftOut } from '../utils/removalPlan';
 import {
   refusalForPreview,
   tauriCancelDeveloperArtifactScan,
@@ -65,8 +66,10 @@ export class ArtifactReviewStore {
     return this.ticked.filter((id) => shown.has(id));
   });
   plan = $state<RemovalPlanPreview | null>(null);
-  /** What the plan was made from; the confirmation names exactly these. */
+  /** What the plan removes; the confirmation names exactly these. */
   plannedItems = $state<DeveloperArtifact[]>([]);
+  /** Which chosen folders the plan leaves alone, and why. */
+  leftOut = $state<string | null>(null);
   /** The person agreed to everything in `consents`. */
   consented = $state(false);
   removal = $state<RemovalResult | null>(null);
@@ -150,6 +153,7 @@ export class ArtifactReviewStore {
   dismissPlan() {
     this.plan = null;
     this.plannedItems = [];
+    this.leftOut = null;
     this.consented = false;
   }
 
@@ -261,7 +265,8 @@ export class ArtifactReviewStore {
       const plan = await this.port.prepare(this.result.scan_id, planned.map((item) => item.id));
       // A folder that left the list meanwhile takes the plan with it.
       if (planned.some((item) => !this.isInView(item.path))) return;
-      this.plannedItems = planned;
+      this.plannedItems = withoutLeftOut(planned, plan);
+      this.leftOut = leftOutNote(planned, plan);
       this.plan = plan;
     } catch (cause) {
       this.error = describeError(cause);

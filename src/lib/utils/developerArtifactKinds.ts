@@ -1,4 +1,5 @@
-import { countLabel, shortNames } from './format';
+import type { ConfirmItem } from '../components/ConfirmDialog.svelte';
+import { countLabel, formatBytes, shortNames } from './format';
 import type {
   DeveloperArtifact,
   DeveloperArtifactKind,
@@ -129,6 +130,20 @@ export function artifactScopeLabel(item: DeveloperArtifact): string {
 export function otherFilesNote(item: DeveloperArtifact): string | null {
   if (item.other_files === null) return 'neati could not look through all of it, so it may hold files of yours.';
   return item.other_files.length > 0 ? `Also holds ${shortNames(item.other_files)}, which no build wrote.` : null;
+}
+
+/** What a question about these folders lists: each, and every file of yours in it. */
+export function artifactQuestionRows(items: readonly DeveloperArtifact[]): ConfirmItem[] {
+  return items.flatMap((item) => {
+    const kind = developerArtifactKindLabel(item.kind);
+    return [
+      {
+        id: item.id, name: item.project_name, detail: `${kind} · ${item.path}`,
+        size: `${item.status === 'measurement_incomplete' ? '≥ ' : ''}${formatBytes(item.allocated_bytes)}`, logo: kind,
+      },
+      ...(item.other_files ?? []).map((name) => ({ id: `${item.id}:${name}`, name, detail: 'No build wrote this.', inside: true })),
+    ];
+  });
 }
 
 /** What deleting these folders means. What no build wrote does not come back. */

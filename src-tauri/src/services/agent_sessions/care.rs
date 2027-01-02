@@ -11,7 +11,7 @@ use std::sync::Arc;
 use neati_platform::{PlatformEnvironment, RemovalBackend};
 
 use crate::agent_leftovers::ProcessTable;
-use crate::agent_sessions::inventory::{discover, DiscoveredSession, InventoryLimits};
+use crate::agent_sessions::inventory::InventoryLimits;
 use crate::agent_sessions::kept::{Kept, KeptCopies};
 use crate::agent_sessions::removal::{ApprovedSession, Removal, UseProbe};
 use crate::agent_sessions::{SessionCancel, SessionRoots};
@@ -20,8 +20,8 @@ use crate::models::{
 };
 use crate::services::ports::PortFuture;
 
-use super::ports::{DeleteSession, KeepSessions, SessionSelection};
-use super::{blocking, kept_copies, resolve_selection};
+use super::ports::{DeleteSession, KeepSessions};
+use super::{blocking, kept_copies, named_sessions};
 
 /// How a deletion observes the machine and removes a file.
 #[derive(Clone)]
@@ -63,18 +63,6 @@ impl SessionCareService {
     }
 }
 
-fn chosen(
-    roots: &SessionRoots,
-    references: Vec<String>,
-    cancel: &SessionCancel,
-) -> Result<Vec<DiscoveredSession>, String> {
-    let discovery = discover(roots, &InventoryLimits::for_copies(), cancel);
-    if discovery.cancelled {
-        return Err("The session operation was stopped.".to_string());
-    }
-    resolve_selection(&discovery.sessions, &SessionSelection::Only(references))
-}
-
 impl KeepSessions for SessionCareService {
     fn keep(
         &self,
@@ -93,7 +81,8 @@ impl KeepSessions for SessionCareService {
                         bytes: 0,
                         failed: Vec::new(),
                     };
-                    for session in chosen(&roots, references, &cancel)? {
+                    let limits = InventoryLimits::for_copies();
+                    for session in named_sessions(&roots, &references, &limits, &cancel)? {
                         if cancel.is_cancelled() {
                             return Err(format!(
                                 "Stopped after keeping {} sessions.",
@@ -140,7 +129,8 @@ impl DeleteSession for SessionCareService {
             blocking(
                 move || {
                     let cancel = SessionCancel::new();
-                    let session = chosen(&roots, vec![key], &cancel)?
+                    let limits = InventoryLimits::for_copies();
+                    let session = named_sessions(&roots, &[key], &limits, &cancel)?
                         .pop()
                         .ok_or_else(|| "That conversation is not listed any more.".to_string())?;
                     let mut approved = ApprovedSession::approve(session, &adapters.at(now))?;

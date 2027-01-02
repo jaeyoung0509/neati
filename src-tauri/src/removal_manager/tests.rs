@@ -35,12 +35,28 @@ fn artifact_fixture(
     PlatformEnvironment,
     DeveloperArtifactInventory,
 ) {
+    let (temp, environment, inventory) = workspace_fixture(|root| layout(&root.join("project")));
+    assert_eq!(inventory.records.len(), 1);
+    assert_eq!(
+        inventory.records.values().next().unwrap().artifact.status,
+        DeveloperArtifactStatus::Complete
+    );
+    (temp, environment, inventory)
+}
+
+/// A workspace laid out by `layout`, scanned.
+fn workspace_fixture(
+    layout: impl FnOnce(&Path),
+) -> (
+    tempfile::TempDir,
+    PlatformEnvironment,
+    DeveloperArtifactInventory,
+) {
     let temp = tempfile::tempdir().unwrap();
     let root = std::fs::canonicalize(temp.path())
         .unwrap()
         .join("workspace");
-    let project = root.join("project");
-    layout(&project);
+    layout(&root);
     std::fs::write(temp.path().join("outside-sentinel"), b"authored outside").unwrap();
     let git = if cfg!(windows) {
         PathBuf::from(r"C:\Program Files\Git\cmd\git.exe")
@@ -71,11 +87,6 @@ fn artifact_fixture(
         |_| {},
     )
     .unwrap();
-    assert_eq!(inventory.records.len(), 1);
-    assert_eq!(
-        inventory.records.values().next().unwrap().artifact.status,
-        DeveloperArtifactStatus::Complete
-    );
     (temp, environment, inventory)
 }
 
@@ -164,6 +175,55 @@ fn fresh_authored_content_at_planning_and_final_boundary_never_reaches_trash() {
         );
         assert!(record.path.join("assets/output.bin").is_file());
     }
+}
+
+/// Somebody works in one project while the others are cleaned.
+#[test]
+fn a_folder_that_changed_since_the_scan_stays_and_the_others_still_go() {
+    let (_temp, environment, inventory) = workspace_fixture(|root| {
+        for name in ["worked-on", "finished"] {
+            std::fs::create_dir_all(root.join(name).join("target/assets")).unwrap();
+            std::fs::write(root.join(name).join("Cargo.toml"), "[package]\n").unwrap();
+            std::fs::write(root.join(name).join("target/assets/output.bin"), b"built").unwrap();
+        }
+    });
+    let record = |name: &str| {
+        inventory
+            .records
+            .values()
+            .find(|record| record.project_root.ends_with(name))
+            .unwrap()
+    };
+    let (worked_on, finished) = (record("worked-on"), record("finished"));
+    std::fs::write(
+        worked_on.project_root.join("Cargo.toml"),
+        "[package]\nname = 'new'\n",
+    )
+    .unwrap();
+    let id = |record: &DeveloperArtifactRecord| record.artifact.id.clone();
+
+    let both = [id(worked_on), id(finished)];
+    let plan = RemovalPlanner::from_developer_artifacts(&environment, &inventory, &both).unwrap();
+    let preview = plan.preview(300);
+    assert_eq!(preview.item_count, 1);
+    assert_eq!(preview.allocated_size, finished.artifact.allocated_bytes);
+    assert_eq!(preview.left_out.len(), 1);
+    assert_eq!(preview.left_out[0].item_id, id(worked_on));
+    assert!(preview.left_out[0].message.contains("changed"));
+
+    let backend = Arc::new(neati_platform::MockRemovalBackend::new());
+    let result = idle_executor(backend.clone()).execute(&environment, plan);
+    assert_eq!(backend.removed(), vec![finished.path.clone()]);
+    assert_eq!((result.removed_count, result.skipped_count), (1, 1));
+    assert_eq!(result.items[1], preview.left_out[0]);
+
+    // Alone it is a refusal with that reason, not a plan for nothing.
+    let refused =
+        RemovalPlanner::from_developer_artifacts(&environment, &inventory, &[id(worked_on)]);
+    assert_eq!(refused.unwrap_err(), preview.left_out[0].message);
+    // What no scan could have offered still refuses the whole plan.
+    let unknown = [id(finished), "forged".to_string()];
+    assert!(RemovalPlanner::from_developer_artifacts(&environment, &inventory, &unknown).is_err());
 }
 
 #[test]
@@ -302,7 +362,7 @@ fn replaced_project_during_probe_cannot_gain_the_old_plan_authority() {
     assert!(backend.removed().is_empty());
     assert!(result.items[0]
         .message
-        .contains("project marker scope changed"));
+        .contains("project folder was replaced"));
     assert_eq!(
         std::fs::read(old_project.join("target/assets/output.bin")).unwrap(),
         b"generated"
@@ -1034,6 +1094,7 @@ fn app_related_items_are_skipped_when_the_app_bundle_cannot_move() {
             },
         ],
         chosen_by: None,
+        left_out: Vec::new(),
     };
     let environment = PlatformEnvironment::simulated(PathFlavor::Posix).with_home(
         if PathFlavor::Posix.is_windows() {
@@ -1087,6 +1148,7 @@ fn a_run_counts_every_target_once_under_what_became_of_it() {
         inventory_id: "test".to_string(),
         targets: ["gone", "kept", "stuck", "half"].map(target).into(),
         chosen_by: None,
+        left_out: Vec::new(),
     };
     let result = RemovalExecutor::execute_with(&environment, plan, |approved| {
         match approved.target().item_id.as_str() {
@@ -1163,6 +1225,7 @@ fn a_reviewed_target_that_changed_after_review_is_refused_before_the_move() {
             inventory_id: "inventory".to_string(),
             targets: vec![item],
             chosen_by: None,
+            left_out: Vec::new(),
         },
         |_| {
             move_attempts += 1;
@@ -1246,6 +1309,7 @@ fn the_shared_plan_store_expires_reviewed_removal_plans_at_the_boundary() {
         inventory_id: "test".to_string(),
         targets: vec![],
         chosen_by: None,
+        left_out: Vec::new(),
     };
     let stale = RemovalPlan {
         id: Uuid::new_v4(),
@@ -1253,6 +1317,7 @@ fn the_shared_plan_store_expires_reviewed_removal_plans_at_the_boundary() {
         inventory_id: "test".to_string(),
         targets: vec![],
         chosen_by: None,
+        left_out: Vec::new(),
     };
 
     let fresh_id = fresh.id;
@@ -1265,6 +1330,7 @@ fn the_shared_plan_store_expires_reviewed_removal_plans_at_the_boundary() {
         inventory_id: "test".to_string(),
         targets: vec![],
         chosen_by: None,
+        left_out: Vec::new(),
     }
     .preview(ttl);
     assert_eq!(preview.expires_at, now + ttl);
@@ -1296,6 +1362,7 @@ fn the_shared_plan_store_caps_reviewed_removal_plans_and_evicts_the_oldest() {
             inventory_id: format!("inv-{i}"),
             targets: vec![],
             chosen_by: None,
+            left_out: Vec::new(),
         };
         ids.push(plan.id);
         store.insert(plan, now + i).unwrap();
@@ -1355,6 +1422,7 @@ fn trash_plan_preview_and_result_reflect_size_is_lower_bound() {
             },
         ],
         chosen_by: None,
+        left_out: Vec::new(),
     };
 
     let preview = plan.preview(300);
@@ -1367,6 +1435,7 @@ fn trash_plan_preview_and_result_reflect_size_is_lower_bound() {
         inventory_id: "test".to_string(),
         targets: vec![plan.targets[0].clone()],
         chosen_by: None,
+        left_out: Vec::new(),
     };
     let res1 = RemovalExecutor::execute_with(&environment, single_target_plan, |_| Ok(()));
     assert!(!res1.size_is_lower_bound);
@@ -1379,6 +1448,7 @@ fn trash_plan_preview_and_result_reflect_size_is_lower_bound() {
         inventory_id: "test".to_string(),
         targets: vec![plan.targets[1].clone()],
         chosen_by: None,
+        left_out: Vec::new(),
     };
     let res2 = RemovalExecutor::execute_with(&environment, lower_target_plan, |_| Ok(()));
     assert!(res2.size_is_lower_bound);
@@ -1414,6 +1484,7 @@ fn removal_executor_can_use_mock_removal_backend() {
             },
         }],
         chosen_by: None,
+        left_out: Vec::new(),
     };
 
     let mock_backend = Arc::new(neati_platform::MockRemovalBackend::new());
@@ -1452,6 +1523,7 @@ fn native_reviewed_file_removal_deletes_only_the_selected_file() {
             },
         }],
         chosen_by: None,
+        left_out: Vec::new(),
     };
     let result =
         idle_executor(Arc::new(neati_platform::NativeRemovalBackend)).execute(&environment, plan);

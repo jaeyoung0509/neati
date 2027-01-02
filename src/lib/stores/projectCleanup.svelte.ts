@@ -20,6 +20,7 @@ import {
 } from '../utils/developerArtifactSelection';
 import { developerArtifactKindLabel } from '../utils/developerArtifactKinds';
 import { takenIds } from '../utils/removalOutcome';
+import { withoutLeftOut } from '../utils/removalPlan';
 import { settingsStore } from './settings.svelte';
 
 export type ProjectCleanupPhase = 'idle' | 'scanning' | 'ready' | 'cleaning' | 'error';
@@ -27,6 +28,7 @@ export type ProjectCleanupPhase = 'idle' | 'scanning' | 'ready' | 'cleaning' | '
 /** The folders a person is asked about, held by the backend as one plan (#547). */
 export interface PreparedProjects {
   readonly scanId: string;
+  /** What the plan removes. `plan.left_out` says what it leaves alone, and why. */
   readonly items: readonly DeveloperArtifact[];
   readonly plan: RemovalPlanPreview;
 }
@@ -92,7 +94,7 @@ export class ProjectCleanupStore {
 
   /** Whether the list is too old, or known to be wrong, to ask about it. */
   get isOutdated(): boolean {
-    return this.hasSavedFolders && (this.needsRefresh || Date.now() - this.checkedAt > RECHECK_AFTER_MS);
+    return this.needsRefresh || (this.hasSavedFolders && Date.now() - this.checkedAt > RECHECK_AFTER_MS);
   }
 
   /** Scans the saved project folders. Nothing happens without one. */
@@ -142,7 +144,16 @@ export class ProjectCleanupStore {
 
   /** Another view changed the folders; the next visit to Clean checks again. */
   invalidate() {
-    if (this.phase !== 'cleaning') this.needsRefresh = true;
+    this.needsRefresh = true;
+    if (this.phase !== 'cleaning') this.forgetUnsaved();
+  }
+
+  /** No saved folder, nothing to clean: what a check found in one goes along. */
+  private forgetUnsaved() {
+    if (this.hasSavedFolders) return;
+    this.generation += 1;
+    this.error = null;
+    this.reset();
   }
 
   toggle(id: string, selected: boolean) {
@@ -160,8 +171,9 @@ export class ProjectCleanupStore {
   }
 
   /**
-   * Holds exactly what is selected now, before anyone is asked about it. Null
-   * when nothing is selected or the backend refuses; `error` says why.
+   * Holds what is selected now, before anyone is asked about it, without a
+   * folder that changed since the check. Null when nothing is selected or the
+   * backend refuses; `error` says why.
    */
   async prepare(): Promise<PreparedProjects | null> {
     const items = this.selectedItems;
@@ -179,7 +191,7 @@ export class ProjectCleanupStore {
   private async hold(scanId: string, items: readonly DeveloperArtifact[]): Promise<PreparedProjects | null> {
     try {
       const plan = await tauriPrepareDeveloperArtifactCleanup(scanId, items.map((item) => item.id), true);
-      return { scanId, items, plan };
+      return { scanId, items: withoutLeftOut(items, plan), plan };
     } catch (cause) {
       this.error = describeError(cause);
       this.needsRefresh = true;
@@ -219,6 +231,8 @@ export class ProjectCleanupStore {
       return null;
     } finally {
       this.phase = this.result ? 'ready' : 'idle';
+      // The last saved folder may have left the list meanwhile.
+      if (this.needsRefresh) this.forgetUnsaved();
     }
   }
 

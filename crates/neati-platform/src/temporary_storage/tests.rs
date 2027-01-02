@@ -29,6 +29,52 @@ fn usage_states_preserve_positive_partial_and_negative_observations() {
         .contains("not proof"));
 }
 
+/// A person may accept that nobody knows, never that a program uses it.
+#[cfg(unix)]
+#[test]
+fn a_cut_answer_proves_use_and_never_that_there_is_none() {
+    use std::os::unix::process::ExitStatusExt;
+    let cut = |stdout: &[u8], stderr: &[u8]| {
+        let part = std::process::Output {
+            status: std::process::ExitStatus::from_raw(0),
+            stdout: stdout.to_vec(),
+            stderr: stderr.to_vec(),
+        };
+        usage_from(
+            Err(crate::SubprocessError::Incomplete(
+                "lsof".into(),
+                Box::new(part),
+            )),
+            &[6],
+        )
+    };
+    // It breaks off in the middle of the second name.
+    let named = cut(b"p42\ncnode\nf3\nn/fixture/a\nf4\nn/fixt", b"");
+    assert_eq!(named.state, TemporaryUsageState::InUse);
+    assert!(named.evidence[0].contains("node"), "{named:?}");
+    assert_eq!(
+        cut(b"", b"lsof: WARNING").state,
+        TemporaryUsageState::UnableToDetermine
+    );
+    // Only the handle neati looks through itself was read.
+    let own = format!("p{}\ncneati\nf6r\nn/fixture\n", std::process::id());
+    assert_eq!(
+        cut(own.as_bytes(), b"").state,
+        TemporaryUsageState::UnableToDetermine
+    );
+    assert_eq!(
+        usage_from(
+            Err(crate::SubprocessError::Timeout(
+                "lsof".into(),
+                std::time::Duration::from_secs(3)
+            )),
+            &[]
+        )
+        .state,
+        TemporaryUsageState::UnableToDetermine
+    );
+}
+
 #[test]
 fn unsupported_platform_reports_unknown_use_without_inspecting_real_roots() {
     let env = PlatformEnvironment::simulated(crate::PathFlavor::Windows)

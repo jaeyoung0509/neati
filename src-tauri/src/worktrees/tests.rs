@@ -310,6 +310,69 @@ fn removal_goes_through_git_and_keeps_the_branch() {
     assert_eq!(listed.len(), 1);
 }
 
+/// Git deletes up to the first file it cannot delete, and then forgets the
+/// worktree: a scan never finds what is left.
+#[cfg(unix)]
+#[test]
+fn a_removal_git_could_not_finish_says_what_is_left_and_where() {
+    use std::os::unix::fs::PermissionsExt;
+    let fixture = fixture();
+    fixture.ignoring("target/\nnode_modules/\n");
+    let path = fixture.worktree("app-feature", "feature");
+    let closed = path.join("node_modules/closed");
+    fs::create_dir_all(&closed).unwrap();
+    fs::write(closed.join("index.js"), "module.exports = 1").unwrap();
+    fs::set_permissions(&closed, fs::Permissions::from_mode(0o555)).unwrap();
+    let scan = scan_with(&fixture, rules(true), Some(30), OpenFileState::Idle, vec![]);
+    let record = scan.records.values().next().unwrap().clone();
+
+    let outcome = remove_with(&fixture, &record, 30, OpenFileState::Idle);
+    fs::set_permissions(&closed, fs::Permissions::from_mode(0o755)).unwrap();
+    let Err(RemovalError::Stopped(reason)) = outcome else {
+        panic!("some of it is gone: {outcome:?}");
+    };
+    assert!(reason.contains(&record.item.path), "{reason}");
+    assert!(closed.join("index.js").is_file());
+    let listed = list_worktrees(&fixture.environment, &fixture.repository).unwrap();
+    assert_eq!(listed.len(), 1, "Git forgot it");
+    git(
+        &fixture.repository,
+        &["rev-parse", "--verify", "-q", "feature"],
+    );
+}
+
+/// Git says no before it deletes anything.
+#[test]
+fn a_removal_git_refuses_leaves_all_of_it() {
+    let fixture = fixture();
+    let path = fixture.worktree("app-feature", "feature");
+    let scan = scan_with(&fixture, rules(true), Some(30), OpenFileState::Idle, vec![]);
+    let record = scan.records.values().next().unwrap().clone();
+    let activity = |_: &Path| Some(NOW - 30 * DAY_SECONDS);
+    // Somebody locks it right after the last check.
+    let use_probe = |paths: &[PathBuf], _: &dyn Fn() -> bool| {
+        git(
+            &fixture.repository,
+            &["worktree", "lock", path.to_str().unwrap()],
+        );
+        vec![OpenFileState::Idle; paths.len()]
+    };
+    let observation = Observation {
+        now: NOW,
+        rules: rules(true),
+        use_probe: &use_probe,
+        activity: &activity,
+        working_directories: &Vec::new,
+    };
+    let outcome = removal::remove(&fixture.environment, &record, &observation);
+    assert!(
+        matches!(outcome, Err(RemovalError::Failed(_))),
+        "{outcome:?}"
+    );
+    assert!(path.join("main.rs").is_file());
+    assert!(path.join("target/debug/app").is_file());
+}
+
 #[test]
 fn removal_rederives_every_fact_before_git_runs() {
     let fixture = fixture();
@@ -525,6 +588,36 @@ fn a_persons_file_in_a_build_folder_is_named_like_any_other() {
     let record = built.records.values().next().unwrap();
     assert!(remove_with(&fixture, record, 30, OpenFileState::Idle).is_err());
     assert!(path.join("build/notes/today.md").is_file());
+}
+
+/// An environment or installed packages are nobody's own file, and neither is
+/// the file that says what they are.
+#[test]
+fn installed_packages_are_no_loss_and_a_clone_among_them_is() {
+    let fixture = fixture();
+    fixture.ignoring("target/\n.venv/\nvendor/\n");
+    let path = fixture.worktree("app-wt", "feature/x");
+    for (file, text) in [
+        (".venv/pyvenv.cfg", "command = python -m venv here"),
+        (".venv/lib/python3.12/site-packages/flask/app.py", "pass"),
+        ("vendor/autoload.php", "<?php"),
+        ("vendor/acme/lib/README.md", "installed"),
+    ] {
+        fs::create_dir_all(path.join(file).parent().unwrap()).unwrap();
+        fs::write(path.join(file), text).unwrap();
+    }
+    let scan = || scan_with(&fixture, rules(true), Some(30), OpenFileState::Idle, vec![]);
+    let installed = scan();
+    assert_eq!(only_item(&installed).ignored_files, Vec::<String>::new());
+    assert!(only_item(&installed).selected_by_default);
+
+    // `pip install -e git+…` clones what somebody works on into the environment.
+    let clone = path.join(".venv/src/flask");
+    fs::create_dir_all(&clone).unwrap();
+    git(&clone, &["init", "-q"]);
+    let with_clone = scan();
+    assert_eq!(only_item(&with_clone).ignored_files, [".venv/src/flask/"]);
+    assert!(!only_item(&with_clone).selected_by_default);
 }
 
 /// A listing that was cut reads like a shorter one. The file that would have

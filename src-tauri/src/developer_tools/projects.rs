@@ -3,10 +3,16 @@
 //! "No project asks for it" is true only after every folder was read and every
 //! toolchain file understood. Anything less is no answer, and a toolchain that
 //! something may ask for stays.
+//!
+//! rustup asks the real folder a person works in, then each one above it. So a
+//! linked folder is looked into where it really is, and a file above a saved
+//! folder counts as well.
 
 use std::collections::BTreeSet;
 use std::io;
 use std::path::{Path, PathBuf};
+
+use neati_core::domain::startup::is_on_removable_place;
 
 use super::rustup::{asked_for_in, Asks};
 use crate::developer_artifacts::by_hand::is_made_by_a_tool;
@@ -36,54 +42,113 @@ pub struct Asked {
 
 /// Looks through `saved` and everything below it, `most` folders at most.
 pub fn asked_for_below(saved: &[PathBuf], most: usize) -> Asked {
-    let mut asked = Asked {
-        toolchains: Vec::new(),
-        complete: true,
+    let mut search = Search {
+        asked: Asked {
+            toolchains: Vec::new(),
+            complete: true,
+        },
+        starts: Vec::new(),
+        saved: 0,
+        waiting: Vec::new(),
     };
-    let mut waiting = outermost(saved);
+    // Sorted, so a folder comes before those inside it.
+    let mut real = BTreeSet::new();
+    for folder in saved {
+        match std::fs::canonicalize(folder) {
+            Ok(folder) => drop(real.insert(folder)),
+            // It is locked, or on a disk that is not connected.
+            Err(_) => search.asked.complete = false,
+        }
+    }
+    for folder in real {
+        search.start(folder);
+    }
+    search.saved = search.starts.len();
     let mut looked = 0;
-    while let Some(folder) = waiting.pop() {
+    while let Some(folder) = search.waiting.pop() {
         looked += 1;
         if looked > most {
-            asked.complete = false;
+            search.asked.complete = false;
             break;
         }
-        match asked_for_in(&folder) {
-            Asks::For(channel) => asked.toolchains.push((folder.clone(), channel)),
-            Asks::Unclear => asked.complete = false,
+        search.look_in(&folder);
+        if search.go_on_from(&folder).is_err() {
+            search.asked.complete = false;
+        }
+    }
+    search.asked
+}
+
+struct Search {
+    asked: Asked,
+    /// Real folders that are looked through with all that is in them: first
+    /// the `saved` ones, then those a link led to.
+    starts: Vec<PathBuf>,
+    saved: usize,
+    waiting: Vec<PathBuf>,
+}
+
+impl Search {
+    /// Adds a real folder, unless it is in one that is looked through anyway.
+    fn start(&mut self, folder: PathBuf) {
+        if self.starts.iter().any(|other| folder.starts_with(other)) {
+            return;
+        }
+        for above in folder.ancestors().skip(1) {
+            self.look_in(above);
+        }
+        self.starts.push(folder.clone());
+        self.waiting.push(folder);
+    }
+
+    fn look_in(&mut self, folder: &Path) {
+        match asked_for_in(folder) {
+            Asks::For(channel) => self.asked.toolchains.push((folder.to_path_buf(), channel)),
+            Asks::Unclear => self.asked.complete = false,
             Asks::Nothing => {}
         }
-        match subfolders(&folder) {
-            Ok(inside) => waiting.extend(inside),
-            // It is locked, or on a disk that is not connected.
-            Err(_) => asked.complete = false,
-        }
     }
-    asked
-}
 
-/// `folders` without those another one already contains.
-fn outermost(folders: &[PathBuf]) -> Vec<PathBuf> {
-    let sorted: BTreeSet<&PathBuf> = folders.iter().collect();
-    let mut kept: Vec<PathBuf> = Vec::new();
-    for folder in sorted {
-        if !kept.iter().any(|other| folder.starts_with(other)) {
-            kept.push(folder.clone());
+    /// Takes up what is in `folder`, hidden folders too: agents keep checkouts
+    /// there.
+    fn go_on_from(&mut self, folder: &Path) -> io::Result<()> {
+        for entry in std::fs::read_dir(folder)? {
+            let entry = entry?;
+            let kind = entry.file_type()?;
+            if kind.is_symlink() {
+                self.follow(&entry.path());
+            } else if kind.is_dir() && !is_written_by_a_tool(&entry.path()) {
+                self.waiting.push(entry.path());
+            }
         }
+        Ok(())
     }
-    kept
-}
 
-/// The real folders in `folder`, hidden ones too: agents keep checkouts there.
-fn subfolders(folder: &Path) -> io::Result<Vec<PathBuf>> {
-    let mut inside = Vec::new();
-    for entry in std::fs::read_dir(folder)? {
-        let entry = entry?;
-        if entry.file_type()?.is_dir() && !is_written_by_a_tool(&entry.path()) {
-            inside.push(entry.path());
+    fn follow(&mut self, link: &Path) {
+        match std::fs::canonicalize(link) {
+            Ok(real) => {
+                if !real.is_dir() || is_written_by_a_tool(link) || is_written_by_a_tool(&real) {
+                    return;
+                }
+                // It leads out to a folder around a saved one, such as the
+                // home folder. Nobody asked neati to look through all of that.
+                let saved = &self.starts[..self.saved];
+                if saved.iter().any(|folder| folder.starts_with(&real)) {
+                    self.asked.complete = false;
+                } else {
+                    self.start(real);
+                }
+            }
+            // A link to nothing leads to no project, but a disk can come back.
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                let target = std::fs::read_link(link).unwrap_or_default();
+                if is_on_removable_place(&target) {
+                    self.asked.complete = false;
+                }
+            }
+            Err(_) => self.asked.complete = false,
         }
     }
-    Ok(inside)
 }
 
 fn is_written_by_a_tool(folder: &Path) -> bool {
@@ -98,6 +163,8 @@ fn is_written_by_a_tool(folder: &Path) -> bool {
         // Cargo and others mark what they write, whatever it is called.
         || holds("CACHEDIR.TAG")
         || holds("pyvenv.cfg")
+        // An app. A project can be called `shop.app` too.
+        || holds("Contents/Info.plist")
 }
 
 #[cfg(test)]
@@ -116,10 +183,17 @@ mod tests {
         .unwrap();
     }
 
+    /// A home folder, by the path rustup would see.
+    fn home() -> (tempfile::TempDir, PathBuf) {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().canonicalize().unwrap();
+        (folder, path)
+    }
+
     #[test]
     fn a_project_is_found_however_deep_it_lies() {
-        let home = tempfile::tempdir().unwrap();
-        let code = home.path().join("code");
+        let (_home, home) = home();
+        let code = home.join("code");
         let deep = code.join("work/client/shop/services/api/native");
         let checkout = code.join("work/client/shop/.claude/worktrees/new-design");
         asks_for(&deep, "1.95.0");
@@ -156,6 +230,95 @@ mod tests {
         fs::remove_file(home.path().join("target/CACHEDIR.TAG")).unwrap();
         let asked = asked_for_below(&[home.path().to_path_buf()], MOST_FOLDERS);
         assert_eq!(asked.toolchains.len(), 1);
+    }
+
+    #[test]
+    fn a_file_above_a_saved_folder_counts() {
+        let (_home, home) = home();
+        let apps = home.join("mono/apps");
+        fs::create_dir_all(apps.join("shop")).unwrap();
+        asks_for(&home.join("mono"), "1.95.0");
+        // Next to it, and not above it.
+        asks_for(&home.join("other"), "1.96.0");
+        assert_eq!(
+            asked_for_below(&[apps], MOST_FOLDERS),
+            Asked {
+                toolchains: vec![(home.join("mono"), "1.95.0".into())],
+                complete: true
+            }
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_project_is_looked_into_where_it_really_is() {
+        use std::os::unix::fs::symlink;
+        let (_home, home) = home();
+        let code = home.join("code");
+        fs::create_dir_all(code.join("app/docs")).unwrap();
+        // What is above the real folder counts, not what is above the link.
+        let shop = home.join("work/client/shop");
+        asks_for(&shop.join("core"), "1.89.0");
+        asks_for(&home.join("work/client"), "1.90.0");
+        for link in ["shop", "app/shop-again", "app/docs/core"] {
+            let target = if link.ends_with("core") {
+                shop.join("core")
+            } else {
+                shop.clone()
+            };
+            symlink(target, code.join(link)).unwrap();
+        }
+        // A way round, a file, and nothing at all.
+        symlink("../../app", code.join("app/docs/round")).unwrap();
+        fs::write(shop.join("note.md"), "x").unwrap();
+        symlink(shop.join("note.md"), code.join("note.md")).unwrap();
+        symlink(home.join("gone"), code.join("gone")).unwrap();
+        // A tool's folder that somebody moved elsewhere.
+        asks_for(&home.join("big/modules/napi"), "1.70.0");
+        symlink(home.join("big/modules"), code.join("app/node_modules")).unwrap();
+
+        let asked = asked_for_below(std::slice::from_ref(&code), MOST_FOLDERS);
+        let mut found = asked.toolchains;
+        found.sort();
+        found.dedup();
+        assert_eq!(
+            found,
+            [
+                (home.join("work/client"), "1.90.0".into()),
+                (shop.join("core"), "1.89.0".into()),
+            ]
+        );
+        assert!(asked.complete);
+
+        // A saved folder can be a link as well.
+        let linked = home.join("linked");
+        symlink(&shop, &linked).unwrap();
+        assert_eq!(asked_for_below(&[linked], MOST_FOLDERS).toolchains.len(), 2);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_that_cannot_be_followed_leaves_the_answer_open() {
+        use std::os::unix::fs::symlink;
+        for target in ["/Volumes/neati-no-such-disk/client", "../.."] {
+            let (_home, home) = home();
+            let code = home.join("code");
+            fs::create_dir_all(code.join("app")).unwrap();
+            assert!(asked_for_below(std::slice::from_ref(&code), MOST_FOLDERS).complete);
+            symlink(target, code.join("app/link")).unwrap();
+            assert!(!asked_for_below(&[code], MOST_FOLDERS).complete, "{target}");
+        }
+    }
+
+    #[test]
+    fn an_app_is_no_project_and_a_project_can_have_such_a_name() {
+        let (_home, home) = home();
+        asks_for(&home.join("Tool.app/Contents/Resources/template"), "1.70.0");
+        fs::write(home.join("Tool.app/Contents/Info.plist"), "x").unwrap();
+        asks_for(&home.join("shop.app"), "1.95.0");
+        let asked = asked_for_below(std::slice::from_ref(&home), MOST_FOLDERS);
+        assert_eq!(asked.toolchains, [(home.join("shop.app"), "1.95.0".into())]);
+        assert!(asked.complete);
     }
 
     #[test]

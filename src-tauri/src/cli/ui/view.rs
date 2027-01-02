@@ -16,7 +16,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{List, ListItem, Paragraph, Wrap};
 use ratatui::Frame;
 
-use crate::cli::ai::{is_listed, support_label};
+use crate::cli::ai::{is_listed, state_label};
 use crate::cli::clean::plural;
 use crate::cli::output::display_path;
 use crate::cli::system::{ago, pressure_label};
@@ -748,11 +748,7 @@ fn tally(app: &App, look: &Look, state: Line<'static>) -> Vec<Line<'static>> {
 
 fn provider_lines(provider: &AiProviderUsage, now: u64, columns: usize) -> Vec<Line<'static>> {
     let mut lines = vec![Line::styled(
-        format!(
-            "{} · {}",
-            clean(&provider.name),
-            support_label(&provider.support)
-        ),
+        format!("{} · {}", clean(&provider.name), state_label(provider)),
         BOLD,
     )];
     lines.extend(limit_lines(

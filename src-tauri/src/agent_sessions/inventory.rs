@@ -9,7 +9,7 @@
 //! sessions are not in it, and [`DiscoveredSession::whole`] whether a session's
 //! files are all there. A copy is made of whole sessions only.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
@@ -19,6 +19,7 @@ use crate::models::{
     SessionRetention,
 };
 
+use super::bundle::ExportSession;
 use super::records::{last_timestamp, read_head, HeadFacts};
 use super::retention::deleted_after;
 use super::{open_no_follow, relative_slash_path, SessionCancel, SessionRoots};
@@ -28,11 +29,12 @@ use super::{open_no_follow, relative_slash_path, SessionCancel, SessionRoots};
 pub struct InventoryLimits {
     /// Session files read per tool; the most recently changed are kept.
     pub max_sessions_per_tool: usize,
-    /// Files listed in one Claude session's side folder.
+    /// Files listed in one Claude session's side folder: as many as a bundle
+    /// can list, so a list and a copy say the same about a session.
     pub max_companion_files: usize,
     /// First read of each file.
     pub head_bytes: u64,
-    /// The head read grows to this when no prompt was found yet.
+    /// The head read grows to this while no prompt or no folder was found.
     pub extended_head_bytes: u64,
     pub tail_bytes: u64,
     /// Head and tail bytes read in one inventory, over every file.
@@ -43,7 +45,7 @@ impl Default for InventoryLimits {
     fn default() -> Self {
         Self {
             max_sessions_per_tool: 5_000,
-            max_companion_files: 2_000,
+            max_companion_files: 100_000,
             head_bytes: 64 * 1024,
             extended_head_bytes: 1024 * 1024,
             tail_bytes: 64 * 1024,
@@ -56,12 +58,15 @@ impl Default for InventoryLimits {
 const SIDE_DEPTH: usize = 4;
 
 impl InventoryLimits {
-    /// For copying, exporting and deleting. These go by what is there, so as
-    /// many files are listed as one bundle can hold.
+    /// For copying, exporting and deleting. These go by what is there: every
+    /// session is listed and read on its own, so none goes without its project
+    /// folder because of what was read before it. A first prompt with pasted
+    /// pictures is one line of many megabytes.
     pub fn for_copies() -> Self {
         Self {
             max_sessions_per_tool: 100_000,
-            max_companion_files: 100_000,
+            extended_head_bytes: 32 * 1024 * 1024,
+            read_budget: u64::MAX,
             ..Self::default()
         }
     }
@@ -101,6 +106,15 @@ pub struct DiscoveredSession {
 impl DiscoveredSession {
     pub fn size_bytes(&self) -> u64 {
         self.files.iter().map(|file| file.size).sum()
+    }
+
+    pub fn to_export(&self) -> ExportSession {
+        ExportSession {
+            tool: self.tool,
+            session_id: self.session_id.clone(),
+            original_cwd: self.cwd.clone(),
+            files: self.files.clone(),
+        }
     }
 }
 
@@ -166,6 +180,34 @@ pub fn discover(
     limits: &InventoryLimits,
     cancel: &SessionCancel,
 ) -> Discovery {
+    discover_where(roots, limits, &|_, _| true, cancel)
+}
+
+/// Lists the sessions that `references`, keys or session ids, may name. No
+/// other session is opened.
+pub fn discover_named(
+    roots: &SessionRoots,
+    references: &[String],
+    limits: &InventoryLimits,
+    cancel: &SessionCancel,
+) -> Discovery {
+    let named: BTreeSet<&str> = references.iter().map(String::as_str).collect();
+    let may_be_named = |tool, candidate: &Candidate| {
+        let id = id_from_name(tool, &candidate.main);
+        // A file with a name of its own has its id inside.
+        !valid_session_id(&id)
+            || named.contains(id.as_str())
+            || named.contains(session_key(tool, &candidate.relative).as_str())
+    };
+    discover_where(roots, limits, &may_be_named, cancel)
+}
+
+fn discover_where(
+    roots: &SessionRoots,
+    limits: &InventoryLimits,
+    wanted: &dyn Fn(AgentSessionTool, &Candidate) -> bool,
+    cancel: &SessionCancel,
+) -> Discovery {
     let mut discovery = Discovery::default();
     let mut budget = Budget {
         remaining: limits.read_budget,
@@ -176,11 +218,11 @@ pub fn discover(
             discovery.cancelled = true;
             break;
         }
-        let candidates = match tool {
+        let mut candidates = match tool {
             AgentSessionTool::Claude => claude_candidates(roots, &mut discovery),
             AgentSessionTool::Codex => codex_candidates(roots, &mut discovery),
         };
-        let mut candidates = candidates;
+        candidates.retain(|candidate| wanted(tool, candidate));
         if candidates.len() > limits.max_sessions_per_tool {
             // Keep the most recently changed.
             candidates.sort_by_key(|candidate| std::cmp::Reverse(candidate.modified));
@@ -583,7 +625,8 @@ fn read_windows(
     (&mut file).take(first).read_to_end(&mut head)?;
     let mut facts = read_head(tool, &head, head.len() as u64 >= length);
     let extended = limits.extended_head_bytes.min(length);
-    if facts.title.is_none() && (head.len() as u64) < extended {
+    let incomplete = facts.title.is_none() || facts.cwd.is_none();
+    if incomplete && (head.len() as u64) < extended {
         let more = (extended - head.len() as u64).min(budget.remaining.saturating_sub(first));
         (&mut file).take(more).read_to_end(&mut head)?;
         facts = read_head(tool, &head, head.len() as u64 >= length);

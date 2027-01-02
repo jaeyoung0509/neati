@@ -677,7 +677,9 @@ impl StorageService {
             .state
             .project_scans
             .find(|inventory| inventory.scan_id == scan_id)
-            .ok_or_else(|| "Developer artifact inventory expired. Scan again.".to_string())?;
+            .ok_or_else(|| {
+                "neati looked at these project folders too long ago. Scan them again.".to_string()
+            })?;
 
         let environment = self.environment.clone();
         let selected_item_ids = selected_item_ids.to_vec();
@@ -1030,6 +1032,7 @@ mod tests {
                     inventory_id: "inventory".to_string(),
                     targets: Vec::new(),
                     chosen_by: None,
+                    left_out: Vec::new(),
                 },
                 1_000,
             )

@@ -20,8 +20,15 @@ Part of the [engineering guide](../../AGENTS.md). Read before changing sessions,
   existing file rather than replacing it. A remap rewrites `cwd` fields only.
   Of several moved folders the one nearest to a path decides, so the order they
   were given in never matters.
-- Export and import go by one rule for names, depths and sizes, and a bundle
-  gets its name only after it was read back as an import reads it.
+- Export and import go by one rule for names, depths and sizes
+  (`bundle::unfit`, `check_export_shape`), asked before anything is written, and
+  a bundle gets its name only after it was read back as an import reads it.
+- The inventory has one read budget for the whole list; an export, a copy and a
+  deletion have none. `discover_named` opens the named sessions only, so what
+  was read before a session never decides whether its project folder is known. A
+  session that could not be read is not exported without it. Bundles of neati
+  0.3.175 and earlier can lack the folder: `fill_folders` takes it from the
+  session's own records, and one that stays unknown is imported unchanged.
 - "Every session" means every one. What a bundle cannot hold is named, and
   nothing is written without `--allow-partial`. A session somebody named is
   never left out: it refuses the export.
@@ -52,6 +59,10 @@ Part of the [engineering guide](../../AGENTS.md). Read before changing sessions,
   (`KeptCopies::states`). Keeping and the delete question read the copy and the
   session and compare checksums (`KeptCopies::proven`). A copy that cannot be
   read counts as none, and a session that is not listed whole gets no copy.
+- "The tool deleted the original" needs its own missing file as proof. A list
+  leaves out sessions that are there.
+- Restoring asks about the one session it brings back. The warning about files
+  from somebody else belongs to an import.
 - The copy a delete question names is frozen with the files. When it changed or
   is gone, nothing is deleted.
 - Delete takes one named session at a time, after a confirmation that says it is

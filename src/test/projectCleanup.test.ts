@@ -23,6 +23,15 @@ async function withProjectFolders(folders: string[], body: () => Promise<void>):
   }
 }
 
+/** Lets the next check find the folder it found before and another one beside it. */
+async function withASecondFolder(store: ProjectCleanupStore) {
+  const [first] = store.items;
+  const second = { ...first, id: 'second', path: '/Users/mock/Myproject/second/target' };
+  vi.spyOn(mockStorageApi, 'startDeveloperArtifactScan').mockResolvedValue({ ...store.result!, items: [first, second] });
+  await store.refresh();
+  return { first, second };
+}
+
 /** Every approved folder removed through the same two steps Clean takes. */
 async function removeSelected(store: ProjectCleanupStore) {
   const prepared = await store.prepare();
@@ -66,6 +75,59 @@ describe('one-button Clean with project build output (#494)', () => {
       expect(store.isOutdated).toBe(false);
       expect(await store.prepare()).toBeNull();
       expect(store.error).toBeNull();
+    });
+  });
+
+  it('forgets what it found when the last saved folder leaves the list', async () => {
+    stubPreviewSettings(['/Users/mock/Myproject']);
+    await withProjectFolders(['/Users/mock/Myproject'], async () => {
+      const store = new ProjectCleanupStore(() => null);
+      await store.refresh();
+      expect(store.selectedBytes).toBeGreaterThan(0);
+      const running = store.refresh();
+
+      settingsStore.settings = { ...settingsStore.settings, project_folders: [] };
+      store.invalidate();
+      expect(store.items).toEqual([]);
+      expect(store.readyBytes + store.selectedBytes).toBe(0);
+      expect(await store.prepare()).toBeNull();
+      await running;
+      expect(store.items, 'a check that still ran brings nothing back').toEqual([]);
+    });
+  });
+
+  it('forgets the rest when the last saved folder leaves the list during a removal', async () => {
+    stubPreviewSettings(['/Users/mock/Myproject']);
+    await withProjectFolders(['/Users/mock/Myproject'], async () => {
+      const store = new ProjectCleanupStore(() => null);
+      await store.refresh();
+      const { second } = await withASecondFolder(store);
+      store.toggle(second.id, false);
+      const prepared = await store.prepare();
+      const removal = store.execute(prepared!);
+      settingsStore.settings = { ...settingsStore.settings, project_folders: [] };
+      store.invalidate();
+      expect(store.items, 'the list stays until the removal is done').toHaveLength(2);
+      expect((await removal)?.removed_count).toBe(1);
+      expect(store.items).toEqual([]);
+      expect(store.phase).toBe('idle');
+    });
+  });
+
+  it('asks only about the folders the backend still removes', async () => {
+    stubPreviewSettings(['/Users/mock/Myproject']);
+    await withProjectFolders(['/Users/mock/Myproject'], async () => {
+      const store = new ProjectCleanupStore(() => null);
+      await store.refresh();
+      const { first, second } = await withASecondFolder(store);
+      const plan = {
+        id: 'plan', item_count: 1, logical_size: 1, allocated_size: 1, expires_at: 0, size_is_lower_bound: false,
+        left_out: [{ item_id: second.id, status: 'skipped' as const, message: 'Skipped because it changed.' }],
+      };
+      vi.spyOn(mockStorageApi, 'prepareDeveloperArtifactCleanup').mockResolvedValue(plan);
+      const prepared = await store.prepare();
+      expect(prepared?.items.map((item) => item.id)).toEqual([first.id]);
+      expect(prepared?.plan).toEqual(plan);
     });
   });
 
@@ -230,7 +292,7 @@ describe('one-button Clean with project build output (#494)', () => {
       const forgotten = { ...prepared!, scanId: 'an-older-scan', plan: { ...prepared!.plan, expires_at: 0 } };
       expect(await store.renew(forgotten)).toBeNull();
       expect(await store.execute(forgotten)).toBeNull();
-      expect(store.error).toContain('Scan again');
+      expect(store.error).toContain('Scan them again');
       expect(store.items).toHaveLength(before);
       expect(store.needsRefresh).toBe(true);
     });

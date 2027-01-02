@@ -55,6 +55,8 @@ export class AgentSessionsStore {
 
   importStep = $state<ImportStep>('idle');
   bundle = $state<SessionBundlePreview | null>(null);
+  /** The kept copy this import brings back; null for a bundle from elsewhere. */
+  restoring = $state<KeptSession | null>(null);
   remaps = $state<Record<string, string>>({});
   importError = $state<string | null>(null);
   importResult = $state<SessionImportOutcome | null>(null);
@@ -62,6 +64,8 @@ export class AgentSessionsStore {
   /** Copies are being written. */
   keeping = $state(false);
   keepResult = $state<SessionKeepOutcome | null>(null);
+  /** The session that is checked before the person is asked about it. */
+  asking = $state<string | null>(null);
   /** The one session the person is being asked about. */
   deletion = $state<SessionDeletePreview | null>(null);
   deleting = $state(false);
@@ -100,6 +104,15 @@ export class AgentSessionsStore {
       if (this.loading === pending) this.loading = null;
     });
     return pending;
+  }
+
+  /**
+   * For after a change. A read that was running may have looked before it, so
+   * that one is waited for and another one follows.
+   */
+  private async readAgain(): Promise<void> {
+    await this.loading;
+    await this.load();
   }
 
   private async read(): Promise<void> {
@@ -146,7 +159,7 @@ export class AgentSessionsStore {
     try {
       this.keepResult = await tauriKeepAgentSessions(keys);
       this.selected = [];
-      await this.load();
+      await this.readAgain();
     } catch (error) {
       this.careError = describeError(error, 'The copy could not be made.');
     } finally {
@@ -154,20 +167,26 @@ export class AgentSessionsStore {
     }
   }
 
-  /** Verifies a kept copy, then asks as for any other bundle. */
-  async restore(id: string): Promise<void> {
-    await this.reviewBundle(() => tauriOpenKeptSession(id));
+  /** Verifies a kept copy, then asks before it goes back. */
+  async restore(copy: KeptSession): Promise<void> {
+    await this.reviewBundle(() => tauriOpenKeptSession(copy.id), copy);
   }
 
-  /** Asks the backend to check one session, then asks the person. */
+  /**
+   * Asks the backend to check one session, then asks the person. One at a
+   * time: a second answer would put another session under the cursor.
+   */
   async askDelete(key: string): Promise<void> {
-    if (this.deletion || this.deleting) return;
+    if (this.asking !== null || this.deletion || this.deleting) return;
+    this.asking = key;
     this.careError = null;
     this.deleted = null;
     try {
       this.deletion = await tauriPrepareAgentSessionDelete(key);
     } catch (error) {
       this.careError = describeError(error, 'The session could not be checked.');
+    } finally {
+      this.asking = null;
     }
   }
 
@@ -187,7 +206,7 @@ export class AgentSessionsStore {
     try {
       await tauriDeleteAgentSession(asked.id);
       this.deleted = asked.title ?? asked.session_id.slice(0, 8);
-      await this.load();
+      await this.readAgain();
     } catch (error) {
       this.careError = describeError(error, 'The session was not deleted.');
     } finally {
@@ -249,9 +268,13 @@ export class AgentSessionsStore {
     await this.reviewBundle(tauriOpenSessionBundle);
   }
 
-  private async reviewBundle(open: () => Promise<SessionBundlePreview | null>): Promise<void> {
+  private async reviewBundle(
+    open: () => Promise<SessionBundlePreview | null>,
+    restoring: KeptSession | null = null,
+  ): Promise<void> {
     if (this.importStep !== 'idle') return;
     this.importStep = 'opening';
+    this.restoring = restoring;
     this.importError = null;
     this.importResult = null;
     try {
@@ -304,7 +327,7 @@ export class AgentSessionsStore {
       this.bundle = null;
       this.remaps = {};
       this.importStep = 'idle';
-      await this.load();
+      await this.readAgain();
     } catch (error) {
       this.importError = describeError(error, 'The sessions could not be imported.');
       this.importStep = 'review';

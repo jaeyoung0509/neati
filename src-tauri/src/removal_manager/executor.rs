@@ -103,9 +103,13 @@ impl RemovalExecutor {
                 )
             });
         plan.targets = whole;
+        let left_out = std::mem::take(&mut plan.left_out);
         let mut result = self.execute_whole(environment, plan, rules);
         for target in &trims {
             self.execute_trim(environment, target, rules, &mut result);
+        }
+        for item in left_out {
+            result.record(item.item_id, item.status, item.message);
         }
         result
     }

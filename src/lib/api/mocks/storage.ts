@@ -530,6 +530,7 @@ export const mockStorageApi: StorageManagementApi = {
       allocated_size: selected.reduce((sum, item) => sum + item.allocated_size, 0),
       expires_at: Math.floor(Date.now() / 1000) + 300,
       size_is_lower_bound: false,
+      left_out: [],
     };
     mockPlans.set(planId, { preview, itemIds: selected.map((item) => item.id) });
     return preview;
@@ -676,7 +677,7 @@ export const mockStorageApi: StorageManagementApi = {
 
   async prepareDeveloperArtifactCleanup(scanId, selectedItemIds) {
     const scan = mockDeveloperScans.get(scanId);
-    if (!scan) throw new Error('Developer artifact inventory expired. Scan again.');
+    if (!scan) throw new Error('neati looked at these project folders too long ago. Scan them again.');
     if (scan.cancelled) throw new Error('This scan was cancelled. Scan the workspace again before cleanup.');
     const requestedIds = new Set(selectedItemIds);
     const selected = scan.items.filter((item) => requestedIds.has(item.id));
@@ -709,6 +710,7 @@ export const mockStorageApi: StorageManagementApi = {
       allocated_size: selected.reduce((sum, item) => sum + item.allocated_bytes, 0),
       expires_at: Math.floor(Date.now() / 1000) + 300,
       size_is_lower_bound: selected.some((item) => item.status === 'measurement_incomplete'),
+      left_out: [],
     };
     mockPlans.set(planId, { preview, itemIds: selected.map((item) => item.id) });
     return preview;
@@ -763,6 +765,7 @@ export const mockStorageApi: StorageManagementApi = {
         selectedRelated.reduce((sum, item) => sum + item.allocated_size, 0),
       expires_at: Math.floor(Date.now() / 1000) + 300,
       size_is_lower_bound: isSelectedAppTrashLowerBound(inspection, selectedRelatedIds),
+      left_out: [],
     };
     mockPlans.set(planId, {
       preview,

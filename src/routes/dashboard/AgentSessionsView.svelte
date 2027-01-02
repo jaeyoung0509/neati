@@ -12,6 +12,8 @@
     deleteConsequence,
     findingLines,
     folderStateLabel,
+    importQuestion,
+    importSummary,
     keepSummary,
     movedFolder,
     sessionIssueLabel,
@@ -50,14 +52,13 @@
   let inventory = $derived(sessions.inventory);
   let projects = $derived(inventory?.projects ?? []);
   let reading = $derived(sessions.reading);
-  let busy = $derived(sessions.exportStep === 'preparing' || sessions.exportStep === 'writing' || sessions.importStep === 'importing' || sessions.keeping || sessions.deleting);
+  let busy = $derived(sessions.exportStep === 'preparing' || sessions.exportStep === 'writing' || sessions.importStep === 'importing' || sessions.keeping || sessions.deleting || sessions.asking !== null);
   let selectedCount = $derived(sessions.selected.length);
   let anyTool = $derived(inventory?.tools.some((tool) => tool.present) ?? false);
   let findings = $derived(sessions.exportPreview?.findings ?? []);
   let missingProjects = $derived(sessions.bundle?.projects.filter((project) => project.folder === 'missing') ?? []);
   let presentProjects = $derived(sessions.bundle?.projects.filter((project) => project.folder !== 'missing') ?? []);
   let otherFolders = $derived([...new Set(sessions.bundle?.sessions.flatMap((entry) => entry.other_folder ?? []) ?? [])]);
-  let keptFiles = $derived(sessions.bundle?.sessions.reduce((sum, entry) => sum + entry.existing_files, 0) ?? 0);
 
   let total = $derived(projects.reduce((sum, project) => sum + project.sessions.length, 0));
   let presentTools = $derived(inventory?.tools.filter((tool) => tool.present) ?? []);
@@ -143,18 +144,13 @@
     />
   {/if}
   {#if sessions.importResult}
-    <InlineNotice
-      variant="success"
-      title="Sessions imported"
-      message={`${sessions.importResult.written_files} files written${sessions.importResult.kept_existing.length > 0 ? `; ${sessions.importResult.kept_existing.length} existing files were kept, not replaced` : ''}${sessions.importResult.rewritten_files > 0 ? `; the project folder was updated in ${sessions.importResult.rewritten_files} files` : ''}.`}
-      onDismiss={() => (sessions.importResult = null)}
-    />
+    <InlineNotice variant="success" {...importSummary(sessions.importResult, sessions.restoring)} onDismiss={() => (sessions.importResult = null)} />
   {/if}
   {#if sessions.exportError && sessions.exportStep === 'idle'}
     <InlineNotice variant="destructive" title="Export stopped" message={sessions.exportError} onDismiss={() => (sessions.exportError = null)} />
   {/if}
   {#if sessions.importError && sessions.importStep === 'idle'}
-    <InlineNotice variant="destructive" title="Import stopped" message={sessions.importError} onDismiss={() => (sessions.importError = null)} />
+    <InlineNotice variant="destructive" title={sessions.restoring ? 'Restore stopped' : 'Import stopped'} message={sessions.importError} onDismiss={() => (sessions.importError = null)} />
   {/if}
 
   {#if sessions.error && sessions.phase === 'ready'}
@@ -223,8 +219,9 @@
                   <Button variant="ghost" size="icon" disabled={busy || entry.kept === 'current'} onclick={() => void sessions.keep([entry.key])} aria-label={`Keep a copy of ${sessionLabel(entry.title, entry.session_id)}`} title={entry.kept === 'current' ? 'neati has a copy' : 'Keep a copy in neati'}>
                     <Archive size={15} strokeWidth={1.6} aria-hidden="true" />
                   </Button>
-                  <Button variant="ghost" size="icon" class="danger" disabled={busy} onclick={() => void sessions.askDelete(entry.key)} aria-label={`Delete ${sessionLabel(entry.title, entry.session_id)}`} title="Delete this session…">
-                    <Trash2 size={15} strokeWidth={1.6} aria-hidden="true" />
+                  <!-- Not disabled while it is asking: the focus stays for the way back. -->
+                  <Button variant="ghost" size="icon" class="danger" disabled={busy && sessions.asking !== entry.key} aria-busy={sessions.asking === entry.key} onclick={() => void sessions.askDelete(entry.key)} aria-label={`Delete ${sessionLabel(entry.title, entry.session_id)}`} title="Delete this session…">
+                    <LoadingActionContent busy={sessions.asking === entry.key} busyLabel=""><Trash2 size={15} strokeWidth={1.6} aria-hidden="true" /></LoadingActionContent>
                   </Button>
                 </span>
               </li>
@@ -253,7 +250,7 @@
               <p class="truncate text-meta text-muted-foreground" title={copy.cwd}>{formatTimeAgo(copy.last_activity_at)}{copy.cwd ? ` · ${copy.cwd}` : ''}</p>
             </div>
             <ByteValue bytes={copy.bytes} class="shrink-0 text-right text-muted-foreground" />
-            <span class="row-tools"><Button variant="ghost" size="sm" disabled={busy || sessions.importStep !== 'idle'} onclick={() => void sessions.restore(copy.id)}>Restore…</Button></span>
+            <span class="row-tools"><Button variant="ghost" size="sm" disabled={busy || sessions.importStep !== 'idle'} onclick={() => void sessions.restore(copy)}>Restore…</Button></span>
           </li>
         {/each}
       </ul>
@@ -296,16 +293,18 @@
   {/if}
 
   {#if sessions.bundle && (sessions.importStep === 'review' || sessions.importStep === 'importing')}
-    {@const bundle = sessions.bundle}
+    {@const copy = sessions.restoring}
+    {@const question = importQuestion(sessions.bundle, copy)}
     <ConfirmDialog
-      size="lg" title={`Import ${bundle.name}?`}
-      detail={`Import only a file from someone you trust: agents read these sessions as your own. ${countLabel(bundle.sessions.length, 'session goes', 'sessions go')} into the Claude Code and Codex folders. Files you already have are kept${keptFiles > 0 ? ` (${keptFiles} here)` : ''}.`}
-      confirmLabel="Import" error={sessions.importError}
-      busy={sessions.importStep === 'importing'} busyLabel="Importing…" stopLabel="Stop"
+      size={copy ? 'md' : 'lg'} title={question.title} detail={question.detail}
+      items={copy ? [{ id: copy.id, name: copy.title ?? 'Untitled session', detail: [SESSION_TOOL_LABELS[copy.tool], formatTimeAgo(copy.last_activity_at), copy.cwd].filter(Boolean).join(' · '), logo: SESSION_TOOL_LABELS[copy.tool] }] : undefined}
+      itemsLabel={copy ? 'Session this restores' : undefined}
+      confirmLabel={question.confirm} error={sessions.importError}
+      busy={sessions.importStep === 'importing'} busyLabel={question.busy} stopLabel="Stop"
       onCancel={() => (sessions.importStep === 'importing' ? void sessions.stop() : sessions.closeImport())}
       onConfirm={() => void sessions.importBundle()}
     >
-      {#if presentProjects.length > 0}
+      {#if presentProjects.length > 0 && !copy}
         <div class="space-y-2">
           <p class="text-body">Projects that get sessions</p>
           <ul class="inset-surface divide-y divide-border rounded-xl">
@@ -323,8 +322,8 @@
       {/if}
       {#if missingProjects.length > 0}
         <div class="space-y-2">
-          <p class="text-body">Project folders that are not on this Mac</p>
-          <p class="text-meta text-muted-foreground">Choose where each project lives now, or import the sessions with the recorded folder.</p>
+          <p class="text-body">{question.missing}</p>
+          <p class="text-meta text-muted-foreground">{question.choose}</p>
           <ul class="inset-surface divide-y divide-border rounded-xl">
             {#each missingProjects as project (project.original_cwd)}
               {@const chosen = sessions.remaps[project.original_cwd]}

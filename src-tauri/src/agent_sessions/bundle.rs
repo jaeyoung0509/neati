@@ -23,7 +23,8 @@ use sha2::{Digest, Sha256};
 
 use crate::models::{AgentSessionTool, ProjectFolderState, SessionRemap};
 
-use super::inventory::{valid_session_id, SessionFile};
+use super::inventory::{valid_session_id, InventoryLimits, SessionFile};
+use super::records::read_head;
 use super::remap::{claude_project_folder, rewrite_line, Moves};
 use super::secrets::{SecretCounts, SecretScanner};
 use super::{open_no_follow, SessionCancel, SessionRoots};
@@ -58,6 +59,24 @@ pub struct ManifestSession {
     pub files: Vec<ManifestFile>,
 }
 
+impl ManifestSession {
+    /// Whether `file` is the session's own transcript and not a side file.
+    fn is_main(&self, file: &ManifestFile) -> bool {
+        match self.tool {
+            AgentSessionTool::Claude => {
+                let name = file.path.split('/').nth(1);
+                name.and_then(|name| name.strip_suffix(".jsonl")) == Some(self.session_id.as_str())
+            }
+            AgentSessionTool::Codex => true,
+        }
+    }
+
+    /// The session's own transcript.
+    pub fn main_file(&self) -> Option<&ManifestFile> {
+        self.files.iter().find(|file| self.is_main(file))
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ManifestFile {
@@ -72,28 +91,27 @@ pub fn entry_name(tool: AgentSessionTool, path: &str) -> String {
     format!("{}/{path}", tool.slug())
 }
 
-/// Refuses anything but a plain relative path of the shape the tool uses.
-pub fn validate_relative_path(
-    tool: AgentSessionTool,
-    session_id: &str,
-    path: &str,
-) -> Result<(), String> {
-    let refuse = |why: &str| Err(format!("The bundle names an unsafe path ({why})."));
+/// Why `path` is anything but a plain relative path of the shape the tool
+/// uses. Export and import both ask.
+fn path_problem(tool: AgentSessionTool, session_id: &str, path: &str) -> Option<&'static str> {
     if path.is_empty() || path.len() > MAX_PATH_BYTES {
-        return refuse("empty or too long");
+        return Some("empty or too long");
     }
-    if path.starts_with('/') || path.contains('\\') || path.contains(':') {
-        return refuse("absolute or not a plain relative path");
+    if path.starts_with('/') {
+        return Some("absolute");
+    }
+    if path.contains(['\\', ':']) {
+        return Some("a `\\` or `:`");
     }
     if path.chars().any(char::is_control) {
-        return refuse("control character");
+        return Some("a control character");
     }
     let parts: Vec<&str> = path.split('/').collect();
-    if parts
-        .iter()
-        .any(|part| part.is_empty() || *part == "." || *part == ".." || part.len() > 255)
-    {
-        return refuse("a `..`, `.` or empty component");
+    if parts.iter().any(|part| matches!(*part, "" | "." | "..")) {
+        return Some("a `..`, `.` or empty component");
+    }
+    if parts.iter().any(|part| part.len() > 255) {
+        return Some("a name over 255 bytes");
     }
     let main = format!("{session_id}.jsonl");
     let shaped = match tool {
@@ -110,11 +128,24 @@ pub fn validate_relative_path(
                 && path.ends_with(".jsonl")
         }
     };
-    if shaped {
-        Ok(())
-    } else {
-        refuse("not where the tool keeps a session")
+    (!shaped).then_some("not where the tool keeps a session")
+}
+
+/// Refuses anything but a plain relative path of the shape the tool uses.
+fn validate_relative_path(
+    tool: AgentSessionTool,
+    session_id: &str,
+    path: &str,
+) -> Result<(), String> {
+    match path_problem(tool, session_id, path) {
+        Some(why) => Err(format!("The bundle names an unsafe path ({why}).")),
+        None => Ok(()),
     }
+}
+
+/// A project folder a bundle can record.
+fn usable_folder(folder: &str) -> bool {
+    !folder.is_empty() && !folder.chars().any(char::is_control)
 }
 
 /// Whether a bundle may hold a session with this id. Export and import ask
@@ -133,17 +164,35 @@ fn bundled_id(tool: AgentSessionTool, id: &str) -> bool {
     }
 }
 
-/// Why a bundle cannot hold a session with this id, when it cannot.
-pub fn unfit_name(tool: AgentSessionTool, id: &str) -> Option<String> {
-    if bundled_id(tool, id) {
-        return None;
-    }
+/// Why a bundle cannot hold `session`, when it cannot. An import refuses the
+/// whole bundle for one such session, so it is asked before anything is
+/// written.
+pub fn unfit(session: &ExportSession) -> Option<String> {
+    let id = session.session_id.as_str();
+    let why = if !bundled_id(session.tool, id) {
+        format!(
+            "is not named the way {} names a session",
+            session.tool.label()
+        )
+    } else if !session.original_cwd.as_deref().is_none_or(usable_folder) {
+        "was used in a folder whose name a bundle cannot hold".to_string()
+    } else if session.files.len() > MAX_ENTRIES || size_of(session) > MAX_TOTAL_BYTES {
+        "is larger than a bundle can be".to_string()
+    } else {
+        let problem = |file: &SessionFile| path_problem(session.tool, id, &file.relative);
+        let why = session.files.iter().find_map(problem)?;
+        format!("has a file whose name a bundle cannot hold ({why})")
+    };
     let name = Some(id).filter(|id| valid_session_id(id));
     Some(format!(
-        "{} is not named the way {} names a session, so it could not be imported again.",
-        name.unwrap_or("One session"),
-        tool.label()
+        "{} {why}, so it could not be imported again.",
+        name.unwrap_or("One session")
     ))
+}
+
+fn size_of(session: &ExportSession) -> u64 {
+    let sizes = session.files.iter().map(|file| file.size);
+    sizes.fold(0, u64::saturating_add)
 }
 
 fn is_session_uuid(id: &str) -> bool {
@@ -182,10 +231,8 @@ pub fn validate_manifest(manifest: &Manifest) -> Result<(), String> {
         if session.files.is_empty() {
             return Err("A session in the bundle lists no files.".to_string());
         }
-        if let Some(cwd) = &session.original_cwd {
-            if cwd.is_empty() || cwd.chars().any(char::is_control) {
-                return Err("The bundle names an unusable project folder.".to_string());
-            }
+        if !session.original_cwd.as_deref().is_none_or(usable_folder) {
+            return Err("The bundle names an unusable project folder.".to_string());
         }
         let mut mains = 0;
         let mut folders = BTreeSet::new();
@@ -198,13 +245,7 @@ pub fn validate_manifest(manifest: &Manifest) -> Result<(), String> {
                 return Err("The bundle lists a file twice.".to_string());
             }
             bytes = bytes.saturating_add(file.size);
-            let is_main = match session.tool {
-                AgentSessionTool::Claude => {
-                    file.path.split('/').nth(1) == Some(&format!("{}.jsonl", session.session_id))
-                }
-                AgentSessionTool::Codex => true,
-            };
-            mains += usize::from(is_main);
+            mains += usize::from(session.is_main(file));
             folders.insert(file.path.split('/').next().unwrap_or_default().to_string());
         }
         let one_main = match session.tool {
@@ -244,12 +285,19 @@ pub struct ExportSession {
     pub files: Vec<SessionFile>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ExportScan {
-    pub sessions: u32,
     pub files: u32,
     pub bytes: u64,
     pub secrets: SecretCounts,
+}
+
+impl ExportScan {
+    pub fn add(&mut self, other: &ExportScan) {
+        self.files = self.files.saturating_add(other.files);
+        self.bytes = self.bytes.saturating_add(other.bytes);
+        self.secrets.merge(&other.secrets);
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -302,24 +350,50 @@ fn stream_file(
     Ok(total)
 }
 
-fn check_export_shape(sessions: &[ExportSession]) -> Result<(), String> {
+/// Refuses what an import would refuse, before anything is read or written:
+/// the manifest `sessions` will get is judged as an import judges it.
+pub fn check_export_shape(sessions: &[ExportSession]) -> Result<(), String> {
     if sessions.is_empty() {
         return Err("Choose at least one session to export.".to_string());
     }
-    let mut seen = BTreeSet::new();
-    for session in sessions {
-        if let Some(reason) = unfit_name(session.tool, &session.session_id) {
-            return Err(reason);
-        }
-        for file in &session.files {
-            validate_relative_path(session.tool, &session.session_id, &file.relative)?;
-            if !seen.insert(entry_name(session.tool, &file.relative)) {
-                return Err("A file was chosen twice.".to_string());
-            }
-        }
+    if let Some(reason) = sessions.iter().find_map(unfit) {
+        return Err(reason);
     }
-    Ok(())
+    let files: usize = sessions.iter().map(|session| session.files.len()).sum();
+    if files > MAX_ENTRIES {
+        return Err(TOO_MANY_FILES.to_string());
+    }
+    let bytes = sessions.iter().map(size_of).fold(0, u64::saturating_add);
+    if bytes > MAX_TOTAL_BYTES {
+        return Err("These sessions are larger than one bundle. Export fewer at once.".to_string());
+    }
+    let file = |file: &SessionFile| ManifestFile {
+        path: file.relative.clone(),
+        size: file.size,
+        sha256: "0".repeat(64),
+    };
+    let planned = Manifest {
+        schema: SCHEMA.to_string(),
+        neati_version: env!("CARGO_PKG_VERSION").to_string(),
+        sessions: sessions
+            .iter()
+            .map(|session| ManifestSession {
+                tool: session.tool,
+                session_id: session.session_id.clone(),
+                original_cwd: session.original_cwd.clone(),
+                files: session.files.iter().map(file).collect(),
+            })
+            .collect(),
+    };
+    let listed = serde_json::to_vec_pretty(&planned).map_err(|error| error.to_string())?;
+    if listed.len() as u64 > MAX_MANIFEST_BYTES {
+        return Err(TOO_MANY_FILES.to_string());
+    }
+    validate_manifest(&planned)
 }
+
+const TOO_MANY_FILES: &str =
+    "These sessions have more files than one bundle can list. Export fewer at once.";
 
 /// The size and checksum `file` has now.
 pub fn content_of(file: &SessionFile, cancel: &SessionCancel) -> Result<(u64, String), String> {
@@ -352,7 +426,6 @@ pub fn scan_for_export(
         }
     }
     Ok(ExportScan {
-        sessions: count(sessions.len()),
         files: count(files),
         bytes,
         secrets,
@@ -446,10 +519,7 @@ pub fn write_bundle(
     let manifest_bytes =
         serde_json::to_vec_pretty(&manifest).map_err(|error| write_error(&error))?;
     if manifest_bytes.len() as u64 > MAX_MANIFEST_BYTES {
-        return Err(
-            "These sessions have more files than one bundle can list. Export fewer at once."
-                .to_string(),
-        );
+        return Err(TOO_MANY_FILES.to_string());
     }
     zip.start_file(
         MANIFEST,
@@ -515,6 +585,44 @@ pub struct VerifiedBundle {
 }
 
 impl VerifiedBundle {
+    /// Gives a session without a project folder the one its own records name.
+    /// Large exports and copies made by neati 0.3.175 and earlier can lack it.
+    pub fn fill_folders(&mut self) -> Result<(), String> {
+        if self
+            .manifest
+            .sessions
+            .iter()
+            .all(|s| s.original_cwd.is_some())
+        {
+            return Ok(());
+        }
+        let mut archive = self.reopen()?;
+        let window = InventoryLimits::for_copies().extended_head_bytes;
+        for session in &mut self.manifest.sessions {
+            let (None, Some(main)) = (&session.original_cwd, session.main_file()) else {
+                continue;
+            };
+            let name = entry_name(session.tool, &main.path);
+            let mut head = Vec::new();
+            open_entry(&mut archive, &name, main.size)?
+                .take(window)
+                .read_to_end(&mut head)
+                .map_err(|_| "A file in the bundle could not be read.".to_string())?;
+            let facts = read_head(session.tool, &head, head.len() as u64 >= main.size);
+            session.original_cwd = facts.cwd.filter(|cwd| usable_folder(cwd));
+        }
+        Ok(())
+    }
+
+    /// The archive that was verified, if it is still the same file.
+    fn reopen(&self) -> Result<zip::ZipArchive<std::fs::File>, String> {
+        let (archive, length, modified) = open_archive(&self.path)?;
+        if length != self.length || modified != self.modified {
+            return Err("The bundle changed since it was checked. Open it again.".to_string());
+        }
+        Ok(archive)
+    }
+
     pub fn name(&self) -> String {
         self.path
             .file_name()
@@ -943,14 +1051,17 @@ pub fn import_bundle(
     cancel: &SessionCancel,
 ) -> Result<ImportReport, String> {
     let plan = plan_import(bundle, roots, remaps, folder_state)?;
-    let moves = Moves::new(remaps);
-    let (mut archive, length, modified) = open_archive(&bundle.path)?;
-    if length != bundle.length || modified != bundle.modified {
-        return Err("The bundle changed since it was checked. Open it again.".to_string());
-    }
+    let (all_moves, no_moves) = (Moves::new(remaps), Moves::default());
+    let mut archive = bundle.reopen()?;
     let mut report = ImportReport::default();
     let mut touched_sessions = BTreeSet::new();
     for session in &plan {
+        // One whose folder nobody knows stays where it was, so its records do
+        // too: a tool looks for both in the same place.
+        let moves = match session.original_cwd {
+            Some(_) => &all_moves,
+            None => &no_moves,
+        };
         for planned in &session.files {
             if cancel.is_cancelled() {
                 return Err(format!(
@@ -986,7 +1097,7 @@ pub fn import_bundle(
                 .suffix(".partial")
                 .tempfile_in(&folder)
                 .map_err(|error| format!("A session file could not be written: {error}"))?;
-            let changed = copy_entry(&mut archive, planned, &moves, temporary.as_file_mut())
+            let changed = copy_entry(&mut archive, planned, moves, temporary.as_file_mut())
                 .map_err(|error| {
                     if report.written > 0 {
                         format!("{error} {} files were written before it.", report.written)

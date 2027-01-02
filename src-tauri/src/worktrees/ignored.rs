@@ -169,8 +169,11 @@ fn same_file(kept: &Path, copy: &Path) -> bool {
 }
 
 fn print_of(path: &Path) -> u64 {
+    print_within(path, MOST_PRINTED)
+}
+
+fn print_within(path: &Path, mut left: usize) -> u64 {
     let mut hasher = DefaultHasher::new();
-    let mut left = MOST_PRINTED;
     let mut open = vec![path.to_path_buf()];
     while let Some(path) = open.pop() {
         let Ok(metadata) = fs::symlink_metadata(&path) else {
@@ -189,13 +192,17 @@ fn print_of(path: &Path) -> u64 {
             // Finder writes this one when somebody only looks.
             .filter(|entry| entry.file_name() != ".DS_Store")
             .map(|entry| entry.path())
-            .take(left)
+            .take(left + 1)
             .collect();
-        left -= inside.len();
-        if left == 0 {
-            // Which of its files would count is up to the file system.
-            break;
+        if inside.len() > left {
+            // Too many to look at each. What comes or goes in the folder still
+            // changes its own time.
+            left = 0;
+            path.hash(&mut hasher);
+            metadata.modified().ok().hash(&mut hasher);
+            continue;
         }
+        left -= inside.len();
         inside.sort();
         open.extend(inside);
     }
@@ -220,5 +227,29 @@ mod tests {
         assert_ne!(longer, before);
         fs::write(notes.join("b.md"), "").unwrap();
         assert_ne!(print_of(&notes), longer);
+    }
+
+    #[test]
+    fn a_folder_with_too_many_files_still_tells_of_a_new_one() {
+        let temp = tempfile::tempdir().unwrap();
+        let notes = temp.path().join("notes");
+        fs::create_dir_all(notes.join("large")).unwrap();
+        for name in ["a.md", "large/1", "large/2", "large/3"] {
+            fs::write(notes.join(name), "1").unwrap();
+        }
+        let old = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000);
+        let large = fs::File::open(notes.join("large")).unwrap();
+        large.set_modified(old).unwrap();
+        // Room for `a.md` and `large`, and for two of the three in it.
+        let print = || print_within(&notes, 4);
+        let before = print();
+        assert_eq!(print(), before);
+        fs::write(notes.join("large/4"), "only here").unwrap();
+        assert_ne!(print(), before);
+        large.set_modified(old).unwrap();
+        assert_eq!(print(), before);
+        // The files beside it count as before.
+        fs::write(notes.join("a.md"), "12").unwrap();
+        assert_ne!(print(), before);
     }
 }

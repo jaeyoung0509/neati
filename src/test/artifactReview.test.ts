@@ -4,6 +4,7 @@ import type {
   DeveloperArtifactScanEvent,
   DeveloperArtifactScanResult,
   DeveloperWorkspace,
+  RemovalPlanPreview,
   RemovalResult,
 } from '../lib/models/types';
 import { ArtifactReviewStore, type ArtifactReviewPort } from '../lib/stores/artifactReview.svelte';
@@ -33,8 +34,8 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-const plan = (count: number) => ({
-  id: 'plan', item_count: count, logical_size: 10, allocated_size: 10, expires_at: 0, size_is_lower_bound: false,
+const plan = (count: number): RemovalPlanPreview => ({
+  id: 'plan', item_count: count, logical_size: 10, allocated_size: 10, expires_at: 0, size_is_lower_bound: false, left_out: [],
 });
 
 function port(overrides: Partial<ArtifactReviewPort> = {}): ArtifactReviewPort {
@@ -136,6 +137,19 @@ describe('artifact review (#556)', () => {
     store.toggle(store.items[1]);
     expect(store.plan, 'a new selection drops the old plan').toBeNull();
     expect(store.plannedItems).toEqual([]);
+  });
+
+  it('asks only about what still goes, and says what stays', async () => {
+    const message = 'Skipped because it changed.';
+    const store = new ArtifactReviewStore(scanned([artifact('a'), artifact('b'), artifact('c')]), port({
+      prepare: async () => ({ ...plan(1), left_out: ['b', 'c'].map((item_id) => ({ item_id, status: 'skipped' as const, message })) }),
+    }));
+    store.selectAll();
+    await store.prepare();
+    expect(store.plannedItems.map((item) => item.id)).toEqual(['a']);
+    expect(store.leftOut).toBe('b stays. Skipped because it changed. So does 1 other folder.');
+    store.dismissPlan();
+    expect(store.leftOut).toBeNull();
   });
 
   it('keeps what a partly failed removal left behind', async () => {

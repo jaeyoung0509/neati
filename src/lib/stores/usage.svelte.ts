@@ -177,7 +177,8 @@ export class UsageStore {
     const { profiles } = currentQuestion();
     for (const provider of this.snapshot?.providers ?? []) {
       const asked = this.askedProfiles[provider.id];
-      if (!asked || provider.accounts.length === 0) continue;
+      // A plain refresh takes nothing away, not even from a half read row.
+      if (!asked || isSame(asked, profiles) || provider.accounts.length === 0) continue;
       provider.accounts = savedAccounts(provider, asked, profiles);
       this.askedProfiles[provider.id] = asked.filter((profile) => hasProfile(profiles, profile));
     }

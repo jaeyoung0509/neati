@@ -4488,6 +4488,11 @@ export type RemovalPlanPreview_Deserialize = {
 	allocated_size: number,
 	expires_at: number,
 	size_is_lower_bound?: boolean,
+	/**
+	 *  Chosen items the plan leaves alone because they changed since the scan.
+	 *  The counts and sizes above do not include them.
+	 */
+	left_out?: RemovalItemResult[],
 };
 
 export type RemovalPlanPreview_Serialize = {
@@ -4497,6 +4502,11 @@ export type RemovalPlanPreview_Serialize = {
 	allocated_size: number,
 	expires_at: number,
 	size_is_lower_bound: boolean,
+	/**
+	 *  Chosen items the plan leaves alone because they changed since the scan.
+	 *  The counts and sizes above do not include them.
+	 */
+	left_out: RemovalItemResult[],
 };
 
 /**  What a reviewed removal did. Every item counts once, by its own status. */

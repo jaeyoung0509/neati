@@ -6,6 +6,7 @@ import { describeError } from '../utils/errors';
 import { tauriPreviewCleanupQuit, tauriSetMainWindowWorking, tauriTerminateMemoryGroup } from '../utils/tauri';
 import { cachePiles, type Pile } from '../utils/cachePiles';
 import { cleanSources, projectNames } from '../utils/cleanReport';
+import { leftOutNote } from '../utils/removalPlan';
 import { cleanReportStore } from './cleanReport.svelte';
 import { memoryStore } from './memory.svelte';
 import { projectCleanupStore, type PreparedProjects } from './projectCleanup.svelte';
@@ -17,7 +18,7 @@ interface Review {
   plan: PlanPreview | null;
   /** The project folders in this question, already held by the backend. */
   projects: PreparedProjects | null;
-  /** Why the project folders are not in it, when they should have been. */
+  /** Which chosen project folders are not in it, and why. */
   projectsLeftOut: string | null;
 }
 
@@ -98,7 +99,7 @@ export class CleanFlow {
     this.refusal = null;
     try {
       const projects = await this.prepareProjects();
-      const projectsLeftOut = this.scope === 'everything' && !projects ? projectCleanupStore.error : null;
+      const projectsLeftOut = this.projectsLeftOut(projects);
       const items = this.selectedItems;
       if (items.length === 0) {
         if (projects) this.review = { scanId: null, plan: null, projects, projectsLeftOut };
@@ -118,16 +119,32 @@ export class CleanFlow {
 
   /**
    * Holds the chosen project folders from a list recent enough to act on.
-   * Projects may have looked at other folders since, so a refusal is worth one
-   * new look: nobody has been asked yet, and the question names what it finds.
+   * Projects may have looked at other folders since, or somebody worked in
+   * one, so what is refused is worth one new look: nobody has been asked yet,
+   * and the question names what it finds.
    */
   private async prepareProjects(): Promise<PreparedProjects | null> {
     if (this.scope !== 'everything') return null;
     if (projectCleanupStore.isOutdated) await projectCleanupStore.refresh();
     const prepared = await projectCleanupStore.prepare();
-    if (prepared || projectCleanupStore.selectedItems.length === 0) return prepared;
+    if (prepared && prepared.plan.left_out.length === 0) return prepared;
+    if (projectCleanupStore.selectedItems.length === 0) return prepared;
     await projectCleanupStore.refresh();
     return projectCleanupStore.prepare();
+  }
+
+  private projectsLeftOut(prepared: PreparedProjects | null): string | null {
+    if (this.scope !== 'everything') return null;
+    if (prepared) return leftOutNote(projectCleanupStore.selectedItems, prepared.plan);
+    const { error } = projectCleanupStore;
+    return error && `Your project folders are not part of this. ${error}`;
+  }
+
+  /** Looks around again. Why the last run did not start is no news then. */
+  lookAgain() {
+    this.refusal = null;
+    void scanStore.runScan();
+    void projectCleanupStore.refresh();
   }
 
   cancelReview() {
@@ -154,7 +171,7 @@ export class CleanFlow {
         this.refusal = `Nothing was deleted. ${projectCleanupStore.error ?? 'The project folders changed.'}`;
         return false;
       }
-      const projects = prepared?.items ?? [];
+      const projects = approved?.items ?? [];
       const planned = new Set(plan?.targets.map((target) => target.item_id));
       const items = this.items.filter((item) => planned.has(item.id));
       // The scan after the clean replaces these, and with them whose cache it was.

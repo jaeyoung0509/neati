@@ -207,7 +207,6 @@ export type {
   SnapshotQuality,
   SelectedApplication,
   RemovalItemResult,
-  RemovalPlanPreview,
   UsageSummary,
   UsageSupport,
   UsageWindow,
@@ -230,6 +229,7 @@ import type {
   ProviderId_Serialize,
   Recommendation_Serialize,
   RecommendationPreview_Serialize,
+  RemovalPlanPreview_Serialize,
   RemovalResult_Serialize,
   NeatiSettings_Serialize,
   OneButtonItem_Serialize,
@@ -320,6 +320,7 @@ export type SessionExportPreview = SessionExportPreview_Serialize;
 
 // Results: the window only ever receives these shapes.
 export type AutomaticCleanStatus = AutomaticCleanStatus_Serialize;
+export type RemovalPlanPreview = RemovalPlanPreview_Serialize;
 export type RemovalResult = RemovalResult_Serialize;
 // One-button Clean (#500).
 export type OneButtonItem = OneButtonItem_Serialize;

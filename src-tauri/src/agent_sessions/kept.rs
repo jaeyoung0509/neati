@@ -15,16 +15,16 @@
 //! after the original is gone. It is a cache: an entry whose bundle is missing
 //! is not listed, and a bundle nobody lists is left alone.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
 use crate::models::{AgentSessionTool, KeptCopyState, KeptSession};
 
-use super::bundle::{self, ExportSession, Manifest, ManifestFile};
+use super::bundle::{self, Manifest, ManifestFile};
 use super::inventory::DiscoveredSession;
-use super::SessionCancel;
+use super::{SessionCancel, SessionRoots};
 
 pub const FOLDER: &str = "kept-sessions";
 const INDEX: &str = "index.json";
@@ -287,13 +287,33 @@ impl KeptCopies {
             .ok_or_else(|| "There are too many copies of this session.".to_string())
     }
 
-    /// Every copy, newest first.
-    pub fn list(&self, sessions: &[DiscoveredSession]) -> Vec<KeptSession> {
+    /// Whether the session a copy was made of is gone from the tool's folder.
+    /// Only its own missing file says so: a list leaves out sessions that are
+    /// there, and a folder that cannot be read is not an empty one.
+    fn original_is_gone(&self, entry: &Entry, roots: &SessionRoots) -> bool {
+        let manifest = self
+            .bundle_path(&entry.file)
+            .and_then(|path| bundle::read_manifest(&path).ok());
+        let Some(file) = manifest
+            .as_ref()
+            .and_then(|manifest| manifest.sessions.first()?.main_file())
+        else {
+            return false;
+        };
+        let original = roots.tool_root(entry.tool).join(&file.path);
+        std::fs::symlink_metadata(original)
+            .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
+    }
+
+    /// Every copy, newest first. `sessions` are those a list found.
+    pub fn list(&self, sessions: &[DiscoveredSession], roots: &SessionRoots) -> Vec<KeptSession> {
+        let listed: BTreeSet<&str> = sessions.iter().map(|one| one.key.as_str()).collect();
         let mut copies: Vec<KeptSession> = self
             .present()
             .into_iter()
             .map(|entry| KeptSession {
-                original_present: sessions.iter().any(|session| session.key == entry.key),
+                original_present: listed.contains(entry.key.as_str())
+                    || !self.original_is_gone(&entry, roots),
                 id: entry.file,
                 tool: entry.tool,
                 title: entry.title,
@@ -348,18 +368,8 @@ impl KeptCopies {
         let made = making.path().join(&file);
         // The copy never leaves this Mac or this person's account, so likely
         // secrets do not hold it back the way they hold back an export.
-        let written = bundle::write_bundle(
-            &[ExportSession {
-                tool: session.tool,
-                session_id: session.session_id.clone(),
-                original_cwd: session.cwd.clone(),
-                files: session.files.clone(),
-            }],
-            &made,
-            true,
-            neati_version,
-            cancel,
-        )?;
+        let written =
+            bundle::write_bundle(&[session.to_export()], &made, true, neati_version, cancel)?;
         restrict(&made, 0o600)?;
         neati_platform::file_ops::atomic_replace(&made, &destination)
             .map_err(|error| format!("The copy could not be saved: {error}"))?;
@@ -377,7 +387,8 @@ impl KeptCopies {
         now: u64,
     ) -> Result<(), String> {
         let mut index = self.index();
-        index.copies.retain(|entry| entry.file != file);
+        let earlier = index.copies.iter().position(|entry| entry.file == file);
+        let earlier = earlier.map(|at| index.copies.remove(at));
         if index.copies.len() >= MAX_COPIES {
             return Err("There are too many kept copies to list another one.".to_string());
         }
@@ -386,8 +397,9 @@ impl KeptCopies {
             key: session.key.clone(),
             tool: session.tool,
             session_id: session.session_id.clone(),
-            title: session.title.clone(),
-            cwd: session.cwd.clone(),
+            // What was known once stays known.
+            title: known(&session.title, earlier.as_ref().map(|entry| &entry.title)),
+            cwd: known(&session.cwd, earlier.as_ref().map(|entry| &entry.cwd)),
             modified,
             kept_at: now,
             bytes: std::fs::metadata(self.folder.join(file))
@@ -429,6 +441,10 @@ impl KeptCopies {
         }
         restrict(&self.folder, 0o700)
     }
+}
+
+fn known(now: &Option<String>, earlier: Option<&Option<String>>) -> Option<String> {
+    now.clone().or_else(|| earlier.cloned().flatten())
 }
 
 /// Only this person may read a copy: a transcript can hold anything.

@@ -312,6 +312,30 @@ describe('accounts changed while usage is being read', () => {
     expect(labels(store)).toEqual(['Work', 'Acme']);
   });
 
+  it('takes a cleared name off at once as well', async () => {
+    const { store, asked, pending } = await readingAgain();
+    settingsStore.settings.ai_tool_profiles = [work, profile('.claude-client')];
+    const changed = store.refreshAfterChange();
+    expect(labels(store)).toEqual(['Work', '.claude-client']);
+    asked[1].complete(answer('Work', 'Client'));
+    await vi.waitFor(() => expect(asked).toHaveLength(3));
+    asked[2].complete(answer('Work', 'Client'));
+    await Promise.all([pending, changed]);
+  });
+
+  it('keeps what a half read row shows when it is only read again', async () => {
+    const store = new UsageStore();
+    const asked = collections();
+    const pending = store.refresh();
+    asked[0].emit(answer('Work').providers[0]);
+    expect(labels(store)).toEqual(['Work']);
+    void store.refreshIfStale();
+    expect(labels(store)).toEqual(['Work']);
+    asked[0].complete(answer('Work', 'Client'));
+    await pending;
+    expect(labels(store)).toEqual(['Work', 'Client']);
+  });
+
   it('asks again when the running collection fails after the change', async () => {
     const { store, asked, pending } = await readingAgain();
     settingsStore.settings.ai_tool_profiles = [work];

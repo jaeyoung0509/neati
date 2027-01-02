@@ -141,7 +141,7 @@ fn git(
 /// What Git wrote, when it succeeded.
 fn answer(output: Result<std::process::Output, SubprocessError>) -> Result<Vec<u8>, String> {
     let output = output.map_err(|error| match error {
-        SubprocessError::Incomplete(_) => {
+        SubprocessError::Incomplete(..) => {
             "Git listed more files than neati can check, so it stays.".to_string()
         }
         error => crate::privacy::paths::mask_paths_in_text(&error.to_string()),

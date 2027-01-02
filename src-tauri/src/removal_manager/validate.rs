@@ -352,7 +352,7 @@ fn validate_developer_artifact_scope(
         return Err("Skipped because the workspace changed after review.".to_string());
     }
     if !same_directory_identity(project_root, project_identity) {
-        return Err("Skipped because the project marker scope changed after review.".to_string());
+        return Err("Skipped because the project folder was replaced after the scan.".to_string());
     }
     let expected_path = project_root.join(artifact_relative);
     if target.path != expected_path {
@@ -379,7 +379,10 @@ fn validate_developer_artifact_scope(
         if !marker.starts_with(workspace_root)
             || identity_from_path(marker) != Some(identity.clone())
         {
-            return Err("Skipped because project evidence changed after review.".to_string());
+            return Err(
+                "Skipped because the project's own files, such as Cargo.toml or package.json, changed after the scan."
+                    .to_string(),
+            );
         }
     }
     if kind == DeveloperArtifactKind::GoModuleCache && target.path != project_root.join("pkg/mod") {

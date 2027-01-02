@@ -8,7 +8,9 @@ use std::sync::Arc;
 
 use serde::Serialize;
 
-use crate::models::{AiProviderUsage, AiUsageSnapshot, ProviderId, UsageSupport, UsageWindow};
+use crate::models::{
+    AiProviderUsage, AiUsageSnapshot, ProviderId, UsageCollectionStatus, UsageSupport, UsageWindow,
+};
 use crate::services::account_launch::OpenAccounts;
 use crate::services::insights::InsightQueries;
 use crate::services::ports::{Activity, ActivityPort};
@@ -82,11 +84,7 @@ fn lines(snapshot: &AiUsageSnapshot) -> Vec<String> {
     }
     let mut lines = Vec::new();
     for provider in shown {
-        lines.push(format!(
-            "{} · {}",
-            provider.name,
-            support_label(&provider.support)
-        ));
+        lines.push(format!("{} · {}", provider.name, state_label(provider)));
         push_windows(&mut lines, &provider.windows, &provider.status_message);
         if let Some(tokens) = provider.summary.last_7d_tokens {
             lines.push(format!("  {:<18} {tokens} tokens", "last 7 days"));
@@ -120,11 +118,17 @@ fn push_windows(lines: &mut Vec<String>, windows: &[UsageWindow], status_message
     }
 }
 
-pub(super) fn support_label(support: &UsageSupport) -> &'static str {
-    match support {
-        UsageSupport::Live => "live",
-        UsageSupport::Local => "local logs",
-        UsageSupport::Manual => "manual",
+/// Where a tool's numbers come from, or why there are none this time.
+pub(super) fn state_label(provider: &AiProviderUsage) -> &'static str {
+    use UsageCollectionStatus::*;
+    match (&provider.collection_status, &provider.support) {
+        (Some(SignedOut), _) => "signed out",
+        (Some(NotInstalled), _) => "not installed",
+        (Some(UnsupportedAccount), _) => "no limits",
+        (Some(Unavailable | Timeout | ProtocolError), _) => "not read",
+        (Some(Fresh) | None, UsageSupport::Live) => "live",
+        (Some(Fresh) | None, UsageSupport::Local) => "local logs",
+        (Some(Fresh) | None, UsageSupport::Manual) => "manual",
     }
 }
 
@@ -132,7 +136,8 @@ pub(super) fn support_label(support: &UsageSupport) -> &'static str {
 pub(super) mod fixtures {
     use crate::ai_providers::support::base_provider;
     use crate::models::{
-        AiAccountUsage, AiUsageSnapshot, LimitScope, ProviderId, UsageCollectionStatus, UsageWindow,
+        AiAccountUsage, AiUsageSnapshot, LimitScope, ProviderId, UsageCollectionStatus,
+        UsageSupport, UsageWindow,
     };
 
     /// Claude Code with its default account and two more, one signed out.
@@ -173,11 +178,13 @@ pub(super) mod fixtures {
         }
     }
 
-    /// The same, when the default account answered too late.
+    /// The same, when the default account answered too late, as the service
+    /// reports that.
     pub(in crate::cli) fn late_default_account() -> AiUsageSnapshot {
         let mut snapshot = three_accounts();
         let claude = &mut snapshot.providers[0];
         claude.connected = false;
+        claude.support = UsageSupport::Manual;
         claude.collection_status = Some(UsageCollectionStatus::Timeout);
         claude.status_message = "Collection timed out.".into();
         claude.windows.clear();
@@ -210,7 +217,7 @@ mod tests {
         assert_eq!(
             lines(&late_default_account())[..4],
             [
-                "Claude Code · live",
+                "Claude Code · not read",
                 "  Collection timed out.",
                 "Claude Code · Work",
                 "  5h                  81.0% used",

@@ -138,7 +138,7 @@
       { who: 'dusty', route: 'storage', text: cacheText, amount: cachesKnown && cacheBytes > 0 ? formatBytes(cacheBytes) : undefined, working: scanStore.isScanning },
       { who: 'bricks', route: 'developer-artifacts', text: projectText, amount: projectBytes > 0 ? formatBytes(projectBytes) : undefined, working: projectCleanupStore.phase === 'scanning' },
       { who: 'twig', route: 'worktrees', text: treeText, amount: finished > 0 ? formatBytes(worktreeStore.finished.reduce((sum, item) => sum + item.allocated_bytes, 0)) : undefined, working: worktreeStore.phase === 'scanning' },
-      { who: 'tally', route: 'projects', text: usageHeadline(usageStore.snapshot?.providers ?? [], now).title },
+      { who: 'tally', route: 'projects', text: usageHeadline(usageStore.snapshot?.providers ?? [], now, usageStore.loadPhase !== 'ready').title },
     ];
   });
   $effect(() => {
@@ -208,7 +208,7 @@
           motion="paint"
           id="home-scan-button"
           disabled={scanStore.isScanning || working}
-          onclick={() => { void scanStore.runScan(); void projectCleanupStore.refresh(); }}
+          onclick={() => flow.lookAgain()}
         >
           <LoadingActionContent busy={scanStore.isScanning} busyLabel="Scanning…" word="scanning">
             <RotateCw size={14} strokeWidth={1.6} aria-hidden="true" /><span>{scan ? 'Scan again' : 'Scan'}</span>
@@ -318,7 +318,7 @@
           <!-- A paused scan continues from Caches; starting over here would drop it. -->
           <Button variant="primary" size="lg" onclick={() => onNavigateTab?.('storage')}>Open Caches</Button>
         {:else if needsScan}
-          <Button variant="primary" size="lg" onclick={() => { void scanStore.runScan(); void projectCleanupStore.refresh(); }}>{cleanupState === 'unknown' ? 'Scan' : 'Scan again'}</Button>
+          <Button variant="primary" size="lg" onclick={() => flow.lookAgain()}>{cleanupState === 'unknown' ? 'Scan' : 'Scan again'}</Button>
         {:else}
           <Button
             variant="primary"

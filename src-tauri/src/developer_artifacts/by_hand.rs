@@ -126,14 +126,17 @@ fn maker(folder: &Path) -> Option<Kind> {
     if has("CMakeCache.txt") {
         return Some(Kind::CMakeBuild);
     }
-    // Composer, Go and CocoaPods: a folder of installed packages.
-    if has("autoload.php") || has("modules.txt") || has("Manifest.lock") {
+    let (project, name) = (folder.parent()?, folder.file_name()?.to_string_lossy());
+    // Composer, Go and CocoaPods: a folder of installed packages. Elsewhere
+    // these files say nothing about the folders beside them.
+    if (name == "vendor" && (has("autoload.php") || has("modules.txt")))
+        || (name == "Pods" && has("Manifest.lock"))
+    {
         return Some(Kind::ComposerVendor);
     }
     if preselection::holds_build_output(Kind::CargoTarget, folder) {
         return Some(Kind::CargoTarget);
     }
-    let (project, name) = (folder.parent()?, folder.file_name()?.to_string_lossy());
     if name == "build" && is_file(project.join("pubspec.yaml")) {
         return Some(Kind::FlutterTooling);
     }
@@ -142,11 +145,30 @@ fn maker(folder: &Path) -> Option<Kind> {
         .filter(|kind| preselection::holds_build_output(*kind, folder))
 }
 
+/// The tool that writes to `folder`, somewhere in the output of `kind`, as it
+/// does to the output itself.
+fn writer_in(folder: &Path, kind: Option<Kind>) -> Option<Kind> {
+    match kind? {
+        // One folder per target or platform.
+        kind @ (Kind::CargoTarget | Kind::DotnetObj) => {
+            Some(kind).filter(|kind| preselection::holds_build_output(*kind, folder))
+        }
+        // One folder per Android plugin, which Gradle builds.
+        Kind::FlutterTooling => {
+            fs::symlink_metadata(folder.join("intermediates")).ok()?;
+            Some(Kind::GradleBuild)
+        }
+        _ => None,
+    }
+}
+
 fn look_through(folder: &Path, kind: Option<Kind>) -> ByHand {
     let mut left = MOST_ENTRIES;
     let mut found = Vec::new();
-    let mut open = vec![(folder.to_path_buf(), String::new())];
-    while let Some((folder, under)) = open.pop() {
+    // Each folder with its path below the first one and the tool that writes
+    // there: what Gradle calls `docs` is a person's folder anywhere else.
+    let mut open = vec![(folder.to_path_buf(), String::new(), kind)];
+    while let Some((folder, under, writer)) = open.pop() {
         let entries = match entries(&folder, &mut left) {
             Ok(entries) => entries,
             Err(Unlisted::Unreadable) if !under.is_empty() => {
@@ -168,7 +190,7 @@ fn look_through(folder: &Path, kind: Option<Kind>) -> ByHand {
                 continue;
             }
             if entry.is_folder {
-                if is_the_tools_own(name, kind) {
+                if is_a_product(name) || is_the_tools_own(name, writer) {
                     continue;
                 }
                 let under = format!("{under}{name}/");
@@ -176,7 +198,7 @@ fn look_through(folder: &Path, kind: Option<Kind>) -> ByHand {
                     // Its commits may be nowhere else.
                     found.push(under);
                 } else {
-                    open.push((entry.path.clone(), under));
+                    open.push((entry.path.clone(), under, writer_in(&entry.path, kind)));
                 }
             } else if !is_built(name, kind, &names) && !is_program(&entry.path, name) {
                 found.push(format!("{under}{name}"));
@@ -220,11 +242,9 @@ fn entries(folder: &Path, left: &mut usize) -> Result<Vec<Entry>, Unlisted> {
     Ok(entries)
 }
 
-/// Whether the tool behind `kind` made a folder in its output itself, so that
-/// whatever is in it is output as well.
-fn is_the_tools_own(name: &str, kind: Option<Kind>) -> bool {
-    /// What a build hands over as one thing, and what Xcode keeps to make it.
-    const PRODUCTS: &[&str] = &[
+/// What a build hands over as one thing, and what Xcode keeps to make it.
+fn is_a_product(name: &str) -> bool {
+    [
         ".app",
         ".appex",
         ".build",
@@ -235,14 +255,15 @@ fn is_the_tools_own(name: &str, kind: Option<Kind>) -> bool {
         ".xcarchive",
         ".xcframework",
         ".xctest",
-    ];
-    if PRODUCTS
-        .iter()
-        .any(|end| name.len() > end.len() && name.ends_with(end))
-    {
-        return true;
-    }
-    let own: &[&str] = match kind {
+    ]
+    .iter()
+    .any(|end| name.len() > end.len() && name.ends_with(end))
+}
+
+/// Whether `writer` made a folder where it writes itself, so that whatever is
+/// in it is output as well.
+fn is_the_tools_own(name: &str, writer: Option<Kind>) -> bool {
+    let own: &[&str] = match writer {
         Some(Kind::CargoTarget) => &[
             "debug",
             "release",
@@ -293,6 +314,11 @@ fn is_the_tools_own(name: &str, kind: Option<Kind>) -> bool {
             "compileSync",
             "productionExecutable",
             "developmentExecutable",
+            ".transforms",
+            "extracted-include-protos",
+            "extracted-protos",
+            "pluginDescriptors",
+            "pluginUnderTestMetadata",
         ],
         // One folder per Gradle version, and these beside them.
         Some(Kind::GradleCache) => {
@@ -326,7 +352,8 @@ fn is_the_tools_own(name: &str, kind: Option<Kind>) -> bool {
             "site",
             "antrun",
             "checkstyle",
-            "quarkus-app",
+            "protoc-dependencies",
+            "protoc-plugins",
         ],
         Some(Kind::SbtTarget) => &[
             "streams",
@@ -355,12 +382,29 @@ fn is_the_tools_own(name: &str, kind: Option<Kind>) -> bool {
         ],
         Some(Kind::DotnetObj) => &["Debug", "Release"],
         Some(Kind::RubyBundle) => &["bundle"],
+        // pip clones what somebody works on into `src`.
+        Some(Kind::PythonVenv) => &[
+            "bin", "etc", "include", "lib", "lib64", "man", "share", "Include", "Lib", "Scripts",
+        ],
+        Some(Kind::FlutterTooling) => &[
+            "aot",
+            "app",
+            "flutter_assets",
+            "host",
+            "ios",
+            "linux",
+            "macos",
+            "native_assets",
+            "reports",
+            "test_cache",
+            "unit_test_assets",
+            "web",
+            "windows",
+        ],
         // Nobody else makes a folder of this name, or each one in it is an
         // installed package.
         Some(
-            Kind::PythonVenv
-            | Kind::ComposerVendor
-            | Kind::FlutterTooling
+            Kind::ComposerVendor
             | Kind::SwiftBuild
             | Kind::ZigCache
             | Kind::HaskellStackWork
@@ -372,11 +416,18 @@ fn is_the_tools_own(name: &str, kind: Option<Kind>) -> bool {
         _ => &[],
     };
     own.contains(&name)
-        || match kind {
-            // rust-analyzer numbers its folders, and sbt names them by version.
+        || match writer {
+            // rust-analyzer numbers its folders, sbt names them by version and
+            // Flutter by a checksum.
             Some(Kind::CargoTarget) => name.starts_with("flycheck"),
             Some(Kind::SbtTarget) => name.starts_with("scala-"),
             Some(Kind::CMakeBuild) => name.ends_with("_autogen"),
+            Some(Kind::GradleBuild | Kind::MavenTarget) => {
+                name.starts_with("quarkus") || name.starts_with("spotless")
+            }
+            Some(Kind::FlutterTooling) => {
+                name.len() == 32 && name.bytes().all(|byte| byte.is_ascii_hexdigit())
+            }
             _ => false,
         }
 }
@@ -525,9 +576,42 @@ const BUILT_NAMES: &[&str] = &[
     "security.txt",
 ];
 
+/// Files only the tool behind `kind` writes, by their whole name.
+fn is_the_tools_own_file(name: &str, kind: Option<Kind>) -> bool {
+    match kind {
+        Some(Kind::CMakeBuild) => {
+            matches!(
+                name,
+                "Makefile" | ".ninja_deps" | ".ninja_log" | ".ninja_lock"
+            )
+        }
+        Some(Kind::GradleBuild) => matches!(
+            name,
+            "resolvedMainClassName" | "resolvedMainTestClassName" | "quarkus-artifact.properties"
+        ),
+        Some(Kind::MavenTarget) => matches!(
+            name,
+            "checkstyle-cachefile"
+                | "checkstyle-checker.properties"
+                | "quarkus-artifact.properties"
+        ),
+        Some(Kind::SbtTarget) => name.starts_with(".history"),
+        Some(Kind::ClojureTarget) => name == "repl-port",
+        Some(Kind::SwiftBuild) => name.starts_with("build.db") || name.starts_with("manifest.db"),
+        Some(Kind::HaskellStackWork) => name.starts_with("stack.sqlite3"),
+        Some(Kind::PythonVenv) => name == "pyvenv.cfg",
+        Some(Kind::ComposerVendor) => name == "autoload.php",
+        _ => false,
+    }
+}
+
 fn is_built(name: &str, kind: Option<Kind>, beside: &HashSet<&str>) -> bool {
     let lower = name.to_ascii_lowercase();
-    if BUILT_NAMES.contains(&name) || is_a_license(&lower) || lower.contains(".so.") {
+    if BUILT_NAMES.contains(&name)
+        || is_the_tools_own_file(name, kind)
+        || is_a_license(&lower)
+        || lower.contains(".so.")
+    {
         return true;
     }
     if [".d.ts", ".d.mts", ".d.cts"]
@@ -539,11 +623,7 @@ fn is_built(name: &str, kind: Option<Kind>, beside: &HashSet<&str>) -> bool {
     // A name that only starts with a dot has no type.
     let Some((stem, file_type)) = lower.rsplit_once('.').filter(|(stem, _)| !stem.is_empty())
     else {
-        return match kind {
-            Some(Kind::CMakeBuild) => name == "Makefile",
-            Some(Kind::ClojureTarget) => name == "repl-port",
-            _ => false,
-        };
+        return false;
     };
     match file_type {
         "json" | "plist" | "xml" => !holds_a_setting(stem),
@@ -556,7 +636,6 @@ fn is_built(name: &str, kind: Option<Kind>, beside: &HashSet<&str>) -> bool {
         }
         "cmake" | "h" | "hpp" | "ninja" | "pc" | "tcl" => kind == Some(Kind::CMakeBuild),
         "props" | "targets" => kind == Some(Kind::DotnetObj),
-        "sqlite3" => kind == Some(Kind::HaskellStackWork),
         "yaml" => kind == Some(Kind::SwiftBuild),
         _ => BUILT_TYPES.contains(&file_type),
     }
@@ -771,6 +850,205 @@ mod tests {
             in_build_folder(&build),
             named(&["sketch.cpp", "toolbox/notes.txt"])
         );
+    }
+
+    /// What each tool leaves in its output, as it is found on disk.
+    #[test]
+    fn what_each_tool_leaves_behind_is_output() {
+        for (kind, folder, output) in [
+            (
+                Kind::CMakeBuild,
+                "build",
+                &[
+                    "CMakeCache.txt",
+                    ".ninja_deps",
+                    ".ninja_log",
+                    "build.ninja",
+                    "compile_commands.json",
+                    "cmake_install.cmake",
+                    "CTestTestfile.cmake",
+                    "libcore.a",
+                ][..],
+            ),
+            (
+                Kind::GradleBuild,
+                "build",
+                &[
+                    "resolvedMainClassName",
+                    "libs/app.jar",
+                    "extracted-include-protos/main/google/type/date.proto",
+                    "pluginDescriptors/com.example.app.properties",
+                    ".transforms/9f0c/results.bin",
+                    "spotless/spotlessJava/src/App.java",
+                    "quarkus-build/gen/quarkus-application.dat",
+                ],
+            ),
+            (
+                Kind::MavenTarget,
+                "target",
+                &[
+                    "checkstyle-cachefile",
+                    "checkstyle-checker.xml",
+                    "quarkus-artifact.properties",
+                    "quarkus/bootstrap/test-app-model.dat",
+                    "maven-status/maven-compiler-plugin/inputFiles.lst",
+                    "app-1.0.jar.original",
+                ],
+            ),
+            (
+                Kind::SbtTarget,
+                "target",
+                &[
+                    ".history",
+                    ".history3",
+                    "streams/out",
+                    "scala-3.3.1/app_3.jar",
+                ],
+            ),
+            (
+                Kind::SwiftBuild,
+                ".build",
+                &[
+                    "build.db",
+                    "debug.yaml",
+                    "workspace-state.json",
+                    "checkouts/swift-log/README.md",
+                ],
+            ),
+            (
+                Kind::HaskellStackWork,
+                ".stack-work",
+                &[
+                    "stack.sqlite3",
+                    "stack.sqlite3.pantry-write-lock",
+                    "dist/build.txt",
+                ],
+            ),
+            (
+                Kind::DotnetObj,
+                "obj",
+                &[
+                    "project.assets.json",
+                    "app.csproj.nuget.g.props",
+                    "Debug/net8.0/app.AssemblyInfo.cs",
+                    "x64/Debug/net8.0/app.AssemblyInfo.cs",
+                ],
+            ),
+        ] {
+            let temp = tempfile::tempdir().unwrap();
+            let folder = temp.path().join(folder);
+            write(&folder, output);
+            assert_eq!(in_output(&folder, kind), ByHand::default(), "{kind:?}");
+            write(&folder, &["plan.md"]);
+            assert_eq!(in_output(&folder, kind), named(&["plan.md"]), "{kind:?}");
+        }
+    }
+
+    /// `docs` is Gradle's in its `build`, and a person's in what they put there.
+    #[test]
+    fn a_tools_folder_name_counts_only_where_that_tool_writes() {
+        for (kind, root, trace, notes) in [
+            (
+                Kind::GradleBuild,
+                "build",
+                "classes/App.class",
+                &["handoff/docs/plan.md", "handoff/scripts/run.sh"][..],
+            ),
+            (
+                Kind::CargoTarget,
+                "target",
+                "CACHEDIR.TAG",
+                &[
+                    "research/doc/plan.md",
+                    "research/package/plan.md",
+                    "research/tests/plan.md",
+                    "research/ui/plan.md",
+                ],
+            ),
+            (
+                Kind::MavenTarget,
+                "target",
+                "classes/App.class",
+                &["handoff/site/plan.md"],
+            ),
+            (
+                Kind::CMakeBuild,
+                "build",
+                "CMakeCache.txt",
+                &["handoff/generated/plan.md"],
+            ),
+        ] {
+            let temp = tempfile::tempdir().unwrap();
+            let folder = temp.path().join(root);
+            write(&folder, &[trace]);
+            write(&folder, notes);
+            assert_eq!(in_output(&folder, kind), named(notes), "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn a_flutter_build_holds_one_gradle_build_per_plugin_and_no_notes() {
+        let temp = tempfile::tempdir().unwrap();
+        let build = temp.path().join("build");
+        write(temp.path(), &["pubspec.yaml"]);
+        write(
+            &build,
+            &[
+                ".last_build_id",
+                "app/outputs/flutter-apk/app.apk",
+                "app/outputs/mapping.txt",
+                "ios/iphoneos/Runner.app/Info.plist",
+                "3f0a9c1d2b4e5f60718293a4b5c6d7e8/outputs.txt",
+                "path_provider_android/intermediates/manifest.txt",
+                "path_provider_android/docs/index.txt",
+            ],
+        );
+        assert_eq!(in_build_folder(&build), ByHand::default());
+        write(&build, &["research/plan.md", "research/docs/plan.md"]);
+        assert_eq!(
+            in_build_folder(&build),
+            named(&["research/docs/plan.md", "research/plan.md"])
+        );
+    }
+
+    #[test]
+    fn what_pip_clones_to_work_on_is_named() {
+        let temp = tempfile::tempdir().unwrap();
+        let venv = temp.path().join(".venv");
+        write(
+            &venv,
+            &[
+                "pyvenv.cfg",
+                ".gitignore",
+                "CACHEDIR.TAG",
+                "bin/activate",
+                "lib/python3.12/site-packages/flask/app.py",
+            ],
+        );
+        assert_eq!(in_build_folder(&venv), ByHand::default());
+        write(&venv, &["src/flask/.git/HEAD", "src/flask/app.py"]);
+        assert_eq!(in_build_folder(&venv), named(&["src/flask/"]));
+    }
+
+    #[test]
+    fn only_a_folder_for_packages_is_full_of_packages() {
+        let temp = tempfile::tempdir().unwrap();
+        for (folder, trace) in [
+            ("vendor", "autoload.php"),
+            ("vendor", "modules.txt"),
+            ("Pods", "Manifest.lock"),
+        ] {
+            let root = temp.path().join(trace);
+            let packages = root.join(folder);
+            write(&packages, &[trace, "acme/lib/README.md"]);
+            assert_eq!(in_build_folder(&packages), ByHand::default(), "{trace}");
+            // The same file in some other output says nothing about it.
+            let dist = root.join("dist");
+            write(&dist, &[trace, "acme/lib/README.md"]);
+            let found = in_build_folder(&dist);
+            let names = found.names().unwrap();
+            assert!(names.contains(&"acme/lib/README.md".to_string()), "{trace}");
+        }
     }
 
     #[test]

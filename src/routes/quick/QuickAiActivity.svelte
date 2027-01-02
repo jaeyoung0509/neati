@@ -93,7 +93,7 @@
               {@const text = formatQuickProviderUsage(line.usage, loading, stale, now)}
               <div class="quick-ai-gauge-slot flex min-h-7 items-center gap-1">
                 <!-- One line: whose limit, how full, how much. The card has the rest. -->
-                <AccountLimits account={line.account} provider={row.provider!} {loading} disabled={!usageWindow} cardClass="bg-[hsl(var(--glass-surface))]!" class="flex min-h-7 min-w-0 flex-1 items-center gap-3">
+                <AccountLimits account={line.account} provider={row.provider!} {now} {loading} disabled={!usageWindow} cardClass="bg-[hsl(var(--glass-surface))]!" class="flex min-h-7 min-w-0 flex-1 items-center gap-3">
                   <span class="flex items-center gap-1.5 text-meta {line.label ? 'w-[94px] shrink-0 text-muted-foreground' : usageWindow ? 'w-[94px] shrink-0' : 'shrink-0'}">
                     <span class="truncate">{line.label ?? row.name}</span>
                     {#if resets}<span class="inline-flex shrink-0 items-center gap-0.5 text-caption text-muted-foreground" title={resets.description}><Ticket size={12} strokeWidth={1.6} aria-hidden="true" />{resets.count}</span>{/if}

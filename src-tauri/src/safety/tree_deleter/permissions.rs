@@ -21,14 +21,15 @@ pub(super) struct PermissionSnapshot {
 impl SafeTreeDeleter {
     /// Opens a child directory relative to the verified parent and compares the
     /// resulting descriptor with the no-follow metadata observed for that same
-    /// basename before applying temporary owner permissions.
+    /// basename before applying temporary owner permissions. `None` when the
+    /// directory is gone by now.
     #[cfg(unix)]
     pub(super) fn prepare_directory_at(
         parent: &fs::File,
         name: &OsStr,
         expected: UnixEntrySnapshot,
         display_path: &Path,
-    ) -> Result<PermissionSnapshot, String> {
+    ) -> Result<Option<PermissionSnapshot>, String> {
         let name = Self::child_name_cstring(name).map_err(|error| error.to_string())?;
         let descriptor = unsafe {
             libc::openat(
@@ -38,10 +39,14 @@ impl SafeTreeDeleter {
             )
         };
         if descriptor < 0 {
+            let error = io::Error::last_os_error();
+            if error.kind() == io::ErrorKind::NotFound {
+                return Ok(None);
+            }
             return Err(format!(
                 "Permission denied: could not safely open cleanup directory ({}): {}",
                 display_path.display(),
-                io::Error::last_os_error()
+                error
             ));
         }
         let directory = unsafe { fs::File::from_raw_fd(descriptor) };
@@ -82,12 +87,12 @@ impl SafeTreeDeleter {
                     )
                 })?;
         }
-        Ok(PermissionSnapshot {
+        Ok(Some(PermissionSnapshot {
             original_mode: (required_mode != original_mode).then_some(original_mode),
             directory: Some(directory),
             device: expected.device,
             inode: expected.inode,
-        })
+        }))
     }
 
     /// Make a user-owned directory traversable and writable for the duration

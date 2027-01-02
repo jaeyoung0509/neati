@@ -40,6 +40,9 @@ Part of the [engineering guide](../../AGENTS.md). Read before changing scanning,
   removed, left alone or not removed. Counts come from that list only, and a unit
   with anything left never counts as removed. `RemovalError` says which of them
   it is; never tell them apart by their text.
+- Measuring a folder, proving whose it is and removing it share one size limit,
+  `neati_platform::removal::MOST_ENTRIES` (#642). With a lower limit in one of
+  them the largest folders are offered and can never be removed.
 - When one unit lies inside another, the outer one is removed and the two count
   once. A plan finds them through `units_inside_broader` (#642), which reads
   each location and the folders above it once instead of every pair. That

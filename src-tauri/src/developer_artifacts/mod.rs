@@ -54,8 +54,9 @@ const MAX_CANDIDATES: usize = 512;
 const MAX_DISCOVERY_DEPTH: usize = 64;
 const MAX_MEASUREMENT_DEPTH: usize = 64;
 const MAX_DISCOVERY_ENTRIES: u64 = 250_000;
-/// The longest one artifact may be measured before its size is partial.
-const MEASUREMENT_TIME: std::time::Duration = std::time::Duration::from_secs(5);
+/// The longest one artifact may be measured before its size is partial. A
+/// folder of [`neati_platform::removal::MOST_ENTRIES`] fits into it.
+const MEASUREMENT_TIME: std::time::Duration = std::time::Duration::from_secs(60);
 const INVENTORY_TTL_SECS: u64 = 15 * 60;
 
 #[derive(Debug, Clone)]

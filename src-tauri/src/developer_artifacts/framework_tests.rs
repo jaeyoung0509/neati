@@ -245,7 +245,7 @@ fn byte_measurement_budgets_keep_unread_entries_partial() {
     let device = identity_from_path(fixture.path()).unwrap().device();
     for (entries_left, deadline) in [
         (0, std::time::Instant::now() + MEASUREMENT_TIME),
-        (MAX_DISCOVERY_ENTRIES, std::time::Instant::now()),
+        (u64::MAX, std::time::Instant::now()),
     ] {
         let measured = measure_entry(
             fixture.path(),

@@ -124,7 +124,7 @@ pub(super) struct MeasureBudget {
 impl MeasureBudget {
     fn new() -> Self {
         Self {
-            entries_left: MAX_DISCOVERY_ENTRIES,
+            entries_left: neati_platform::removal::MOST_ENTRIES as u64,
             deadline: std::time::Instant::now() + MEASUREMENT_TIME,
         }
     }

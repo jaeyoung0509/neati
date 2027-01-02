@@ -94,7 +94,7 @@ export function batteryHelp(state: LidWorkState): string {
 
 /** How warm the chip is, to choose its limit by. */
 export function heatHelp(state: LidWorkState): string {
-  if (state.chip_celsius !== null) return `The chip is at ${Math.round(state.chip_celsius)} °C now. Lower stays cooler in a bag, higher works longer.`;
+  if (state.chip_celsius !== null) return `The chip is at ${Math.round(state.chip_celsius)} °C now. Lower stays cooler, higher works longer.`;
   return state.heat === null
     ? 'How warm this Mac is cannot be read right now, so it sleeps when closed.'
     : 'This Mac does not tell how warm its chip is. It sleeps when macOS says it is too hot.';

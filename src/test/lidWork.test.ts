@@ -169,7 +169,7 @@ describe('Working with the lid closed (#640)', () => {
     expect(batteryHelp({ ...reading, battery_percent: null })).toContain('cannot be read');
     // The limit is for the battery, so a Mac that is plugged in goes on without it.
     expect(batteryHelp({ ...reading, plugged_in: true, battery_percent: null })).toBe('Plugged in. The limit counts on battery.');
-    expect(heatHelp(reading)).toBe('The chip is at 51 °C now. Lower stays cooler in a bag, higher works longer.');
+    expect(heatHelp(reading)).toBe('The chip is at 51 °C now. Lower stays cooler, higher works longer.');
     expect(heatHelp({ ...reading, chip_celsius: null })).toContain('does not tell how warm');
     expect(heatHelp({ ...reading, chip_celsius: null, heat: null })).toBe('How warm this Mac is cannot be read right now, so it sleeps when closed.');
     expect(internetHelp({ ...reading, online: false })).toMatch(/^No internet now\./);

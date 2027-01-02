@@ -2,6 +2,7 @@ import type { AwakeBehavior } from '../models/types';
 
 /** Words and arithmetic for the Keep awake timer. */
 const MINUTE = 60;
+const HOUR_MS = 60 * MINUTE * 1000;
 
 /** Where − and + stop, in minutes: 15 apart below an hour, 30 up to three, then whole hours. */
 const STOPS = [15, 30, 45, 60, 90, 120, 150, ...Array.from({ length: 22 }, (_, index) => (index + 3) * 60)];
@@ -56,13 +57,30 @@ export function timerNumber(seconds: number | null): string {
   return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}`;
 }
 
-/** "6:30 PM", or "6:30 AM tomorrow". */
+/** "6:30 PM", "6:30 AM tomorrow" or "midnight", which is always the next one. */
 export function clockLabel(atMs: number, nowMs: number): string {
-  const clock = new Intl.DateTimeFormat('en', { hour: 'numeric', minute: '2-digit' }).format(atMs);
-  return new Date(atMs).getDate() === new Date(nowMs).getDate() ? clock : `${clock} tomorrow`;
+  const clock = clockName(atMs, '2-digit');
+  return clock === 'midnight' || new Date(atMs).getDate() === new Date(nowMs).getDate() ? clock : `${clock} tomorrow`;
 }
 
-/** The value of a time field, `HH:MM`. */
+/** Nobody has to think about which twelve is which. */
+function clockName(atMs: number, minute?: '2-digit'): string {
+  const at = new Date(atMs);
+  if (at.getMinutes() === 0 && at.getHours() % 12 === 0) return at.getHours() === 0 ? 'midnight' : 'noon';
+  return new Intl.DateTimeFormat('en', { hour: 'numeric', minute }).format(at);
+}
+
+/** The next whole hours to end at, such as "9 PM", without one that is nearly there. The id is the clock time as `HH:MM`. */
+export function nextHours(nowMs: number): { id: string; name: string }[] {
+  const hours = new Map<string, string>();
+  // An hour that comes twice, in the night the clocks go back, is offered once.
+  for (let at = new Date(nowMs + HOUR_MS / 4).setMinutes(0, 0, 0) + HOUR_MS; hours.size < 5; at += HOUR_MS) {
+    hours.set(clockValue(at), clockName(at).replace(/^./, (first) => first.toUpperCase()));
+  }
+  return [...hours].map(([id, name]) => ({ id, name }));
+}
+
+/** A clock time as `HH:MM`. */
 export function clockValue(atMs: number): string {
   const at = new Date(atMs);
   return [at.getHours(), at.getMinutes()].map((part) => String(part).padStart(2, '0')).join(':');
@@ -76,4 +94,18 @@ export function secondsUntilClock(value: string, nowMs: number): number | null {
   at.setHours(Number(match[1]), Number(match[2]), 0, 0);
   if (at.getTime() <= nowMs) at.setDate(at.getDate() + 1);
   return Math.ceil((at.getTime() - nowMs) / 1000);
+}
+
+/**
+ * A clock time as people type it, as `HH:MM`: "11:30", "1130", "7 pm", "23".
+ * Without am or pm it is the next time a clock shows it.
+ */
+export function readClock(text: string, nowMs: number): string | null {
+  const match = /^(\d{1,2})[:.]?(\d{2})?\s*(?:([ap])\.?(?:m\.?)?)?$/i.exec(text.trim());
+  if (!match) return null;
+  const hour = Number(match[1]), minute = match[2] ?? '00', half = match[3]?.toLowerCase();
+  if (Number(minute) > 59 || hour > (half ? 12 : 23) || (half && hour === 0)) return null;
+  const hours = half ? [(hour % 12) + (half === 'p' ? 12 : 0)] : hour === 0 || hour > 12 ? [hour] : [hour % 12, (hour % 12) + 12];
+  const clocks = hours.map((at) => `${String(at).padStart(2, '0')}:${minute}`);
+  return clocks.sort((a, b) => secondsUntilClock(a, nowMs)! - secondsUntilClock(b, nowMs)!)[0];
 }

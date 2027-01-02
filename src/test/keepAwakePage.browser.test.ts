@@ -296,6 +296,20 @@ describe('the apps this Mac stays awake for', () => {
     expect(document.body.textContent).toContain('No other app is open right now.');
   });
 
+  it('says what an app does as soon as it is picked', async () => {
+    show(AwakeApps);
+    pressPointer(word('Choose apps'));
+    await settled();
+    pressPointer(choice('Figma'));
+    await settled();
+    expect(chosen()).toEqual(['Figma']);
+    expect(document.body.textContent).toContain('Figma is open, but this Mac is not plugged in.');
+    pressPointer(word('Choose when they count'));
+    pressPointer(choice('On battery too'));
+    await settled();
+    expect(document.body.textContent).toContain('Figma keeps this Mac awake now.');
+  });
+
   it('keeps every quick pick, and a slip is one press to undo', async () => {
     show(AwakeApps);
     pressPointer(word('Choose apps'));
@@ -619,6 +633,13 @@ describe('the apps this Mac stays awake for', () => {
 describe('the timer', () => {
   const now = () => Date.now();
   const number = () => buttons().find((button) => button.classList.contains('number'))!;
+  const field = () => document.body.querySelector<HTMLInputElement>('input[placeholder="Another time"]')!;
+  const type = (text: string) => {
+    field().value = text;
+    field().dispatchEvent(new Event('input', { bubbles: true }));
+    flushSync();
+  };
+  const heard = () => document.body.querySelector('section[aria-label="Timer"] [role="status"]')!.textContent!.replace(/\s/g, ' ');
   const sentence = () => document.body.querySelector('section[aria-label="Timer"] p:not([role])')!.textContent!.replace(/\s+/g, ' ').trim();
 
   it('says in words how long, until when, and what the screen does', async () => {
@@ -629,14 +650,82 @@ describe('the timer', () => {
     pressPointer(number());
     pressPointer(choice('No end'));
     expect(sentence()).toBe('Stay awake until you stop it. The screen turns off as usual.');
-    const field = document.body.querySelector<HTMLInputElement>('input[type="time"]')!;
-    field.value = '18:30';
-    field.dispatchEvent(new Event('input', { bubbles: true }));
-    flushSync();
-    expect(sentence()).toBe('Stay awake until 6:30 PM. The screen turns off as usual.');
+    pressPointer(word('Choose until when'));
+    expect(chosen()).toEqual(['No end']);
+    type('630');
+    expect(chosen()).toEqual([]);
+    expect(sentence()).toBe('Stay awake for 2 h 30 min, until 6:30 PM. The screen turns off as usual.');
     pressPointer(named('Start'));
     await settled();
     expect(sentence()).toBe('Awake until 6:30 PM. The screen turns off as usual.');
+  });
+
+  it('offers the next whole hours to end at, before and during a run', async () => {
+    const at = new Date(2027, 0, 2, 16, 0, 0).getTime();
+    vi.useFakeTimers({ now: at, toFake: ['Date'] });
+    show(AwakeTimer, { now: at, working: false });
+    pressPointer(word('Choose until when'));
+    expect(choices().map(shown)).toEqual(['5 PM', '6 PM', '7 PM', '8 PM', '9 PM', 'No end']);
+    expect(chosen()).toEqual(['5 PM']);
+    pressPointer(choice('7 PM'));
+    expect(chosen()).toEqual(['7 PM']);
+    expect([shown(number()), sentence()]).toEqual(['3:00', 'Stay awake for 3 hours, until 7:00 PM. The screen turns off as usual.']);
+    pressPointer(named('Start'));
+    await settled();
+    expect(choices()).toEqual([]);
+    expect(tauriSetManualAwake).toHaveBeenLastCalledWith(10_800, 'prevent_system_sleep');
+
+    pressPointer(word('Choose until when'));
+    expect(chosen()).toEqual(['7 PM']);
+    pressPointer(choice('9 PM'));
+    expect(choices()).toEqual([]);
+    expect(sentence()).toBe('Awake until 9:00 PM. The screen turns off as usual.');
+    await settled();
+    expect(tauriSetManualAwake).toHaveBeenLastCalledWith(18_000, 'prevent_system_sleep');
+    pressPointer(word('Choose until when'));
+    pressPointer(choice('No end'));
+    await settled();
+    expect(tauriSetManualAwake).toHaveBeenLastCalledWith(null, 'prevent_system_sleep');
+  });
+
+  it('says the end that was asked for at once, although the page is a moment behind the clock', async () => {
+    const at = new Date(2027, 0, 2, 16, 0, 0, 500).getTime();
+    vi.useFakeTimers({ now: at + 900, toFake: ['Date'] });
+    await awakeStore.startTimer();
+    show(AwakeTimer, { now: at, working: true });
+    pressPointer(word('Choose until when'));
+    pressPointer(choice('9 PM'));
+    expect(sentence()).toContain('Awake until 9:00 PM.');
+    await settled();
+    expect(sentence()).toContain('Awake until 9:00 PM.');
+    pressPointer(word('Choose until when'));
+    type('930');
+    expect([sentence().slice(0, 20), heard()]).toEqual(['Awake until 9:30 PM.', '9:30 PM']);
+    await settled();
+  });
+
+  it('has the focus where a clock time is typed, and gives it back to the word', () => {
+    show(AwakeTimer, { now: now(), working: false });
+    for (const press of [pressPointer, pressKey]) {
+      press(word('Choose until when'));
+      expect(document.activeElement).toBe(field());
+      key('Escape');
+      expect(document.activeElement).toBe(word('Choose until when'));
+    }
+  });
+
+  it('comes back to the number when a choice takes the pressed word out of the sentence', () => {
+    show(AwakeTimer, { now: now(), working: false });
+    show(LidWork);
+    const length = buttons().findLast((button) => button.getAttribute('aria-label') === '1 hour. Choose how long')!;
+    pressKey(length);
+    pressKey(choice('No end'));
+    expect(length.isConnected).toBe(false);
+    // Another row opened later does not get the Escape that is meant for this one.
+    pressPointer(word('Change the heat limit'));
+    key('Escape');
+    expect(word('Change the heat limit').getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(number());
   });
 
   it('keeps the lengths open until Start, and starts the next one like this one', async () => {
@@ -663,12 +752,8 @@ describe('the timer', () => {
     const at = new Date(2027, 0, 2, 16, 0, 0).getTime();
     vi.useFakeTimers({ now: at, toFake: ['Date'] });
     show(AwakeTimer, { now: at, working: false });
-    pressPointer(number());
-    const field = document.body.querySelector<HTMLInputElement>('input[type="time"]')!;
-    expect(field.value).toBe('17:00');
-    field.value = '18:30';
-    field.dispatchEvent(new Event('input', { bubbles: true }));
-    flushSync();
+    pressPointer(word('Choose until when'));
+    type('18:30');
     expect(shown(number())).toBe('2:30');
     expect(chosen()).toEqual([]);
     pressPointer(named('Start'));
@@ -682,21 +767,25 @@ describe('the timer', () => {
     vi.useFakeTimers({ now: at, toFake: ['Date'] });
     show(AwakeTimer, { now: at, working: false });
     const endAt = async (clock: string) => {
-      pressPointer(word('Choose how long'));
-      const field = document.body.querySelector<HTMLInputElement>('input[type="time"]')!;
-      field.value = clock;
-      field.dispatchEvent(new Event('input', { bubbles: true }));
-      flushSync();
-      key('Enter', field);
+      pressPointer(word('Choose until when'));
+      // What nobody can read as a time leaves everything as it is.
+      const before = sentence();
+      type('soon');
+      key('Enter', field());
+      expect([field().value, sentence(), named('Start') ?? named('Stop')]).toEqual(['soon', before, expect.anything()]);
+      type(clock);
+      // The word that has the focus then is not pressed by the same key.
+      expect(key('Enter', field()).defaultPrevented).toBe(true);
       await settled();
       expect(choices()).toEqual([]);
     };
     await endAt('18:30');
     expect(shown(number())).toBe('2:30');
+    expect(document.activeElement).toBe(word('Choose until when'));
     expect(tauriSetManualAwake).not.toHaveBeenCalled();
     pressPointer(named('Start'));
     await settled();
-    await endAt('19:00');
+    await endAt('7 pm');
     expect(tauriSetManualAwake).toHaveBeenLastCalledWith(10_800, 'prevent_system_sleep');
   });
 
@@ -704,18 +793,29 @@ describe('the timer', () => {
     vi.useFakeTimers({ now: new Date(2027, 0, 2, 16, 0, 0), toFake: ['Date'] });
     await awakeStore.startTimer();
     show(AwakeTimer, { now: now(), working: true });
-    pressPointer(word('Choose how long'));
-    const field = () => document.body.querySelector<HTMLInputElement>('input[type="time"]')!;
-    expect(field().value).toBe('17:00');
-    field().value = '18:30';
-    field().dispatchEvent(new Event('input', { bubbles: true }));
-    flushSync();
-    expect(named('Set')).toBeDefined();
+    pressPointer(word('Choose until when'));
+    for (const text of ['6', '63', '630']) type(text);
+    // It counts as it is typed, but only what it came to is sent after the first key.
+    expect([shown(number()), sentence(), heard()]).toEqual(['2:30', 'Awake until 6:30 PM. The screen turns off as usual.', '6:30 PM']);
+    await settled();
+    expect(vi.mocked(tauriSetManualAwake).mock.calls.map(([seconds]) => seconds)).toEqual([3600, 7200, 9000]);
     pressPointer(named('Stop'));
     await settled();
-    expect(named('Set')).toBeUndefined();
     expect(shown(number())).toBe('1:00');
-    expect(field().value).toBe('17:00');
+    expect(field().value).toBe('');
+  });
+
+  it('empties the clock time that was typed once something else is chosen', () => {
+    vi.useFakeTimers({ now: new Date(2027, 0, 2, 16, 0, 0), toFake: ['Date'] });
+    show(AwakeTimer, { now: now(), working: false });
+    pressPointer(word('Choose until when'));
+    for (const other of [() => choice('7 PM'), () => choice('No end'), () => buttons().find((button) => button.getAttribute('aria-label') === 'Longer')!]) {
+      type('630');
+      expect(shown(number())).toBe('2:30');
+      pressPointer(other());
+      expect(field().value).toBe('');
+      expect(shown(number())).not.toBe('2:30');
+    }
   });
 
   it('says a length after − and +, and keeps the focus where they end', async () => {

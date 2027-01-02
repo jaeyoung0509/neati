@@ -3,7 +3,7 @@
   import { awakeStore } from '../stores/awake.svelte';
   import { settingsStore } from '../stores/settings.svelte';
   import { SCREEN_CHOICES } from '../utils/awake';
-  import { TIMER_LENGTHS, clockLabel, clockValue, secondsUntilClock, stepTimer, timerLength, timerNumber } from '../utils/awakeTimer';
+  import { TIMER_LENGTHS, clockLabel, clockValue, nextHours, readClock, secondsUntilClock, stepTimer, timerLength, timerNumber } from '../utils/awakeTimer';
   import { awaitingFirstAnswer } from '../utils/loadPhase';
   import { OpenRow } from '../utils/openRow.svelte';
   import Button from './Button.svelte';
@@ -20,14 +20,13 @@
    */
   let { now, working }: { now: number; working: boolean } = $props();
 
-  const row = new OpenRow<'length' | 'screen'>();
-  const id = $props.id();
+  const row = new OpenRow<'length' | 'end' | 'screen'>();
 
   /** What the next timer runs for, once it was changed here: a length, or up to a clock time. */
   let next = $state.raw<{ minutes: number | null } | { until: string } | null>(null);
-  /** A clock time typed for the running timer, which is not disturbed by every key. */
-  let typed = $state<string | null>(null);
-  /** The length after − or +, for assistive technology. */
+  /** What is typed as a clock time. */
+  let text = $state('');
+  /** What − and + or typing have changed it to, for assistive technology. */
   let announced = $state('');
 
   let unread = $derived(awaitingFirstAnswer(awakeStore.loadPhase));
@@ -42,24 +41,22 @@
     const seconds = asked ? asked.seconds : 'until' in length ? secondsUntilClock(length.until, now) : length.minutes === null ? null : length.minutes * 60;
     return seconds === null ? null : { seconds, endsAt: now + seconds * 1000 };
   });
-  /** A length is said with its end, so that nobody reads "1:00" as a minute. */
-  let said = $derived.by((): { before?: string; word: string; after?: string } => {
-    if (!time) return { word: 'until you stop it' };
-    const end = clockLabel(time.endsAt, now);
-    return running || 'until' in length ? { before: 'until ', word: end } : { before: 'for ', word: timerLength(length.minutes), after: `until ${end}.` };
-  });
   /** The number in words: "1:00" alone can be a minute or a clock. */
   let inFull = $derived(timerLength(time && Math.ceil(time.seconds / 60)));
+  let ends = $derived<{ id: string | null; name: string }[]>([...nextHours(now), { id: null, name: 'No end' }]);
   let shorter = $derived(stepTimer(time?.seconds ?? null, -1));
   let longer = $derived(stepTimer(time?.seconds ?? null, 1));
   /** It starts or stops. A change to the running timer shows by itself. */
   let busy = $derived(awakeStore.pending?.kind === 'stop-manual' || (!running && awakeStore.pending !== null));
 
+  // What was typed belongs to the open row, and to the timer it was typed for.
   $effect(() => {
-    if (row.name !== 'length' || !running) typed = null;
+    void [row.name, running];
+    text = '';
   });
 
   function set(minutes: number | null) {
+    text = '';
     if (running) void awakeStore.changeTimer({ seconds: minutes === null ? null : minutes * 60 });
     else next = { minutes };
   }
@@ -70,19 +67,30 @@
   }
 
   function endAt(clock: string) {
-    if (running) typed = clock;
-    // An empty field is one that is still being typed.
-    else if (clock) next = { until: clock };
+    if (running) void awakeStore.changeTimer({ seconds: secondsUntilClock(clock, now) });
+    else next = { until: clock };
   }
 
-  /** The clock time is the one that was meant. */
-  function takeTyped() {
-    if (running) {
-      const seconds = typed ? secondsUntilClock(typed, Date.now()) : null;
-      if (seconds === null) return;
-      void awakeStore.changeTimer({ seconds });
-    }
-    row.close();
+  function choose(clock: string | null) {
+    if (clock === null) return set(null);
+    text = '';
+    endAt(clock);
+  }
+
+  /** It counts as it is typed, and the sentence says how it was read. */
+  function type(value: string) {
+    text = value;
+    const clock = readClock(value, now);
+    if (!clock) return;
+    endAt(clock);
+    if (time) announced = clockLabel(time.endsAt, now);
+  }
+
+  function onkeydown(event: KeyboardEvent) {
+    if (event.key !== 'Enter') return;
+    // The word gets the focus now, and the same key would press it.
+    event.preventDefault();
+    if (!text || readClock(text, now)) row.close();
   }
 
   async function start() {
@@ -118,24 +126,31 @@
     {#if unread}
       Reading what keeps this Mac awake.
     {:else}
-      {running ? 'Awake' : 'Stay awake'} {said.before}<SentenceValue {row} name="length" text={said.word} label="Choose how long" then={said.after ? ',' : '.'} /> {said.after} The screen <SentenceValue {row} name="screen" text={behavior === 'keep_display_awake' ? 'stays on' : 'turns off as usual'} label="Choose whether the screen stays on" then="." />
+      {running ? 'Awake' : 'Stay awake'} {#if time && !running}for <SentenceValue {row} name="length" text={inFull} label="Choose how long" then="," />{/if} until <SentenceValue {row} name="end" text={time ? clockLabel(time.endsAt, now) : 'you stop it'} label="Choose until when" then="." /> The screen <SentenceValue {row} name="screen" text={behavior === 'keep_display_awake' ? 'stays on' : 'turns off as usual'} label="Choose whether the screen stays on" then="." />
     {/if}
   </p>
 
   {#if row.name === 'length'}
     <div class="pt-3">
-      <ChoiceRow {row} centered label="How long" choices={TIMER_LENGTHS} chosen={running ? (time ? [] : [null]) : 'minutes' in length ? [length.minutes] : []} stays={!running} disabled={unread} onchoose={set}>
-        <span class="end" class:chosen={!running && 'until' in length}>
-          <label for={`${id}-end`}>End at</label>
-          <input
-            id={`${id}-end`}
-            type="time"
-            value={typed ?? (time ? clockValue(time.endsAt) : '')}
-            oninput={(event) => endAt(event.currentTarget.value)}
-            onkeydown={(event) => { if (event.key === 'Enter') takeTyped(); }}
-          />
-        </span>
-        {#if typed}<Button variant="secondary" size="sm" onclick={takeTyped}>Set</Button>{/if}
+      <ChoiceRow {row} centered label="How long" choices={TIMER_LENGTHS} chosen={running ? (time ? [] : [null]) : 'minutes' in length ? [length.minutes] : []} stays={!running} disabled={unread} onchoose={set} />
+    </div>
+  {:else if row.name === 'end'}
+    <div class="pt-3">
+      <ChoiceRow {row} centered label="Until when" choices={ends} chosen={[time && clockValue(time.endsAt)]} stays={!running} disabled={unread} onchoose={choose}>
+        <!-- The focus is here as soon as the word is pressed, so that a time can be typed right away. -->
+        <input
+          class="field h-8 w-28 px-3"
+          type="text"
+          autocomplete="off"
+          spellcheck="false"
+          maxlength="10"
+          placeholder="Another time"
+          aria-label="Another time, such as 11:30"
+          value={text}
+          oninput={(event) => type(event.currentTarget.value)}
+          {onkeydown}
+          {@attach (field) => field.focus({ preventScroll: true })}
+        />
       </ChoiceRow>
     </div>
   {:else if row.name === 'screen'}
@@ -177,13 +192,5 @@
   .step:active:not(:disabled, [aria-disabled='true']) { scale: 0.94; }
   .step:disabled, .step[aria-disabled='true'] { opacity: 0.4; cursor: default; }
   .step:focus-visible, .number:focus-visible { outline: none; box-shadow: 0 0 0 2px hsl(var(--ring)); }
-  /* A clock time is one more choice in the row, and typed right in its place. */
-  .end { display: inline-flex; align-items: center; gap: 0.35rem; height: 2rem; padding: 0 0.7rem; border-radius: 999px; transition: background-color var(--duration-fast); }
-  .end.chosen { background: hsl(var(--switch) / 0.14); }
-  .end:focus-within { box-shadow: 0 0 0 2px hsl(var(--ring)); }
-  input[type='time'] { border: 0; background: none; color: inherit; font: inherit; font-variant-numeric: tabular-nums; }
-  input[type='time']:focus-visible { outline: none; }
-  input[type='time']::-webkit-calendar-picker-indicator { display: none; }
-  :global(.dark) input[type='time'] { color-scheme: dark; }
   @container (max-width: 30rem) { .number { min-width: 11rem; font-size: 4rem; } }
 </style>

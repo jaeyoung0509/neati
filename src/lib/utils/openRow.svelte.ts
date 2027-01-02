@@ -73,16 +73,23 @@ export class OpenRow<Name extends string = string> {
   close(toWord = false): void {
     const ring = isFocusRingShown();
     const inChoices = this.choices?.contains(document.activeElement) === true;
+    const word = this.home();
     this.name = null;
     // Somebody who was elsewhere on the page stays there.
-    if (toWord || inChoices) this.word?.focus({ focusVisible: toWord || ring, preventScroll: !inChoices } as FocusOptions);
+    if (toWord || inChoices) word?.focus({ focusVisible: toWord || ring, preventScroll: !inChoices } as FocusOptions);
+  }
+
+  /** The word that was pressed. If a choice took it out of the sentence, another one that opens the same choices. */
+  private home(): HTMLElement | null {
+    if (this.word?.isConnected !== false) return this.word;
+    return this.choices?.closest('section')?.querySelector<HTMLElement>('[aria-expanded="true"]') ?? null;
   }
 
   /** An open dialog has Escape first, then the sentence with the focus, then what was opened last. */
   private hears(event: KeyboardEvent): boolean {
     if (event.defaultPrevented || document.querySelector('dialog[open]')) return false;
     const sentence = event.target instanceof Element ? event.target.closest('section') : null;
-    const here = sentence && opened.findLast((row) => row.word?.closest('section') === sentence);
+    const here = sentence && opened.findLast((row) => row.home()?.closest('section') === sentence);
     return (here || opened.at(-1)) === (this as unknown as OpenRow);
   }
 }

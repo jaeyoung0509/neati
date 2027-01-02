@@ -28,8 +28,8 @@
   let words = $derived([...new Set(chosen.map(awakeRuleWord))]);
   let power = $derived(chosenPower(rules));
   let locked = $derived(!settingsStore.hasLoaded);
-  /** What the apps do right now. Choosing them has a line of its own. */
-  let note = $derived(row.name === 'apps' || row.name === 'list' ? '' : awakeAppsNote(chosen, awakeStore.state));
+  /** What the apps do right now, also as soon as one is picked. In the list each has a line of its own. */
+  let note = $derived(row.name === 'list' ? '' : awakeAppsNote(chosen, awakeStore.state));
   let holds = $derived(awakeStore.state.is_active && !awakeStore.timerRuns);
   /** An open app holds a Mac that is closed no more than a timer does. */
   let closes = $derived(lidWorkStore.state?.has_lid === true && !lidWorkStore.limits.enabled);

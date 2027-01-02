@@ -615,14 +615,19 @@ send somebody with a keyboard back to the top of the page.
 - **The timer.** Hoot stands over the number: how long the timer will run, grey,
   or the time left once it runs, in ink. − and + beside it take 15 minutes below
   an hour, 30 up to three hours and whole hours above, and one button starts or
-  stops. The sentence under it says the length in words and its end, because
-  "1:00" alone can be a minute. Pressing the number or that word opens the common
-  lengths, with a clock time to end at as the last one; that row stays open until
-  Start. The other word says what the screen does. All of them change the same
-  timer, before and during a run. A clock time that has passed says "tomorrow".
-  Without an end the number is ∞. The next timer starts like the last one, here,
-  on Home and in the Quick Panel, whose one button says for how long. A clock
-  time is not remembered: it means today.
+  stops. The sentence under it says the length in words, because "1:00" alone can
+  be a minute, and its end. The number and the length open the common lengths. The
+  end opens the next whole hours, and a text field for any other time has the
+  focus, so nobody presses twice to type. "1130" is enough: without am or pm it is
+  the next time a clock shows it, it counts as it is typed, and the sentence says
+  how it was read. The time field of the system is not used: it speaks the
+  language of the Mac, and where that begins with am or pm it takes no digit. Both
+  rows stay open until Start. The last word says what the screen does. All of them
+  change the same timer, before and during a run. An end on the next day says
+  "tomorrow", and the two twelves are "noon" and "midnight". Without an end the
+  number is ∞. The next timer starts like the last one, here, on Home and in the
+  Quick Panel, whose one button says for how long. A clock time is not remembered:
+  it means today.
 - **With the lid closed** (#640) is a `SettingSentence` with one switch. It says
   whose work goes on and where it stops: the battery, the heat of the chip and
   the internet. Only AI apps that are on this Mac are offered, with "Any AI app"
@@ -645,11 +650,12 @@ send somebody with a keyboard back to the top of the page.
   says whether they count on battery too: none, all, or only some, which are
   picked in one more row of the same kind and then named. What is picked next
   counts like the rest, so the sentence stays true. The line under it says which
-  app keeps this Mac awake, or why an open one does not. That a closed lid ends
-  this stands there too, not under the sentence above, where it would move the
-  choices under the pointer. Every app with its own power, screen, agents and
-  process name is behind "More options". Names are plain (`awakeRuleName`), and
-  nothing is called a "rule".
+  app keeps this Mac awake, or why an open one does not, as soon as it is picked:
+  nobody has to wonder whether Start belongs to it. That a closed lid ends this
+  stands there too, not under the sentence above, where it would move the choices
+  under the pointer. Every app with its own power, screen, agents and process name
+  is behind "More options". Names are plain (`awakeRuleName`), and nothing is
+  called a "rule".
 
 The state changes only after the backend confirms it. Hoot works only while this
 Mac is really kept going, and a lid that can be closed is that too: "On" in the

@@ -195,4 +195,18 @@ describe('one reading of the Keep Awake session (#549)', () => {
     awakeStore.state = session({});
     expect(text(render(OverviewView).body)).not.toMatch(/\d+[hms] left/);
   });
+
+  it('offers Stop for a timer only: what an app keeps going does not end with it', () => {
+    platformCapabilitiesStore.capabilities = goldenCapabilitiesByPlatform.macos;
+    awakeStore.loadPhase = 'ready';
+    for (const View of [OverviewView, QuickPanel]) {
+      const offered = (trigger: AwakeState['trigger']) => {
+        awakeStore.state = session({ trigger, active_process_name: 'Codex' });
+        const { body } = render(View as typeof OverviewView);
+        return ['Stop keeping this Mac awake', 'Keep this Mac awake for one hour'].filter((label) => body.includes(`aria-label="${label}"`));
+      };
+      expect(offered('manual')).toEqual(['Stop keeping this Mac awake']);
+      expect(offered('rule')).toEqual(['Keep this Mac awake for one hour']);
+    }
+  });
 });

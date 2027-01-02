@@ -50,6 +50,11 @@ export class AwakeStore {
     return this.pending !== null;
   }
 
+  /** A timer runs, whatever else keeps this Mac awake beside it. */
+  get timerRuns(): boolean {
+    return this.state.is_active && this.state.trigger === 'manual';
+  }
+
   async refresh() {
     this.loadPhase = loadStarted(this.loadPhase);
     try {

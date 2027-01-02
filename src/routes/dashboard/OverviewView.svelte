@@ -278,7 +278,7 @@
           </span>
         </p>
         <Button variant="ghost" size="sm" onclick={() => onNavigateTab?.('awake')} aria-label="Open Keep Awake">Rules</Button>
-        {#if awake.is_active}
+        {#if awakeStore.timerRuns}
           <Button variant="outline" size="sm" disabled={awakeStore.isLoading} aria-busy={awakeStore.pending?.kind === 'stop-manual'} onclick={() => void awakeStore.disableManual()} aria-label="Stop keeping this Mac awake">
             <LoadingActionContent busy={awakeStore.pending?.kind === 'stop-manual'} busyLabel="Stopping…">Stop</LoadingActionContent>
           </Button>

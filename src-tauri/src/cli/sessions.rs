@@ -2,7 +2,9 @@
 //!
 //! The listing is read-only. `export` writes one bundle file that must not
 //! exist and refuses when likely secrets were found unless `--allow-secrets`
-//! is given; the findings are printed as counts per kind, never values.
+//! is given; the findings are printed as counts per kind, never values. It
+//! also refuses when "every session" would leave some behind, unless
+//! `--allow-partial` is given, and names them either way.
 //! `import` verifies the bundle first and never replaces a file. `keep` copies
 //! sessions into neati's own folder. No command deletes a session file; that is
 //! a confirmed action in the app.
@@ -14,12 +16,15 @@ use std::sync::Arc;
 use neati_core::byte_format::format_bytes;
 use serde::Serialize;
 
+use crate::agent_sessions::remap::Moves;
 use crate::agent_sessions::SessionCancel;
 use crate::models::{
     AgentSessionInventory, AgentSessionSummary, ProjectFolderState, SecretFinding,
     SessionKeepOutcome, SessionRemap,
 };
-use crate::services::agent_sessions::ports::{KeepSessions, SessionLibrary, SessionSelection};
+use crate::services::agent_sessions::ports::{
+    ExportConsent, KeepSessions, SessionLibrary, SessionSelection,
+};
 
 use super::args::{SessionExportOptions, SessionImportOptions};
 use super::output::{display_path, print_json, Progress};
@@ -116,6 +121,9 @@ fn print_inventory(inventory: &AgentSessionInventory, home: Option<&Path>) {
         .collect();
     if totals.is_empty() {
         say!("No Claude Code or Codex session folders were found.");
+        for reason in &inventory.incomplete_reasons {
+            say!("  · {reason}");
+        }
         return;
     }
     say!("{}", totals.join("   "));
@@ -162,7 +170,8 @@ fn print_session(session: &AgentSessionSummary) {
 #[derive(Serialize)]
 struct ExportResult<'a> {
     action: &'static str,
-    /// The bundle was not written because likely secrets were found.
+    /// The bundle was not written: likely secrets were found, or it would
+    /// leave sessions behind, and the options did not allow that.
     refused: bool,
     path: Option<&'a str>,
     sessions: u32,
@@ -170,11 +179,25 @@ struct ExportResult<'a> {
     bytes: u64,
     archive_bytes: Option<u64>,
     findings: &'a [SecretFinding],
+    /// What "every session" leaves behind, one sentence each.
+    left_out: &'a [String],
 }
+
+/// As many sentences as still read as a list.
+const MOST_LEFT_OUT: usize = 20;
 
 fn print_findings(findings: &[SecretFinding]) {
     for finding in findings {
         say!("  {:>4} × {}", finding.count, finding.kind.label());
+    }
+}
+
+fn print_left_out(left_out: &[String]) {
+    for reason in left_out.iter().take(MOST_LEFT_OUT) {
+        say!("  · {reason}");
+    }
+    if left_out.len() > MOST_LEFT_OUT {
+        say!("  · and {} more", left_out.len() - MOST_LEFT_OUT);
     }
 }
 
@@ -196,7 +219,9 @@ pub fn export(
     progress.clear();
     let prepared = prepared?;
     let sessions = u32::try_from(prepared.sessions.len()).unwrap_or(u32::MAX);
-    if !prepared.findings.is_empty() && !options.allow_secrets {
+    let secrets = !prepared.findings.is_empty() && !options.allow_secrets;
+    let partial = !prepared.left_out.is_empty() && !options.allow_partial;
+    if secrets || partial {
         if json {
             print_json(
                 "sessions",
@@ -209,23 +234,34 @@ pub fn export(
                     bytes: prepared.bytes,
                     archive_bytes: None,
                     findings: &prepared.findings,
+                    left_out: &prepared.left_out,
                 },
             )?;
-        } else {
+            return Ok(1);
+        }
+        if partial {
+            say!("Not every session can go into the bundle:");
+            print_left_out(&prepared.left_out);
+            say!("Pass --allow-partial to export the other {sessions}.");
+        }
+        if secrets {
             say!("Likely secrets were found in the chosen sessions:");
             print_findings(&prepared.findings);
-            say!(
-                "Nothing was written. Remove them, choose other sessions, or pass --allow-secrets."
-            );
+            say!("Remove them, choose other sessions, or pass --allow-secrets.");
         }
+        say!("Nothing was written.");
         return Ok(1);
     }
     progress.update("Writing the bundle…");
-    let findings = prepared.findings.clone();
+    let left_out = prepared.left_out.clone();
+    let consent = ExportConsent {
+        secrets: options.allow_secrets,
+        partial: options.allow_partial,
+    };
     let outcome = tauri::async_runtime::block_on(library.export(
         prepared,
         destination,
-        options.allow_secrets,
+        consent,
         SessionCancel::new(),
     ));
     progress.clear();
@@ -242,6 +278,7 @@ pub fn export(
                 bytes: outcome.bytes,
                 archive_bytes: Some(outcome.archive_bytes),
                 findings: &outcome.findings,
+                left_out: &left_out,
             },
         )?;
         return Ok(0);
@@ -259,9 +296,13 @@ pub fn export(
         outcome.path,
         format_bytes(outcome.archive_bytes)
     );
-    if !findings.is_empty() {
+    if !outcome.findings.is_empty() {
         say!("It includes likely secrets, as allowed:");
         print_findings(&outcome.findings);
+    }
+    if !left_out.is_empty() {
+        say!("It does not hold every session:");
+        print_left_out(&left_out);
     }
     Ok(0)
 }
@@ -411,13 +452,10 @@ pub fn import(
             clean(&folder)
         );
     }
+    let moves = Moves::new(&remaps);
     let unmapped: Vec<&String> = missing
         .iter()
-        .filter(|cwd| {
-            !remaps
-                .iter()
-                .any(|remap| remap.from.trim_end_matches('/') == cwd.as_str())
-        })
+        .filter(|cwd| moves.place_of(cwd).is_none())
         .collect();
     for cwd in unmapped {
         let cwd = clean(cwd);

@@ -750,9 +750,13 @@ impl ChromiumCacheProvider {
             }
             Ok(())
         }) {
-            return refuse(format!(
-                "The browser cache could not be permanently removed: {error}"
-            ));
+            return OwnerUnitOutcome::not_removed(
+                unit.item_id.clone(),
+                unit.unit_key.clone(),
+                error.reworded(|error| {
+                    format!("The browser cache could not be permanently removed: {error}")
+                }),
+            );
         }
         match fs::symlink_metadata(&unit.path) {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => OwnerUnitOutcome::cleaned(

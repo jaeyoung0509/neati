@@ -83,6 +83,7 @@ describe('OpenRouter sign-in wait', () => {
     const body = render(AiUsageCards, {
       props: {
         providers: [openRouter],
+        now: T0,
         openRouterAction: { kind: 'connecting', startedAt: T0 },
         onConnectOpenRouter: () => undefined,
       },
@@ -98,7 +99,7 @@ describe('OpenRouter sign-in wait', () => {
 
   it('shows no wait before connect is pressed', () => {
     const body = render(AiUsageCards, {
-      props: { providers: [openRouter], openRouterAction: null, onConnectOpenRouter: () => undefined },
+      props: { providers: [openRouter], now: T0, openRouterAction: null, onConnectOpenRouter: () => undefined },
     }).body;
     expect(body).not.toContain('Waiting for OpenRouter…');
     expect(isDisabled(buttonTag(body, 'Connect with OpenRouter'))).toBe(false);

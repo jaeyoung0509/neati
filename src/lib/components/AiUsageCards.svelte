@@ -14,6 +14,8 @@
    */
   interface Props {
     providers: readonly AiProviderUsage[];
+    /** The page's clock: limits reset while it is open. */
+    now: number;
     isProviderLoading?: (id: string) => boolean;
     /** The OpenRouter sign-in or disconnect in flight, if any. */
     openRouterAction?: { kind: OpenRouterAction; startedAt: number } | null;
@@ -23,6 +25,7 @@
 
   let {
     providers,
+    now,
     isProviderLoading = () => false,
     openRouterAction = null,
     onConnectOpenRouter,
@@ -86,7 +89,7 @@
           <div class="rows {accounts.length > 1 ? '' : 'border-b border-border'}">
             {#each accounts as account (account.key)}
               {#if account.windows.length > 0 || loading || accounts.length > 1}
-                <AccountUsageRow {account} {provider} {loading} />
+                <AccountUsageRow {account} {provider} {now} {loading} />
               {:else}
                 <div class="row">
                   <ToolLogo names={[provider.id, provider.name]} size={20} />

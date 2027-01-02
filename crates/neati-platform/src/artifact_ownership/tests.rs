@@ -398,7 +398,7 @@ fn cancellation_timeout_output_limit_and_missing_git_cannot_authorize() {
                 MAX_ENTRIES,
                 &|command, timeout, cancel| {
                     let index_query = is_index_query(&command);
-                    let mut output = run_with_timeout_cancellable(command, timeout, &|| {
+                    let mut output = run_for_whole_output_cancellable(command, timeout, &|| {
                         cancel.load(Ordering::Relaxed)
                     })?;
                     let capped = vec![b'x'; crate::subprocess::MAX_CAPTURE_BYTES];
@@ -521,7 +521,7 @@ fn new_repository_or_new_optional_config_during_probe_revokes_authority() {
         &AtomicBool::new(false),
         MAX_ENTRIES,
         &|command, timeout, cancel| {
-            run_with_timeout_cancellable(command, timeout, &|| cancel.load(Ordering::Relaxed))
+            run_for_whole_output_cancellable(command, timeout, &|| cancel.load(Ordering::Relaxed))
         },
         &|| {
             fs::write(
@@ -549,8 +549,9 @@ fn descendant_changes_during_index_probe_are_refused_with_unchanged_artifact_roo
         MAX_ENTRIES,
         &|command, timeout, cancel| {
             let index_query = is_index_query(&command);
-            let output =
-                run_with_timeout_cancellable(command, timeout, &|| cancel.load(Ordering::Relaxed))?;
+            let output = run_for_whole_output_cancellable(command, timeout, &|| {
+                cancel.load(Ordering::Relaxed)
+            })?;
             if index_query {
                 fs::write(
                     artifact.join("assets/new-keypair.json"),
@@ -684,7 +685,7 @@ fn inherited_git_routing_global_config_and_program_settings_are_scrubbed() {
     assert!(command.get_envs().any(
         |(name, value)| name == "GIT_NO_LAZY_FETCH" && value == Some(std::ffi::OsStr::new("1"))
     ));
-    let output = run_with_timeout_cancellable(command, GIT_TIMEOUT, &|| false).unwrap();
+    let output = run_for_whole_output_cancellable(command, GIT_TIMEOUT, &|| false).unwrap();
     assert!(
         output.status.success(),
         "{}",
@@ -895,8 +896,9 @@ fn a_split_index_created_at_child_start_cannot_freshen_live_repository_metadata(
             } else {
                 None
             };
-            let output =
-                run_with_timeout_cancellable(command, timeout, &|| cancel.load(Ordering::Relaxed))?;
+            let output = run_for_whole_output_cancellable(command, timeout, &|| {
+                cancel.load(Ordering::Relaxed)
+            })?;
             assert!(
                 output.status.success(),
                 "{}",

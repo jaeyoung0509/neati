@@ -52,4 +52,6 @@ warning and is not notarization.
    `updater-manifest` prerelease, which is the endpoint in `tauri.conf.json`.
 
 The app checks only when the person presses **Check now** or once per launch if
-they enabled it. Windows builds report self-update as unavailable.
+they enabled it. A checked update can be installed once: when that fails, the next
+press checks again and then installs the same version, and another version is
+offered instead of installed. Windows builds report self-update as unavailable.

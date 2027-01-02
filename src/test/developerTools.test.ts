@@ -16,6 +16,7 @@ vi.mock('../lib/utils/tauri', async (original) => ({
 import DeveloperToolsView from '../routes/dashboard/DeveloperToolsView.svelte';
 import { DeveloperToolsStore, developerToolsStore } from '../lib/stores/developerTools.svelte';
 import { toolchainFacts, toolchainName } from '../lib/utils/developerTools';
+import { loadToolLogos, toolLogoArt } from '../lib/utils/toolLogos';
 
 const tool = (name: string, asked_for = true): ToolUpdate => ({ id: name, name, installed: '1', newer: '2', asked_for });
 const report = (updates: ToolUpdate[], rest: Partial<ToolReport> = {}): ToolReport =>
@@ -45,6 +46,14 @@ describe('Developer tools (#614)', () => {
     expect(body.indexOf('git')).toBeLessThan(body.indexOf('Parts they use'));
     expect(body).toContain('1 part nothing needs any more');
     expect(body).toContain('1 pinned by you stays as it is.');
+  });
+
+  it('shows the mark of a tool that comes from somebody else\'s list (#643)', async () => {
+    developerToolsStore.report = report([tool('anomalyco/tap/opencode')]);
+    void render(DeveloperToolsView).body;
+    await loadToolLogos();
+    await new Promise((settle) => setTimeout(settle, 0));
+    expect(render(DeveloperToolsView).body).toContain(`d="${toolLogoArt('opencode')!.path}"`);
   });
 
   it('updates one after another, keeps a failure beside its tool and can stop', async () => {

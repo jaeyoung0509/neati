@@ -16,13 +16,14 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{List, ListItem, Paragraph, Wrap};
 use ratatui::Frame;
 
-use crate::cli::ai::support_label;
+use crate::cli::ai::{is_listed, state_label, used_percent};
 use crate::cli::clean::plural;
 use crate::cli::output::display_path;
 use crate::cli::system::{ago, pressure_label};
-use crate::models::{AiProviderUsage, UsageWindow};
+use crate::models::{AiProviderUsage, CleanStatus, UsageWindow};
 use crate::services::one_button_clean::ports::{CleanOutcome, CleanPreview};
 use crate::services::one_button_clean::selection::{Candidate, Source};
+use crate::services::one_button_clean::words;
 use crate::services::ports::Activity;
 
 use super::crew::{self, Crew};
@@ -269,7 +270,7 @@ fn clean_pane(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
         }
         Stage::Finished { outcome } => {
             let mut lines = finished_lines(outcome, look);
-            let clean_run = matches!(outcome, Ok(outcome) if outcome.failed.is_empty());
+            let clean_run = matches!(outcome, Ok(outcome) if outcome.left().next().is_none());
             if clean_run && app.has_room_for_crew() {
                 lines.push(Line::raw(""));
                 let together = GROUPS.map(|source| Crew::from(source).draw(false, look.color));
@@ -462,11 +463,12 @@ fn unit_line(unit: &Candidate, columns: usize) -> String {
     if rest < 50 {
         return format!("{size}{}", column(&name, rest));
     }
-    const KIND: usize = 18;
+    // Wide enough for most names of a kind, such as "Old Rust build units".
+    const KIND: usize = 20;
     format!(
         "{size}{}  {}",
         column(&name, rest - KIND - 2),
-        column(&unit.kind, KIND)
+        column(unit.kind.label(), KIND)
     )
 }
 
@@ -495,7 +497,7 @@ fn detail_lines(listing: &Listing, look: &Look, columns: usize) -> Vec<Line<'sta
                 Line::raw(fit_middle(&look.path(&unit.path), columns)),
                 Line::styled(
                     fit(
-                        &format!("{} · {}", unit.kind, clean(&unit.reference)),
+                        &format!("{} · {}", unit.kind.label(), clean(&unit.reference)),
                         columns,
                     ),
                     QUIET,
@@ -666,30 +668,35 @@ fn finished_lines(outcome: &Result<CleanOutcome, String>, look: &Look) -> Vec<Li
             ]
         }
     };
+    let taken = words::taken(
+        outcome.count(CleanStatus::Success),
+        outcome.count(CleanStatus::Partial),
+    );
     let mut lines = vec![Line::styled(
-        format!(
-            "Removed {} {} · {}",
-            outcome.removed,
-            plural(outcome.removed, "item", "items"),
-            format_bytes(outcome.reclaimed_bytes)
-        ),
+        match taken {
+            Some(taken) => format!(
+                "Removed {taken} · {}",
+                format_bytes(outcome.reclaimed_bytes)
+            ),
+            None => "Nothing was removed.".to_string(),
+        },
         BOLD,
     )];
-    if outcome.skipped > 0 {
-        lines.push(Line::raw(format!(
-            "{} already gone or changed, left alone.",
-            outcome.skipped
-        )));
-    }
-    if !outcome.failed.is_empty() {
+    for (status, ending) in words::LEFT {
+        let count = outcome.count(status);
+        if count == 0 {
+            continue;
+        }
+        let style = match status {
+            // Leaving something alone is the guard at work, not a fault.
+            CleanStatus::Skipped => BOLD,
+            _ => look.danger(),
+        };
         lines.push(Line::raw(""));
-        lines.push(Line::styled(
-            format!("Not removed: {}", outcome.failed.len()),
-            look.danger(),
-        ));
-        for failure in &outcome.failed {
-            lines.push(Line::raw(format!("  {}", clean(&failure.name))));
-            lines.push(Line::raw(format!("    {}", shown(&failure.message))));
+        lines.push(Line::styled(format!("{ending}: {count}"), style));
+        for unit in outcome.with(status) {
+            lines.push(Line::raw(format!("  {}", clean(&unit.name))));
+            lines.push(Line::raw(format!("    {}", shown(&unit.message))));
         }
     }
     lines
@@ -714,7 +721,7 @@ fn usage_lines(app: &App, look: &Look, columns: usize) -> Vec<Line<'static>> {
     for provider in snapshot
         .providers
         .iter()
-        .filter(|provider| provider.installed || provider.connected)
+        .filter(|provider| is_listed(provider))
     {
         any = true;
         lines.push(Line::raw(""));
@@ -742,19 +749,15 @@ fn tally(app: &App, look: &Look, state: Line<'static>) -> Vec<Line<'static>> {
 
 fn provider_lines(provider: &AiProviderUsage, now: u64, columns: usize) -> Vec<Line<'static>> {
     let mut lines = vec![Line::styled(
-        format!(
-            "{} · {}",
-            clean(&provider.name),
-            support_label(&provider.support)
-        ),
+        format!("{} · {}", clean(&provider.name), state_label(provider)),
         BOLD,
     )];
-    if provider.windows.is_empty() && !provider.status_message.is_empty() {
-        lines.push(Line::raw(format!("  {}", shown(&provider.status_message))));
-    }
-    for window in &provider.windows {
-        lines.push(Line::raw(window_line(window, now, columns)));
-    }
+    lines.extend(limit_lines(
+        &provider.windows,
+        &provider.status_message,
+        now,
+        columns,
+    ));
     if let Some(tokens) = provider.summary.last_7d_tokens {
         lines.push(Line::raw(format!(
             "  last 7 days: {} tokens",
@@ -764,13 +767,45 @@ fn provider_lines(provider: &AiProviderUsage, now: u64, columns: usize) -> Vec<L
     if let Some(cost) = provider.summary.local_cost_usd {
         lines.push(Line::raw(format!("  spend: ${cost:.2} (local estimate)")));
     }
+    for account in &provider.accounts {
+        lines.push(Line::styled(
+            format!("{} · {}", clean(&provider.name), clean(&account.label)),
+            BOLD,
+        ));
+        lines.extend(limit_lines(
+            &account.windows,
+            &account.status_message,
+            now,
+            columns,
+        ));
+    }
     lines
+}
+
+/// The measured limits of one account, or why there are none.
+fn limit_lines(
+    windows: &[UsageWindow],
+    status_message: &str,
+    now: u64,
+    columns: usize,
+) -> Vec<Line<'static>> {
+    if windows.is_empty() && !status_message.is_empty() {
+        return vec![Line::raw(format!("  {}", shown(status_message)))];
+    }
+    windows
+        .iter()
+        .map(|window| Line::raw(window_line(window, now, columns)))
+        .collect()
 }
 
 fn window_line(window: &UsageWindow, now: u64, columns: usize) -> String {
     let label = column(&clean(&window.label), 16);
-    let used = window.used_percent.clamp(0.0, 100.0);
-    let mut line = format!("  {label} {:>4.0}% used", window.used_percent);
+    let used = used_percent(window, 99.0);
+    // A spent limit that has reset since says nothing about now.
+    if used >= 100.0 && window.resets_at.is_some_and(|at| at <= now) {
+        return format!("  {label}  has reset, press r to read it again");
+    }
+    let mut line = format!("  {label} {used:>4.0}% used");
     if columns >= 64 {
         line.push_str(&format!("  {}", bar(used.round() as usize, 100, 20)));
     }

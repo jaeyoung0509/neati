@@ -72,10 +72,17 @@ pub fn read(path: &Path) -> Option<Bundle> {
 }
 
 /// The app's icon file, as PNG bytes.
-pub fn icon(path: &Path) -> Option<Vec<u8>> {
+fn icon(path: &Path) -> Option<Vec<u8>> {
     let value = crate::property_list::bundle_info(path).ok()?;
     let name = text(value.as_dictionary()?, "CFBundleIconFile")?;
     neati_platform::app_facts::icon_png(path, &name)
+}
+
+/// The app's icon as a data URL, which is all a window gets of it.
+pub fn icon_url(path: &Path) -> Option<String> {
+    use base64::Engine as _;
+    let png = base64::engine::general_purpose::STANDARD.encode(icon(path)?);
+    Some(format!("data:image/png;base64,{png}"))
 }
 
 fn feed(path: &Path, info: &Dictionary) -> Option<Feed> {

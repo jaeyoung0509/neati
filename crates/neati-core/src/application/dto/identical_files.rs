@@ -51,12 +51,16 @@ pub enum KeptReason {
     Different,
     Special,
     Refused,
+    /// It was saved or opened while its copy took its place: both stay.
+    Beside,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 pub struct KeptCopy {
     pub copy: IdenticalCopy,
     pub reason: KeptReason,
+    /// The name of the other version in the same folder, when both stay.
+    pub other: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]

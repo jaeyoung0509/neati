@@ -17,6 +17,7 @@
 //! - [`agent_waits`] — which agents wait for the person
 //! - [`disk_map`] — what fills the disk, folder by folder
 //! - [`heat`] — whether the machine is too hot, in the system's own words
+//! - [`app_names`] — what a person calls the app a folder belongs to
 //! - [`app_updates`] — which installed apps have a newer version
 //! - [`platform`] — what this platform can do, and what it calls things
 //! - [`risk`] — how much consequence a cleanup carries
@@ -26,6 +27,7 @@
 //! - [`lease`] — how long, and how often, something shown may be acted on
 
 pub mod agent_waits;
+pub mod app_names;
 pub mod app_updates;
 pub mod category;
 pub mod cleanup;

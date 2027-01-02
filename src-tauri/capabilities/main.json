@@ -143,6 +143,7 @@
     "allow-upgrade-app",
     "allow-open-app-update",
     "allow-get-app-update-icon",
+    "allow-find-app-icons",
     "allow-get-startup-items",
     "allow-set-startup-item-enabled",
     "allow-remove-startup-leftover",

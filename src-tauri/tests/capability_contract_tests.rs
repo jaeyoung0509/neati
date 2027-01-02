@@ -27,7 +27,7 @@ use std::path::{Path, PathBuf};
 /// a permission added to `capabilities/quick.json` has to be added here too —
 /// that edit is the review, and it is the only way past
 /// [`quick_window_grants_only_reviewed_read_mostly_permissions`].
-const QUICK_WINDOW_PERMISSIONS: [&str; 18] = [
+const QUICK_WINDOW_PERMISSIONS: [&str; 19] = [
     "allow-get-ai-usage",
     "allow-get-ai-provider-descriptors",
     "allow-get-agent-quick-summary",
@@ -49,6 +49,8 @@ const QUICK_WINDOW_PERMISSIONS: [&str; 18] = [
     "allow-get-settings",
     "allow-get-platform-capabilities",
     "allow-get-platform-context",
+    // Icons of installed apps, asked for by the names the panel shows (#643).
+    "allow-find-app-icons",
     "allow-open-dashboard-window",
 ];
 
@@ -56,7 +58,7 @@ const QUICK_WINDOW_PERMISSIONS: [&str; 18] = [
 /// surface. Together with [`MUTATING_PERMISSIONS`] this is an exhaustive
 /// partition of the generated command surface, so a new command cannot enter a
 /// capability file before its authority is classified here.
-const READ_ONLY_PERMISSIONS: [&str; 89] = [
+const READ_ONLY_PERMISSIONS: [&str; 90] = [
     // Other apps on this Mac (#610, #611): lists, and opening what the backend
     // already holds. No path or address crosses.
     // Sizes only, on request; ids of the map, never a path (#615).
@@ -72,6 +74,8 @@ const READ_ONLY_PERMISSIONS: [&str; 89] = [
     "allow-get-rust-toolchains",
     "allow-get-claude-versions",
     "allow-get-app-update-icon",
+    // A name is compared with the installed apps; it never becomes a path (#643).
+    "allow-find-app-icons",
     "allow-open-app-update",
     "allow-get-startup-items",
     "allow-reveal-startup-item",

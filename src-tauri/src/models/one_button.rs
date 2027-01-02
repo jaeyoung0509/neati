@@ -6,6 +6,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::models::CleanStatus;
 use crate::services::one_button_clean::ports::{CleanOutcome, CleanPreview};
 use crate::services::one_button_clean::selection::Source;
 use crate::services::ports::Activity;
@@ -84,7 +85,7 @@ impl OneButtonPreview {
                         Source::Worktree => OneButtonSource::Worktree,
                     },
                     name: candidate.name.clone(),
-                    kind: candidate.kind.clone(),
+                    kind: candidate.kind.label().to_string(),
                     path: candidate.path.clone(),
                     bytes: candidate.bytes,
                 })
@@ -104,10 +105,12 @@ impl OneButtonPreview {
     }
 }
 
+/// A unit that is still there, whole or in part, and why.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
-pub struct OneButtonFailure {
+pub struct OneButtonLeft {
     pub reference: String,
     pub name: String,
+    pub status: CleanStatus,
     pub message: String,
 }
 
@@ -116,28 +119,26 @@ pub struct OneButtonOutcome {
     #[serde(with = "crate::ipc_numeric::u64")]
     #[specta(type = u64)]
     pub reclaimed_bytes: u64,
+    /// Units that are gone completely.
     #[serde(with = "crate::ipc_numeric::u64")]
     #[specta(type = u64)]
     pub removed: u64,
-    #[serde(with = "crate::ipc_numeric::u64")]
-    #[specta(type = u64)]
-    pub skipped: u64,
-    pub failed: Vec<OneButtonFailure>,
+    pub left: Vec<OneButtonLeft>,
 }
 
 impl From<CleanOutcome> for OneButtonOutcome {
     fn from(outcome: CleanOutcome) -> Self {
         Self {
             reclaimed_bytes: outcome.reclaimed_bytes,
-            removed: outcome.removed,
-            skipped: outcome.skipped,
-            failed: outcome
-                .failed
-                .into_iter()
-                .map(|failure| OneButtonFailure {
-                    reference: failure.reference,
-                    name: failure.name,
-                    message: failure.message,
+            removed: outcome.count(CleanStatus::Success),
+            left: outcome
+                .left()
+                .cloned()
+                .map(|unit| OneButtonLeft {
+                    reference: unit.reference,
+                    name: unit.name,
+                    status: unit.status,
+                    message: unit.message,
                 })
                 .collect(),
         }
@@ -184,15 +185,15 @@ impl From<Activity> for OneButtonActivity {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::services::one_button_clean::ports::{ReviewSummary, UnitFailure};
-    use crate::services::one_button_clean::selection::Candidate;
+    use crate::services::one_button_clean::ports::{ReviewSummary, UnitOutcome};
+    use crate::services::one_button_clean::selection::{Candidate, UnitKind};
 
     fn candidate(source: Source, bytes: u64) -> Candidate {
         Candidate {
             reference: format!("{source:?}"),
             source,
             name: "unit".to_string(),
-            kind: "kind".to_string(),
+            kind: UnitKind::Worktree,
             path: "/Users/me/unit".to_string(),
             bytes,
             backend_id: "backend-only".to_string(),
@@ -203,6 +204,7 @@ mod tests {
     fn a_preview_projects_totals_by_source_and_hides_backend_ids() {
         let preview = CleanPreview {
             chosen: vec![candidate(Source::Cache, 10), candidate(Source::Project, 32)],
+            covered: Vec::new(),
             total_bytes: 42,
             review: ReviewSummary { items: 1, bytes: 7 },
             caches: None,
@@ -224,27 +226,44 @@ mod tests {
     fn integers_beyond_javascript_precision_are_refused() {
         let outcome = OneButtonOutcome::from(CleanOutcome {
             reclaimed_bytes: crate::ipc_numeric::MAX_SAFE_INTEGER + 1,
-            removed: 1,
-            skipped: 0,
-            failed: vec![],
+            units: vec![],
         });
         assert!(serde_json::to_string(&outcome).is_err());
         let safe = OneButtonOutcome::from(CleanOutcome {
             reclaimed_bytes: crate::ipc_numeric::MAX_SAFE_INTEGER,
-            removed: 1,
-            skipped: 0,
-            failed: vec![UnitFailure {
-                reference: "r".to_string(),
-                name: "n".to_string(),
-                message: "m".to_string(),
-            }],
+            units: vec![UnitOutcome::of(
+                &candidate(Source::Cache, 1),
+                CleanStatus::Failed,
+                "m",
+            )],
         });
         let json = serde_json::to_value(&safe).expect("safe integers serialize");
         assert_eq!(
             json["reclaimed_bytes"],
             crate::ipc_numeric::MAX_SAFE_INTEGER
         );
-        assert_eq!(json["failed"][0]["reference"], "r");
+        assert_eq!(json["left"][0]["reference"], "Cache");
+        assert_eq!(json["left"][0]["status"], "failed");
+    }
+
+    #[test]
+    fn the_window_gets_the_whole_ones_as_a_count_and_the_rest_by_name() {
+        let outcome =
+            OneButtonOutcome::from(crate::services::one_button_clean::fixtures::one_of_each());
+        assert_eq!(outcome.removed, 1);
+        let left: Vec<(&str, CleanStatus)> = outcome
+            .left
+            .iter()
+            .map(|unit| (unit.name.as_str(), unit.status))
+            .collect();
+        assert_eq!(
+            left,
+            [
+                ("half", CleanStatus::Partial),
+                ("kept", CleanStatus::Skipped),
+                ("stuck", CleanStatus::Failed),
+            ]
+        );
     }
 
     #[test]

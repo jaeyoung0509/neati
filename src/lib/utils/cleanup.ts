@@ -1,4 +1,5 @@
 import type { Category, CategoryResult, RiskTier, ScanItem } from '../models/types';
+import { cacheOwner } from './cacheOwner';
 
 export type CleanupSortMode = 'size' | 'name' | 'modified';
 
@@ -310,11 +311,18 @@ export function filterAndSortCleanupItems(
     });
 }
 
+/** The names that more than one row has. Such a row also says where it is: an app keeps a cache, logs and a container. */
+export function sharedNames(rows: readonly { name: string }[]): ReadonlySet<string> {
+  const seen = new Set<string>();
+  return new Set(rows.map(({ name }) => name).filter((name) => seen.has(name) || !seen.add(name)));
+}
+
 export type CleanupNextAction = 'review' | 'quit' | 'rescan' | 'containers' | 'models' | 'unavailable';
 export type CleanupCause = 'ready' | 'running' | 'review' | 'recent' | 'scope' | 'managed' | 'unavailable' | 'protected';
 export interface CleanupGuidance {
   itemId: string;
   name: string;
+  path: string;
   owner: string;
   category: Category;
   cause: CleanupCause;
@@ -355,7 +363,7 @@ export function cleanupGuidance(item: ScanItem): CleanupGuidance {
   const observed = observedBytes(item);
   const cleanable = cleanableBytes(item);
   return {
-    itemId: item.id, name: item.name, owner: item.ownership?.owner || item.cache_metadata?.provider || 'Unknown app',
+    itemId: item.id, name: item.name, path: item.path, owner: cacheOwner(item),
     category: item.category, cause, label: labels[cause], action, actionLabel: actions[action],
     detail: item.disposition?.reason || item.cache_metadata?.consequence || item.description || labels[cause],
     observedBytes: observed, cleanableBytes: cleanable, retainedBytes: Math.max(0, observed - cleanable),

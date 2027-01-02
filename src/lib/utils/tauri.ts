@@ -35,7 +35,7 @@ import type {
   SessionImportOutcome,
   SessionRemap,
   ActiveShare,
-  AppUpdate,
+  AppUpgrade,
   AppUpdateReport,
   StartupInventory,
   StartupItem,
@@ -598,7 +598,7 @@ export function tauriCheckAppUpdates(): Promise<AppUpdateReport> {
   return api.checkAppUpdates();
 }
 
-export function tauriUpgradeApp(updateId: string, version: string): Promise<AppUpdate> {
+export function tauriUpgradeApp(updateId: string, version: string): Promise<AppUpgrade> {
   return api.upgradeApp(updateId, version);
 }
 
@@ -609,6 +609,11 @@ export function tauriOpenAppUpdate(updateId: string): Promise<void> {
 /** An app's own icon, by the id of the last check. */
 export function tauriGetAppUpdateIcon(updateId: string): Promise<string | null> {
   return api.getAppUpdateIcon(updateId);
+}
+
+/** The icons of installed apps by the names a list has for them: one entry for each app asked about. */
+export function tauriFindAppIcons(apps: string[][]): Promise<(string | null)[]> {
+  return api.findAppIcons(apps);
 }
 
 /** What starts by itself on this Mac (#611). */
@@ -768,9 +773,10 @@ export function tauriCancelDeveloperArtifactScan(scanId: string): Promise<void> 
 
 export function tauriPrepareDeveloperArtifactCleanup(
   scanId: string,
-  selectedItemIds: string[]
+  selectedItemIds: string[],
+  chosenByRules: boolean
 ): Promise<RemovalPlanPreview> {
-  return storageApi.prepareDeveloperArtifactCleanup(scanId, selectedItemIds);
+  return storageApi.prepareDeveloperArtifactCleanup(scanId, selectedItemIds, chosenByRules);
 }
 
 export function tauriGetInstalledApps(): Promise<InstalledAppInventory> {

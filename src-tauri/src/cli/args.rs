@@ -101,6 +101,8 @@ pub struct SessionExportOptions {
     pub only: Vec<String>,
     /// Write the bundle even when likely secrets were found.
     pub allow_secrets: bool,
+    /// Write the bundle even when it cannot hold every session.
+    pub allow_partial: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -506,6 +508,7 @@ fn parse_sessions(rest: &[String]) -> Result<Invocation, String> {
                     "--out" | "-o" => out = Some(value(&mut arguments, "--out")?),
                     "--only" => options.only.extend(references(&mut arguments, "--only")?),
                     "--allow-secrets" => options.allow_secrets = true,
+                    "--allow-partial" => options.allow_partial = true,
                     other if globals.take(other) => {}
                     other => return Err(unknown(other)),
                 }
@@ -733,6 +736,15 @@ mod tests {
                 out: "b.neati-sessions".into(),
                 only: vec!["a".into(), "b".into()],
                 allow_secrets: true,
+                allow_partial: false,
+            })
+        );
+        assert_eq!(
+            run(&["sessions", "export", "--out", "b", "--allow-partial"]).command,
+            Command::SessionsExport(SessionExportOptions {
+                out: "b".into(),
+                allow_partial: true,
+                ..SessionExportOptions::default()
             })
         );
         assert_eq!(

@@ -6,9 +6,9 @@ import { AgentSessionsStore } from '../lib/stores/agentSessions.svelte';
 import { TaskFinishStore } from '../lib/stores/taskFinish.svelte';
 import AgentLeftovers from '../lib/components/AgentLeftovers.svelte';
 import { finishSummary, stopSummary } from '../lib/utils/agentAftermath';
-import { deleteConsequence, keepSummary, leavesLine, retentionLine } from '../lib/utils/agentSessions';
+import { deleteConsequence, importQuestion, importSummary, keepSummary, leavesLine, retentionLine } from '../lib/utils/agentSessions';
 import { mockApi } from '../lib/api/mock';
-import type { AgentLeftover, TaskFinishPreview, WorktreeItem } from '../lib/models/types';
+import type { AgentLeftover, SessionDeletePreview, SessionImportOutcome, TaskFinishPreview, WorktreeItem } from '../lib/models/types';
 
 const DAY = 86_400;
 
@@ -129,12 +129,70 @@ describe('Keeping and deleting a session (#588)', () => {
     expect(store.deleted).toBe(store.sessions[0].title);
   });
 
-  it('restores a copy through the ordinary import review', async () => {
+  it('asks about one session at a time, however slow its check is', async () => {
+    const answers: ((value: SessionDeletePreview) => void)[] = [];
+    const check = vi.spyOn(tauri, 'tauriPrepareAgentSessionDelete').mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+    const store = new AgentSessionsStore();
+    const first = store.askDelete('a');
+    expect(store.asking).toBe('a');
+    await store.askDelete('b');
+    expect(check).toHaveBeenCalledTimes(1);
+    answers[0]({ id: '1', key: 'a', tool: 'claude', session_id: 'a', title: 'A', cwd: null, last_activity_at: null, files: 1, bytes: 1, kept: null });
+    await first;
+    expect(store.asking).toBeNull();
+    expect(store.deletion?.key).toBe('a');
+    // The question is open now; another press changes nothing in it.
+    await store.askDelete('b');
+    expect(store.deletion?.key).toBe('a');
+    store.closeDelete();
+    check.mockRejectedValue('It may be in use.');
+    await store.askDelete('b');
+    expect(store.asking).toBeNull();
+    expect(store.careError).toBe('It may be in use.');
+  });
+
+  it('reads once more after a change that a running read may have missed', async () => {
+    const before = await mockApi.getAgentSessions();
+    const answers: (() => void)[] = [];
+    const read = vi.spyOn(tauri, 'tauriGetAgentSessions').mockImplementation(() => new Promise((resolve) => answers.push(() => resolve(before))));
+    vi.spyOn(tauri, 'tauriKeepAgentSessions').mockResolvedValue({ kept: 1, already_kept: 0, bytes: 1, failed: [] });
+    const store = new AgentSessionsStore();
+    const opened = store.load();
+    const kept = store.keep([before.projects[0].sessions[0].key]);
+    await vi.waitFor(() => expect(store.keepResult?.kept).toBe(1));
+    expect(read).toHaveBeenCalledTimes(1);
+    answers[0]();
+    await opened;
+    await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+    answers[1]();
+    await kept;
+    expect(store.keeping).toBe(false);
+  });
+
+  it('asks about a kept copy as what it is, and not as a file from somebody', async () => {
     const store = new AgentSessionsStore();
     await store.load();
-    await store.restore(store.onlyHere[0].id);
+    const copy = store.onlyHere[0];
+    await store.restore(copy);
     expect(store.importStep).toBe('review');
     expect(store.bundle?.sessions).toHaveLength(1);
+    const restore = importQuestion(store.bundle!, store.restoring);
+    expect(restore.title).toBe('Restore this session?');
+    expect(restore.detail).toBe('It goes back where Claude Code looks for it. Files you already have are kept.');
+    store.closeImport();
+    await store.openBundle();
+    expect(importQuestion(store.bundle!, store.restoring).detail).toContain('someone you trust');
+  });
+
+  it('says what an import wrote and what it left alone', () => {
+    const outcome = { written_files: 1, kept_existing: [], rewritten_files: 0, sessions: 1, bytes: 1 } as unknown as SessionImportOutcome;
+    expect(importSummary(outcome, null)).toEqual({ title: 'Sessions imported', message: '1 file written.' });
+    expect(importSummary({ ...outcome, written_files: 2, kept_existing: ['a'], rewritten_files: 2 }, null).message).toBe(
+      '2 files written. 1 file you already had was kept, not replaced. The project folder was updated in 2 files.',
+    );
+    expect(importSummary(outcome, { tool: 'codex', title: 'Plan' })).toEqual({
+      title: 'Session restored', message: '“Plan” is back where Codex looks for it.',
+    });
   });
 
   it('states a date only when the setting is known', () => {

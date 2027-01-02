@@ -70,6 +70,7 @@ fn what_stays_is_named_with_its_reason_and_saves_nothing() {
     let outcome = busy.share(&report.groups[0].id).unwrap();
     assert_eq!((outcome.shared, outcome.saved), (0, 0));
     assert_eq!(outcome.kept[0].reason, KeptReason::Open);
+    assert_eq!(outcome.kept[0].other, None);
     assert_eq!(outcome.kept[0].copy.folder, "~/code/b");
 
     let service = service(home.path(), OpenFileState::Idle);
@@ -78,6 +79,42 @@ fn what_stays_is_named_with_its_reason_and_saves_nothing() {
     let outcome = service.share(&report.groups[0].id).unwrap();
     assert_eq!(outcome.kept[0].reason, KeptReason::Changed);
     assert!(service.share("../../etc/passwd").is_err());
+}
+
+/// Idle until the file has changed places, and then open.
+#[derive(Debug)]
+struct OpenedAfterTheSwap(PathBuf);
+
+impl OpenFileProbe for OpenedAfterTheSwap {
+    fn observe(&self, path: &Path) -> OpenFileState {
+        if path == self.0 {
+            OpenFileState::Idle
+        } else {
+            std::fs::write(&self.0, b"a new save").unwrap();
+            OpenFileState::InUse
+        }
+    }
+}
+
+#[test]
+fn both_versions_of_a_file_saved_meanwhile_are_named() {
+    let home = tempfile::tempdir().unwrap();
+    write(&home.path().join("code/a/film.mov"), 1);
+    write(&home.path().join("code/b/film.mov"), 1);
+    let mut service = service(home.path(), OpenFileState::Idle);
+    let report = look(&service, home.path());
+    let target = home.path().join("code/b/film.mov");
+    service.open_files = Arc::new(OpenedAfterTheSwap(target.clone()));
+
+    let outcome = service.share(&report.groups[0].id).unwrap();
+    assert_eq!((outcome.shared, outcome.saved), (0, 0));
+    let kept = &outcome.kept[0];
+    assert_eq!(kept.reason, KeptReason::Beside);
+    assert_eq!(kept.copy.name, "film.mov");
+    assert_eq!(kept.other.as_deref(), Some("film (kept by neati).mov"));
+    assert_eq!(std::fs::read(&target).unwrap(), b"a new save");
+    let other = target.with_file_name("film (kept by neati).mov");
+    assert_eq!(std::fs::read(other).unwrap(), vec![1; SIZE]);
 }
 
 #[test]

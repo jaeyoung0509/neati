@@ -20,6 +20,7 @@ export class UpdateStore {
   result = $state<UpdateCheck | null>(null);
   error = $state('');
   private launchCheckStarted = false;
+  /** When the update the backend holds was checked; `null` when it holds none. */
   private checkedAt: number | null = null;
 
   constructor(
@@ -35,9 +36,10 @@ export class UpdateStore {
     if (this.phase !== 'idle') return;
     this.enter('checking');
     this.error = '';
+    this.checkedAt = null;
     try {
       this.result = await this.check();
-      this.checkedAt = Date.now();
+      if (this.available) this.checkedAt = Date.now();
     } catch (cause) {
       this.result = { status: 'failed', message: describeError(cause) };
     } finally {
@@ -53,17 +55,25 @@ export class UpdateStore {
   }
 
   /**
-   * On success the app restarts, so only failure returns here. The sidebar can
-   * show a found update for hours (#598), so an old one is checked again; if a
-   * newer release appeared meanwhile, the person decides about that one.
+   * On success the app restarts, so only failure returns here. The backend
+   * installs a checked update once, and the sidebar can show a found one for
+   * hours (#598), so after a failed try or a long wait it is checked again. If
+   * a newer release appeared meanwhile, the person decides about that one; if
+   * the check fails, the update stays and can be tried again.
    */
   async installAvailable(): Promise<void> {
     const update = this.available;
     if (!update || this.phase !== 'idle') return;
-    if (this.checkedAt !== null && Date.now() - this.checkedAt > RECHECK_AFTER_MS) {
+    if (this.checkedAt === null || Date.now() - this.checkedAt > RECHECK_AFTER_MS) {
       await this.checkNow();
+      if (this.result?.status === 'failed') {
+        this.error = this.result.message;
+        this.result = update;
+        return;
+      }
       if (this.available?.version !== update.version) return;
     }
+    this.checkedAt = null;
     this.enter('installing');
     this.error = '';
     try {

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-find-app-icons"
+description = "Enables the find_app_icons command without any pre-configured scope."
+commands.allow = ["find_app_icons"]
+
+[[permission]]
+identifier = "deny-find-app-icons"
+description = "Denies the find_app_icons command without any pre-configured scope."
+commands.deny = ["find_app_icons"]

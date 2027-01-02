@@ -77,7 +77,7 @@ pub use worktrees::*;
 // ---------------------------------------------------------------------------
 
 pub use neati_core::application::dto::agent_waits::AgentWait;
-pub use neati_core::application::dto::app_updates::{AppUpdate, AppUpdateReport};
+pub use neati_core::application::dto::app_updates::{AppUpdate, AppUpdateReport, AppUpgrade};
 pub use neati_core::application::dto::cleanup::{
     CleanEvent, CleanFailureReason, CleanItemResult, CleanResult, CleanStatus, CleanupFailure,
     CleanupFailureScope, CleanupProgressSink, PlanPreview, PlanRefusalPreview, PlanTargetPreview,

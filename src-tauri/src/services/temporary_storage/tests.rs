@@ -27,19 +27,19 @@ impl TemporaryUsePort for FixtureUse {
         accept_unknown: bool,
         _: Option<&Path>,
         _: &dyn neati_platform::RemovalBackend,
-    ) -> Result<(), String> {
-        native::recheck_temporary_unit(environment, reviewed, &AtomicBool::new(false))?;
+    ) -> Result<(), RemovalError> {
+        native::recheck_temporary_unit(environment, reviewed, &AtomicBool::new(false))
+            .map_err(RemovalError::Kept)?;
         let destination = self.trash.join(reviewed.path.file_name().unwrap());
-        std::fs::rename(&reviewed.path, &destination).map_err(|error| error.to_string())?;
+        std::fs::rename(&reviewed.path, &destination)
+            .map_err(|error| RemovalError::Failed(error.to_string()))?;
         self.moves
             .lock()
             .unwrap()
             .push((reviewed.path.clone(), accept_unknown));
         if let Some((started, release)) = self.pause_after_move.lock().unwrap().take() {
-            started.send(()).map_err(|error| error.to_string())?;
-            release
-                .recv_timeout(Duration::from_secs(5))
-                .map_err(|error| error.to_string())?;
+            started.send(()).unwrap();
+            release.recv_timeout(Duration::from_secs(5)).unwrap();
         }
         Ok(())
     }
@@ -209,7 +209,11 @@ async fn duplicate_execution_cannot_replace_the_active_stop_signal() {
     assert_eq!(port.moves.lock().unwrap().len(), 1);
     assert!(service.active_executions.lock().unwrap().is_empty());
     assert!(!service.executions.request(&id.to_string()));
-    let kept = outcome.items.iter().find(|item| !item.success).unwrap();
+    let kept = outcome
+        .items
+        .iter()
+        .find(|item| item.status != CleanStatus::Success)
+        .unwrap();
     let kept_scope = inventory
         .items
         .iter()

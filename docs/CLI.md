@@ -87,8 +87,8 @@ console, and Windows support is paused (#445).
 | `apps` | Installed apps by size. Read-only |
 | `docker` | Docker engine status and data. Read-only |
 | `worktrees [--folder PATH]` | Linked Git worktrees in the project folders and whether each is finished (#505). Read-only |
-| `clean` | Preview of the one-button Clean set. Read-only |
-| `clean --yes [--only REF] [--skip REF]` | Permanently removes the previewed set |
+| `clean` | Preview of the one-button Clean set. Read-only. Prints the command that removes exactly that list |
+| `clean --yes [--only REF,…] [--skip REF,…]` | Permanently removes the set as it is now, or the part of it that is named |
 | `ui` | A full-screen interface for a person: choose, confirm and clean the same set, and read AI usage and system readings (#582). Needs a terminal; has no `--json` |
 | `ports` | Development listeners. Read-only; stopping stays in the app |
 | `ai [--refresh]` | AI tool usage by account, derived data only |
@@ -97,21 +97,25 @@ console, and Windows support is paused (#445).
 | `doctor` | `Neati --doctor` |
 | `skill print` / `skill install` | The agent skill |
 | `sessions` | Claude Code and Codex sessions by project. Read-only |
-| `sessions export --out FILE [--only KEY,…] [--allow-secrets]` | Writes one new bundle file. Never replaces FILE |
+| `sessions export --out FILE [--only KEY,…] [--allow-secrets] [--allow-partial]` | Writes one new bundle file. Never replaces FILE |
 | `sessions import FILE [--remap OLD=NEW]` | Verifies a bundle and adds its sessions. Never replaces a file |
 | `sessions keep KEY…` | Copies sessions into neati's own folder before the tool deletes them (#588) |
 | `leftovers` | Processes that ended Claude Code sessions left running. Read-only |
 | `leftovers stop [--only PID,…]` | Asks the person at the terminal about each one, then asks it to exit |
 
 `--json` prints one object with `"schema": "neati.cli/1"`. Progress goes to
-stderr, and only when stderr is a terminal and `--quiet` is absent.
+stderr, and only when stderr is a terminal and `--quiet` is absent. The `kind` of
+an item is a fixed value for scripts, such as `c make build`. Text output says what
+the app says: "CMake build".
 
 The one-button set follows the person's cleanup rules in Settings (#504):
 build output of recently worked-on projects can be kept, and dependency
 folders of inactive projects can be included. `projects --json` items carry
 `clean_inclusion` (why an item is in the set or left for review) and, when a
 rule needed it, `project_last_activity`. Both fields are additive; the schema
-stays `neati.cli/1`. The CLI reads the rules and never changes them.
+stays `neati.cli/1`. The CLI reads the rules and never changes them. A build
+folder that holds files no build wrote is `holds_other_files`: it is left for the
+app, which names them.
 
 When the worktree rule is on, `clean` also lists finished worktrees with
 `"source": "worktree"` and a `worktree:` reference; `--only`/`--skip` accept
@@ -124,12 +128,15 @@ and Codex accounts whose profile folders are saved in Settings (#579), as
 account, and `accounts` holds the extra ones in settings order: `id`, `label`,
 `connected`, `collection_status`, `status_message`, `windows` and
 `subscription`. An account that could not be read has a status and no
-windows. The field is additive; the schema stays `neati.cli/1`.
+windows. Each window says in `scope` what its limit stops: `{"kind":"account"}`
+for the plan's own limits, `{"kind":"model","name":"…"}` for one model, and
+`{"kind":"credits"}` for paid credits. Both fields are additive; the schema stays
+`neati.cli/1`.
 
 | Exit code | Meaning |
 | --- | --- |
 | 0 | Success. A preview counts as success |
-| 1 | Failure, or some items were not removed |
+| 1 | Failure, or something that was approved is still there, whole or in part |
 | 2 | Usage error |
 
 ## What `clean` may remove
@@ -143,8 +150,9 @@ windows. The field is additive; the schema stays `neati.cli/1`.
 - **Build output** is the set `developer_artifacts::preselection` marks: idle,
   complete, verified compiler output in saved project folders (#494). It runs
   through a one-shot `RemovalPlanner::from_developer_artifacts` plan. The
-  executor repeats the ownership and open-file checks right before each
-  removal. When one unit contains another, only the outer one is submitted.
+  executor asks the person's rules again and repeats the ownership and open-file
+  checks right before each removal. When one unit contains another, only the
+  outer one is listed, and it is removed whole.
 
 A dry run is the default.
 
@@ -155,12 +163,31 @@ A dry run is the default.
 
 `--only` and `--skip` take references from the same run's scan.
 
-- A cache reference is its stable scan item id.
+- A cache reference is its stable scan item id. It keeps the name of the folder,
+  while `name` is the app's: `Orca` for `com.stablyai.orca` (#643).
 - A project reference is `project:` plus 12 hex characters of the SHA-256 of
   its path. Developer-artifact ids are per scan.
 - References only narrow the backend's set. A reference that is not in the set
   refuses the whole run before anything is removed. That covers a path, a
   reviewable item and a typo in `--skip`.
+- A unit that is left out is never removed with another one. When it lies inside
+  a unit that would be removed whole, the run refuses, names both and says which
+  reference to skip as well.
+
+## What a run reports
+
+Every approved unit ends in exactly one way. With `--json` they are in `result`.
+
+| | `result` | In text |
+| --- | --- | --- |
+| Gone | counted in `removed` | `Removed 3 items` |
+| Partly gone | `partial[]` | `Partly removed` |
+| Left alone, because a check said so | `skipped_items[]`, counted in `skipped` | `Left alone` |
+| Could not be removed | `failed[]` | `Not removed` |
+
+Each entry of a list has `ref`, `name` and `message`. A unit that something else
+removed in the meantime is done and is in none of them. `reclaimed_bytes` adds up
+what was really removed, a part included.
 
 The CLI never accepts a path to remove. Reviewable, recent, advisory and
 protected items are reported and left alone. The same goes for Large Files,
@@ -290,34 +317,47 @@ never submits a path.
   the `<id>/` side folder of subagents and tool results) and Codex
   `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl` and
   `~/.codex/archived_sessions`. Links are never followed. At most 5,000
-  sessions per tool are read, newest first. Each file gives 64 KiB of head,
-  growing to 1 MiB until a typed prompt is found, and 64 KiB of tail, within
-  a 512 MiB budget for the whole inventory. A whole transcript is never
-  parsed. The title is the first typed prompt, capped at 120 characters.
+  sessions per tool are listed, newest first (100,000 for an export or a copy).
+  What a listing leaves out is in `incomplete_reasons`. Each file gives 64 KiB of head,
+  growing to 1 MiB until a typed prompt and a project folder are found, and
+  64 KiB of tail, within a 512 MiB budget for the whole inventory. An export, a
+  copy and a deletion open the named sessions only, have no shared budget, and
+  let a head grow to 32 MiB for a first prompt with pictures in it. A whole
+  transcript is never parsed. The title is the first typed prompt, capped at
+  120 characters.
   It is shown locally and never logged. A project folder that is gone is
   flagged. A network location (`/net`, `/Network`) is never checked.
 - **Export.** `--only` takes inventory keys or session ids. An unknown or
   ambiguous reference refuses the whole export. Without `--only`, every
-  session is exported. Every byte is checked for likely secrets first:
-  private key blocks, `sk-ant-`, `sk-`, `ghp_`, `github_pat_`, `AKIA`,
-  `xoxb-`/`xoxp-`. Findings are counts per kind. With findings and no
-  `--allow-secrets`, nothing is written and the command exits 1.
+  session is exported. Sessions that a bundle cannot hold whole are named
+  (`left_out` with `--json`): a session or folder that could not be read, a
+  link out of the tool's folder, a name or folder no import would accept. What
+  is too much for one bundle is refused before anything is written. Nothing is
+  written then
+  without `--allow-partial`, and the command exits 1. Every byte is checked for
+  likely secrets first: private key blocks, `sk-ant-`, `sk-`, `ghp_`,
+  `github_pat_`, `AKIA`, `xoxb-`/`xoxp-`. Findings are counts per kind. With
+  findings and no `--allow-secrets`, nothing is written and the command exits 1.
 - **Bundle.** A zip (`.neati-sessions`) holding each file byte for byte under
   `<tool>/<path relative to the tool folder>`, plus `manifest.json`: schema
   `neati.sessions/1`, the neati version, and for each session the tool, id,
   original `cwd`, and each file's relative path, size and SHA-256. No machine
-  name or account is recorded. The file is written beside the destination
-  and moved into place without replacing anything.
+  name or account is recorded. The file is written beside the destination,
+  read back the way an import reads it, and moved into place without replacing
+  anything.
 - **Keep.** `sessions keep` writes one bundle per session into neati's own
-  private folder and leaves the original alone. Keeping an unchanged session
-  again writes nothing. Deleting a session stays in the app.
+  private folder and leaves the original alone. Keeping a session again reads
+  its copy and the session: when they hold the same, nothing is written, and
+  otherwise the earlier copy stays and another one is added. A session with
+  files neati cannot list gets no copy. Deleting a session stays in the app.
 - **Import.** The manifest and every checksum are verified before anything is
   written. Absolute paths, `..`, links, encrypted or unlisted entries and paths
   outside the tool's session layout are refused. Files go to this machine's
   session folders with the original layout, never through a link and never
   over an existing file; a collision is kept and reported.
   `--remap OLD=NEW` applies only when OLD is missing here and NEW exists. It
-  rewrites every `cwd` field that is OLD or inside it, and nothing else. A
+  rewrites every `cwd` field that is OLD or inside it, and nothing else. When
+  one OLD is inside another, a path goes with the nearest, in any order. A
   Claude Code session also moves to the folder named after NEW: every
   character other than an ASCII letter or digit becomes `-`. That rule was
   checked against real folder names. A path that would give a folder name
@@ -379,7 +419,8 @@ Each layer is tested at its own boundary.
   ports.
   - The preview is exactly the backend set, and the units left for review are
     only reported.
-  - An unknown reference refuses before any port removal.
+  - An unknown reference refuses before any port removal, and so does a unit
+    that was left out inside one that would go.
   - Execution submits only the chosen ids, each with its own scan.
   - Failures come back named by reference.
   - A source left out is never scanned.
@@ -387,7 +428,9 @@ Each layer is tested at its own boundary.
   - `--json` without `--yes` never executes or prompts.
   - Without a person or `--yes`, nothing executes. A "no" executes nothing,
     and a "yes" executes once.
-  - `--dry-run` never asks, and a failed unit exits 1.
+  - `--dry-run` never asks. A unit that is still there, whole or in part, exits
+    1 and is named once.
+  - The printed command holds exactly the references of the preview.
 - **Composed** (`tests/one_button_clean_tests.rs`) runs through
   `application_ports` and the real services in a fixture home.
   - A preview removes nothing.

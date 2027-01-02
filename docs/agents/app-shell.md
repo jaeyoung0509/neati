@@ -10,7 +10,10 @@ Part of the [engineering guide](../../AGENTS.md). Read before changing a window,
   it opens Settings → Updates through the `updates` route, which is a request
   to check, not a tab. A found update waits in the sidebar until it is
   installed, and one shown for longer than the backend remembers is checked
-  again first; a different version is never installed unasked. The WebView receives only an `UpdateCheck` and sends back the version
+  again first; a different version is never installed unasked. The backend
+  installs a checked update once, so after a failed try **Install** checks again
+  before it installs, and a check that fails keeps the update with the reason
+  (#642). The WebView receives only an `UpdateCheck` and sends back the version
   it showed; URLs and signatures stay in `UpdateService`. Keep
   `requireSignedVersion` on and keep the release job failing without the
   updater key. See `docs/UPDATER.md`.

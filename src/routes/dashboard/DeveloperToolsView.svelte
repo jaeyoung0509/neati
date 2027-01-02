@@ -41,11 +41,13 @@
     tools.ask(question);
   }
   const versions = (tool: ToolUpdate) => `${tool.installed} → ${tool.newer}`;
+  /** Homebrew calls a tool from somebody else's list `owner/tap/tool`. */
+  const commandOf = (tool: ToolUpdate) => tool.name.split('/').at(-1);
 </script>
 
 {#snippet toolRow(tool: ToolUpdate)}
   <li class="row min-h-[56px]">
-    <ToolLogo names={[tool.name]} size={24} />
+    <ToolLogo names={[commandOf(tool)]} command size={24} />
     <div class="min-w-0 flex-1">
       <p class="truncate">{tool.name}</p>
       <p class="truncate text-meta tabular-nums text-muted-foreground" title={versions(tool)}>{versions(tool)}</p>

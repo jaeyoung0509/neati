@@ -52,7 +52,7 @@
 </script>
 
 {#snippet facts(item: StartupItem)}
-  <ToolLogo names={[item.app_name, item.maker, item.name]} size={26} />
+  <ToolLogo names={[item.app_name, item.label, item.maker, item.name]} app size={26} />
   <div class="min-w-0 flex-1">
     <p class="truncate">{item.name}</p>
     <p class="truncate text-meta text-muted-foreground" title={item.program_path ?? item.label}>{startupFacts(item, items)}</p>

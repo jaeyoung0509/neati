@@ -6,7 +6,7 @@ use tauri::State;
 use super::state::DesktopState;
 use crate::blocking::run_blocking;
 use crate::models::{
-    AppUpdate, AppUpdateReport, ClaudeVersion, RustToolchain, StartupInventory, StartupItem,
+    AppUpdateReport, AppUpgrade, ClaudeVersion, RustToolchain, StartupInventory, StartupItem,
     ToolReport, UnneededTools,
 };
 use crate::services::{app_updates, startup_items};
@@ -26,7 +26,7 @@ pub async fn upgrade_app(
     update_id: String,
     version: String,
     state: State<'_, DesktopState>,
-) -> Result<AppUpdate, String> {
+) -> Result<AppUpgrade, String> {
     let updates = state.app_updates.clone();
     run_blocking(
         move || updates.upgrade(&update_id, &version),
@@ -59,6 +59,21 @@ pub async fn get_app_update_icon(
     let updates = state.app_updates.clone();
     run_blocking(
         move || updates.icon(&update_id),
+        "Application icon worker panicked",
+    )
+    .await
+}
+
+/// The icons of the apps a list shows, asked for by the names in its rows.
+#[tauri::command]
+#[specta::specta]
+pub async fn find_app_icons(
+    apps: Vec<Vec<String>>,
+    state: State<'_, DesktopState>,
+) -> Result<Vec<Option<String>>, String> {
+    let identities = state.app_identities.clone();
+    run_blocking(
+        move || identities.icons(&apps),
         "Application icon worker panicked",
     )
     .await

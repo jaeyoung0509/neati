@@ -8,6 +8,7 @@
 use super::root_scan::RootScan;
 use super::*;
 use crate::safety::StaleEntryPolicy;
+use crate::scanner::SCAN_INCOMPLETE;
 use crate::signatures::exclusions::{is_excluded, is_excluded_namespace, is_included_namespace};
 
 /// How many namespaces outside a signature's scope one root may observe.
@@ -96,7 +97,7 @@ impl RootScan<'_> {
         if let Some(reason) = failure {
             items.push(self.unavailable_aged(
                 format!("{}.unavailable", self.item_id(None)),
-                format!("{} (scan incomplete)", self.display_name()),
+                self.display_name() + SCAN_INCOMPLETE,
                 self.root,
                 reason,
                 issue,

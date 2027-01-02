@@ -89,9 +89,8 @@ fn resolve_scan_overlaps(
 /// The relationship two units have, together with the cleanup policy the scan
 /// can act on.
 ///
-/// The structural answer shares `unit_relationship`'s algorithm with the
-/// planner. Only this observation pass memoizes filesystem reads; planning
-/// always inspects the current filesystem.
+/// The structural answer is the one the planner asks for too. Each keeps its
+/// own reading of the disk, so a plan never rests on what the scan saw.
 fn scan_unit_relationship(
     candidate: &ScanItem,
     container: &ScanItem,

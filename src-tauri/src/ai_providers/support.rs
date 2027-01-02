@@ -1,5 +1,7 @@
 use crate::ai_providers::registry::ProviderRegistry;
-use crate::models::{AiProviderUsage, ProviderId, UsageSummary, UsageSupport, UsageWindow};
+use crate::models::{
+    AiProviderUsage, LimitScope, ProviderId, UsageSummary, UsageSupport, UsageWindow,
+};
 use crate::tooling;
 use serde_json::Value;
 
@@ -75,6 +77,7 @@ pub fn append_rate_windows(target: &mut Vec<UsageWindow>, limits: &Value) {
         };
         target.push(UsageWindow {
             label,
+            scope: LimitScope::Account,
             used_percent,
             resets_at: u64_field(window, "resetsAt"),
         });

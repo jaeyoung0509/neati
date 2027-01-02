@@ -29,7 +29,7 @@
   const centres = $derived(shown.map((_, index) => width * (shown.length === 1 ? 0.6 : 0.29 + (index * 0.62) / (shown.length - 1))));
 
   function tint(pile: Pile): string {
-    const key = resolveToolLogo(pile.names);
+    const key = resolveToolLogo(pile.names, pile.app);
     const art = key ? toolLogoArt(key) : null;
     if (art) return art.light ?? 'hsl(var(--muted-foreground))';
     return `hsl(${toolHue(pile.names.findLast((name) => !!name) ?? '')} 48% 50%)`;
@@ -112,7 +112,7 @@
     <i data-crumb style="{crumb.style};transform:translate({crumb.x - 3}px,{-crumb.y - 1}px)"></i>
   {/each}
   {#each shown as pile, index (pile.id)}
-    <span data-mark style="transform:translate({centres[index] - 17 * scale}px,{-17 * scale}px)"><ToolLogo names={pile.names} size={Math.round(34 * scale)} /></span>
+    <span data-mark style="transform:translate({centres[index] - 17 * scale}px,{-17 * scale}px)"><ToolLogo names={pile.names} app={pile.app} size={Math.round(34 * scale)} /></span>
   {/each}
   <span bind:this={dusty} class="actor" style="transform:translateX(-{size}px)"><CrewMember who="dusty" motion="work" active {size} /></span>
 </div>

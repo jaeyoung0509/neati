@@ -7,10 +7,13 @@ import type {
   AgentSessionIssue,
   AgentSessionTool,
   AgentSessionToolTotal,
+  KeptSession,
   ProjectFolderState,
   SecretFinding,
   SecretKind,
+  SessionBundlePreview,
   SessionDeletePreview,
+  SessionImportOutcome,
   SessionKeepOutcome,
 } from '../models/types';
 import { countLabel, formatBytes } from './format';
@@ -53,6 +56,23 @@ export function sessionIssueLabel(issue: AgentSessionIssue | null): string | nul
   }
 }
 
+/**
+ * Where an imported session's folder goes: to the one chosen for it, or along
+ * with the nearest chosen folder around it. Shown only; the import decides.
+ */
+export function movedFolder(
+  cwd: string,
+  remaps: Readonly<Record<string, string>>,
+): { to: string; along: string | null } | null {
+  const trimmed = (path: string) => path.replace(/\/+$/, '');
+  const nearest = Object.keys(remaps)
+    .filter((from) => trimmed(from) !== '' && `${cwd}/`.startsWith(`${trimmed(from)}/`))
+    .sort((left, right) => trimmed(right).length - trimmed(left).length)[0];
+  if (nearest === undefined) return null;
+  const from = trimmed(nearest);
+  return { to: `${trimmed(remaps[nearest])}${cwd.slice(from.length)}`, along: cwd === from ? null : from };
+}
+
 /** `3 sessions · 12 files · 52 MB` */
 export function bundleSummary(sessions: number, files: number, bytes: number): string {
   return `${countLabel(sessions, 'session')} · ${countLabel(files, 'file')} · ${formatBytes(bytes)}`;
@@ -91,6 +111,56 @@ export function keepSummary(outcome: SessionKeepOutcome): string {
   const already = outcome.already_kept > 0 ? `${countLabel(outcome.already_kept, 'session')} already had one.` : '';
   const failed = outcome.failed.length > 0 ? `${countLabel(outcome.failed.length, 'session')} could not be copied: ${outcome.failed[0].message}` : '';
   return [kept, already, failed].filter(Boolean).join(' ');
+}
+
+/** What the question before an import says; a kept copy goes back as one. */
+export function importQuestion(
+  bundle: Pick<SessionBundlePreview, 'name' | 'sessions'>,
+  restoring: Pick<KeptSession, 'tool'> | null,
+): { title: string; detail: string; confirm: string; busy: string; missing: string; choose: string } {
+  const existing = bundle.sessions.reduce((sum, entry) => sum + entry.existing_files, 0);
+  const kept = `Files you already have are kept${existing > 0 ? ` (${existing} here)` : ''}.`;
+  if (restoring) {
+    return {
+      title: 'Restore this session?',
+      detail: `It goes back where ${SESSION_TOOL_LABELS[restoring.tool]} looks for it. ${kept}`,
+      confirm: 'Restore',
+      busy: 'Restoring…',
+      missing: 'Its project folder is not on this Mac',
+      choose: 'Choose where the project lives now, or restore the session with the recorded folder.',
+    };
+  }
+  return {
+    title: `Import ${bundle.name}?`,
+    detail: `Import only a file from someone you trust: agents read these sessions as your own. ${countLabel(bundle.sessions.length, 'session goes', 'sessions go')} into the Claude Code and Codex folders. ${kept}`,
+    confirm: 'Import',
+    busy: 'Importing…',
+    missing: 'Project folders that are not on this Mac',
+    choose: 'Choose where each project lives now, or import the sessions with the recorded folder.',
+  };
+}
+
+/** Which other project's folder sessions go into, if they do. */
+export function otherFolderNote(sessions: readonly Pick<SessionBundlePreview['sessions'][number], 'other_folder'>[]): string | null {
+  const others = sessions.flatMap((entry) => entry.other_folder ?? []);
+  if (others.length === 0) return null;
+  const who = others.length > 1 ? `${others.length} sessions go` : sessions.length > 1 ? 'One session goes' : 'It goes';
+  return `${who} into another project’s folder than the one ${others.length > 1 ? 'they record' : 'it records'}: ${[...new Set(others)].join(', ')}`;
+}
+
+export function importSummary(
+  outcome: SessionImportOutcome,
+  restored: Pick<KeptSession, 'tool' | 'title'> | null,
+): { title: string; message: string } {
+  const existing = outcome.kept_existing.length;
+  const facts = [
+    restored
+      ? `“${restored.title ?? 'The session'}” is back where ${SESSION_TOOL_LABELS[restored.tool]} looks for it.`
+      : `${countLabel(outcome.written_files, 'file')} written.`,
+    existing > 0 ? `${countLabel(existing, 'file')} you already had ${existing === 1 ? 'was' : 'were'} kept, not replaced.` : '',
+    outcome.rewritten_files > 0 ? `The project folder was updated in ${countLabel(outcome.rewritten_files, 'file')}.` : '',
+  ];
+  return { title: restored ? 'Session restored' : 'Sessions imported', message: facts.filter(Boolean).join(' ') };
 }
 
 /** What deleting costs, depending on whether neati holds a copy. */

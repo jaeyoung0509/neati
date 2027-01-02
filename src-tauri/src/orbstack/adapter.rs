@@ -80,6 +80,7 @@ impl OrbStackAdapter {
                 path.to_string_lossy().to_string(),
             ),
             ownership: CleanupOwnership::unknown(),
+            app: None,
             age: None,
             stale: None,
             structured_state: None,

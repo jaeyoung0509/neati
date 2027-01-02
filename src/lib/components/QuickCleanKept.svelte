@@ -1,6 +1,5 @@
 <script lang="ts">
-  import { shortNames } from '../utils/cleanReport';
-  import { countLabel } from '../utils/format';
+  import { countLabel, shortNames } from '../utils/format';
   import type { OneButtonResult } from '../utils/oneButtonClean';
   import StatusMark from './StatusMark.svelte';
 
@@ -12,7 +11,7 @@
 
 {#if result.keptCount > 0}
   <div class="mt-2 text-caption" data-quick-clean-kept>
-    <p><StatusMark />{countLabel(result.keptCount, 'item was', 'items were')} not removed</p>
+    <p><StatusMark />{countLabel(result.keptCount, 'item was', 'items were')} not fully removed</p>
     <ul class="mt-1 space-y-1 text-muted-foreground">
       {#each result.kept.slice(0, SHOWN) as group (group.reason)}
         <li class="break-words"><span class="text-foreground">{shortNames(group.names)}</span> · {group.reason}</li>

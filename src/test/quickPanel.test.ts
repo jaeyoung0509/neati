@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { render } from 'svelte/server';
-import type { AgentQuickSessionRow, AiProviderUsage, AiUsageSnapshot, UsageSummary } from '../lib/models/types';
+import type { AgentQuickSessionRow, AiProviderUsage, AiUsageSnapshot, UsageSummary, UsageWindow } from '../lib/models/types';
 import QuickPanel from '../routes/quick/QuickPanel.svelte';
 import { settingsStore } from '../lib/stores/settings.svelte';
 import { usageStore } from '../lib/stores/usage.svelte';
@@ -142,7 +142,7 @@ describe('compact AI summary', () => {
       id: 'codex', name: 'Codex', installed: true, connected: true,
       auth_label: '', status_message: '', support: 'live',
       accounts: [],
-      windows: [{ label: '5h limit', used_percent: 17, resets_at: 1_800_000_000 }],
+      windows: [{ label: '5h limit', scope: { kind: 'account' }, used_percent: 17, resets_at: null }],
       summary: { lifetime_tokens: null, last_7d_tokens: null, peak_daily_tokens: null,
         current_streak_days: null, local_sessions: null, local_cost_usd: null,
         usage_usd: null, limit_remaining_usd: null },
@@ -223,7 +223,7 @@ describe('quick panel AI provider projection', () => {
         id: 'codex',
         name: 'Codex',
         accounts: [],
-        windows: [{ label: '5h limit', used_percent: 45, resets_at: Date.now() + 3600000 }],
+        windows: [{ label: '5h limit', scope: { kind: 'account' }, used_percent: 45, resets_at: Date.now() + 3600000 }],
       }),
       createMockProvider({
         id: 'claude',
@@ -341,7 +341,7 @@ describe('quick panel AI provider projection', () => {
         id: 'antigravity',
         name: 'Antigravity',
         accounts: [],
-        windows: [{ label: 'Gemini · Weekly', used_percent: 21, resets_at: Date.now() + 10000 }],
+        windows: [{ label: 'Gemini · Weekly', scope: { kind: 'model', name: 'Gemini' }, used_percent: 21, resets_at: Date.now() + 10000 }],
       }),
     ];
     const result = projectAiProviders(['antigravity', 'codex'], snapshotWithAntigravity);
@@ -556,7 +556,7 @@ describe('named windows, credit continuation and limit resets (#531, #533)', () 
     id: 'codex', name: 'Codex', installed: true, connected: true, auth_label: 'ChatGPT sign-in',
     status_message: 'Live', support: 'live', summary, action_url: null,
     accounts: [],
-    windows: [{ label: '5h', used_percent: 38, resets_at: null }],
+    windows: [{ label: '5h', scope: { kind: 'account' }, used_percent: 38, resets_at: null }],
   };
 
   it('names the window the percentage belongs to', () => {
@@ -568,8 +568,8 @@ describe('named windows, credit continuation and limit resets (#531, #533)', () 
       ...base,
       accounts: [],
       windows: [
-        { label: 'Credit limit', used_percent: 87, resets_at: null },
-        { label: 'Weekly', used_percent: 100, resets_at: null },
+        { label: 'Credit limit', scope: { kind: 'credits' }, used_percent: 87, resets_at: null },
+        { label: 'Weekly', scope: { kind: 'account' }, used_percent: 100, resets_at: null },
       ],
       subscription: { plan_label: 'Business', continues_on_credits: true, reset_credits: [] },
     };
@@ -604,9 +604,9 @@ describe('the window that decides whether work can go on (#548)', () => {
 
   it('shows the window closest to its limit, not the first one', () => {
     const usage = provider([
-      { label: '5h', used_percent: 38, resets_at: null },
-      { label: 'Weekly', used_percent: 53, resets_at: null },
-      { label: 'Weekly · Fable', used_percent: 81, resets_at: null },
+      { label: '5h', scope: { kind: 'account' }, used_percent: 38, resets_at: null },
+      { label: 'Weekly', scope: { kind: 'account' }, used_percent: 53, resets_at: null },
+      { label: 'Weekly · Fable', scope: { kind: 'model', name: 'Fable' }, used_percent: 81, resets_at: null },
     ]);
     expect(quickProviderUsageWindow(usage, false)?.label).toBe('Weekly · Fable');
     expect(formatQuickProviderUsage(usage, false)).toContain('Weekly · Fable · 81% used');
@@ -614,22 +614,23 @@ describe('the window that decides whether work can go on (#548)', () => {
 
   it('puts one short value on the line: the share, or when a spent limit returns (#579)', () => {
     const now = 1_800_000_000_000;
-    const window = (used_percent: number | null, resets_at: number | null = null, label = 'Weekly') => ({ label, used_percent, resets_at });
-    expect(quickUsageReading(provider([]), window(81, null, 'Weekly · Fable'), now)).toEqual({ scope: 'Fable', value: '81%', spent: false });
+    const window = (used_percent: number | null, resets_at: number | null = null): UsageWindow => ({ label: 'Weekly', scope: { kind: 'account' }, used_percent, resets_at });
+    const fable: UsageWindow = { label: 'Weekly · Fable', scope: { kind: 'model', name: 'Fable' }, used_percent: 81, resets_at: null };
+    expect(quickUsageReading(provider([]), fable, now)).toEqual({ scope: 'Fable', value: '81%', spent: false });
     expect(quickUsageReading(provider([]), window(100, now / 1000 + 3 * 86_400), now)).toEqual({ scope: null, value: 'back in 3d', spent: true });
     // No reading is never shown as 0%.
     expect(quickUsageReading(provider([]), window(null), now)).toEqual({ scope: null, value: '—', spent: false });
   });
 
   it('names a spent limit once, whatever its label', () => {
-    expect(formatQuickProviderUsage(provider([{ label: 'Weekly', used_percent: 100, resets_at: null }]), false)).toContain('Weekly limit reached');
-    expect(formatQuickProviderUsage(provider([{ label: 'Credit limit', used_percent: 100, resets_at: null }]), false)).toContain('Credit limit reached');
+    expect(formatQuickProviderUsage(provider([{ label: 'Weekly', scope: { kind: 'account' }, used_percent: 100, resets_at: null }]), false)).toContain('Weekly limit reached');
+    expect(formatQuickProviderUsage(provider([{ label: 'Usage limit', scope: { kind: 'account' }, used_percent: 100, resets_at: null }]), false)).toContain('Usage limit reached');
   });
 
   it('keeps the credit limit in front while a spent window continues on credits', () => {
     const usage = provider([
-      { label: 'Credit limit', used_percent: 87, resets_at: null },
-      { label: 'Weekly', used_percent: 100, resets_at: null },
+      { label: 'Credit limit', scope: { kind: 'credits' }, used_percent: 87, resets_at: null },
+      { label: 'Weekly', scope: { kind: 'account' }, used_percent: 100, resets_at: null },
     ], { subscription: { plan_label: 'Business', continues_on_credits: true, reset_credits: [] } });
     expect(quickProviderUsageWindow(usage, false)?.label).toBe('Credit limit');
   });

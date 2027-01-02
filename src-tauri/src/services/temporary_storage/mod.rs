@@ -10,7 +10,7 @@ use super::progress::TemporaryStorageSink;
 use super::{CancellationRegistry, OneShotPlan, PlanLifecycle, PlanStore};
 use crate::execution_budget::ExecutionBudgets;
 use crate::models::{
-    DeveloperArtifactKind, PlatformKind, RemovalItemResult, RemovalResult, ReviewedFileIdentity,
+    CleanStatus, DeveloperArtifactKind, PlatformKind, RemovalResult, ReviewedFileIdentity,
 };
 use crate::operation_gate::StorageOperationGate;
 use neati_core::application::dto::temporary_storage::*;
@@ -18,7 +18,7 @@ use neati_core::domain::storage::{
     require_temporary_consent, TemporaryRemovalMode, TemporaryReviewConsent, TemporaryUsageState,
 };
 use neati_platform::temporary_storage::{self as native, TemporaryUnitSnapshot};
-use neati_platform::{unix_timestamp, PlatformEnvironment};
+use neati_platform::{unix_timestamp, PlatformEnvironment, RemovalError};
 
 mod scan;
 #[cfg(test)]
@@ -132,7 +132,7 @@ trait TemporaryUsePort: Send + Sync {
         accept_unknown: bool,
         final_owner_scope: Option<&std::path::Path>,
         removal: &dyn neati_platform::RemovalBackend,
-    ) -> Result<(), String>;
+    ) -> Result<(), RemovalError>;
 }
 struct NativeTemporaryUse;
 impl TemporaryUsePort for NativeTemporaryUse {
@@ -158,7 +158,7 @@ impl TemporaryUsePort for NativeTemporaryUse {
         accept_unknown: bool,
         final_owner_scope: Option<&std::path::Path>,
         removal: &dyn neati_platform::RemovalBackend,
-    ) -> Result<(), String> {
+    ) -> Result<(), RemovalError> {
         native::remove_reviewed_unit(
             environment,
             reviewed,
@@ -525,14 +525,7 @@ fn execute_accepted(
     removal: &dyn neati_platform::RemovalBackend,
 ) -> RemovalResult {
     let started = Instant::now();
-    let mut result = RemovalResult {
-        removed_count: 0,
-        failed_count: 0,
-        skipped_count: 0,
-        removed_allocated_size: 0,
-        items: vec![],
-        size_is_lower_bound: false,
-    };
+    let mut result = RemovalResult::default();
     for mut unit in plan.units {
         let ready = (|| -> Result<(), String> {
             if started.elapsed() >= REVIEW_WORK_BUDGET {
@@ -552,8 +545,7 @@ fn execute_accepted(
             }
             Ok(())
         })();
-        let attempted = ready.is_ok();
-        let outcome = ready.and_then(|_| {
+        let outcome = ready.map_err(RemovalError::Kept).and_then(|_| {
             use_port.remove_unit(
                 environment,
                 &unit.snapshot,
@@ -566,28 +558,21 @@ fn execute_accepted(
         });
         match outcome {
             Ok(()) => {
-                result.removed_count += 1;
                 result.removed_allocated_size = result
                     .removed_allocated_size
                     .saturating_add(unit.option.allocated_bytes.unwrap_or(0));
                 result.size_is_lower_bound |= unit.option.partial;
-                result.items.push(RemovalItemResult {
-                    item_id: unit.option.id,
-                    success: true,
-                    message: format!("Deleted {}.", unit.option.path),
-                });
+                result.record(
+                    unit.option.id,
+                    CleanStatus::Success,
+                    format!("Deleted {}.", unit.option.path),
+                );
             }
-            Err(message) => {
-                if attempted {
-                    result.failed_count += 1;
-                } else {
-                    result.skipped_count += 1;
-                }
-                result.items.push(RemovalItemResult {
-                    item_id: unit.option.id,
-                    success: false,
-                    message,
-                });
+            Err(error) => {
+                let status = CleanStatus::from(&error);
+                // How much went before it stopped is not known.
+                result.size_is_lower_bound |= status == CleanStatus::Partial;
+                result.record(unit.option.id, status, error.to_string());
             }
         }
     }

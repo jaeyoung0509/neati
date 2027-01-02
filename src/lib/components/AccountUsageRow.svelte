@@ -1,7 +1,6 @@
 <script lang="ts">
   import type { AiProviderUsage, UsageWindow } from '../models/types';
-  import { formatTimeUntil } from '../utils/format';
-  import { accountName, isSpent, mainWindows, spentModels, usedPercent, windowName, type UsageAccount } from '../utils/usageAccounts';
+  import { accountName, isSpent, mainWindows, spentModels, spentWindowWords, usedPercent, wholePercent, windowName, type UsageAccount } from '../utils/usageAccounts';
   import { tauriAiAccountCommand, tauriOpenAiAccount } from '../utils/tauri';
   import { describeError } from '../utils/errors';
   import AccountLimits from './AccountLimits.svelte';
@@ -10,11 +9,19 @@
   import TickGauge from './TickGauge.svelte';
   import ToolLogo from './ToolLogo.svelte';
 
-  /** One account: its two account-wide limits, and every limit in a card. */
-  let { account, provider, loading = false }: { account: UsageAccount; provider: AiProviderUsage; loading?: boolean } = $props();
+  interface Props {
+    account: UsageAccount;
+    provider: AiProviderUsage;
+    /** The page's clock, so that a limit resets here when it does elsewhere. */
+    now: number;
+    loading?: boolean;
+  }
 
-  let main = $derived(mainWindows(account));
-  let spent = $derived(spentModels(account));
+  /** One account: its two account-wide limits, and every limit in a card. */
+  let { account, provider, now, loading = false }: Props = $props();
+
+  let main = $derived(mainWindows(account, now));
+  let spent = $derived(spentModels(account, now));
   let name = $derived(accountName(account));
 
   // Only these two keep one folder per account (#590).
@@ -41,8 +48,8 @@
   });
 
   function reading(window: UsageWindow): string {
-    const used = usedPercent(window);
-    return used === null ? '—' : isSpent(window) ? 'Spent' : `${Math.round(used)}%`;
+    const used = wholePercent(window, now);
+    return used === null ? '—' : isSpent(window, now) ? spentWindowWords(account, window, now) : `${used}%`;
   }
 </script>
 
@@ -52,7 +59,7 @@
   {#if note}<span class="min-w-0 truncate pl-1 text-caption text-muted-foreground" role="status" title={note}>{note}</span>{/if}
 {/snippet}
 
-<AccountLimits {account} {provider} {loading} actions={opens ? actions : undefined} class="usage-row w-full py-2">
+<AccountLimits {account} {provider} {now} {loading} actions={opens ? actions : undefined} class="usage-row w-full py-2">
   <span class="flex min-w-0 items-center gap-3">
     {#if !account.label}<ToolLogo names={[account.toolId, account.toolName]} size={20} />{/if}
     <span class="min-w-0">
@@ -70,11 +77,11 @@
         {#if window}
           <span class="mb-1.5 flex justify-between gap-2 text-caption text-muted-foreground">
             <span class="truncate">{windowName(window)}</span>
-            <span class="tabular-nums {isSpent(window) ? 'text-warning' : 'text-foreground'}">
-              {#if isSpent(window) && window.resets_at}back in {formatTimeUntil(window.resets_at)}{:else}<AnimatedValue value={reading(window)} />{/if}
+            <span class="tabular-nums {isSpent(window, now) ? 'text-warning' : 'text-foreground'}">
+              {#if isSpent(window, now)}{reading(window)}{:else}<AnimatedValue value={reading(window)} />{/if}
             </span>
           </span>
-          <TickGauge value={usedPercent(window)} tone={isSpent(window) ? 'warning' : 'default'} />
+          <TickGauge value={usedPercent(window, now)} tone={isSpent(window, now) ? 'warning' : 'default'} />
         {/if}
       </span>
     {/each}

@@ -18,8 +18,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use crate::models::{AutomaticCleanRun, AutomaticCleanStatus, AutomaticCleanWait};
-use crate::services::one_button_clean::ports::{CleanRequest, CleanUseCase};
+use crate::models::{AutomaticCleanRun, AutomaticCleanStatus, AutomaticCleanWait, CleanStatus};
+use crate::services::one_button_clean::ports::{CleanOutcome, CleanRequest, CleanUseCase};
+use crate::services::one_button_clean::words;
 use crate::services::ports::Silent;
 use crate::services::SettingsAuthority;
 
@@ -190,13 +191,7 @@ impl AutomaticClean {
             Err(error) => return Ok(failed_run(now, error.to_string())),
         };
         if preview.chosen.is_empty() {
-            return Ok(AutomaticCleanRun {
-                at: now,
-                reclaimed_bytes: 0,
-                removed: 0,
-                failed: 0,
-                error: None,
-            });
+            return Ok(finished_run(now, &CleanOutcome::default()));
         }
         // A scan takes minutes: the conditions must still hold right before
         // anything is removed.
@@ -205,13 +200,7 @@ impl AutomaticClean {
             self.conditions.idle_seconds(),
         ))?;
         Ok(match self.clean.execute(&preview, Arc::new(Silent)).await {
-            Ok(outcome) => AutomaticCleanRun {
-                at: now,
-                reclaimed_bytes: outcome.reclaimed_bytes,
-                removed: outcome.removed,
-                failed: outcome.failed.len() as u64,
-                error: None,
-            },
+            Ok(outcome) => finished_run(now, &outcome),
             Err(error) => failed_run(now, error.to_string()),
         })
     }
@@ -233,33 +222,40 @@ impl AutomaticClean {
             );
             return;
         }
-        if run.removed == 0 && run.failed == 0 {
+        let taken = words::taken(run.removed, run.partly);
+        if taken.is_none() && run.left == 0 {
             return;
         }
-        let mut body = format!(
-            "Permanently removed {} {} ({}).",
-            run.removed,
-            if run.removed == 1 { "item" } else { "items" },
-            neati_core::byte_format::format_bytes(run.reclaimed_bytes)
-        );
-        if run.failed > 0 {
-            body.push_str(&format!(
-                " {} could not be removed; open neati for details.",
-                run.failed
-            ));
+        let mut body = match taken {
+            Some(taken) => format!(
+                "Permanently removed {taken} ({}).",
+                neati_core::byte_format::format_bytes(run.reclaimed_bytes)
+            ),
+            None => "Nothing was removed.".to_string(),
+        };
+        if run.left > 0 {
+            body.push_str(&format!(" {} stayed; open neati to see why.", run.left));
         }
         self.notifier
             .notify("neati cleaned up automatically", &body);
     }
 }
 
-fn failed_run(now: u64, error: String) -> AutomaticCleanRun {
+fn finished_run(now: u64, outcome: &CleanOutcome) -> AutomaticCleanRun {
     AutomaticCleanRun {
         at: now,
-        reclaimed_bytes: 0,
-        removed: 0,
-        failed: 0,
+        reclaimed_bytes: outcome.reclaimed_bytes,
+        removed: outcome.count(CleanStatus::Success),
+        partly: outcome.count(CleanStatus::Partial),
+        left: outcome.left().count() as u64,
+        error: None,
+    }
+}
+
+fn failed_run(now: u64, error: String) -> AutomaticCleanRun {
+    AutomaticCleanRun {
         error: Some(error),
+        ..finished_run(now, &CleanOutcome::default())
     }
 }
 

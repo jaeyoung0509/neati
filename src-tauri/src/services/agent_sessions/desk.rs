@@ -25,7 +25,8 @@ use crate::services::chosen_folders::ChosenFolders;
 use crate::services::held::{expired, Held, HELD_TTL};
 
 use super::ports::{
-    BundleReview, DeleteSession, ExportSelection, KeepSessions, SessionLibrary, SessionSelection,
+    BundleReview, DeleteSession, ExportConsent, ExportSelection, KeepSessions, SessionLibrary,
+    SessionSelection,
 };
 
 pub struct SessionDesk {
@@ -170,9 +171,13 @@ impl SessionDesk {
         };
         let selection = self.exports.take(&id).ok_or_else(expired)?;
         let cancel = self.begin();
+        let consent = ExportConsent {
+            secrets: allow_secrets,
+            ..ExportConsent::default()
+        };
         let outcome = self
             .library
-            .export(selection, destination, allow_secrets, cancel.clone())
+            .export(selection, destination, consent, cancel.clone())
             .await;
         self.finish(&cancel);
         outcome.map(Some)

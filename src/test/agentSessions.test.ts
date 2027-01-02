@@ -12,10 +12,12 @@ import {
   bundleSummary,
   findingLines,
   folderStateLabel,
+  movedFolder,
+  otherFolderNote,
   sessionIssueLabel,
   sessionLabel,
 } from '../lib/utils/agentSessions';
-import type { AgentSessionInventory, SecretKind } from '../lib/models/types';
+import type { AgentSessionInventory, KeptSession, SecretKind } from '../lib/models/types';
 
 const SESSION_COMMANDS = [
   'getAgentSessions',
@@ -36,9 +38,26 @@ function reset() {
   agentSessionsStore.exportPreview = null;
   agentSessionsStore.importStep = 'idle';
   agentSessionsStore.bundle = null;
+  agentSessionsStore.restoring = null;
+  agentSessionsStore.asking = null;
+  agentSessionsStore.deletion = null;
 }
 
 afterEach(reset);
+
+describe('folders of an imported session', () => {
+  it('goes along with the nearest folder somebody chose, whatever the order', () => {
+    const chosen = { '/old/app': '/new/app', '/old/': '/moved' };
+    const reversed = Object.fromEntries(Object.entries(chosen).reverse());
+    for (const remaps of [chosen, reversed]) {
+      expect(movedFolder('/old/app', remaps)).toEqual({ to: '/new/app', along: null });
+      expect(movedFolder('/old/app/api', remaps)).toEqual({ to: '/new/app/api', along: '/old/app' });
+      expect(movedFolder('/old/site', remaps)).toEqual({ to: '/moved/site', along: '/old' });
+      expect(movedFolder('/older', remaps)).toBeNull();
+    }
+    expect(movedFolder('/old/app', {})).toBeNull();
+  });
+});
 
 describe('Sessions navigation (#508)', () => {
   it('is a Beta tab beside Worktrees, not a sidebar entry', () => {
@@ -100,7 +119,64 @@ describe('Sessions preview API (#508, #509)', () => {
   });
 });
 
+describe('one question at a time', () => {
+  it('opens no second dialog while another one is open or on its way', async () => {
+    const store = agentSessionsStore;
+    await store.load();
+    const key = store.inventory!.projects[0].sessions[0].key;
+    store.setSelected([key], true);
+    const questions = {
+      import: { ask: () => store.openBundle(), isOpen: () => store.importStep === 'review', close: () => store.closeImport() },
+      delete: { ask: () => store.askDelete(key), isOpen: () => store.deletion !== null, close: () => store.closeDelete() },
+      export: { ask: () => store.prepareExport(), isOpen: () => store.exportStep === 'review', close: () => store.closeExport() },
+    };
+    const open = () => Object.entries(questions).filter(([, question]) => question.isOpen()).map(([name]) => name);
+    for (const [name, first] of Object.entries(questions)) {
+      const others = Object.values(questions).filter((question) => question !== first);
+      const asked = first.ask();
+      await Promise.all(others.map((question) => question.ask()));
+      await asked;
+      expect(open(), 'asked while it was on its way').toEqual([name]);
+      for (const question of others) await question.ask();
+      expect(open(), 'asked while it was open').toEqual([name]);
+      first.close();
+      expect(open()).toEqual([]);
+    }
+  });
+
+  it('offers nothing else while a bundle is chosen and checked', async () => {
+    await agentSessionsStore.load();
+    agentSessionsStore.setSelected([agentSessionsStore.inventory!.projects[0].sessions[0].key], true);
+    const usable = () => render(AgentSessionsView).body.match(/<button[^>]*>/g)!
+      .filter((button) => /aria-label="(Delete|Keep a copy of) /.test(button) && !/ disabled(=""|[ >])/.test(button));
+    expect(usable().length).toBeGreaterThan(0);
+    agentSessionsStore.importStep = 'opening';
+    expect(usable()).toEqual([]);
+  });
+
+  it('can stop whatever it reads in full before a question', async () => {
+    await agentSessionsStore.load();
+    const line = () => /role="status"[^>]*>\s*<span>([^<]*)<\/span>\s*<button[^>]*>[\s\S]*?Stop/.exec(render(AgentSessionsView).body)?.[1];
+    expect(line()).toBeUndefined();
+    agentSessionsStore.importStep = 'opening';
+    expect(line()).toBe('Opening and checking the bundle…');
+    agentSessionsStore.restoring = { id: 'copy' } as KeptSession;
+    expect(line()).toBe('Checking the copy…');
+    agentSessionsStore.importStep = 'idle';
+    agentSessionsStore.exportStep = 'preparing';
+    expect(line()).toBe('Checking the selected sessions for likely secrets…');
+  });
+});
+
 describe('Sessions copy', () => {
+  it('says how many sessions go into another project’s folder', () => {
+    const into = (other_folder: string | null) => ({ other_folder });
+    expect(otherFolderNote([into(null)])).toBeNull();
+    expect(otherFolderNote([into('-old-app')])).toBe('It goes into another project’s folder than the one it records: -old-app');
+    expect(otherFolderNote([into('-old-app'), into(null)])).toMatch(/^One session goes into/);
+    expect(otherFolderNote([into('-old-app'), into('-old-app'), into('-site')])).toBe('3 sessions go into another project’s folder than the one they record: -old-app, -site');
+  });
+
   it('names every secret kind and shows counts, never values', () => {
     const kinds: SecretKind[] = [
       'private_key',

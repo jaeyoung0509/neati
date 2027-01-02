@@ -1,4 +1,6 @@
-import type { WorktreeAgent, WorktreeItem, WorktreeState } from '../models/types';
+import type { WorktreeAgent, WorktreeItem, WorktreeRemovalResult, WorktreeState } from '../models/types';
+import { formatBytes } from './format';
+import { takenLabel } from './removalOutcome';
 
 /** A few words for a worktree's state. */
 export function worktreeStateLabel(state: WorktreeState): string {
@@ -67,6 +69,20 @@ export function ignoredFilesNote(item: Pick<WorktreeItem, 'ignored_files'>): str
   if (files.length === 0) return '';
   const shown = files.slice(0, 3).join(', ');
   return `Only here, not in Git: ${shown}${files.length > 3 ? ` and ${files.length - 3} more` : ''}`;
+}
+
+/** What a removal did, and why it left something. Null when there is nothing to say. */
+export function worktreeRemovalNotice(result: WorktreeRemovalResult): { variant: 'success' | 'warning'; title: string; message: string } | null {
+  const { removed, failed } = result;
+  if (removed.length === 0 && failed.length === 0) return null;
+  const taken = takenLabel(removed.length, failed.filter((item) => item.status === 'partial').length, 'worktree');
+  return {
+    variant: failed.length > 0 ? 'warning' : 'success',
+    title: taken ? `Removed ${taken}${removed.length > 0 ? ` · ${formatBytes(result.reclaimed_bytes)}` : ''}` : 'Nothing was removed',
+    message: failed.length > 0
+      ? failed.map((item) => `${item.name}: ${item.message}`).join(' ')
+      : 'Their branches and commits are still in the repository.',
+  };
 }
 
 export function worktreeAgentLabel(agent: WorktreeAgent | null): string | null {

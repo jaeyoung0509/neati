@@ -8,7 +8,7 @@
 use super::registry::ProviderRegistry;
 use super::support::{base_provider, command_exists};
 use super::{CollectionContext, ProviderAdapter, ProviderDescriptor, ProviderError};
-use crate::models::{AiProviderUsage, ProviderId, UsageSupport, UsageWindow};
+use crate::models::{AiProviderUsage, LimitScope, ProviderId, UsageSupport, UsageWindow};
 use crate::tooling;
 use neati_platform::PlatformEnvironment;
 use serde_json::Value;
@@ -227,14 +227,18 @@ pub fn parse_claude_usage(text: &str, now: jiff::Timestamp) -> Vec<UsageWindow> 
         let Some((name, value)) = rest.split_once(':') else {
             continue;
         };
-        let (order, label) = match name.trim() {
-            "session" => (0, "5h".to_string()),
-            "week" | "week (all models)" => (1, "Weekly".to_string()),
+        let (order, label, scope) = match name.trim() {
+            "session" => (0, "5h".to_string(), LimitScope::Account),
+            "week" | "week (all models)" => (1, "Weekly".to_string(), LimitScope::Account),
             other => match other
                 .strip_prefix("week (")
                 .and_then(|model| model.strip_suffix(')'))
             {
-                Some(model) => (2, format!("Weekly · {model}")),
+                Some(model) => (
+                    2,
+                    format!("Weekly · {model}"),
+                    LimitScope::Model { name: model.into() },
+                ),
                 None => continue,
             },
         };
@@ -253,6 +257,7 @@ pub fn parse_claude_usage(text: &str, now: jiff::Timestamp) -> Vec<UsageWindow> 
             order,
             UsageWindow {
                 label,
+                scope,
                 used_percent,
                 resets_at,
             },
@@ -388,6 +393,14 @@ Last 24h · 196 requests · 3 sessions\n  48%  Start fresh when you switch tasks
         let windows = parse_claude_usage(ANSWER, at("2026-11-29T08:40:00Z"));
         let labels: Vec<&str> = windows.iter().map(|w| w.label.as_str()).collect();
         assert_eq!(labels, ["5h", "Weekly", "Weekly · Fable"]);
+        assert_eq!(windows[0].scope, LimitScope::Account);
+        assert_eq!(windows[1].scope, LimitScope::Account);
+        assert_eq!(
+            windows[2].scope,
+            LimitScope::Model {
+                name: "Fable".into()
+            }
+        );
         assert_eq!(windows[0].used_percent, 36.0);
         assert_eq!(windows[1].used_percent, 53.0);
         assert_eq!(windows[2].used_percent, 81.0);

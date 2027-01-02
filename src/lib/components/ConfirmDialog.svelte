@@ -1,4 +1,6 @@
 <script lang="ts" module>
+  import type { LogoNames } from '../utils/toolLogos';
+
   /** One thing the question is about, by name. */
   export interface ConfirmItem {
     id: string;
@@ -6,10 +8,14 @@
     /** Where it is, or another short fact. Cut on screen, whole on hover. */
     detail?: string;
     size?: string;
-    /** Looks up the tool's logo. */
-    logo?: string | null;
+    /** Looks up the tool's logo, before the name. */
+    logo?: LogoNames | string | null;
+    /** It is an app or files of one, so the app's own icon comes first. */
+    app?: boolean;
     /** Set when the person can leave this one out. */
     checked?: boolean;
+    /** It lies in the item above and goes with it. */
+    inside?: boolean;
   }
 
   /** Something the person has to say before the answer counts. */
@@ -136,9 +142,9 @@
         class="inset-surface mt-4 max-h-[264px] rounded-xl"
       >
         {#snippet row(item)}
-          <li class="confirm-row {item.checked === false ? 'text-muted-foreground' : ''}">
+          <li class="confirm-row {item.checked === false ? 'text-muted-foreground' : ''}" class:confirm-inside={item.inside}>
             {#if item.checked !== undefined}<Checkbox checked={item.checked} disabled={busy} ariaLabel={`${item.name}, ${item.detail ?? ''}`} onchange={() => onToggle?.(item.id)} />{/if}
-            {#if item.logo !== undefined}<ToolLogo names={[item.logo, item.name]} size={22} />{/if}
+            {#if item.logo !== undefined}<ToolLogo names={[item.logo, item.name].flat()} app={item.app} size={22} />{/if}
             <span class="min-w-0 flex-1">
               <span class="block truncate text-body">{item.name}</span>
               {#if item.detail}<span class="block truncate text-caption text-muted-foreground" title={item.detail}>{item.detail}</span>{/if}
@@ -186,7 +192,9 @@
 
 <style>
   .confirm-row { display: flex; align-items: center; gap: 0.75rem; height: 48px; padding-inline: 0.875rem; }
-  .confirm-row + .confirm-row { box-shadow: inset 0 0.5px 0 hsl(var(--border)); }
+  .confirm-row + .confirm-row:not(.confirm-inside) { box-shadow: inset 0 0.5px 0 hsl(var(--border)); }
+  /* Starts where the name above it starts, past its logo, with no line between them. */
+  .confirm-inside { padding-inline-start: calc(0.875rem + 22px + 0.75rem); }
   /* Sits on the top edge of the card, feet just over it. */
   :global(.confirm-crew) { position: absolute; bottom: calc(100% - 11px); left: 18px; pointer-events: none; }
 </style>

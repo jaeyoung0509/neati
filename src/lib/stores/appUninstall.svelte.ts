@@ -241,8 +241,9 @@ export class AppUninstallStore {
         throw new Error('Some of these files changed. Close this and choose the app again.');
       }
       const result = await this.port.execute(plan.id);
-      const removed = new Set(result.items.filter((item) => item.success).map((item) => item.item_id));
-      if (removed.has(appId)) this.apps = this.apps.filter((app) => app.id !== appId);
+      // An app that is only partly gone stays listed, so it can be tried again.
+      const gone = result.items.some((item) => item.item_id === appId && item.status === 'success');
+      if (gone) this.apps = this.apps.filter((app) => app.id !== appId);
       this.removal = result;
       this.forget();
     } catch (cause) {

@@ -4,7 +4,7 @@
 //! Git's index, never deployment key contents or project scripts. Absence of a
 //! repository is established by a bounded ancestor walk; a broken Git marker
 //! cannot be mistaken for that absence.
-use crate::{run_with_timeout_cancellable, PlatformEnvironment, SubprocessError};
+use crate::{run_for_whole_output_cancellable, PlatformEnvironment, SubprocessError};
 use neati_core::domain::storage::{
     ArtifactOwnershipEvidence as Evidence, ArtifactOwnershipUncertainty as Uncertainty,
 };
@@ -15,11 +15,12 @@ use std::process::{Command, Output};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
-const MAX_ENTRIES: usize = 250_000;
+const MAX_ENTRIES: usize = crate::removal::MOST_ENTRIES;
 const MAX_DEPTH: usize = 64;
 const MAX_METADATA_BYTES: usize = 64 * 1024;
 const MAX_INDEX_BYTES: usize = 16 * 1024 * 1024;
-const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
+/// Long enough to read the names in a folder of [`MAX_ENTRIES`].
+const PROBE_TIMEOUT: Duration = Duration::from_secs(60);
 const GIT_TIMEOUT: Duration = Duration::from_secs(3);
 
 #[cfg(windows)]
@@ -272,7 +273,7 @@ pub fn probe_artifact_ownership(
         cancel,
         MAX_ENTRIES,
         &|command, timeout, cancel| {
-            run_with_timeout_cancellable(command, timeout, &|| cancel.load(Ordering::Relaxed))
+            run_for_whole_output_cancellable(command, timeout, &|| cancel.load(Ordering::Relaxed))
         },
         &|| {},
     )
@@ -329,7 +330,7 @@ pub fn probe_staged_artifact_ownership(
         cancel,
         MAX_ENTRIES,
         &|command, timeout, cancel| {
-            run_with_timeout_cancellable(command, timeout, &|| cancel.load(Ordering::Relaxed))
+            run_for_whole_output_cancellable(command, timeout, &|| cancel.load(Ordering::Relaxed))
         },
         &|| {},
     )

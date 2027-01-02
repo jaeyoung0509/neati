@@ -3,9 +3,9 @@
 use std::sync::{Arc, Mutex};
 
 use crate::models::{
-    ArtifactOwnershipEvidence, Category, CategoryResult, DeveloperArtifact, DeveloperArtifactKind,
-    DeveloperArtifactScanResult, DeveloperArtifactStatus, DeveloperEcosystem, FileSize,
-    ObservationQuality, RiskTier, ScanItem, ScanResult,
+    ArtifactOwnershipEvidence, Category, CategoryResult, CleanStatus, DeveloperArtifact,
+    DeveloperArtifactKind, DeveloperArtifactScanResult, DeveloperArtifactStatus,
+    DeveloperEcosystem, FileSize, ObservationQuality, RiskTier, ScanItem, ScanResult,
 };
 use crate::services::ports::{ActivityPort, PortFuture, Silent};
 
@@ -93,12 +93,22 @@ impl WorktreeCleanup for FakeWorktrees {
             }
             Ok(RemovalReport {
                 reclaimed_bytes: 5000,
-                removed: ids,
-                skipped: 0,
-                failed: Vec::new(),
+                units: ids.iter().map(|id| removed(id)).collect(),
             })
         })
     }
+}
+
+fn reported(backend_id: &str, status: CleanStatus, message: &str) -> UnitReport {
+    UnitReport {
+        backend_id: backend_id.to_string(),
+        status,
+        message: message.to_string(),
+    }
+}
+
+fn removed(backend_id: &str) -> UnitReport {
+    reported(backend_id, CleanStatus::Success, "")
 }
 
 fn worktree(
@@ -269,6 +279,7 @@ fn artifact(id: &str, path: &str, bytes: u64, selected_by_default: bool) -> Deve
         } else {
             crate::models::CleanInclusion::NotOffered
         },
+        other_files: Some(Vec::new()),
     }
 }
 
@@ -288,9 +299,7 @@ fn world() -> World {
         chosen: vec!["a".to_string(), "c".to_string()],
         report: Ok(RemovalReport {
             reclaimed_bytes: 100,
-            removed: vec!["a".to_string()],
-            skipped: 0,
-            failed: Vec::new(),
+            units: vec![removed("a")],
         }),
         removals: Mutex::new(Vec::new()),
     });
@@ -314,9 +323,7 @@ fn world() -> World {
         },
         report: Ok(RemovalReport {
             reclaimed_bytes: 1000,
-            removed: vec!["t1".to_string()],
-            skipped: 0,
-            failed: Vec::new(),
+            units: vec![removed("t1")],
         }),
         scans: Mutex::new(0),
         removals: Mutex::new(Vec::new()),
@@ -396,8 +403,8 @@ fn execution_submits_only_the_chosen_ids_with_their_own_scan() {
         [("project-scan".to_string(), vec!["t1".to_string()])]
     );
     assert_eq!(outcome.reclaimed_bytes, 1100);
-    assert_eq!(outcome.removed, 2);
-    assert!(outcome.failed.is_empty());
+    assert_eq!(outcome.count(CleanStatus::Success), 2);
+    assert_eq!(outcome.left().count(), 0);
 }
 
 #[derive(Default)]
@@ -435,43 +442,61 @@ fn a_run_says_which_group_it_is_on_and_skips_empty_ones() {
     assert_eq!(*turns.0.lock().unwrap(), [Source::Project]);
 }
 
+/// A part that stopped midway is not a success, and one that was left alone is
+/// not a failure. Each unit comes back once, under the reference a person saw.
 #[test]
-fn failures_come_back_named_by_reference() {
+fn every_unit_ends_in_exactly_one_way() {
     let mut world = world();
     let caches = Arc::new(FakeCaches {
         report: Ok(RemovalReport {
-            reclaimed_bytes: 0,
-            removed: Vec::new(),
-            skipped: 1,
-            failed: vec![("a".to_string(), "Locked by its owner.".to_string())],
+            reclaimed_bytes: 40,
+            units: vec![
+                reported("a", CleanStatus::Partial, "Some of it is locked."),
+                reported("c", CleanStatus::Failed, "Permission denied."),
+            ],
         }),
         current: None,
         scans: Mutex::new(0),
         scan: world.caches.scan.clone(),
-        chosen: vec!["a".to_string()],
+        chosen: world.caches.chosen.clone(),
         removals: Mutex::new(Vec::new()),
     });
-    world.use_case = OneButtonClean::new(caches, world.projects.clone(), no_worktrees());
-    let preview = preview(
-        &world,
-        CleanRequest {
-            projects: false,
-            ..CleanRequest::default()
-        },
-    )
-    .expect("preview");
+    let projects = Arc::new(FakeProjects {
+        inventory: world.projects.inventory.clone(),
+        report: Ok(RemovalReport {
+            reclaimed_bytes: 0,
+            units: vec![reported("t1", CleanStatus::Skipped, "A build is using it.")],
+        }),
+        scans: Mutex::new(0),
+        removals: Mutex::new(Vec::new()),
+    });
+    world.use_case = OneButtonClean::new(caches, projects, no_worktrees());
+    let preview = preview(&world, CleanRequest::default()).expect("preview");
     let outcome =
         tauri::async_runtime::block_on(world.use_case.execute(&preview, Arc::new(Silent)))
             .expect("execute");
-    assert_eq!(outcome.skipped, 1);
+
+    let target = project_reference("/Users/me/code/app/target");
+    let ended: Vec<(&str, CleanStatus, &str)> = outcome
+        .units
+        .iter()
+        .map(|unit| (unit.reference.as_str(), unit.status, unit.message.as_str()))
+        .collect();
     assert_eq!(
-        outcome.failed,
-        [UnitFailure {
-            reference: "a".to_string(),
-            name: "a".to_string(),
-            message: "Locked by its owner.".to_string(),
-        }]
+        ended,
+        [
+            ("a", CleanStatus::Partial, "Some of it is locked."),
+            ("c", CleanStatus::Failed, "Permission denied."),
+            (
+                target.as_str(),
+                CleanStatus::Skipped,
+                "A build is using it."
+            ),
+        ]
     );
+    assert_eq!(outcome.reclaimed_bytes, 40);
+    assert_eq!(outcome.count(CleanStatus::Success), 0);
+    assert_eq!(outcome.left().count(), 3);
 }
 
 #[test]
@@ -653,7 +678,7 @@ fn finished_worktrees_join_the_set_only_when_the_rule_selected_them() {
     let outcome =
         tauri::async_runtime::block_on(world.use_case.execute(&preview, Arc::new(Silent)))
             .expect("execute");
-    assert_eq!(outcome.removed, 1);
+    assert_eq!(outcome.count(CleanStatus::Success), 1);
     assert_eq!(outcome.reclaimed_bytes, 5000);
     assert_eq!(
         worktrees.removals.lock().unwrap().as_slice(),
@@ -722,6 +747,139 @@ fn worktrees_are_not_scanned_for_clean_while_the_rule_is_off() {
     assert_eq!(*worktrees.scans.lock().unwrap(), 1);
 }
 
+/// A finished worktree with a build folder in it, and another project's. Git
+/// recorded the worktree in another case than the disk shows.
+fn world_with_a_build_in_a_worktree() -> (World, Arc<FakeWorktrees>) {
+    let mut world = world();
+    let mut inventory = world.projects.inventory.clone();
+    inventory
+        .result
+        .as_mut()
+        .expect("a scan")
+        .items
+        .push(artifact(
+            "t2",
+            "/Users/me/code/worktree:aaaaaaaaaaaa/target",
+            4000,
+            true,
+        ));
+    let projects = Arc::new(FakeProjects {
+        inventory,
+        report: world.projects.report.clone(),
+        scans: Mutex::new(0),
+        removals: Mutex::new(Vec::new()),
+    });
+    let mut worktrees = Arc::into_inner(finished_worktrees(true, None)).expect("unshared");
+    worktrees.inventory.items[0].path = "/Users/me/Code/Worktree:aaaaaaaaaaaa".to_string();
+    let worktrees = Arc::new(worktrees);
+    world.use_case = OneButtonClean::new(world.caches.clone(), projects.clone(), worktrees.clone());
+    world.projects = projects;
+    (world, worktrees)
+}
+
+const WORKTREE: &str = "worktree:aaaaaaaaaaaa";
+
+fn build_in_it() -> String {
+    project_reference("/Users/me/code/worktree:aaaaaaaaaaaa/target")
+}
+
+fn narrowed(world: &World, only: &[&str], skip: &[&str]) -> Result<CleanPreview, OneButtonError> {
+    let named = |names: &[&str]| names.iter().map(|name| name.to_string()).collect();
+    preview(
+        world,
+        CleanRequest {
+            only: named(only),
+            skip: named(skip),
+            ..CleanRequest::default()
+        },
+    )
+}
+
+#[test]
+fn a_build_left_out_of_a_run_is_not_removed_with_its_worktree() {
+    let (world, worktrees) = world_with_a_build_in_a_worktree();
+    let refused = narrowed(&world, &[], &[&build_in_it()]).expect_err("refused");
+    let OneButtonError::LeftOutInside(held) = &refused else {
+        panic!("{refused:?}");
+    };
+    assert_eq!(held.len(), 1);
+    assert_eq!(held[0].left_out.reference, build_in_it());
+    assert_eq!(held[0].within.reference, WORKTREE);
+    let message = refused.to_string();
+    assert!(
+        message.contains(&build_in_it()) && message.contains(WORKTREE),
+        "both are named: {message}"
+    );
+    // The whole run is refused, not only the part that would lose something.
+    assert!(world.caches.removals.lock().unwrap().is_empty());
+    assert!(world.projects.removals.lock().unwrap().is_empty());
+    assert!(worktrees.removals.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_build_inside_a_chosen_worktree_counts_and_runs_once() {
+    let (world, worktrees) = world_with_a_build_in_a_worktree();
+    let preview = narrowed(&world, &[], &[]).expect("the whole set");
+    let other = project_reference("/Users/me/code/app/target");
+    assert_eq!(references(&preview), ["a", "c", other.as_str(), WORKTREE]);
+    assert_eq!(preview.total_bytes, 100 + 300 + 1000 + 5000);
+    assert_eq!(
+        preview.covered,
+        [super::selection::Covered {
+            reference: build_in_it(),
+            within: WORKTREE.to_string(),
+        }]
+    );
+    tauri::async_runtime::block_on(world.use_case.execute(&preview, Arc::new(Silent)))
+        .expect("execute");
+    assert_eq!(
+        *world.projects.removals.lock().unwrap(),
+        [("project-scan".to_string(), vec!["t1".to_string()])]
+    );
+    assert_eq!(
+        *worktrees.removals.lock().unwrap(),
+        [("worktrees-1".to_string(), vec![WORKTREE.to_string()])]
+    );
+}
+
+#[test]
+fn a_worktree_left_out_keeps_its_build_unless_that_is_named() {
+    let (world, worktrees) = world_with_a_build_in_a_worktree();
+    let other = project_reference("/Users/me/code/app/target");
+    let without = narrowed(&world, &[], &[WORKTREE]).expect("narrowed");
+    assert_eq!(references(&without), ["a", "c", other.as_str()]);
+    let whole = narrowed(&world, &[WORKTREE], &[]).expect("narrowed");
+    assert_eq!(references(&whole), [WORKTREE]);
+
+    let part = narrowed(&world, &[&build_in_it()], &[]).expect("narrowed");
+    assert_eq!(references(&part), [build_in_it().as_str()]);
+    tauri::async_runtime::block_on(world.use_case.execute(&part, Arc::new(Silent)))
+        .expect("execute");
+    assert_eq!(
+        *world.projects.removals.lock().unwrap(),
+        [("project-scan".to_string(), vec!["t2".to_string()])]
+    );
+    assert!(worktrees.removals.lock().unwrap().is_empty());
+}
+
+#[test]
+fn units_picked_on_screen_keep_what_goes_with_them() {
+    let (world, _) = world_with_a_build_in_a_worktree();
+    let shown = narrowed(&world, &[], &[]).expect("the whole set");
+    let picked = shown.narrowed_to(&[WORKTREE.to_string()]).expect("picked");
+    assert_eq!(references(&picked), [WORKTREE]);
+    assert_eq!(picked.covered, shown.covered);
+    let other = shown.narrowed_to(&["a".to_string()]).expect("picked");
+    assert!(other.covered.is_empty());
+    // A part of a cache that the person unticked refuses the run around it.
+    let mut caches = shown.clone();
+    caches.chosen[1].path = format!("{}/part", caches.chosen[0].path);
+    assert!(matches!(
+        caches.narrowed_to(&["a".to_string()]),
+        Err(OneButtonError::LeftOutInside(_))
+    ));
+}
+
 fn preview_inventory(world: &World) -> CleanPreview {
     preview(
         world,
@@ -751,10 +909,16 @@ fn a_worktree_refusal_keeps_what_earlier_parts_removed() {
     let outcome =
         tauri::async_runtime::block_on(world.use_case.execute(&preview, Arc::new(Silent)))
             .expect("the run reports instead of failing");
-    assert!(outcome.removed > 0, "caches and projects still count");
-    assert_eq!(outcome.failed.len(), 1);
-    assert_eq!(outcome.failed[0].reference, "worktree:aaaaaaaaaaaa");
-    assert!(outcome.failed[0].message.contains("older scan"));
+    assert_eq!(
+        outcome.count(CleanStatus::Success),
+        2,
+        "caches and projects still count"
+    );
+    let left: Vec<_> = outcome.left().collect();
+    assert_eq!(left.len(), 1);
+    assert_eq!(left[0].reference, "worktree:aaaaaaaaaaaa");
+    assert_eq!(left[0].status, CleanStatus::Failed);
+    assert!(left[0].message.contains("older scan"));
 }
 
 #[test]
@@ -773,9 +937,11 @@ fn a_refused_project_part_still_reports_the_removed_caches() {
     let outcome =
         tauri::async_runtime::block_on(world.use_case.execute(&preview, Arc::new(Silent)))
             .expect("removed caches are reported");
-    assert_eq!((outcome.removed, outcome.reclaimed_bytes), (1, 100));
-    assert_eq!(outcome.failed.len(), 1);
-    assert_eq!(outcome.failed[0].message, refusal);
+    assert_eq!(outcome.count(CleanStatus::Success), 1);
+    assert_eq!(outcome.reclaimed_bytes, 100);
+    let left: Vec<_> = outcome.left().collect();
+    assert_eq!(left.len(), 1);
+    assert_eq!(left[0].message, refusal);
 }
 
 #[test]
@@ -800,4 +966,42 @@ fn a_run_that_was_refused_before_removing_anything_says_so_once() {
     let error = tauri::async_runtime::block_on(world.use_case.execute(&preview, Arc::new(Silent)))
         .expect_err("nothing was removed");
     assert_eq!(error, OneButtonError::Unavailable(refusal.to_string()));
+}
+
+/// A part that was refused whole must not swallow why another part left a
+/// unit alone.
+#[test]
+fn a_refused_part_does_not_hide_what_another_part_said() {
+    let mut world = world();
+    world.caches = Arc::new(FakeCaches {
+        current: None,
+        scans: Mutex::new(0),
+        scan: world.caches.scan.clone(),
+        chosen: vec!["a".to_string()],
+        report: Ok(RemovalReport {
+            reclaimed_bytes: 0,
+            units: vec![reported("a", CleanStatus::Skipped, "Its app is open.")],
+        }),
+        removals: Mutex::new(Vec::new()),
+    });
+    world.projects = Arc::new(FakeProjects {
+        inventory: world.projects.inventory.clone(),
+        report: Err("The project folders changed. Scan again.".to_string()),
+        scans: Mutex::new(0),
+        removals: Mutex::new(Vec::new()),
+    });
+    world.use_case =
+        OneButtonClean::new(world.caches.clone(), world.projects.clone(), no_worktrees());
+    let preview = preview(&world, CleanRequest::default()).expect("preview");
+    let outcome =
+        tauri::async_runtime::block_on(world.use_case.execute(&preview, Arc::new(Silent)))
+            .expect("both parts are reported");
+    let said: Vec<&str> = outcome.left().map(|unit| unit.message.as_str()).collect();
+    assert_eq!(
+        said,
+        [
+            "Its app is open.",
+            "The project folders changed. Scan again."
+        ]
+    );
 }

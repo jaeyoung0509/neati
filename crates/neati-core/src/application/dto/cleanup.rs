@@ -8,7 +8,7 @@
 
 pub use crate::domain::cleanup::CleanFailureReason;
 
-use crate::domain::cleanup::{CleanupMode, DeletePlan};
+use crate::domain::cleanup::{CleanupMode, DeletePlan, RemovalError};
 use crate::domain::{RiskSummary, RiskTier};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -257,12 +257,30 @@ pub enum CleanStatus {
     Success,
     /// The target was not removed, and nothing about it was wrong: it was
     /// already gone (a replayed plan, or a target another process removed),
-    /// or executing the plan would have deleted a different object.
+    /// executing the plan would have deleted a different object, or the last
+    /// check before removal said to leave it alone.
     Skipped,
     /// Some of the target was removed.
     Partial,
     #[default]
     Failed,
+}
+
+impl CleanStatus {
+    /// Whether all or some of the target is gone.
+    pub fn took_something(self) -> bool {
+        matches!(self, Self::Success | Self::Partial)
+    }
+}
+
+impl From<&RemovalError> for CleanStatus {
+    fn from(error: &RemovalError) -> Self {
+        match error {
+            RemovalError::Kept(_) => Self::Skipped,
+            RemovalError::Failed(_) => Self::Failed,
+            RemovalError::Stopped(_) => Self::Partial,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]

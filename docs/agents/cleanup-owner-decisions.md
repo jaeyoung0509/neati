@@ -11,9 +11,13 @@ Part of the [engineering guide](../../AGENTS.md). Read with [Cleanup safety](cle
   `obj`. `developer_artifacts::preselection` preselects one only when its
   measurement is `Complete`, its ownership is `VerifiedGenerated`, a folder
   with an everyday name (`target`, `build`, `obj`) holds a trace of its build
-  tool (`holds_build_output`), and an exact
+  tool (`holds_build_output`), it holds nothing a build did not write, and an exact
   open-file check proves the folder idle; `RemovalExecutor` repeats that check
-  immediately before removal and refuses `InUse` or `Unknown`. Dependency
+  immediately before removal and refuses `InUse` or `Unknown`.
+  `developer_artifacts::by_hand` (#642) looks for what no build wrote: in doubt a
+  file counts as the person's. Such a folder is `HoldsOtherFiles`, only the
+  Projects page offers it, and its question names those files and wants its own
+  yes for them. A file that turned up after the question stops the removal. Dependency
   stores (`node_modules`, Python environments, `vendor`, bundles, deps) are
   preselected only through the person's dependency rule below; Go module
   cache, Flutter tooling, framework outputs, Terraform and .NET `bin` are never
@@ -43,8 +47,28 @@ Part of the [engineering guide](../../AGENTS.md). Read with [Cleanup safety](cle
   running process whose working directory is inside the project. A folder
   that cannot be read, or more entries than the budget, makes the activity
   unknown. Unknown activity is never inactivity. Every artifact reports a typed
-  `CleanInclusion` reason. A new rule that adds a kind of removal defaults off,
-  and changing a default to on is an owner decision.
+  `CleanInclusion` reason. Nobody reviews what the rules chose folder by folder,
+  so the rules are asked again right before each removal (`preselection::Recheck`,
+  #642): a rule that is off now, a lockfile that is gone or a project that is
+  worked on again keeps the folder. Read when each project was last worked on
+  before the first removal, because removing a folder looks like work in it. A
+  new rule that adds a kind of removal defaults off, and changing a default to on
+  is an owner decision.
+- Clean in the window has two halves, caches and project folders (#642). Both
+  plans are held before the person is asked and nothing is deleted until both
+  are agreed. A project check that failed offers nothing, and a folder that was
+  unticked is not ticked again by a later check while the window is open. A
+  folder taken off the saved list takes its finds along, the last one too. A
+  folder that changed since the scan stays and is named with its reason
+  (`RemovalPlan.left_out`); the others still go. When all of them stay, nobody is
+  asked and the page says why. Each folder that was ticked when Clean was pressed
+  is in the question or named with its reason, also when a newer look no longer
+  offers it. One that is gone is neither removed nor kept
+  (`RemovalItemResult.already_gone`), but only while its project is still there:
+  without it, a disk may just be disconnected. The question lists every file
+  that no build wrote. `ProjectScans` keeps the last three scans, so
+  a look at one folder does not take away the list another window is about to
+  clean.
 
 - Owner direction #505 (November 24, 2026): finished Git worktrees are a
   cleanup unit (`worktrees`, `WorktreeService`). Only linked worktrees of main
@@ -63,9 +87,16 @@ Part of the [engineering guide](../../AGENTS.md). Read with [Cleanup safety](cle
   files Git ignores, so those that exist only in the checkout (not rebuilt by a
   tool, not identical in the main checkout) are named in the question, keep the
   worktree out of one-button Clean, and stop a removal agreed to before they
-  existed. The worktree rule defaults **off**;
-  with it off, finished worktrees are removed only through the Worktrees view's
-  explicit selection and confirmation. Worktrees whose folders are gone are
+  existed or before they changed. The name of a folder proves nothing: a file no
+  build wrote is named in `target` or `build` too (`developer_artifacts::by_hand`,
+  #642), and so is a clone among installed packages, whose commits may be nowhere
+  else. Only what Mix clones by itself, on no branch and without a commit of
+  anybody here, is a package like the others. Only a folder that is not there any
+  more was removed. Git refuses with exit code 128 before it deletes anything;
+  after every other failure it stopped midway (`RemovalError::Stopped`), and such a
+  checkout is never called unchanged. The worktree rule defaults **off**; with it
+  off, finished worktrees are removed only through the Worktrees view's explicit
+  selection and confirmation. Worktrees whose folders are gone are
   `Missing`; only the person's explicit "Forget N gone" action runs
   fixed-argument `git worktree prune` for the repositories that have them
   (#523), which removes Git's own records and keeps locked entries and branches.

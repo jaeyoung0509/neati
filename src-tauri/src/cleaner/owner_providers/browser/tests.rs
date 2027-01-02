@@ -447,9 +447,10 @@ impl RemovalBackend for FixtureTrash {
         &self,
         path: &Path,
         _: neati_core::domain::identity::FileIdentity,
-    ) -> Result<(), String> {
+    ) -> Result<(), neati_platform::RemovalError> {
         self.moved.lock().unwrap().push(path.to_path_buf());
-        fs::remove_dir_all(path).map_err(|error| error.to_string())
+        fs::remove_dir_all(path)
+            .map_err(|error| neati_platform::RemovalError::Failed(error.to_string()))
     }
 }
 

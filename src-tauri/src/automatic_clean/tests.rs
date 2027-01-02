@@ -1,10 +1,11 @@
 use super::schedule::{decide, next_due_at, MIN_IDLE_SECONDS};
 use super::*;
-use crate::models::{AutomaticCleanInterval, AutomaticCleanSettings, NeatiSettings};
+use crate::models::{AutomaticCleanInterval, AutomaticCleanSettings, Category, NeatiSettings};
+use crate::services::one_button_clean::fixtures;
 use crate::services::one_button_clean::ports::{
     CleanOutcome, CleanPreview, OneButtonError, ReviewSummary,
 };
-use crate::services::one_button_clean::selection::{Candidate, Source};
+use crate::services::one_button_clean::selection::{Candidate, Source, UnitKind};
 use crate::services::ports::{ActivityPort, PortFuture};
 use std::sync::atomic::AtomicU32;
 
@@ -78,6 +79,8 @@ struct FakeClean {
     executes: AtomicU32,
     chosen: Vec<Candidate>,
     refuse: Option<String>,
+    /// What a run ends with; everything chosen goes when it is not stated.
+    outcome: Option<CleanOutcome>,
 }
 
 impl CleanUseCase for FakeClean {
@@ -94,6 +97,7 @@ impl CleanUseCase for FakeClean {
             Ok(CleanPreview {
                 total_bytes: self.chosen.iter().map(|candidate| candidate.bytes).sum(),
                 chosen: self.chosen.clone(),
+                covered: Vec::new(),
                 review: ReviewSummary::default(),
                 caches: None,
                 projects: None,
@@ -109,11 +113,9 @@ impl CleanUseCase for FakeClean {
     ) -> PortFuture<'a, Result<CleanOutcome, OneButtonError>> {
         Box::pin(async move {
             self.executes.fetch_add(1, Ordering::SeqCst);
-            Ok(CleanOutcome {
-                reclaimed_bytes: preview.total_bytes,
-                removed: preview.chosen.len() as u64,
-                skipped: 0,
-                failed: Vec::new(),
+            Ok(match &self.outcome {
+                Some(outcome) => outcome.clone(),
+                None => fixtures::all_gone(preview),
             })
         })
     }
@@ -162,7 +164,7 @@ fn candidate(bytes: u64) -> Candidate {
         reference: "cache-a".into(),
         source: Source::Cache,
         name: "Cache".into(),
-        kind: "Developer tools".into(),
+        kind: UnitKind::Cache(Category::Developer),
         path: "/Users/me/Library/Caches/a".into(),
         bytes,
         backend_id: "cache-a".into(),
@@ -187,6 +189,7 @@ fn automatic(
         executes: AtomicU32::new(0),
         chosen,
         refuse: refuse.map(str::to_string),
+        outcome: None,
     });
     let notes = Arc::new(Recorded::default());
     (
@@ -279,6 +282,7 @@ fn a_person_who_returns_during_the_scan_stops_the_removal() {
         executes: AtomicU32::new(0),
         chosen: vec![candidate(10)],
         refuse: None,
+        outcome: None,
     });
     let automatic = AutomaticClean::new(
         clean.clone(),
@@ -298,4 +302,46 @@ fn a_person_who_returns_during_the_scan_stops_the_removal() {
         automatic.status().last_run.is_none(),
         "not counted as a run"
     );
+}
+
+/// A run nobody watched says what went, what went in part and what stayed.
+#[test]
+fn a_run_that_left_something_says_so_and_is_read_back_the_same() {
+    let temp = tempfile::tempdir().unwrap();
+    let state = temp.path().join(STATE_FILE_NAME);
+    let settings = Arc::new(SettingsAuthority::new(NeatiSettings {
+        automatic_clean: on(AutomaticCleanInterval::Weekly),
+        ..NeatiSettings::default()
+    }));
+    let notes = Arc::new(Recorded::default());
+    let automatic = AutomaticClean::new(
+        Arc::new(FakeClean {
+            previews: AtomicU32::new(0),
+            executes: AtomicU32::new(0),
+            chosen: vec![candidate(10)],
+            refuse: None,
+            outcome: Some(fixtures::one_of_each()),
+        }),
+        settings,
+        Arc::new(Ready),
+        notes.clone(),
+        Some(state.clone()),
+    );
+    let run = tick(&automatic, NOW).expect("a run");
+    assert_eq!((run.removed, run.partly, run.left), (1, 1, 3));
+    assert_eq!(
+        notes.0.lock().unwrap()[0].1,
+        "Permanently removed 1 item and part of 1 more (1 GB). 3 stayed; open neati to see why."
+    );
+    let (restarted, _, _) = automatic_with_state(Some(state));
+    assert_eq!(restarted.status().last_run, Some(run));
+}
+
+/// The record an earlier version left is still a run.
+#[test]
+fn an_earlier_record_is_still_read() {
+    let run: AutomaticCleanRun =
+        serde_json::from_str(r#"{"at":1,"reclaimed_bytes":2,"removed":3,"failed":4,"error":null}"#)
+            .expect("the earlier shape");
+    assert_eq!((run.removed, run.partly, run.left), (3, 0, 4));
 }

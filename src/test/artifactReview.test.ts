@@ -4,6 +4,7 @@ import type {
   DeveloperArtifactScanEvent,
   DeveloperArtifactScanResult,
   DeveloperWorkspace,
+  RemovalPlanPreview,
   RemovalResult,
 } from '../lib/models/types';
 import { ArtifactReviewStore, type ArtifactReviewPort } from '../lib/stores/artifactReview.svelte';
@@ -15,7 +16,7 @@ function artifact(id: string, extra: Partial<DeveloperArtifact> = {}): Developer
     logical_bytes: 10, allocated_bytes: 10, file_count: 1, newest_mtime: null, rebuild_hint: null, evidence: [],
     ownership: { state: 'verified_generated' }, status: 'complete', incomplete_reason: null,
     selected_by_default: false, reviewable: true, project_last_activity: null, clean_inclusion: 'not_offered',
-    ...extra,
+    other_files: [], ...extra,
   };
 }
 
@@ -33,8 +34,8 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-const plan = (count: number) => ({
-  id: 'plan', item_count: count, logical_size: 10, allocated_size: 10, expires_at: 0, size_is_lower_bound: false,
+const plan = (count: number): RemovalPlanPreview => ({
+  id: 'plan', item_count: count, logical_size: 10, allocated_size: 10, expires_at: 0, size_is_lower_bound: false, left_out: [],
 });
 
 function port(overrides: Partial<ArtifactReviewPort> = {}): ArtifactReviewPort {
@@ -138,13 +139,101 @@ describe('artifact review (#556)', () => {
     expect(store.plannedItems).toEqual([]);
   });
 
+  it('asks only about what still goes, and says what stays', async () => {
+    const message = 'Skipped because it changed.';
+    const store = new ArtifactReviewStore(scanned([artifact('a'), artifact('b'), artifact('c')]), port({
+      prepare: async () => ({ ...plan(1), left_out: ['b', 'c'].map((item_id) => ({ item_id, status: 'skipped' as const, message })) }),
+    }));
+    store.selectAll();
+    await store.prepare();
+    expect(store.plannedItems.map((item) => item.id)).toEqual(['a']);
+    expect(store.leftOut).toBe('b and c stay. Skipped because it changed.');
+    store.dismissPlan();
+    expect(store.leftOut).toBeNull();
+  });
+
+  const gone = (item_id: string) => ({ item_id, status: 'skipped' as const, message: 'It was already gone.', already_gone: true });
+
+  it('asks nothing when every folder stays, and says why for each', async () => {
+    const stays = (item_id: string, message: string) => ({ item_id, status: 'skipped' as const, message });
+    const store = new ArtifactReviewStore(scanned([artifact('a'), artifact('b')]), port({
+      prepare: async () => ({ ...plan(0), left_out: [stays('a', 'It changed.'), stays('b', 'It holds notes.')] }),
+    }));
+    store.selectAll();
+    await store.prepare();
+    expect(store.plan).toBeNull();
+    expect(store.leftOut).toBe('a stays. It changed. b stays. It holds notes.');
+    expect(store.selectedIds, 'the choice is still there').toEqual(['a', 'b']);
+    store.toggle(store.items[0]);
+    expect(store.leftOut, 'another choice is another question').toBeNull();
+  });
+
+  it('takes what is gone off the list instead of calling it kept', async () => {
+    const removed = vi.fn();
+    const store = new ArtifactReviewStore(scanned([artifact('a'), artifact('b')]), port({
+      prepare: async () => ({ ...plan(1), left_out: [gone('a')] }), removed,
+    }));
+    store.selectAll();
+    await store.prepare();
+    expect(store.plannedItems.map((item) => item.id)).toEqual(['b']);
+    expect(store.leftOut).toBe('a is already gone.');
+    expect(store.items.map((item) => item.id)).toEqual(['b']);
+    expect(removed, 'Home offers it no longer either').toHaveBeenCalledOnce();
+  });
+
+  it('asks for a new scan also when one folder was gone before the question', async () => {
+    const units = artifact('units', { path: '/p/b/target/old units' });
+    const store = new ArtifactReviewStore(scanned([artifact('a'), units, artifact('whole', { path: '/p/b/target' })]), port({
+      prepare: async () => ({ ...plan(1), left_out: [gone('a')] }),
+      execute: async () => ({
+        removed_count: 1, partial_count: 0, failed_count: 0, skipped_count: 0, removed_allocated_size: 10, size_is_lower_bound: false,
+        items: [{ item_id: 'units', status: 'success', message: 'Removed' }, gone('a')],
+      }),
+    }));
+    store.toggle(store.items[0]);
+    store.toggle(store.items[1]);
+    await store.prepare();
+    expect(store.items.map((item) => item.id)).toEqual(['units', 'whole']);
+    await store.execute();
+    // The whole folder lost a part and left the list with it. It is still there.
+    expect(store.items).toEqual([]);
+    expect(store.relatedScopesChanged).toBe(true);
+    expect(store.emptied).toBe('unclear');
+  });
+
+  it('tells a list that everything left from one that never held anything', async () => {
+    const answer = (extra: Partial<RemovalResult>): RemovalResult => ({
+      removed_count: 0, partial_count: 0, failed_count: 0, skipped_count: 0, removed_allocated_size: 0, size_is_lower_bound: false, items: [], ...extra,
+    });
+    const finished = async (items: DeveloperArtifact[], result: RemovalResult) => {
+      const store = new ArtifactReviewStore(scanned(items), port({ execute: async () => result }));
+      store.toggle(items[0]);
+      await store.prepare();
+      await store.execute();
+      return store;
+    };
+    const success = { item_id: 'a', status: 'success' as const, message: 'Removed' };
+    const all = await finished([artifact('a')], answer({ removed_count: 1, items: [success] }));
+    expect(all.emptied).toBe('gone');
+    expect((await finished([artifact('a')], answer({ items: [gone('a')] }))).emptied).toBe('gone');
+    // Some of it may still be there, so only a scan can tell.
+    const half = await finished([artifact('a')], answer({ partial_count: 1, items: [{ ...success, status: 'partial' }] }));
+    expect(half.emptied).toBe('unclear');
+    const around = await finished([artifact('a', { path: '/p/a/target/types' }), artifact('whole', { path: '/p/a/target' })], answer({ removed_count: 1, items: [success] }));
+    expect(around.emptied).toBe('unclear');
+    // A folder out of view says nothing about the ones in view.
+    all.limitTo(['/p/other']);
+    expect(all.emptied).toBeNull();
+    expect(new ArtifactReviewStore(scanned([]), port()).emptied).toBeNull();
+  });
+
   it('keeps what a partly failed removal left behind', async () => {
     const removed = vi.fn();
     const result: RemovalResult = {
-      removed_count: 1, failed_count: 1, skipped_count: 0, removed_allocated_size: 10, size_is_lower_bound: false,
+      removed_count: 1, partial_count: 0, failed_count: 1, skipped_count: 0, removed_allocated_size: 10, size_is_lower_bound: false,
       items: [
-        { item_id: 'a', success: true, message: 'Removed' },
-        { item_id: 'b', success: false, message: 'In use' },
+        { item_id: 'a', status: 'success', message: 'Removed' },
+        { item_id: 'b', status: 'failed', message: 'In use' },
       ],
     };
     const child = artifact('child', { path: '/p/a/target/types' });
@@ -164,25 +253,34 @@ describe('artifact review (#556)', () => {
     expect(removed).toHaveBeenCalledOnce();
   });
 
-  it('asks about a partial size before deleting', async () => {
+  it.each([
+    ['a size that is only partly known', { status: 'measurement_incomplete' as const }, ['partial']],
+    ['files that no build wrote', { other_files: ['notes.md'] }, ['other-files']],
+    ['a folder nobody could look through', { other_files: null }, ['unclear']],
+  ])('asks about %s before deleting', async (_what, extra, asked) => {
     const execute = vi.fn<ArtifactReviewPort['execute']>();
-    const store = new ArtifactReviewStore(
-      scanned([artifact('a', { status: 'measurement_incomplete' })]),
-      port({ execute })
-    );
+    const store = new ArtifactReviewStore(scanned([artifact('a', extra)]), port({ execute }));
     store.toggle(store.items[0]);
     await store.prepare();
+    expect(store.consents.map((consent) => consent.id)).toEqual(asked);
     await store.execute();
     expect(execute).not.toHaveBeenCalled();
-    expect(store.error).toContain('partial-measurement');
+    expect(store.error).toContain('Agree');
+    store.consented = true;
+    await store.execute();
+    expect(execute).toHaveBeenCalledOnce();
   });
 });
 
 describe('project folders (#486, #556)', () => {
   const folder = (id: string): DeveloperWorkspace => ({ id, name: id, path: `/p/${id}`, display_path: `~/${id}` }) as DeveloperWorkspace;
 
+  /** Every scanned folder holds one build output. */
   function world(saved: string[]) {
-    const review = new ArtifactReviewStore(null, port({ scan: vi.fn(async () => scanned([artifact('a')])) }));
+    const review = new ArtifactReviewStore(null, port({
+      scan: vi.fn(async (ids: string[]) =>
+        scanned(ids.map((id) => artifact(id, { workspace_id: id, path: `/p/${id}/target` })))),
+    }));
     const save = vi.fn(async (next: string[]) => { saved = next; return true; });
     const folderPort: ProjectFoldersPort = {
       restore: async () => ({
@@ -230,6 +328,70 @@ describe('project folders (#486, #556)', () => {
     await folders.scanHome();
     expect(folders.selectedIds).toEqual(['home']);
     expect(save).not.toHaveBeenCalled();
+  });
+
+  async function twoFolders() {
+    const { folders, review } = world(['/p/one', '/p/two']);
+    await folders.restore();
+    review.selectAll();
+    return { folders, review };
+  }
+
+  it('takes a removed folder out of the selection and the next plan', async () => {
+    const { folders, review } = await twoFolders();
+    expect(review.selectedIds).toEqual(['one', 'two']);
+    await folders.remove('one');
+    expect(review.items.map((item) => item.id)).toEqual(['two']);
+    expect(review.selectedIds).toEqual(['two']);
+    expect(review.selectedBytes).toBe(10);
+    await review.prepare();
+    expect(review.plannedItems.map((item) => item.id)).toEqual(['two']);
+
+    await folders.remove('two');
+    expect(review.items).toEqual([]);
+    expect(review.selectedIds).toEqual([]);
+    expect(review.plan).toBeNull();
+    await review.prepare();
+    expect(review.plan, 'nothing is left to prepare').toBeNull();
+  });
+
+  it('drops a plan that names a folder which left the list', async () => {
+    const { folders, review } = await twoFolders();
+    await review.prepare();
+    expect(review.plannedItems).toHaveLength(2);
+    await folders.remove('one');
+    expect(review.plan).toBeNull();
+    expect(review.plannedItems).toEqual([]);
+  });
+
+  it('drops a plan that arrives after its folder left', async () => {
+    const answer = deferred<ReturnType<typeof plan>>();
+    const review = new ArtifactReviewStore(
+      scanned([artifact('a', { path: '/p/one/target' })]),
+      port({ prepare: () => answer.promise })
+    );
+    review.toggle(review.items[0]);
+    const prepared = review.prepare();
+    review.limitTo([]);
+    answer.resolve(plan(1));
+    await prepared;
+    expect(review.plan).toBeNull();
+  });
+
+  it('shows and deletes only what the ticked folders hold, and forgets no tick', async () => {
+    const { folders, review } = await twoFolders();
+    folders.toggle('one');
+    expect(review.items.map((item) => item.id)).toEqual(['two']);
+    expect(review.selectedIds).toEqual(['two']);
+    folders.toggle('one');
+    expect(review.selectedIds).toEqual(['one', 'two']);
+  });
+
+  it('keeps what another listed folder also holds', async () => {
+    const { folders, review } = world(['/p/one', '/p/one/app']);
+    await folders.restore();
+    await folders.remove('one/app');
+    expect(review.items.map((item) => item.path)).toEqual(['/p/one/target', '/p/one/app/target']);
   });
 
   it('drops an open plan with the last folder it came from', async () => {

@@ -6,6 +6,7 @@
 
 pub mod claude_code;
 pub mod homebrew;
+pub mod projects;
 pub mod rustup;
 
 /// What a folder takes on disk, without following links. It only informs, so

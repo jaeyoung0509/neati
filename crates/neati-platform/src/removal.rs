@@ -1,21 +1,23 @@
 //! Permanent removal of an already authorized unit. Callers retain scope,
 //! ownership, use and provenance policy; this port binds the reviewed identity
 //! and never follows links. No shell or Trash fallback is involved.
+use neati_core::domain::cleanup::RemovalError;
 use neati_core::domain::identity::FileIdentity;
 use std::path::Path;
 
 pub trait RemovalBackend: Send + Sync {
-    fn remove(&self, path: &Path, expected: FileIdentity) -> Result<(), String>;
+    fn remove(&self, path: &Path, expected: FileIdentity) -> Result<(), RemovalError>;
 
     /// Native inspection may take time. Recheck the owning workflow's policy
-    /// after that inspection, immediately before the first unlink.
+    /// after that inspection, immediately before the first unlink. What the
+    /// check refuses is `Kept`.
     fn remove_checked(
         &self,
         path: &Path,
         expected: FileIdentity,
         final_check: &dyn Fn(&[i32]) -> Result<(), String>,
-    ) -> Result<(), String> {
-        final_check(&[])?;
+    ) -> Result<(), RemovalError> {
+        final_check(&[]).map_err(RemovalError::Kept)?;
         self.remove(path, expected)
     }
 }
@@ -23,7 +25,7 @@ pub trait RemovalBackend: Send + Sync {
 #[derive(Debug, Default, Clone, Copy)]
 pub struct NativeRemovalBackend;
 impl RemovalBackend for NativeRemovalBackend {
-    fn remove(&self, path: &Path, expected: FileIdentity) -> Result<(), String> {
+    fn remove(&self, path: &Path, expected: FileIdentity) -> Result<(), RemovalError> {
         self.remove_checked(path, expected, &|_| Ok(()))
     }
 
@@ -32,22 +34,35 @@ impl RemovalBackend for NativeRemovalBackend {
         path: &Path,
         expected: FileIdentity,
         final_check: &dyn Fn(&[i32]) -> Result<(), String>,
-    ) -> Result<(), String> {
+    ) -> Result<(), RemovalError> {
         if expected.is_unknown() {
-            return Err("Permanent removal requires a verified identity".into());
+            return Err(RemovalError::Failed(
+                "Permanent removal requires a verified identity".into(),
+            ));
         }
         #[cfg(unix)]
         {
-            unix::remove(path, expected, final_check)
+            unix::remove(path, expected, final_check, LIMITS)
         }
         #[cfg(windows)]
         {
-            windows::remove(path, expected, final_check)
+            let refused = std::cell::Cell::new(false);
+            windows::remove(path, expected, &|held| {
+                let answer = final_check(held);
+                refused.set(answer.is_err());
+                answer
+            })
+            .map_err(|reason| match refused.get() {
+                true => RemovalError::Kept(reason),
+                false => RemovalError::Failed(reason),
+            })
         }
         #[cfg(not(any(unix, windows)))]
         {
             let _ = (path, final_check);
-            Err("Permanent removal is unavailable on this platform".into())
+            Err(RemovalError::Failed(
+                "Permanent removal is unavailable on this platform".into(),
+            ))
         }
     }
 }
@@ -75,9 +90,9 @@ impl MockRemovalBackend {
     }
 }
 impl RemovalBackend for MockRemovalBackend {
-    fn remove(&self, path: &Path, _: FileIdentity) -> Result<(), String> {
+    fn remove(&self, path: &Path, _: FileIdentity) -> Result<(), RemovalError> {
         if self.failing.as_deref() == Some(path) {
-            return Err("Fixture removal refused".into());
+            return Err(RemovalError::Failed("Fixture removal refused".into()));
         }
         self.removed
             .lock()
@@ -87,10 +102,32 @@ impl RemovalBackend for MockRemovalBackend {
     }
 }
 
-#[cfg(unix)]
-const MAX_ENTRIES: usize = 100_000;
+#[cfg(windows)]
 const MAX_DEPTH: usize = 128;
+#[cfg(windows)]
 const TIME_LIMIT: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// The most entries neati takes on in one folder. Measuring a folder, proving
+/// whose it is and removing it share this limit, so what is offered can also be
+/// removed (#642). A large `node_modules` or Cargo `target` holds several
+/// hundred thousand entries, and the largest is the one most worth removing.
+pub const MOST_ENTRIES: usize = 2_000_000;
+
+/// How much one removal takes on. Looking and removing each get the whole time.
+#[cfg(unix)]
+#[derive(Clone, Copy)]
+struct Limits {
+    entries: usize,
+    depth: usize,
+    time: std::time::Duration,
+}
+
+#[cfg(unix)]
+const LIMITS: Limits = Limits {
+    entries: MOST_ENTRIES,
+    depth: 128,
+    time: std::time::Duration::from_secs(10 * 60),
+};
 
 #[cfg(unix)]
 mod unix {
@@ -124,13 +161,19 @@ mod unix {
         stamp: Stamp,
         children: Vec<Node>,
     }
-    fn error() -> String {
-        io::Error::last_os_error().to_string()
+    fn error() -> RemovalError {
+        RemovalError::Failed(io::Error::last_os_error().to_string())
     }
-    fn name(path: &Path) -> Result<CString, String> {
-        CString::new(path.as_os_str().as_bytes()).map_err(|_| "Path contains NUL".into())
+    fn failed(reason: impl ToString) -> RemovalError {
+        RemovalError::Failed(reason.to_string())
     }
-    fn open(parent: &File, leaf: &Path) -> Result<File, String> {
+    fn kept(reason: &str) -> RemovalError {
+        RemovalError::Kept(reason.into())
+    }
+    fn name(path: &Path) -> Result<CString, RemovalError> {
+        CString::new(path.as_os_str().as_bytes()).map_err(|_| failed("Path contains NUL"))
+    }
+    fn open(parent: &File, leaf: &Path) -> Result<File, RemovalError> {
         let leaf = name(leaf)?;
         let fd = unsafe {
             libc::openat(
@@ -145,11 +188,11 @@ mod unix {
             Ok(unsafe { File::from_raw_fd(fd) })
         }
     }
-    fn entity(file: &File) -> Result<FileIdentity, String> {
-        let m = file.metadata().map_err(|e| e.to_string())?;
+    fn entity(file: &File) -> Result<FileIdentity, RemovalError> {
+        let m = file.metadata().map_err(failed)?;
         Ok(FileIdentity::new(m.dev(), m.ino()))
     }
-    fn stat(parent: &File, leaf: &Path) -> Result<Stamp, String> {
+    fn stat(parent: &File, leaf: &Path) -> Result<Stamp, RemovalError> {
         let leaf = name(leaf)?;
         let mut out = MaybeUninit::<libc::stat>::uninit();
         if unsafe {
@@ -175,7 +218,38 @@ mod unix {
     fn directory(stamp: Stamp) -> bool {
         stamp.mode & libc::S_IFMT as u32 == libc::S_IFDIR as u32
     }
-    fn names(directory: &File) -> Result<Vec<OsString>, String> {
+    /// What one pass over the unit has used of its [`Limits`].
+    struct Budget {
+        limits: Limits,
+        start: Instant,
+        entries: usize,
+    }
+    impl Budget {
+        fn new(limits: Limits) -> Self {
+            Self {
+                limits,
+                start: Instant::now(),
+                entries: 0,
+            }
+        }
+        fn take(&mut self, depth: usize) -> Result<(), RemovalError> {
+            self.entries += 1;
+            if self.entries > self.limits.entries {
+                return Err(too_many());
+            }
+            if depth > self.limits.depth {
+                return Err(failed("Its folders go deeper than neati removes"));
+            }
+            if self.start.elapsed() > self.limits.time {
+                return Err(failed("It took longer than neati gives one removal"));
+            }
+            Ok(())
+        }
+    }
+    fn too_many() -> RemovalError {
+        failed("It holds more files than neati removes in one go")
+    }
+    fn names(directory: &File, most: usize) -> Result<Vec<OsString>, RemovalError> {
         let raw = open(directory, Path::new("."))?.into_raw_fd();
         let stream = unsafe { libc::fdopendir(raw) };
         if stream.is_null() {
@@ -214,34 +288,25 @@ mod unix {
             if bytes == b"." || bytes == b".." {
                 continue;
             }
-            if result.len() >= MAX_ENTRIES {
-                return Err("Removal entry limit exceeded".into());
+            if result.len() >= most {
+                return Err(too_many());
             }
             result.push(OsString::from_vec(bytes.to_vec()));
         }
         result.sort();
         Ok(result)
     }
-    fn budget(start: Instant, count: usize, depth: usize) -> Result<(), String> {
-        if start.elapsed() > TIME_LIMIT || count > MAX_ENTRIES || depth > MAX_DEPTH {
-            Err("Permanent removal exceeded its bounded execution budget".into())
-        } else {
-            Ok(())
-        }
-    }
     fn snapshot(
         parent: &File,
         leaf: &Path,
         device: u64,
-        start: Instant,
-        count: &mut usize,
+        budget: &mut Budget,
         depth: usize,
-    ) -> Result<Node, String> {
-        *count += 1;
-        budget(start, *count, depth)?;
+    ) -> Result<Node, RemovalError> {
+        budget.take(depth)?;
         let stamp = stat(parent, leaf)?;
         if stamp.identity.device() != device {
-            return Err("A mounted filesystem is outside this removal unit".into());
+            return Err(failed("A mounted filesystem is outside this removal unit"));
         }
         let kind = stamp.mode & libc::S_IFMT as u32;
         if ![
@@ -251,27 +316,26 @@ mod unix {
         ]
         .contains(&kind)
         {
-            return Err("Unsupported entry kind in removal unit".into());
+            return Err(failed("Unsupported entry kind in removal unit"));
         }
         let mut children = Vec::new();
         if directory(stamp) {
             let dir = open(parent, leaf)?;
             if !entity(&dir)?.same_entity(stamp.identity) {
-                return Err("Directory changed during removal inspection".into());
+                return Err(kept("Directory changed during removal inspection"));
             }
-            for child in names(&dir)? {
+            for child in names(&dir, budget.limits.entries)? {
                 children.push(snapshot(
                     &dir,
                     Path::new(&child),
                     device,
-                    start,
-                    count,
+                    budget,
                     depth + 1,
                 )?);
             }
         }
         if stat(parent, leaf)? != stamp {
-            return Err("Entry changed during removal inspection".into());
+            return Err(kept("Entry changed during removal inspection"));
         }
         Ok(Node {
             name: leaf.as_os_str().into(),
@@ -284,24 +348,26 @@ mod unix {
     fn erase(
         parent: &File,
         node: &Node,
-        start: Instant,
-        count: &mut usize,
+        budget: &mut Budget,
+        gone: &mut usize,
         depth: usize,
-    ) -> Result<(), String> {
-        *count += 1;
-        budget(start, *count, depth)?;
+    ) -> Result<(), RemovalError> {
+        budget.take(depth)?;
         let leaf = Path::new(&node.name);
         if stat(parent, leaf)? != node.stamp {
-            return Err("Entry changed before permanent removal".into());
+            return Err(kept("Entry changed before permanent removal"));
         }
         if directory(node.stamp) {
             let dir = open(parent, leaf)?;
             if !entity(&dir)?.same_entity(node.stamp.identity) {
-                return Err("Directory was replaced before removal".into());
+                return Err(kept("Directory was replaced before removal"));
             }
-            let expected_names: Vec<_> = node.children.iter().map(|n| n.name.clone()).collect();
-            if names(&dir)? != expected_names {
-                return Err("Directory contents changed before removal".into());
+            let found = names(&dir, budget.limits.entries)?;
+            if !found
+                .iter()
+                .eq(node.children.iter().map(|child| &child.name))
+            {
+                return Err(kept("Directory contents changed before removal"));
             }
             let original = node.stamp.mode & 0o7777;
             let writable = original | 0o700;
@@ -312,14 +378,14 @@ mod unix {
             }
             let result = (|| {
                 for child in &node.children {
-                    erase(&dir, child, start, count, depth + 1)?;
+                    erase(&dir, child, budget, gone, depth + 1)?;
                 }
-                if !names(&dir)?.is_empty() {
-                    return Err("New entries appeared during removal".into());
+                if !names(&dir, budget.limits.entries)?.is_empty() {
+                    return Err(kept("New entries appeared during removal"));
                 }
                 let current = stat(parent, leaf)?;
                 if !current.identity.same_entity(node.stamp.identity) || !directory(current) {
-                    return Err("Directory locator changed during removal".into());
+                    return Err(kept("Directory locator changed during removal"));
                 }
                 let leaf = name(leaf)?;
                 if unsafe { libc::unlinkat(parent.as_raw_fd(), leaf.as_ptr(), libc::AT_REMOVEDIR) }
@@ -327,42 +393,46 @@ mod unix {
                 {
                     return Err(error());
                 }
+                *gone += 1;
                 Ok(())
             })();
-            if let Err(reason) = &result {
-                if original != writable
-                    && unsafe { libc::fchmod(dir.as_raw_fd(), original as libc::mode_t) } != 0
-                {
-                    return Err(format!(
-                        "{reason}; could not restore directory permissions: {}",
-                        error()
-                    ));
-                }
+            if result.is_err()
+                && original != writable
+                && unsafe { libc::fchmod(dir.as_raw_fd(), original as libc::mode_t) } != 0
+            {
+                let why = error();
+                return result.map_err(|stopped: RemovalError| {
+                    stopped.reworded(|reason| {
+                        format!("{reason}; could not restore directory permissions: {why}")
+                    })
+                });
             }
             result
         } else {
             let leaf = name(leaf)?;
             if unsafe { libc::unlinkat(parent.as_raw_fd(), leaf.as_ptr(), 0) } != 0 {
-                Err(error())
-            } else {
-                Ok(())
+                return Err(error());
             }
+            *gone += 1;
+            Ok(())
         }
     }
-    fn parent(path: &Path) -> Result<File, String> {
+    fn parent(path: &Path) -> Result<File, RemovalError> {
         if !path.is_absolute()
             || path.file_name().is_none()
             || path
                 .components()
                 .any(|c| matches!(c, Component::ParentDir | Component::CurDir))
         {
-            return Err("Removal requires a normalized absolute non-root path".into());
+            return Err(failed(
+                "Removal requires a normalized absolute non-root path",
+            ));
         }
         let mut dir = std::fs::OpenOptions::new()
             .read(true)
             .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC)
             .open("/")
-            .map_err(|e| e.to_string())?;
+            .map_err(failed)?;
         // System aliases (/var, /tmp) are normalized by the caller's existing
         // path guard. Refuse every unresolved link in the supplied locator.
         for part in path.parent().unwrap().components() {
@@ -376,23 +446,33 @@ mod unix {
         path: &Path,
         expected: FileIdentity,
         final_check: &dyn Fn(&[i32]) -> Result<(), String>,
-    ) -> Result<(), String> {
+        limits: Limits,
+    ) -> Result<(), RemovalError> {
         let parent = parent(path)?;
-        let leaf = Path::new(path.file_name().ok_or("Invalid removal leaf")?);
+        let leaf = Path::new(
+            path.file_name()
+                .ok_or_else(|| failed("Invalid removal leaf"))?,
+        );
         let stamp = stat(&parent, leaf)?;
         if !stamp.identity.same_entity(expected)
             || stamp.mode & libc::S_IFMT as u32 == libc::S_IFLNK as u32
         {
-            return Err("Reviewed root changed or is a link; removal refused".into());
+            return Err(kept("Reviewed root changed or is a link; removal refused"));
         }
-        let start = Instant::now();
-        let tree = snapshot(&parent, leaf, expected.device(), start, &mut 0, 0)?;
+        let mut looking = Budget::new(limits);
+        let tree = snapshot(&parent, leaf, expected.device(), &mut looking, 0)?;
         if tree.stamp != stamp {
-            return Err("Reviewed root changed during inspection".into());
+            return Err(kept("Reviewed root changed during inspection"));
         }
-        final_check(&[parent.as_raw_fd()])?;
-        erase(&parent, &tree, start, &mut 0, 0).map_err(|e| {
-            format!("Permanent removal stopped; some entries may already be removed: {e}")
+        final_check(&[parent.as_raw_fd()]).map_err(RemovalError::Kept)?;
+        let mut gone = 0;
+        erase(&parent, &tree, &mut Budget::new(limits), &mut gone, 0).map_err(|error| {
+            if gone == 0 {
+                return error;
+            }
+            RemovalError::Stopped(format!(
+                "Permanent removal stopped; some entries are already removed: {error}"
+            ))
         })
     }
 }
@@ -679,11 +759,50 @@ mod tests {
         std::fs::rename(&unit, base.join("original")).unwrap();
         std::fs::create_dir(&unit).unwrap();
         std::fs::write(unit.join("source"), "keep").unwrap();
-        assert!(NativeRemovalBackend.remove(&unit, expected).is_err());
+        let refused = NativeRemovalBackend.remove(&unit, expected).unwrap_err();
+        #[cfg(unix)]
+        assert!(matches!(refused, RemovalError::Kept(_)), "{refused:?}");
+        #[cfg(windows)]
+        drop(refused);
         assert_eq!(
             std::fs::read_to_string(unit.join("source")).unwrap(),
             "keep"
         );
+    }
+    #[cfg(unix)]
+    #[test]
+    fn a_unit_past_a_limit_is_refused_before_anything_is_touched() {
+        let temp = tempfile::tempdir().unwrap();
+        let unit = temp.path().canonicalize().unwrap().join("unit");
+        std::fs::create_dir_all(unit.join("nested/deeper")).unwrap();
+        for name in ["a", "b", "nested/c", "nested/deeper/d"] {
+            std::fs::write(unit.join(name), "cache").unwrap();
+        }
+        // The unit itself, two folders and four files.
+        let fits = Limits {
+            entries: 7,
+            depth: 3,
+            time: LIMITS.time,
+        };
+        for (limits, reason) in [
+            (Limits { entries: 6, ..fits }, "more files"),
+            (Limits { entries: 1, ..fits }, "more files"),
+            (Limits { depth: 2, ..fits }, "deeper"),
+            (
+                Limits {
+                    time: std::time::Duration::ZERO,
+                    ..fits
+                },
+                "longer",
+            ),
+        ] {
+            let refused = unix::remove(&unit, identity(&unit), &|_| Ok(()), limits).unwrap_err();
+            assert!(matches!(refused, RemovalError::Failed(_)), "{refused:?}");
+            assert!(refused.to_string().contains(reason), "{refused}");
+            assert!(unit.join("nested/deeper/d").exists() && unit.join("a").exists());
+        }
+        unix::remove(&unit, identity(&unit), &|_| Ok(()), fits).unwrap();
+        assert!(!unit.exists());
     }
     #[cfg(unix)]
     #[test]
@@ -718,7 +837,10 @@ mod tests {
             Err("Owner became active".into())
         });
         assert_eq!(calls.get(), 1);
-        assert_eq!(result.unwrap_err(), "Owner became active");
+        assert_eq!(
+            result.unwrap_err(),
+            RemovalError::Kept("Owner became active".into())
+        );
         assert_eq!(
             std::fs::read_to_string(unit.join("payload")).unwrap(),
             "keep"
@@ -739,7 +861,10 @@ mod tests {
             std::fs::write(&payload, "substitute").unwrap();
             Ok(())
         });
-        assert!(result.is_err());
+        assert!(
+            matches!(result, Err(RemovalError::Kept(_))),
+            "nothing was unlinked yet: {result:?}"
+        );
         assert_eq!(std::fs::read_to_string(payload).unwrap(), "substitute");
         assert_eq!(
             std::fs::read_to_string(base.join("saved-original")).unwrap(),
@@ -764,7 +889,7 @@ mod tests {
     }
     #[cfg(unix)]
     #[test]
-    fn a_partial_removal_reports_failure_without_claiming_restoration() {
+    fn a_removal_that_stops_midway_says_that_some_of_it_is_gone() {
         let temp = tempfile::tempdir().unwrap();
         let base = temp.path().canonicalize().unwrap();
         let unit = base.join("unit");
@@ -775,9 +900,10 @@ mod tests {
             std::fs::write(unit.join("b"), "changed contents").unwrap();
             Ok(())
         });
-        assert!(result
-            .unwrap_err()
-            .contains("some entries may already be removed"));
+        assert!(
+            matches!(&result, Err(RemovalError::Stopped(reason)) if reason.contains("already removed")),
+            "{result:?}"
+        );
         assert!(!unit.join("a").exists());
         assert_eq!(
             std::fs::read_to_string(unit.join("b")).unwrap(),

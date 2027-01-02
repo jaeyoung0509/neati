@@ -6,16 +6,36 @@ import { describeError } from '../utils/errors';
 import { tauriPreviewCleanupQuit, tauriSetMainWindowWorking, tauriTerminateMemoryGroup } from '../utils/tauri';
 import { cachePiles, type Pile } from '../utils/cachePiles';
 import { cleanSources, projectNames } from '../utils/cleanReport';
+import { leftOutNote } from '../utils/removalPlan';
 import { cleanReportStore } from './cleanReport.svelte';
 import { memoryStore } from './memory.svelte';
-import { projectCleanupStore } from './projectCleanup.svelte';
+import { projectCleanupStore, type PreparedProjects } from './projectCleanup.svelte';
 import { scanStore } from './scan.svelte';
 
 interface Review {
   /** The scan the plan came from; null when only project folders are deleted. */
   scanId: string | null;
   plan: PlanPreview | null;
-  projects: DeveloperArtifact[];
+  /** The project folders in this question, already held by the backend. */
+  projects: PreparedProjects | null;
+  /** Which chosen project folders are not in it, and why. */
+  projectsLeftOut: string | null;
+}
+
+/**
+ * Which of the project folders that were ticked when Clean was pressed stay,
+ * and why. One that the newest list no longer offers stays for the reason the
+ * first look at it gave, or else for the one the list states.
+ */
+function foldersThatStay(ticked: readonly DeveloperArtifact[], first: PreparedProjects | null, last: PreparedProjects | null): string | null {
+  const dropped = ticked.flatMap((item) => {
+    const message = projectCleanupStore.whyNotOffered(item.path);
+    if (message === null) return [];
+    const id = first?.chosen.find((candidate) => candidate.path === item.path)?.id;
+    const said = first?.plan.left_out.find((entry) => entry.item_id === id);
+    return [{ status: 'skipped' as const, message, ...said, item_id: item.id }];
+  });
+  return leftOutNote([...ticked, ...(last?.chosen ?? [])], { left_out: [...dropped, ...(last?.plan.left_out ?? [])] });
 }
 
 const everyScannedItem = (): ScanItem[] =>
@@ -32,11 +52,14 @@ function keepWindow(working: boolean): void {
  * project build output together and always names them first; Caches, and each
  * kind of cache, clean what is selected on their own page. Either way a run
  * deletes exactly what was frozen when the person asked (#547), never the
- * selection at a later moment.
+ * selection at a later moment, and it deletes nothing until the backend has
+ * agreed to both of its halves.
  */
 export class CleanFlow {
   review = $state<Review | null>(null);
   isPreparing = $state(false);
+  /** Why an approved run stopped before it deleted anything. */
+  refusal = $state<string | null>(null);
   /** From the first removal to the finished report, both halves included. */
   isRunning = $state(false);
   /** The tools whose caches this run removes, for its scene. */
@@ -88,23 +111,57 @@ export class CleanFlow {
 
   async start(): Promise<void> {
     if (this.isPreparing || this.isWorking) return;
-    const projects = [...this.selectedProjects];
-    const items = this.selectedItems;
-    if (items.length === 0) {
-      if (projects.length > 0) this.review = { scanId: null, plan: null, projects };
-      return;
-    }
-    const scanId = scanStore.lastScan?.scan_id;
-    if (!scanId || !scanStore.canClean) return;
     this.isPreparing = true;
+    this.refusal = null;
     try {
+      const { projects, leftOut } = await this.prepareProjects();
+      const items = this.selectedItems;
+      if (items.length === 0) {
+        if (projects) this.review = { scanId: null, plan: null, projects, projectsLeftOut: leftOut };
+        // Somebody pressed Clean, so say why nothing comes of it.
+        else this.refusal = leftOut;
+        return;
+      }
+      const projectsLeftOut = projects || !leftOut ? leftOut : `Your project folders are not part of this. ${leftOut}`;
+      const scanId = scanStore.lastScan?.scan_id;
+      if (!scanId || !scanStore.canClean) return;
       const plan = await scanStore.prepareCleanup(items);
       if (!plan || scanStore.lastScan?.scan_id !== scanId || !scanStore.canClean) return;
-      if (plan.requires_confirmation || this.scope === 'everything') this.review = { scanId, plan, projects };
-      else await this.run(plan, false, projects);
+      if (plan.requires_confirmation || this.scope === 'everything') {
+        this.review = { scanId, plan, projects, projectsLeftOut };
+      } else await this.run(plan, false, projects);
     } finally {
       this.isPreparing = false;
     }
+  }
+
+  /**
+   * Holds the chosen project folders from a list recent enough to act on.
+   * Projects may have looked at other folders since, or somebody worked in
+   * one, so what is refused is worth one new look: nobody has been asked yet,
+   * and the question names what it finds. `leftOut` says which of them stay.
+   */
+  private async prepareProjects(): Promise<{ projects: PreparedProjects | null; leftOut: string | null }> {
+    if (this.scope !== 'everything') return { projects: null, leftOut: null };
+    const ticked = projectCleanupStore.selectedItems;
+    if (projectCleanupStore.isOutdated) await projectCleanupStore.refresh();
+    const first = await projectCleanupStore.prepare();
+    let last = first;
+    if (projectCleanupStore.selectedItems.length > 0 && first?.plan.left_out.length !== 0) {
+      await projectCleanupStore.refresh();
+      last = await projectCleanupStore.prepare();
+    }
+    return {
+      projects: last && last.items.length > 0 ? last : null,
+      leftOut: projectCleanupStore.error ?? foldersThatStay(ticked, first, last),
+    };
+  }
+
+  /** Looks around again. Why the last run did not start is no news then. */
+  lookAgain() {
+    this.refusal = null;
+    void scanStore.runScan();
+    void projectCleanupStore.refresh();
   }
 
   cancelReview() {
@@ -120,28 +177,37 @@ export class CleanFlow {
   }
 
   /** Caches first, then project output, then one report for both. */
-  private async run(plan: PlanPreview | null, confirmed: boolean, projects: readonly DeveloperArtifact[]): Promise<boolean> {
+  private async run(plan: PlanPreview | null, confirmed: boolean, approved: PreparedProjects | null): Promise<boolean> {
     this.isRunning = true;
     keepWindow(true);
     cleanReportStore.clear();
     try {
+      // Both halves were approved together, so neither starts alone.
+      const prepared = approved && (await projectCleanupStore.renew(approved));
+      if (approved && !prepared) {
+        this.refusal = `Nothing was deleted. ${projectCleanupStore.error ?? 'The project folders changed.'}`;
+        return false;
+      }
       const planned = new Set(plan?.targets.map((target) => target.item_id));
       const items = this.items.filter((item) => planned.has(item.id));
       // The scan after the clean replaces these, and with them whose cache it was.
-      const frozen = { sources: cleanSources(items), projectNames: projectNames(projects) };
+      const sources = cleanSources(items);
+      const report = (caches: CleanResult | null, projects: ProjectCleanOutcome | null) => cleanReportStore.show({
+        caches, projects, sources,
+        // A result also says what the question had left out.
+        projectNames: projectNames((projects?.removal ? approved?.chosen : approved?.items) ?? []),
+      });
       let caches: CleanResult | null = null;
       if (plan) {
         this.piles = cachePiles(items);
         caches = await scanStore.executePreparedPlan(plan, confirmed);
         if (!caches) {
           // The person approved both parts, so say what did not happen too.
-          if (projects.length > 0) {
-            cleanReportStore.show({ ...frozen, caches, projects: { removal: null, error: 'Project build output was kept, because cleaning caches did not finish.' } });
-          }
+          if (approved) report(null, { removal: null, error: 'Project build output was kept, because cleaning caches did not finish.' });
           return false;
         }
       }
-      cleanReportStore.show({ ...frozen, caches, projects: await this.cleanProjects(projects) });
+      report(caches, await this.cleanProjects(prepared));
       void memoryStore.refreshDisk();
       return true;
     } finally {
@@ -150,9 +216,9 @@ export class CleanFlow {
     }
   }
 
-  private async cleanProjects(items: readonly DeveloperArtifact[]): Promise<ProjectCleanOutcome | null> {
-    if (items.length === 0) return null;
-    const removal = await projectCleanupStore.clean(items.map((item) => item.id));
+  private async cleanProjects(prepared: PreparedProjects | null): Promise<ProjectCleanOutcome | null> {
+    if (!prepared) return null;
+    const removal = await projectCleanupStore.execute(prepared);
     return removal
       ? { removal, error: null }
       : { removal: null, error: projectCleanupStore.error ?? 'Project build output was not removed.' };
@@ -208,7 +274,7 @@ export class CleanFlow {
         // Always review newly available targets after a quit; the original
         // dialog authorized app shutdown, not an unseen deletion plan. It named
         // only these apps' caches, so project output never joins here (#547).
-        this.review = { scanId, plan, projects: [] };
+        this.review = { scanId, plan, projects: null, projectsLeftOut: null };
       } else {
         this.quitProgress = scanStore.error ?? 'The caches changed. Close this dialog and check the latest scan.';
       }

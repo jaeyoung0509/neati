@@ -148,7 +148,7 @@
       <ul class="rows">
         {#each growth.grown as place (place.signature_id)}
           <li class="row">
-            <ToolLogo names={[place.name]} size={20} />
+            <ToolLogo names={[place.signature_id, place.name]} size={20} />
             <div class="min-w-0 flex-1">
               <p class="truncate">{place.name}</p>
               <p class="text-meta text-pretty text-muted-foreground">{place.description}</p>

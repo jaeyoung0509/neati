@@ -1,4 +1,5 @@
 mod bundle;
+pub mod installed;
 pub mod leftovers;
 mod measure;
 mod running;

@@ -3,22 +3,27 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
 import ToolLogo from '../lib/components/ToolLogo.svelte';
 import { BRAND_IDENTITIES, resolveBrandIdentity, type BrandIdentity } from '../lib/utils/brandIcons';
-import { ALIASES, loadToolLogos, resolveToolLogo, toolHue, toolLogoArt } from '../lib/utils/toolLogos';
+import { ALIASES, loadMoreToolLogos, loadToolLogos, resolveToolLogo, toolHue, toolLogoArt } from '../lib/utils/toolLogos';
 
 const registry = Object.entries(BRAND_IDENTITIES) as Array<[BrandIdentity, { label: string; aliases: readonly string[] }]>;
+type Marks = Record<string, [name: string, hex: string, art: string]>;
 const logoFile = readFileSync(new URL('../lib/assets/logos/toolLogos.json', import.meta.url), 'utf8');
-const logos = JSON.parse(logoFile) as Record<string, [name: string, hex: string, art: string]>;
+const logos = JSON.parse(logoFile) as Marks;
+const moreFile = readFileSync(new URL('../lib/assets/logos/moreToolLogos.json', import.meta.url), 'utf8');
+const more = JSON.parse(moreFile) as { marks: Marks; names: Record<string, string> };
 
-beforeAll(() => loadToolLogos());
+beforeAll(async () => { await loadToolLogos(); await loadMoreToolLogos(); });
 
 describe('bundled tool marks (#579)', () => {
   it('covers the tools people use and stays small enough to load with a page', () => {
     expect(Object.keys(logos).length).toBeGreaterThan(200);
     expect(logoFile.length).toBeLessThan(400 * 1024);
+    // The second file (#643) is a chunk of its own, and no chunk may pass 500 KiB.
+    expect(moreFile.length).toBeLessThan(450 * 1024);
   });
 
   it('holds only static vector artwork: no script, no raster, no remote reference', () => {
-    for (const [key, [name, hex, art]] of Object.entries(logos)) {
+    for (const [key, [name, hex, art]] of [...Object.entries(logos), ...Object.entries(more.marks)]) {
       expect(name, key).not.toBe('');
       // A mark that brings its own colours has none to state here.
       expect(hex, key).toMatch(art.startsWith('<svg') ? /^(#?[0-9a-fA-F]{6})?$/ : /^#?[0-9a-fA-F]{6}$/);
@@ -29,6 +34,14 @@ describe('bundled tool marks (#579)', () => {
       }
       expect(plain, `${key} carries no event handler`).not.toMatch(/\son[a-z]+=/i);
     }
+  });
+
+  it('leaves out a new mark that comes with terms of its own (#643)', () => {
+    // simple-icons is CC0, but notes another licence for these. An installed app shows its own icon anyway.
+    const others = [
+      'anki', 'apacheairflow', 'apachespark', 'deluge', 'flux', 'floorp', 'gimp', 'gnuprivacyguard', 'inkscape', 'kicad', 'kitty', 'kiwix', 'luanti', 'pandoc', 'webex',
+    ];
+    expect(others.filter((key) => Object.hasOwn(more.marks, key))).toEqual([]);
   });
 
   it('finds a mark from a catalog id, a tool name or a sentence that starts with one', () => {
@@ -44,6 +57,9 @@ describe('bundled tool marks (#579)', () => {
 
   it('has the artwork every alias points to', () => {
     expect(Object.entries(ALIASES).filter(([, key]) => !Object.hasOwn(logos, key))).toEqual([]);
+    expect(Object.entries(more.names).filter(([, key]) => !Object.hasOwn(logos, key) && !Object.hasOwn(more.marks, key))).toEqual([]);
+    // A mark kept twice would be two drawings to keep the same.
+    expect(Object.keys(more.marks).filter((key) => Object.hasOwn(logos, key))).toEqual([]);
     expect(resolveToolLogo(['Visual Studio Code'])).toBe('vscode');
   });
 

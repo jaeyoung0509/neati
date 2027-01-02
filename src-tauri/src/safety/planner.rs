@@ -1,13 +1,15 @@
 use crate::cleaner::OwnerProviderRegistry;
 use crate::models::{
-    CleanFailureReason, CleanStrategy, CleanupUnitIdentity, DeletePlan, DeleteTarget, NeatiError,
-    OwnerProviderSelection, PathIdentity, PlanItemRefusal, RiskSummary, RiskTier, ScanItem,
-    ScanResult, Signature, UnitRelationship,
+    CleanFailureReason, CleanStrategy, DeletePlan, DeleteTarget, NeatiError,
+    OwnerProviderSelection, PlanItemRefusal, RiskSummary, RiskTier, ScanItem, ScanResult,
+    Signature,
 };
 use crate::safety::{entry_kind_at, Blacklist, SymlinkGuard, ToctouGuard};
-use crate::scanner::relationship::unit_relationship;
+use crate::scanner::relationship::{ScanAnchors, ScanRelationships};
 use crate::signatures::SignatureRegistry;
+use neati_core::domain::scan::units_inside_broader;
 use neati_platform::PlatformEnvironment;
+use std::cell::RefCell;
 use std::collections::HashSet;
 use std::path::PathBuf;
 use uuid::Uuid;
@@ -123,44 +125,37 @@ fn plan_refusal(refusal: &crate::models::OwnerUnitRefusal) -> PlanItemRefusal {
 /// identity first, path text as the conservative fallback. Deriving it
 /// from the OS family instead would let a plan disagree with the scan
 /// about a case-sensitive directory on a folding platform.
-fn overlapped_units(items: &[ScanItem]) -> HashSet<usize> {
-    let mut candidates: Vec<(usize, CleanupUnitIdentity, usize)> = items
+///
+/// `relationships` is this plan's own reading of the disk, never the scan's,
+/// and it only counts bytes: every target is checked live below and again
+/// right before it is removed.
+fn overlapped_units(
+    items: &[ScanItem],
+    relationships: &RefCell<ScanRelationships>,
+) -> HashSet<usize> {
+    let (indexes, units): (Vec<usize>, Vec<&ScanItem>) = items
         .iter()
         .enumerate()
         .filter(|(_, item)| item.is_selected && item.unit.is_declared())
-        .map(|(index, item)| {
-            let key = item.unit_identity(PathIdentity::CaseSensitive);
-            (key.components().count(), key, index)
-        })
-        .collect();
-    candidates.sort_by(|left, right| left.0.cmp(&right.0).then_with(|| left.1.cmp(&right.1)));
-    let mut authorized: Vec<usize> = Vec::new();
-    let mut overlapped: HashSet<usize> = HashSet::new();
-    for (_, _key, index) in candidates {
-        let contained = authorized.iter().any(|outer| {
-            let outer_item = &items[*outer];
-            match unit_relationship(&items[index], outer_item) {
-                UnitRelationship::Equivalent
-                | UnitRelationship::EquivalentConflict
-                | UnitRelationship::Contained
-                | UnitRelationship::AuthorityConflict => true,
-                UnitRelationship::Distinct | UnitRelationship::SharedStorage => false,
-            }
-        });
-        if contained {
-            overlapped.insert(index);
-            crate::diagnostics::log_error(
-                "cleanup",
-                &format!(
-                    "Planned unit {} is inside a unit this plan already authorizes; its bytes are counted once",
-                    items[index].path
-                ),
-            );
-        } else {
-            authorized.push(index);
-        }
+        .unzip();
+    let inside = units_inside_broader(
+        &units,
+        |unit, broader| relationships.borrow_mut().relationship(unit, broader),
+        &ScanAnchors(relationships),
+    );
+    for &position in &inside {
+        crate::diagnostics::log_error(
+            "cleanup",
+            &format!(
+                "Planned unit {} is inside a unit this plan already authorizes; its bytes are counted once",
+                units[position].path
+            ),
+        );
     }
-    overlapped
+    inside
+        .into_iter()
+        .map(|position| indexes[position])
+        .collect()
 }
 
 pub struct SafetyPlanner;
@@ -240,7 +235,7 @@ impl SafetyPlanner {
         let mut expected_reclaim_bytes = 0u64;
         let mut risk_summary = RiskSummary::default();
 
-        let overlapped = overlapped_units(items);
+        let overlapped = overlapped_units(items, &RefCell::default());
         let planner = ItemPlanner {
             registry,
             environment,
@@ -332,10 +327,141 @@ impl SafetyPlanner {
 
 #[cfg(test)]
 mod tests {
-    use super::SafetyPlanner;
+    use super::{overlapped_units, SafetyPlanner};
     use crate::cleaner::OwnerProviderRegistry;
-    use crate::models::{Category, FileSize, NeatiError, ObservationQuality, RiskTier, ScanItem};
+    use crate::models::{
+        Category, FileSize, NeatiError, ObservationQuality, RiskTier, ScanItem, UnitRelationship,
+    };
+    use crate::scanner::relationship::{unit_relationship, ScanRelationships};
     use crate::signatures::SignatureRegistry;
+    use std::cell::RefCell;
+    use std::collections::HashSet;
+    use std::path::{Path, PathBuf};
+
+    fn selected(path: &Path) -> ScanItem {
+        let mut item = ScanItem::mock(
+            path.to_string_lossy(),
+            "test.cache",
+            "Cache",
+            Category::System,
+            RiskTier::Safe,
+            path.to_string_lossy(),
+            FileSize::new(1_024, Some(1_024)),
+            1,
+        );
+        item.is_selected = true;
+        item
+    }
+
+    /// What the plan must answer: every unit against every broader one, each
+    /// read from the disk. This is how planning worked, and why it was slow.
+    fn every_pair_read_live(items: &[ScanItem]) -> HashSet<usize> {
+        let mut order: Vec<usize> = (0..items.len()).collect();
+        order.sort_by_key(|&index| {
+            let path = Path::new(&items[index].unit.path);
+            (path.components().count(), path.to_path_buf(), index)
+        });
+        let mut kept: Vec<usize> = Vec::new();
+        for index in order {
+            let is_separate = kept.iter().all(|&outer| {
+                unit_relationship(&items[index], &items[outer]) == UnitRelationship::Distinct
+            });
+            if is_separate {
+                kept.push(index);
+            }
+        }
+        (0..items.len())
+            .filter(|index| !kept.contains(index))
+            .collect()
+    }
+
+    #[test]
+    fn a_plan_of_many_siblings_reads_each_location_once() {
+        let fixture = tempfile::tempdir().expect("disposable fixture");
+        for count in [100, 1_000] {
+            let root = fixture.path().join(format!("store-{count}"));
+            let items: Vec<ScanItem> = (0..count)
+                .map(|index| {
+                    let path = root.join(format!("unit-{index}"));
+                    std::fs::create_dir_all(&path).unwrap();
+                    selected(&path)
+                })
+                .collect();
+            let relationships = RefCell::new(ScanRelationships::default());
+            assert!(overlapped_units(&items, &relationships).is_empty());
+            // The units and the folders above them, whatever the number of
+            // pairs: comparing each pair live took 7 s for a thousand units.
+            let above = root.ancestors().count();
+            assert_eq!(relationships.borrow().reads(), (count + above, 0));
+        }
+    }
+
+    /// The index asks less, never answers otherwise: nesting, two names for
+    /// one folder, hard links, look-alike names and units already gone.
+    #[test]
+    fn a_plan_folds_exactly_what_comparing_every_pair_folds() {
+        let fixture = tempfile::tempdir().expect("disposable fixture");
+        let root = fixture.path().canonicalize().unwrap();
+        let folders = [
+            "Store",
+            "Store/inner",
+            "Store/inner/deep",
+            "StoreX",
+            "Other",
+            "Other/b/c",
+        ];
+        for folder in folders {
+            std::fs::create_dir_all(root.join(folder)).unwrap();
+        }
+        std::fs::write(root.join("one.bin"), b"x").unwrap();
+        std::fs::hard_link(root.join("one.bin"), root.join("two.bin")).unwrap();
+        std::fs::hard_link(root.join("one.bin"), root.join("Other/three.bin")).unwrap();
+        let paths: Vec<PathBuf> = [
+            "Other/b/c",
+            "Store/inner/deep",
+            "two.bin",
+            "StoreX",
+            "Store",
+            "store",
+            "Store/inner",
+            "STORE/inner/deep",
+            "Other/three.bin",
+            "one.bin",
+            "Other/b",
+            "gone/part",
+            "gone",
+            "gone-too",
+            "Store",
+        ]
+        .iter()
+        .map(|name| root.join(name))
+        .collect();
+
+        // Every rotation, so that no answer depends on the order of the list.
+        for start in 0..paths.len() {
+            let items: Vec<ScanItem> = (0..paths.len())
+                .map(|offset| selected(&paths[(start + offset) % paths.len()]))
+                .collect();
+            let folded = overlapped_units(&items, &RefCell::default());
+            assert_eq!(folded, every_pair_read_live(&items), "starting at {start}");
+            let names: HashSet<String> = (0..items.len())
+                .filter(|index| !folded.contains(index))
+                .map(|index| items[index].path.to_lowercase())
+                .collect();
+            let separate = [
+                "store",
+                "storex",
+                "other/b",
+                "other/three.bin",
+                "one.bin",
+                "two.bin",
+                "gone",
+                "gone-too",
+            ]
+            .map(|name| root.join(name).to_string_lossy().to_lowercase());
+            assert_eq!(names, HashSet::from(separate));
+        }
+    }
 
     /// A registry with no owner-scoped provider, which is what a generic
     /// cleanup assertion means: nothing in this build owns the store.
@@ -690,6 +816,7 @@ mod tests {
             ),
             unit: crate::models::CleanupUnit::fixed_path("/untrusted/data.img.raw"),
             ownership: Default::default(),
+            app: None,
             age: None,
             stale: None,
             structured_state: None,

@@ -37,9 +37,9 @@
   <div class="flex items-center gap-3" role="status">
     {#if slot?.crew}<CrewMember who={slot.crew} size={44} class="-my-1.5 -ml-1" />{/if}
     <p class="min-w-0 flex-1">
-      <StatusMark tone={outcome.keptCount > 0 ? 'warning' : 'success'} />{outcome.headline}
+      <StatusMark tone={outcome.leftCount > 0 ? 'warning' : 'success'} />{outcome.headline}
     </p>
-    <span class="shrink-0 text-meta tabular-nums text-muted-foreground">{result.size_is_lower_bound ? '≥ ' : ''}{formatBytes(result.removed_allocated_size)} removed{sizeNote ? ` · ${sizeNote}` : ''}</span>
+    {#if outcome.tookSomething}<span class="shrink-0 text-meta tabular-nums text-muted-foreground">{result.size_is_lower_bound ? '≥ ' : ''}{formatBytes(result.removed_allocated_size)} removed{sizeNote ? ` · ${sizeNote}` : ''}</span>{/if}
   </div>
   {@render children?.()}
   {#if outcome.reasons.length > 0}
@@ -54,7 +54,7 @@
       </div>
     {:else}
       <details class="mt-2 text-meta text-muted-foreground" open={reasonsOpen}>
-        <summary class="w-fit cursor-pointer rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Why {outcome.keptCount === 1 ? 'one was' : `${outcome.keptCount} were`} kept</summary>
+        <summary class="w-fit cursor-pointer rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Why {outcome.leftCount === 1 ? 'one was' : `${outcome.leftCount} were`} {outcome.partlyCount > 0 ? 'not fully removed' : 'kept'}</summary>
         <ul class="mt-1 space-y-1">
           {#each outcome.reasons as reason (reason.message)}
             <li class="break-words">{reason.message}{reason.count > 1 ? ` (${reason.count})` : ''}</li>

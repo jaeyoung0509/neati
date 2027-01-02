@@ -25,6 +25,33 @@ Part of the [engineering guide](../../AGENTS.md). Read before touching a provide
   `AiProviderUsage.accounts`. One account's failure is its own typed status,
   its label comes from the person or the folder name, never from the account,
   and a profile change drops the cached usage. Other tools report none.
+- Every limit says what it stops (`UsageWindow.scope`, #642): the account, one
+  model or credits. An account is stopped while a limit of its plan is spent and
+  it does not go on with credits. It is back when **all** of those have reset, so
+  the latest time counts, and one without a time promises nothing. A model's own
+  limit stops that model only. An account whose tool limits only its models goes
+  on while one of them has room. Across accounts the earliest return counts. Less
+  than all is never rounded to 100%, and a spent limit whose reset has passed is
+  no reading any more.
+- Nothing is said of every account unless every one was read. One in use whose
+  limit has just reset, or whose tool states none, was not, and neither was one
+  that was just added or whose tool was just turned on. While a limit was not
+  read, the best account has the most room "neati knows of"; a tool that states no
+  limit has none to compare. Home asks no tool, so it speaks only of readings that
+  are at most five minutes old (`usageStore.current`).
+- Limits reset while a screen is open and no tool answers, so what shows them
+  takes the clock (`now`) of its page.
+- `src/lib/utils/usageAccounts.ts` is the one place for that rule. Home, Usage and
+  the Quick Panel show the same account the same way because
+  `src/test/usageAccounts.test.ts` checks each case on all three. Add a case
+  there, not a condition in a view.
+- "Not installed" means the program was not found. Any other failure is a typed
+  status of its own (`map_error_to_usage`), and an account is listed by its own
+  state, also when the default one is missing (#642). An answer without a limit
+  in it was not read either, and the command line lists such a tool as `not read`.
+- An account that was removed leaves the screen at once. A change of tools or
+  accounts during a collection is asked again when that one ends, and an answer
+  to the old question is not shown (#642).
 - Opening an account (#590) starts the tool with the one variable that names the
   confirmed folder, in Terminal through a private script that removes itself, or
   in place for `neati ai open`. neati copies no credential and does not change

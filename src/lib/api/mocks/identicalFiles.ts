@@ -30,7 +30,7 @@ export function createIdenticalFilesMock() {
       const found = groups.find((row) => row.id === id);
       if (!found) throw new Error('This list is out of date. Look again.');
       groups = groups.filter((row) => row.id !== id);
-      if (id === 'g4') return { shared: 0, saved: 0, kept: [{ copy: found.copies[1], reason: 'open' }] };
+      if (id === 'g4') return { shared: 0, saved: 0, kept: [{ copy: found.copies[1], reason: 'open', other: null }] };
       return { shared: found.copies.length - 1, saved: found.saves, kept: [] };
     },
   };

@@ -53,7 +53,7 @@ import type {
   SessionRemap,
   ActiveInbox,
   ActiveShare,
-  AppUpdate,
+  AppUpgrade,
   AppUpdateReport,
   StartupInventory,
   StartupItem,
@@ -612,7 +612,7 @@ export const nativeApi = {
     return await unwrap(commands.checkAppUpdates());
   },
 
-  async upgradeApp(updateId: string, version: string): Promise<AppUpdate> {
+  async upgradeApp(updateId: string, version: string): Promise<AppUpgrade> {
     return await unwrap(commands.upgradeApp(updateId, version));
   },
 
@@ -622,6 +622,10 @@ export const nativeApi = {
 
   async getAppUpdateIcon(updateId: string): Promise<string | null> {
     return await unwrap(commands.getAppUpdateIcon(updateId));
+  },
+
+  async findAppIcons(apps: string[][]): Promise<(string | null)[]> {
+    return await unwrap(commands.findAppIcons(apps));
   },
 
   async getStartupItems(): Promise<StartupInventory> {

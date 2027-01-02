@@ -1454,6 +1454,35 @@ mod cleanup_rules {
         }
     }
 
+    /// Runs `decide` with fixed answers to what the rules ask.
+    fn with_answers<T>(
+        rules: CleanupRules,
+        idle_days_ago: Option<u64>,
+        use_state: OpenFileState,
+        working_directories: Vec<PathBuf>,
+        decide: impl FnOnce(&Selection<'_>) -> T,
+    ) -> T {
+        decide(&Selection {
+            rules,
+            now: NOW,
+            use_probe: &move |paths: &[PathBuf], _: &dyn Fn() -> bool| vec![use_state; paths.len()],
+            activity: &move |_: &Path| idle_days_ago.map(|days| NOW - days * DAY),
+            working_directories: &move || working_directories.clone(),
+        })
+    }
+
+    fn inventory(fixture: &Fixture, selection: &Selection<'_>) -> DeveloperArtifactInventory {
+        DeveloperArtifactScanner::scan_workspaces_with_selection(
+            &environment_with_home(&fixture.home),
+            &[workspace_record(&fixture.root)],
+            FolderAccess::NotGated,
+            Arc::new(AtomicBool::new(false)),
+            |_| {},
+            selection,
+        )
+        .unwrap()
+    }
+
     fn scan(
         fixture: &Fixture,
         rules: CleanupRules,
@@ -1461,30 +1490,17 @@ mod cleanup_rules {
         use_state: OpenFileState,
         working_directories: Vec<PathBuf>,
     ) -> HashMap<DeveloperArtifactKind, DeveloperArtifact> {
-        let working = move || working_directories.clone();
-        let activity = move |_: &Path| idle_days_ago.map(|days| NOW - days * DAY);
-        let use_probe = move |paths: &[PathBuf], _: &dyn Fn() -> bool| vec![use_state; paths.len()];
-        let selection = Selection {
+        with_answers(
             rules,
-            now: NOW,
-            use_probe: &use_probe,
-            activity: &activity,
-            working_directories: &working,
-        };
-        let inventory = DeveloperArtifactScanner::scan_workspaces_with_selection(
-            &environment_with_home(&fixture.home),
-            &[workspace_record(&fixture.root)],
-            FolderAccess::NotGated,
-            Arc::new(AtomicBool::new(false)),
-            |_| {},
-            &selection,
+            idle_days_ago,
+            use_state,
+            working_directories,
+            |selection| inventory(fixture, selection),
         )
-        .unwrap();
-        inventory
-            .records
-            .into_values()
-            .map(|record| (record.artifact.kind, record.artifact))
-            .collect()
+        .records
+        .into_values()
+        .map(|record| (record.artifact.kind, record.artifact))
+        .collect()
     }
 
     fn node_modules(
@@ -1629,29 +1645,183 @@ mod cleanup_rules {
     fn an_inventory_decided_with_other_rules_is_not_reused_for_clean() {
         let fixture = fixture(true);
         let selection_rules = dependency_rule(true, 30);
-        let activity = |_: &Path| Some(NOW - 400 * DAY);
-        let use_probe =
-            |paths: &[PathBuf], _: &dyn Fn() -> bool| vec![OpenFileState::Idle; paths.len()];
-        let selection = Selection {
-            rules: selection_rules,
-            now: NOW,
-            use_probe: &use_probe,
-            activity: &activity,
-            working_directories: &Vec::new,
-        };
-        let inventory = DeveloperArtifactScanner::scan_workspaces_with_selection(
-            &environment_with_home(&fixture.home),
-            &[workspace_record(&fixture.root)],
-            FolderAccess::NotGated,
-            Arc::new(AtomicBool::new(false)),
-            |_| {},
-            &selection,
-        )
-        .unwrap();
+        let inventory = with_answers(
+            selection_rules,
+            Some(400),
+            OpenFileState::Idle,
+            vec![],
+            |selection| inventory(&fixture, selection),
+        );
         assert_eq!(inventory.rules, selection_rules);
         assert!(inventory.is_current_for(&selection_rules));
         // The person turned the dependency rule off after the scan.
         assert!(!inventory.is_current_for(&CleanupRules::default()));
+    }
+
+    /// Takes what Clean chose in `fixture`, lets `change` happen, and removes
+    /// it with the answers of that later moment.
+    fn clean(
+        fixture: &Fixture,
+        kind: DeveloperArtifactKind,
+        change: impl FnOnce(&Fixture),
+        rules: CleanupRules,
+        idle_days_ago: Option<u64>,
+        working_directories: Vec<PathBuf>,
+    ) -> (crate::models::RemovalResult, Vec<PathBuf>) {
+        use crate::removal_manager::{RemovalExecutor, RemovalPlanner};
+        let environment = environment_with_home(&fixture.home);
+        let found = with_answers(
+            dependency_rule(true, 30),
+            Some(400),
+            OpenFileState::Idle,
+            vec![],
+            |selection| inventory(fixture, selection),
+        );
+        let chosen: Vec<String> = found
+            .records
+            .values()
+            .filter(|record| record.artifact.kind == kind && record.artifact.selected_by_default)
+            .map(|record| record.artifact.id.clone())
+            .collect();
+        assert_eq!(chosen.len(), 1, "{kind:?}");
+        let plan = RemovalPlanner::from_developer_artifacts(&environment, &found, &chosen).unwrap();
+        change(fixture);
+        let backend = Arc::new(neati_platform::MockRemovalBackend::new());
+        let executor = RemovalExecutor::new(backend.clone()).with_open_file_probe(Arc::new(
+            neati_platform::open_files::FixedOpenFileProbe(OpenFileState::Idle),
+        ));
+        let result = with_answers(
+            rules,
+            idle_days_ago,
+            OpenFileState::Idle,
+            working_directories,
+            |selection| executor.execute_chosen(&environment, plan, selection),
+        );
+        (result, backend.removed())
+    }
+
+    #[test]
+    fn what_the_rules_chose_is_removed_only_while_they_still_take_it() {
+        const VENV: DeveloperArtifactKind = DeveloperArtifactKind::PythonVenv;
+        let on = dependency_rule(true, 30);
+        let fixture = fixture(true);
+        let project = fixture.root.join("api");
+        let lockfile = project.join("uv.lock");
+        fs::create_dir_all(project.join(".venv/lib")).unwrap();
+        fs::write(project.join("pyproject.toml"), "[project]\n").unwrap();
+        fs::write(&lockfile, "version = 1\n").unwrap();
+        fs::write(project.join(".venv/pyvenv.cfg"), "home = /usr/bin\n").unwrap();
+        fs::write(project.join(".venv/lib/module.py"), "pass\n").unwrap();
+
+        let (result, removed) = clean(&fixture, VENV, |_| {}, on, Some(400), vec![]);
+        assert_eq!(removed, [project.join(".venv")], "{:?}", result.items);
+
+        type Later = (
+            &'static str,
+            CleanupRules,
+            Option<u64>,
+            Vec<PathBuf>,
+            &'static str,
+        );
+        let later: [Later; 5] = [
+            ("lockfile", on, Some(400), vec![], "lockfile is gone"),
+            (
+                "rule off",
+                CleanupRules::default(),
+                Some(400),
+                vec![],
+                "no longer include it",
+            ),
+            ("edited", on, Some(2), vec![], "worked on again"),
+            ("unreadable", on, None, vec![], "could not tell"),
+            (
+                "a process",
+                on,
+                Some(400),
+                vec![project.join("src")],
+                "worked on again",
+            ),
+        ];
+        for (case, rules, idle, working, reason) in later {
+            let change = |_: &Fixture| {
+                if case == "lockfile" {
+                    fs::remove_file(&lockfile).unwrap();
+                }
+            };
+            let (result, removed) = clean(&fixture, VENV, change, rules, idle, working);
+            assert!(removed.is_empty(), "{case}");
+            assert_eq!(result.removed_count, 0, "{case}");
+            let message = &result.items[0].message;
+            assert!(message.contains(reason), "{case}: {message}");
+            fs::write(&lockfile, "version = 1\n").unwrap();
+        }
+    }
+
+    /// Gradle keeps the Java a person chose beside its cache, and anybody can
+    /// leave a file in a build folder.
+    #[test]
+    fn a_build_folder_with_a_persons_file_is_left_for_review() {
+        let fixture = fixture(true);
+        let app = fixture.root.join("android-app");
+        fs::create_dir_all(app.join(".gradle/8.9/checksums")).unwrap();
+        fs::write(app.join("settings.gradle.kts"), "").unwrap();
+        fs::write(app.join("build.gradle.kts"), "").unwrap();
+        fs::write(app.join(".gradle/8.9/checksums/checksums.lock"), [1u8; 64]).unwrap();
+        let scan = || {
+            scan(
+                &fixture,
+                CleanupRules::default(),
+                Some(400),
+                OpenFileState::Idle,
+                vec![],
+            )
+        };
+        let (cargo, gradle) = (
+            DeveloperArtifactKind::CargoTarget,
+            DeveloperArtifactKind::GradleCache,
+        );
+        let clean_folders = scan();
+        for kind in [cargo, gradle] {
+            let found = &clean_folders[&kind];
+            assert_eq!(found.clean_inclusion, CleanInclusion::Included, "{kind:?}");
+            assert!(found.selected_by_default, "{kind:?}");
+            assert_eq!(found.other_files, Some(Vec::new()), "{kind:?}");
+        }
+
+        let config = app.join(".gradle/config.properties");
+        fs::write(&config, "java.home=/Library/Java/jbr\n").unwrap();
+        fs::write(fixture.rust.join("target/plan.txt"), "only here").unwrap();
+        let with_files = scan();
+        for (kind, name) in [(cargo, "plan.txt"), (gradle, "config.properties")] {
+            let found = &with_files[&kind];
+            assert_eq!(
+                found.clean_inclusion,
+                CleanInclusion::HoldsOtherFiles,
+                "{kind:?}"
+            );
+            assert!(!found.selected_by_default, "{kind:?}");
+            assert_eq!(found.other_files, Some(vec![name.to_string()]), "{kind:?}");
+        }
+        fs::remove_file(config).unwrap();
+        fs::remove_file(fixture.rust.join("target/plan.txt")).unwrap();
+
+        // Written deep inside after Clean chose the folder, where the time of
+        // the folder itself does not tell.
+        fs::create_dir(fixture.rust.join("target/research")).unwrap();
+        let (result, removed) = clean(
+            &fixture,
+            cargo,
+            |fixture| fs::write(fixture.rust.join("target/research/plan.md"), "only here").unwrap(),
+            CleanupRules::default(),
+            Some(400),
+            vec![],
+        );
+        assert!(removed.is_empty());
+        assert!(
+            result.items[0].message.contains("no build wrote"),
+            "{}",
+            result.items[0].message
+        );
     }
 
     /// A one-time scan of the home folder is a look, not a standing choice.
@@ -1924,11 +2094,48 @@ mod superseded_cargo_units {
         let backend = Arc::new(neati_platform::MockRemovalBackend::new());
         let result = executor(backend.clone(), OpenFileState::Idle).execute(&environment, plan);
         assert_eq!(result.removed_count, 0);
-        assert_eq!(result.failed_count, 1);
+        assert_eq!(result.skipped_count, 1, "left alone, not a failure");
         assert!(result.items[0]
             .message
             .contains("A build used this unit after review."));
         assert!(backend.removed().is_empty());
+    }
+
+    #[test]
+    fn a_trim_that_leaves_a_unit_is_partial() {
+        let fixture = fixture();
+        unit(&fixture.target, "cccccccccccccccc", 10);
+        let inventory = scan(&fixture, rules(true, 14));
+        let environment = environment_with_home(&fixture.home);
+        let trim = record(&inventory, DeveloperArtifactKind::CargoStaleUnits);
+        assert_eq!(trim.stale_units.len(), 2);
+        let plan = RemovalPlanner::from_developer_artifacts(
+            &environment,
+            &inventory,
+            std::slice::from_ref(&trim.artifact.id),
+        )
+        .unwrap();
+        let used = fixture.target.join("debug/build/app/cccccccccccccccc");
+        age(&used.join("fingerprint/lib-app"), 0);
+        let result = executor(
+            Arc::new(neati_platform::NativeRemovalBackend),
+            OpenFileState::Idle,
+        )
+        .execute(&environment, plan);
+        assert_eq!(
+            (result.removed_count, result.partial_count),
+            (0, 1),
+            "{:?}",
+            result.items
+        );
+        // What went is measured unit by unit, so this sum is exact.
+        assert!(result.removed_allocated_size >= 8192);
+        assert!(!result.size_is_lower_bound);
+        assert!(used.is_dir());
+        assert!(!fixture
+            .target
+            .join("debug/build/app/bbbbbbbbbbbbbbbb")
+            .exists());
     }
 
     #[test]

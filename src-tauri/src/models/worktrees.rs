@@ -119,10 +119,14 @@ pub struct WorktreeRemovalPreview {
     pub expires_in_seconds: u64,
 }
 
+/// A worktree that is still there, and why.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 pub struct WorktreeRemovalFailure {
     pub id: String,
     pub name: String,
+    /// `Skipped` when a check left it alone, `Failed` when Git could not
+    /// remove it, `Partial` when Git did and its folder is still there.
+    pub status: crate::models::CleanStatus,
     pub message: String,
 }
 

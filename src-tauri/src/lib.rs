@@ -318,6 +318,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::upgrade_app,
             commands::open_app_update,
             commands::get_app_update_icon,
+            commands::find_app_icons,
             commands::get_startup_items,
             commands::set_startup_item_enabled,
             commands::remove_startup_leftover,

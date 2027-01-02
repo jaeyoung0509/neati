@@ -325,6 +325,54 @@ where
     )
 }
 
+/// The positions in `units` of those that are the same location as a broader
+/// one, or inside it. A plan authorizes each location once, so these are left
+/// to the broader unit.
+///
+/// Broader units are kept first, and each unit is compared only with the kept
+/// ones it can reach through a path or an anchor, so a plan of `n` siblings
+/// asks no question about another sibling.
+pub fn units_inside_broader<F, A>(units: &[&ScanItem], relationship: F, anchors: &A) -> Vec<usize>
+where
+    F: Fn(&ScanItem, &ScanItem) -> UnitRelationship,
+    A: OverlapAnchors,
+{
+    use index::ContainerLookup;
+
+    let mut broadest_first: Vec<(CleanupUnitIdentity, usize)> = units
+        .iter()
+        .enumerate()
+        .map(|(position, unit)| (unit.unit_identity(PathIdentity::CaseSensitive), position))
+        .collect();
+    broadest_first
+        .sort_by_cached_key(|(key, position)| (key.components().count(), key.clone(), *position));
+    let mut lookup = index::ByLocation::new(anchors);
+    let mut kept: Vec<usize> = Vec::new();
+    let mut reachable = Vec::new();
+    let mut inside = Vec::new();
+    for (key, position) in broadest_first {
+        let unit = units[position];
+        lookup.candidates(&key, unit, kept.len(), &mut reachable);
+        let is_inside =
+            reachable
+                .iter()
+                .any(|&outer| match relationship(unit, units[kept[outer]]) {
+                    UnitRelationship::Equivalent
+                    | UnitRelationship::EquivalentConflict
+                    | UnitRelationship::Contained
+                    | UnitRelationship::AuthorityConflict => true,
+                    UnitRelationship::Distinct | UnitRelationship::SharedStorage => false,
+                });
+        if is_inside {
+            inside.push(position);
+        } else {
+            lookup.retain(kept.len(), &key, unit);
+            kept.push(position);
+        }
+    }
+    inside
+}
+
 /// Lower values win when two rules name exactly the same unit. A rule that
 /// owns a specialized operation (or owns no generic operation at all) must be
 /// retained ahead of a filesystem rule, otherwise an accounting decision can

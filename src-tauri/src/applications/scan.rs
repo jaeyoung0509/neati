@@ -263,22 +263,6 @@ impl ApplicationScanner {
         }
     }
 
-    /// The icon an inventoried application ships, as PNG bytes.
-    #[cfg(not(target_os = "windows"))]
-    pub fn icon(record: &AppRecord) -> Option<Vec<u8>> {
-        let value = crate::property_list::bundle_info(&record.path).ok()?;
-        let name = value
-            .as_dictionary()?
-            .get("CFBundleIconFile")?
-            .as_string()?;
-        neati_platform::app_facts::icon_png(&record.path, name)
-    }
-
-    #[cfg(target_os = "windows")]
-    pub fn icon(_record: &AppRecord) -> Option<Vec<u8>> {
-        None
-    }
-
     pub fn inspect(
         environment: &PlatformEnvironment,
         inventory: &AppInventory,

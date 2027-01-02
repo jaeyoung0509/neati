@@ -33,6 +33,7 @@ use ratatui::Terminal;
 use crate::services::insights::InsightQueries;
 use crate::services::one_button_clean::ports::{CleanRequest, CleanUseCase};
 use crate::services::one_button_clean::selection::Source;
+use crate::services::one_button_clean::words;
 use crate::services::ports::{Activity, ActivityPort, Silent};
 
 use state::{App, Effect, Message, Now, Totals};
@@ -269,18 +270,16 @@ fn listen_for_signals(_: Sender<Message>) {}
 /// What stays in the terminal's history once the screen is gone.
 fn farewell(totals: &Totals) -> Vec<String> {
     let mut lines = Vec::new();
-    if totals.removed > 0 {
+    if let Some(taken) = words::taken(totals.removed, totals.partly) {
         lines.push(format!(
-            "neati removed {} {} ({}).",
-            totals.removed,
-            super::clean::plural(totals.removed, "item", "items"),
+            "neati removed {taken} ({}).",
             format_bytes(totals.bytes)
         ));
     }
-    if totals.kept > 0 {
+    if totals.left > 0 {
         lines.push(format!(
-            "{} not removed. Run `neati clean` to see what is left.",
-            totals.kept
+            "{} stayed, whole or in part. Run `neati clean` to see what is left.",
+            totals.left
         ));
     }
     if let Some(reason) = &totals.stopped {

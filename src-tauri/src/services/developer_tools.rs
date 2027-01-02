@@ -5,25 +5,23 @@
 //! the versions that were shown, a list of unneeded tools must still be the
 //! same list, and a toolchain must still be free.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 
+use neati_core::domain::app_updates::version::is_older;
 use neati_platform::PlatformEnvironment;
 use uuid::Uuid;
 
 use super::SettingsAuthority;
 use crate::developer_tools::homebrew::Formulae;
-use crate::developer_tools::rustup::{answers_to, asked_for_in, is_owned, Rustup, Toolchain};
+use crate::developer_tools::projects::{asked_for_below, MOST_FOLDERS};
+use crate::developer_tools::rustup::{answers_to, is_owned, Rustup, Toolchain};
 use crate::models::{
     RustToolchain, ToolReport, ToolUpdate, ToolchainUse, UnneededTool, UnneededTools,
 };
 
 const OLD_LIST: &str = "This list is out of date. Check again.";
 const BUSY: &str = "Another tool is being changed. Try again when it is done.";
-/// Folders looked into for a project's toolchain file.
-const MOST_FOLDERS: usize = 4000;
-/// `~/code/client/project`: a saved folder, a group, a project, a package.
-const DEEPEST: usize = 3;
 
 pub struct DeveloperTools {
     environment: Arc<PlatformEnvironment>,
@@ -116,6 +114,12 @@ impl DeveloperTools {
         let outcome = self.formulae.upgrade(&tool.name);
         // What is there decides, not what Homebrew says about it.
         match (self.formulae.version(&tool.name), outcome) {
+            (Some(now), outcome) if now != before && is_older(&now, &tool.newer) => Err(format!(
+                "{} is version {now} now, not {}. {}",
+                tool.name,
+                tool.newer,
+                outcome.err().unwrap_or_else(|| "Check again.".to_string())
+            )),
             (Some(now), _) if now != before => {
                 self.forget(id);
                 Ok(now)
@@ -189,6 +193,11 @@ impl DeveloperTools {
                     "Not every project could be checked for {name}, so it stays."
                 ))
             }
+            ToolchainUse::NoFolders => {
+                return Err(format!(
+                    "No project folder is saved, so nobody can tell what needs {name}. It stays."
+                ))
+            }
             _ => return Err(format!("{name} is in use now, so it stays.")),
         }
         let outcome = self.rustup.uninstall(&name);
@@ -226,8 +235,16 @@ impl DeveloperTools {
             return Ok(Vec::new());
         };
         let mut wanted = self.rustup.overrides()?;
-        let (asking, all_looked_at) = self.projects_asking();
-        wanted.extend(asking);
+        let folders = self.project_folders()?;
+        let asked = asked_for_below(&folders, MOST_FOLDERS);
+        wanted.extend(asked.toolchains);
+        let unwanted = if folders.is_empty() {
+            ToolchainUse::NoFolders
+        } else if asked.complete {
+            ToolchainUse::Free
+        } else {
+            ToolchainUse::Unknown
+        };
         Ok(toolchains
             .into_iter()
             .map(|toolchain| {
@@ -245,61 +262,27 @@ impl DeveloperTools {
                             |name| name.to_string_lossy().into_owned(),
                         ),
                     }
-                } else if all_looked_at {
-                    ToolchainUse::Free
                 } else {
-                    ToolchainUse::Unknown
+                    unwanted.clone()
                 };
                 (toolchain, used_by)
             })
             .collect())
     }
 
-    /// Projects in the saved folders whose own file names a toolchain, and
-    /// whether every folder was looked at.
-    fn projects_asking(&self) -> (Vec<(PathBuf, String)>, bool) {
-        let Ok(settings) = self.settings.snapshot() else {
-            return (Vec::new(), false);
-        };
-        let saved = settings.project_folders;
+    fn project_folders(&self) -> Result<Vec<PathBuf>, String> {
         let home = self.environment.user_home();
-        let mut waiting: Vec<(PathBuf, usize)> = saved
+        Ok(self
+            .settings
+            .snapshot()?
+            .project_folders
             .iter()
             .map(|folder| match (folder.strip_prefix("~/"), &home) {
-                (Some(rest), Some(home)) => (home.join(rest), 0),
-                _ => (PathBuf::from(folder), 0),
+                (Some(rest), Some(home)) => home.join(rest),
+                _ => PathBuf::from(folder),
             })
-            .collect();
-        let mut found = Vec::new();
-        let mut looked = 0;
-        while let Some((folder, depth)) = waiting.pop() {
-            looked += 1;
-            if looked > MOST_FOLDERS {
-                return (found, false);
-            }
-            if let Some(channel) = asked_for_in(&folder) {
-                found.push((folder.clone(), channel));
-            }
-            if depth < DEEPEST {
-                waiting.extend(subfolders(&folder).map(|folder| (folder, depth + 1)));
-            }
-        }
-        (found, true)
+            .collect())
     }
-}
-
-fn subfolders(folder: &Path) -> impl Iterator<Item = PathBuf> {
-    std::fs::read_dir(folder)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
-        .filter(|entry| {
-            let name = entry.file_name();
-            let name = name.to_string_lossy();
-            !name.starts_with('.') && !matches!(&*name, "node_modules" | "target" | "vendor")
-        })
-        .map(|entry| entry.path())
 }
 
 fn lock<T>(value: &Mutex<T>) -> MutexGuard<'_, T> {

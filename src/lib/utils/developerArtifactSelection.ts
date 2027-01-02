@@ -8,10 +8,15 @@ function pathKey(path: string): string {
     : normalized;
 }
 
+/** Whether `path` is `folder` or lies in it. */
+export function isInFolder(path: string, folder: string): boolean {
+  const key = pathKey(path);
+  const within = pathKey(folder);
+  return key === within || key.startsWith(`${within}/`);
+}
+
 export function artifactPathsOverlap(left: string, right: string): boolean {
-  const a = pathKey(left);
-  const b = pathKey(right);
-  return a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
+  return isInFolder(left, right) || isInFolder(right, left);
 }
 
 export function toggleArtifactSelection(selected: string[], item: DeveloperArtifact, items: DeveloperArtifact[]): string[] {
@@ -30,7 +35,7 @@ export function nonOverlappingArtifactIds(items: DeveloperArtifact[]): string[] 
   return selected.map(item => item.id);
 }
 
-export function remainingArtifactScopes(items: DeveloperArtifact[], movedIds: Set<string>): DeveloperArtifact[] {
+export function remainingArtifactScopes(items: DeveloperArtifact[], movedIds: ReadonlySet<string>): DeveloperArtifact[] {
   const movedPaths = items.filter(item => movedIds.has(item.id)).map(item => item.path);
   return items.filter(item => !movedPaths.some(path => artifactPathsOverlap(item.path, path)));
 }

@@ -51,12 +51,18 @@ pub struct AutomaticCleanRun {
     #[serde(with = "crate::ipc_numeric::u64")]
     #[specta(type = u64)]
     pub reclaimed_bytes: u64,
+    /// Units that are gone completely.
     #[serde(with = "crate::ipc_numeric::u64")]
     #[specta(type = u64)]
     pub removed: u64,
-    #[serde(with = "crate::ipc_numeric::u64")]
+    /// Units of which a part went. They count in `left` too.
+    #[serde(default, with = "crate::ipc_numeric::u64")]
     #[specta(type = u64)]
-    pub failed: u64,
+    pub partly: u64,
+    /// Units that are still there, whole or in part.
+    #[serde(alias = "failed", with = "crate::ipc_numeric::u64")]
+    #[specta(type = u64)]
+    pub left: u64,
     /// Why the run stopped before removing anything, when it did.
     pub error: Option<String>,
 }
@@ -93,7 +99,8 @@ mod tests {
             at: crate::ipc_numeric::MAX_SAFE_INTEGER,
             reclaimed_bytes: 5,
             removed: 1,
-            failed: 0,
+            partly: 0,
+            left: 0,
             error: None,
         };
         let json = serde_json::to_value(&run).unwrap();

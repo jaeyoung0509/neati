@@ -145,12 +145,8 @@ fn executing_a_narrowed_preview_removes_exactly_that_unit() {
     let outcome =
         tauri::async_runtime::block_on(fixture.ports.clean.execute(&narrowed, Arc::new(Silent)))
             .expect("removal");
-    assert!(
-        outcome.failed.is_empty(),
-        "nothing failed: {:?}",
-        outcome.failed
-    );
-    assert_eq!(outcome.removed, 1);
+    assert_eq!(outcome.units.len(), 1, "{outcome:?}");
+    assert_eq!(outcome.left().count(), 0, "{outcome:?}");
 
     assert!(!fixture.path("GPUCache/index").exists());
     assert!(fixture.path("Cache/Cache_Data/000208583613f92a_0").exists());

@@ -5,8 +5,10 @@
   import Button from './Button.svelte';
   import Checkbox from './Checkbox.svelte';
   import InlineNotice from './InlineNotice.svelte';
+  import ToolLogo from './ToolLogo.svelte';
   import { RefreshCw } from '@lucide/svelte';
   import { countLabel, formatBytes } from '../utils/format';
+  import { relatedKindLabel } from '../utils/installedApps';
   import { tauriGetAppLeftovers, tauriShowInFileManager } from '../utils/tauri';
 
   interface Props { initialInventory?: AppLeftoverInventory | null; initialOpen?: boolean; }
@@ -72,16 +74,17 @@
           <ul class="rows border-y border-border" aria-label="What deleted apps may have left behind">
             {#each visibleItems as item (item.id)}
               <li class="space-y-1.5 py-3">
-                <div class="flex items-start justify-between gap-3">
-                  <div class="min-w-0">
+                <div class="flex items-start gap-3">
+                  <ToolLogo names={[item.name]} app size={20} class="mt-0.5" />
+                  <div class="min-w-0 flex-1">
                     <p class="break-words text-body">{item.name}</p>
-                    <p class="mt-1 text-caption text-muted-foreground">{labels[item.classification]}</p>
+                    <p class="mt-1 text-caption text-muted-foreground">{relatedKindLabel(item.kind)} · {labels[item.classification]}</p>
                   </div>
                   <span class="shrink-0 whitespace-nowrap text-meta tabular-nums">
                     {item.quality === 'unavailable' ? 'Unknown size' : `${item.quality === 'partial' ? 'At least ' : ''}${formatBytes(item.allocated_size)}`}
                   </span>
                 </div>
-                <details class="text-meta">
+                <details class="pl-8 text-meta">
                   <summary class="w-fit cursor-pointer text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Where it is</summary>
                   <div class="mt-2 space-y-2">
                     <p class="max-w-prose text-muted-foreground">{item.evidence}</p>

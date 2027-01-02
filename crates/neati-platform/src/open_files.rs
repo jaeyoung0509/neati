@@ -180,8 +180,9 @@ fn observe_batch_command(
     // One extra second per sixteen units on top of the batch base.
     let budget =
         std::time::Duration::from_secs(BATCH_BASE_SECONDS + (units.len() as u64).div_ceil(16));
+    // A file the listing leaves out would make its unit look idle.
     let output =
-        crate::subprocess::run_with_timeout_cancellable(command, budget, is_cancelled).ok()?;
+        crate::subprocess::run_for_whole_output_cancellable(command, budget, is_cancelled).ok()?;
     assign_batch(units, output.status.code(), &output.stdout, &output.stderr)
 }
 
@@ -239,8 +240,11 @@ fn observe_command(
     command: std::process::Command,
     is_cancelled: &dyn Fn() -> bool,
 ) -> OpenFileState {
-    match crate::subprocess::run_with_timeout_cancellable(command, SINGLE_UNIT_BUDGET, is_cancelled)
-    {
+    match crate::subprocess::run_for_whole_output_cancellable(
+        command,
+        SINGLE_UNIT_BUDGET,
+        is_cancelled,
+    ) {
         Ok(output) => classify(output.status.code(), &output.stdout, &output.stderr),
         Err(_) => OpenFileState::Unknown,
     }

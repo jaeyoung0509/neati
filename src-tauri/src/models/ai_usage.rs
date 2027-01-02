@@ -1,8 +1,23 @@
 use serde::{Deserialize, Serialize};
 
+/// What a spent limit stops. The label is words for people; a rule about which
+/// limit holds an account back reads this.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum LimitScope {
+    /// Every use of the account's plan.
+    Account,
+    /// One model or model family; the rest of the plan still works.
+    Model { name: String },
+    /// Work paid with credits once a plan limit is spent. It stops nothing
+    /// while the plan has room.
+    Credits,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct UsageWindow {
     pub label: String,
+    pub scope: LimitScope,
     pub used_percent: f64,
     #[serde(with = "crate::ipc_numeric::option_u64")]
     #[specta(type = Option<u64>)]
@@ -249,7 +264,28 @@ impl AiUsageSnapshot {
 
 #[cfg(test)]
 mod tests {
-    use super::{AiAccountUsage, AiUsageSnapshot, ResetCredit, SubscriptionStatus, UsageWindow};
+    use super::{
+        AiAccountUsage, AiUsageSnapshot, LimitScope, ResetCredit, SubscriptionStatus, UsageWindow,
+    };
+
+    #[test]
+    fn a_limit_says_what_it_stops_apart_from_its_words() {
+        let as_json = |scope: LimitScope| serde_json::to_value(scope).unwrap();
+        assert_eq!(
+            as_json(LimitScope::Account),
+            serde_json::json!({"kind": "account"})
+        );
+        assert_eq!(
+            as_json(LimitScope::Model {
+                name: "Fable".into()
+            }),
+            serde_json::json!({"kind": "model", "name": "Fable"})
+        );
+        assert_eq!(
+            as_json(LimitScope::Credits),
+            serde_json::json!({"kind": "credits"})
+        );
+    }
 
     #[test]
     fn account_reset_times_cross_ipc_through_the_guarded_adapter() {
@@ -262,6 +298,7 @@ mod tests {
             status_message: String::new(),
             windows: vec![UsageWindow {
                 label: "5h".into(),
+                scope: LimitScope::Account,
                 used_percent: 1.0,
                 resets_at,
             }],

@@ -159,7 +159,7 @@
         <ul class="rows border-y border-border">
           {#each filteredProcesses as proc (proc.name)}
             <li data-process-row class="row">
-              <ToolLogo names={[proc.name]} size={20} />
+              <ToolLogo names={[proc.name]} app size={20} />
               <div class="min-w-0 flex-1">
                 <!-- Korean app names break at their own word boundaries, never mid-word. -->
                 <p class="break-keep [overflow-wrap:anywhere]">{proc.name}</p>
@@ -205,7 +205,7 @@
         : forceAuthorized
           ? 'It was asked to quit and is still running. Forcing it stops it at once, and unsaved work is lost.'
           : 'It is asked to quit. Save your work first: open downloads and running tasks stop.'}
-      items={[{ id: 'process', name: pendingProcess.name, detail: `${countLabel(pendingProcess.process_count, 'process', 'processes')}`, size: formatBytes(pendingProcess.memory_bytes), logo: pendingProcess.name }]}
+      items={[{ id: 'process', name: pendingProcess.name, detail: `${countLabel(pendingProcess.process_count, 'process', 'processes')}`, size: formatBytes(pendingProcess.memory_bytes), logo: pendingProcess.name, app: true }]}
       itemsLabel="What this quits"
       tone={forceAuthorized ? 'destructive' : 'default'} confirmLabel={forceAuthorized ? 'Force quit' : 'Quit'}
       returnFocusTarget={() => returnFocus}

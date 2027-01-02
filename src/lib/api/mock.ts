@@ -14,7 +14,7 @@ import { createAgentWaitsMock } from './mocks/agentWaits';
 import { createIdenticalFilesMock } from './mocks/identicalFiles';
 import { createDiskMapMock } from './mocks/diskMap';
 import { createDeveloperToolsMock } from './mocks/developerTools';
-import { createAppUpdatesMock, createStartupItemsMock } from './mocks/apps';
+import { createAppUpdatesMock, createStartupItemsMock, findAppIcons } from './mocks/apps';
 import { createFileInboxMock } from './mocks/fileInbox';
 import { createFileShareMock } from './mocks/fileShare';
 import { previewPlatform } from './mocks/previewPlatform';
@@ -138,6 +138,7 @@ export const mockApi = {
   upgradeApp: appUpdatesMock.upgrade,
   openAppUpdate: appUpdatesMock.open,
   getAppUpdateIcon: appUpdatesMock.icon,
+  findAppIcons,
   getStartupItems: startupItemsMock.list,
   setStartupItemEnabled: startupItemsMock.setEnabled,
   removeStartupLeftover: startupItemsMock.remove,

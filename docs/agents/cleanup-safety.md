@@ -32,6 +32,22 @@ Part of the [engineering guide](../../AGENTS.md). Read before changing scanning,
   remaining entries. Removed bytes are not a measured free-space delta.
 - Trash vocabulary remains for the explicit home-Trash emptying action. Cleanup
   has no Trash mode, port or catalog value (#620); do not add one back.
+- An answer that allows a removal, stops a process or says that nothing is there
+  is read whole (#642). `subprocess::run_for_whole_output` refuses one that was
+  cut at the cap or broke off. `run_with_timeout` is for a version, a change and
+  other output nobody decides on.
+- Each unit of a run ends in exactly one `CleanStatus` (#642): gone, partly
+  removed, left alone or not removed. Counts come from that list only, and a unit
+  with anything left never counts as removed. `RemovalError` says which of them
+  it is; never tell them apart by their text.
+- Measuring a folder, proving whose it is and removing it share one size limit,
+  `neati_platform::removal::MOST_ENTRIES` (#642). With a lower limit in one of
+  them the largest folders are offered and can never be removed.
+- When one unit lies inside another, the outer one is removed and the two count
+  once. A plan finds them through `units_inside_broader` (#642), which reads
+  each location and the folders above it once instead of every pair. That
+  reading settles counting only: each target is still checked live right before
+  its removal.
 
 ## Cleanup safety invariants
 
@@ -97,11 +113,16 @@ Part of the [engineering guide](../../AGENTS.md). Read before changing scanning,
   layout is found that neati gets wrong in either direction.
 - A unit that is already gone is done, not failed (#574): the planner leaves it
   out with `NotFound` and plans the rest, and execution counts it as neither
-  failed nor skipped. `safety::is_already_absent` alone decides absence. A
+  failed nor skipped. A reviewed removal names it as already gone (#642).
+  `safety::is_already_absent` alone decides absence of a cache. A
   per-entry policy promises nothing about folders, so one that keeps a file is
   not an error; a folder authorized as a whole that remains still is.
 - Add a regression test for every safety boundary change. Tests must use
   temporary fixtures and must never clean real user directories.
+- A made-up `HOME` is no fixture for the real binary. macOS keeps a cache folder
+  of this person outside it (`getconf DARWIN_USER_CACHE_DIR`), so `neati clean
+  --yes` there deletes real caches. Try Clean by hand only with `--projects-only`
+  or with `--only project:…` references.
 - A signature's `description` is one plain line of at most 110 characters that a
   person who never heard of the tool can follow (#593). Maintainer detail goes in
   a `# Contract:` comment beside it. A registry test enforces both.

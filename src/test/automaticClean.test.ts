@@ -23,19 +23,23 @@ describe('Automatic Clean (#507)', () => {
     expect(
       automaticCleanSummary(
         status({
-          last_run: { at: now - 2 * 86_400, reclaimed_bytes: 1024 * 1024 * 1024, removed: 3, failed: 1, error: null },
+          last_run: { at: now - 2 * 86_400, reclaimed_bytes: 1024 * 1024 * 1024, removed: 3, partly: 1, left: 2, error: null },
           next_due_at: now + 5 * 86_400,
           waiting: 'not_due',
         }),
         NOW
       )
-    ).toBe('Last run 2 days ago removed 3 items (1 GB); 1 could not be removed. Next run in about 5 days.');
+    ).toBe('Last run 2 days ago removed 3 items and part of 1 more (1 GB); 2 stayed. Next run in about 5 days.');
+    expect(
+      automaticCleanSummary(
+        status({ last_run: { at: now - 3600, reclaimed_bytes: 0, removed: 0, partly: 0, left: 2, error: null } }), NOW)
+    ).toMatch(/removed nothing; 2 stayed\.$/);
     expect(automaticCleanSummary(status({ next_due_at: 0, waiting: 'on_battery' }), NOW)).toBe(
       'Has not run yet. Waiting for AC power.'
     );
     expect(
       automaticCleanSummary(
-        status({ last_run: { at: now - 3600, reclaimed_bytes: 0, removed: 0, failed: 0, error: 'The scan is busy.' } }),
+        status({ last_run: { at: now - 3600, reclaimed_bytes: 0, removed: 0, partly: 0, left: 0, error: 'The scan is busy.' } }),
         NOW
       )
     ).toContain('stopped: The scan is busy.');

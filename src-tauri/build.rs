@@ -137,6 +137,7 @@ fn main() {
         "upgrade_app",
         "open_app_update",
         "get_app_update_icon",
+        "find_app_icons",
         "get_startup_items",
         "set_startup_item_enabled",
         "remove_startup_leftover",

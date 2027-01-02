@@ -58,5 +58,9 @@ Part of the [engineering guide](../../AGENTS.md). Read before touching anything 
   breaks off, is cut or is refused leaves nothing.
 - Count, total size and free space are bounded in `share::inbox`, and an upload
   is booked at its declared length before it is read.
+- An inbox ends when its work on the disk is over, not when its connections are
+  cut (#642): a file can still be written and named after that. All disk work
+  goes through `on_disk`, and `settled` waits for it, at most ten seconds, so the
+  last result names every file that is in the folder.
 - Each file is marked as downloaded (`com.apple.quarantine`) before its first
   byte and is never executable. neati never opens, unpacks or runs one.

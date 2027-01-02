@@ -13,7 +13,9 @@ use std::time::{Duration, Instant};
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::widgets::ListState;
 
-use crate::models::{AiUsageSnapshot, CleanupHistoryEntry, DevelopmentListener, ScanResult};
+use crate::models::{
+    AiUsageSnapshot, CleanStatus, CleanupHistoryEntry, DevelopmentListener, ScanResult,
+};
 use crate::services::insights::MachineStatus;
 use crate::services::one_button_clean::ports::{CleanOutcome, CleanPreview, OneButtonError};
 use crate::services::one_button_clean::selection::{Candidate, Source};
@@ -242,8 +244,10 @@ pub enum Stage {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Totals {
     pub removed: u64,
+    pub partly: u64,
     pub bytes: u64,
-    pub kept: u64,
+    /// Units that are still there, whole or in part.
+    pub left: u64,
     /// A run stopped with an error, so the counts may be incomplete.
     pub stopped: Option<String>,
     /// The person left while units were still being removed.
@@ -366,6 +370,13 @@ impl App {
             Message::Entered(source) => self.entered(source),
             Message::Previewed(result) => match result {
                 Ok(preview) => {
+                    // What was left out may lie inside a bigger unit by now.
+                    // That one starts left out too, or it would take it along.
+                    for inner in &preview.covered {
+                        if self.left_out.contains(&inner.reference) {
+                            self.left_out.insert(inner.within.clone());
+                        }
+                    }
                     self.listing = Some(Listing::new(*preview, now.instant, &self.folded));
                     self.stage = Stage::Listing;
                 }
@@ -404,9 +415,10 @@ impl App {
         let outcome = result.map_err(|error| error.to_string());
         match &outcome {
             Ok(outcome) => {
-                self.totals.removed += outcome.removed;
+                self.totals.removed += outcome.count(CleanStatus::Success);
+                self.totals.partly += outcome.count(CleanStatus::Partial);
                 self.totals.bytes += outcome.reclaimed_bytes;
-                self.totals.kept += outcome.failed.len() as u64;
+                self.totals.left += outcome.left().count() as u64;
             }
             Err(message) => self.totals.stopped = Some(message.clone()),
         }
@@ -427,10 +439,10 @@ impl App {
         effects
     }
 
-    /// 1 when a run stopped or kept something it was asked to remove, as
+    /// 1 when a run stopped, or something it was to remove is still there, as
     /// `neati clean` does.
     fn exit_code(&self) -> i32 {
-        i32::from(self.totals.kept > 0 || self.totals.stopped.is_some())
+        i32::from(self.totals.left > 0 || self.totals.stopped.is_some())
     }
 
     fn leave_now(&mut self, code: i32) {

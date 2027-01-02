@@ -171,7 +171,7 @@ pub fn remove_reviewed_unit(
     accept_unknown_usage: bool,
     final_owner_scope: Option<&Path>,
     backend: &dyn crate::removal::RemovalBackend,
-) -> Result<(), String> {
+) -> Result<(), crate::RemovalError> {
     #[cfg(target_os = "macos")]
     {
         unix::remove_permanently(
@@ -191,7 +191,9 @@ pub fn remove_reviewed_unit(
             final_owner_scope,
             backend,
         );
-        Err("Temporary-folder removal is unavailable on this platform.".into())
+        Err(crate::RemovalError::Failed(
+            "Temporary-folder removal is unavailable on this platform.".into(),
+        ))
     }
 }
 
@@ -270,9 +272,11 @@ pub fn remove_reviewed_framework_unit_with_probe(
     final_probe: &dyn Fn(&PlatformEnvironment, &Path, &[i32]) -> TemporaryUsageObservation,
     final_provenance: &dyn Fn(&Path) -> Result<(), String>,
     final_metadata: &dyn Fn() -> Result<(), String>,
-) -> Result<(), String> {
+) -> Result<(), crate::RemovalError> {
     if reviewed.framework.is_none() {
-        return Err("A typed framework snapshot is required.".into());
+        return Err(crate::RemovalError::Failed(
+            "A typed framework snapshot is required.".into(),
+        ));
     }
     #[cfg(target_os = "macos")]
     {
@@ -295,6 +299,8 @@ pub fn remove_reviewed_framework_unit_with_probe(
             final_provenance,
             final_metadata,
         );
-        Err("Framework removal is unavailable on this host.".into())
+        Err(crate::RemovalError::Failed(
+            "Framework removal is unavailable on this host.".into(),
+        ))
     }
 }

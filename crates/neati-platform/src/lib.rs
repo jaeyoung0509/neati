@@ -77,7 +77,8 @@ pub use selector::{
     SelectorComponent, SelectorCursor, SelectorError, SELECTOR_PAGE_LIMIT,
 };
 pub use subprocess::{
-    run_with_timeout, run_with_timeout_cancellable, set_error_sink, SubprocessError,
+    run_for_whole_output, run_for_whole_output_cancellable, run_with_timeout,
+    run_with_timeout_cancellable, set_error_sink, SubprocessError,
 };
 pub use system_actions::{NativeSystemActions, SystemActionProvider};
 
@@ -108,6 +109,7 @@ pub mod open_files;
 pub mod empty_trash;
 
 pub mod removal;
+pub use neati_core::domain::cleanup::RemovalError;
 pub use removal::{MockRemovalBackend, NativeRemovalBackend, RemovalBackend};
 
 #[cfg(test)]

@@ -9,7 +9,7 @@
   import { taskFinishStore } from '../../lib/stores/taskFinish.svelte';
   import { finishSummary } from '../../lib/utils/agentAftermath';
   import { countLabel, formatBytes, formatTimeAgo } from '../../lib/utils/format';
-  import { ignoredFilesNote, worktreeAgentLabel, worktreeStateDetail, worktreeStateLabel } from '../../lib/utils/worktrees';
+  import { ignoredFilesNote, worktreeAgentLabel, worktreeRemovalNotice, worktreeStateDetail, worktreeStateLabel } from '../../lib/utils/worktrees';
   import AnimatedValue from '../../lib/components/AnimatedValue.svelte';
   import Button from '../../lib/components/Button.svelte';
   import Checkbox from '../../lib/components/Checkbox.svelte';
@@ -38,6 +38,7 @@
   let busy = $derived(store.phase === 'scanning' || store.phase === 'removing');
   let finished = $derived(store.finished.length);
   let onlyHere = $derived(store.finished.filter((item) => item.ignored_files.length > 0).length);
+  let removal = $derived(store.result && worktreeRemovalNotice(store.result));
   let kept = $derived(store.items.filter((item) => item.state !== 'finished' && item.state !== 'missing'));
 
   onMount(() => {
@@ -103,15 +104,7 @@
     <InlineNotice variant="destructive" message={store.error} />
   {/if}
 
-  {#if store.result && (store.result.removed.length > 0 || store.result.failed.length > 0)}
-    <InlineNotice
-      variant={store.result.failed.length > 0 ? 'warning' : 'success'}
-      title={`Removed ${countLabel(store.result.removed.length, 'worktree')} · ${formatBytes(store.result.reclaimed_bytes)}`}
-      message={store.result.failed.length > 0
-        ? store.result.failed.map((failure) => `${failure.name}: ${failure.message}`).join(' ')
-        : 'Their branches and commits are still in the repository.'}
-    />
-  {/if}
+  {#if removal}<InlineNotice {...removal} />{/if}
 
   {#if taskFinishStore.outcome}
     {@const { name, result } = taskFinishStore.outcome}

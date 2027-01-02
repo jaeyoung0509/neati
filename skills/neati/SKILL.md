@@ -70,8 +70,11 @@ fails, it prints `{"error": "..."}` and exits 1. A usage error exits 2.
    approved refs with `--only`, so a cache that appeared after the preview is
    not removed without approval. If any ref is no longer in the set, the run
    refuses and removes nothing. Then preview again.
-6. Report `result.reclaimed_bytes` and any `result.failed[]` messages, then
-   run `neati status --json` again if the user wants the new free space.
+6. Report `result.reclaimed_bytes` and everything that is still there, with its
+   message: `result.partial[]` (partly removed), `result.skipped_items[]` (left
+   alone, because something uses it or it changed) and `result.failed[]`. The
+   command exits 1 while any of them is not empty. Do not try again on your own.
+   Run `neati status --json` again if the user wants the new free space.
 
 If `project_folders.saved` is empty, the user has no saved project folder, so
 build output was not checked. Ask which folder holds their code, then pass it
@@ -99,8 +102,10 @@ with `--folder ~/code` on both the preview and the `--yes` run. To remember it,
   yourself; neati checks each process again right before it stops it.
 - Session bundles hold full transcripts. Export only the sessions the user
   named, to a path they chose. If export reports `findings`, show the counts
-  and pass `--allow-secrets` only after the user explicitly agrees. Never
-  delete or edit session files yourself. Deleting a session stays in the app,
-  where the user confirms it.
+  and pass `--allow-secrets` only after the user explicitly agrees. If it
+  reports `left_out`, say which sessions the bundle would not hold, and pass
+  `--allow-partial` only after the user agrees to that. Never delete or edit
+  session files yourself. Deleting a session stays in the app, where the user
+  confirms it.
 - Never run `neati ai open`. It hands the terminal to another tool as one of
   the user's accounts; tell the user the command instead.

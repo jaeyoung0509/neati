@@ -101,7 +101,7 @@ describe('ConfirmDialog', () => {
 describe('removal plan wording', () => {
   const plan = (overrides: Partial<RemovalPlanPreview> = {}): RemovalPlanPreview => ({
     id: 'plan-1', item_count: 2, logical_size: 1_000_000, allocated_size: 2_097_152,
-    expires_at: 0, size_is_lower_bound: false, ...overrides,
+    expires_at: 0, size_is_lower_bound: false, left_out: [], ...overrides,
   });
 
   it('qualifies a lower-bound size and pluralises the count', () => {

@@ -201,12 +201,19 @@ pub fn cancel_developer_artifact_scan(
 pub async fn prepare_developer_artifact_cleanup(
     scan_id: String,
     selected_item_ids: Vec<String>,
+    chosen_by_rules: bool,
     state: State<'_, DesktopState>,
 ) -> Result<RemovalPlanPreview, String> {
-    state
-        .storage
-        .prepare_developer_artifact_removal(&scan_id, &selected_item_ids)
-        .await
+    let storage = &state.storage;
+    if chosen_by_rules {
+        storage
+            .prepare_chosen_artifact_removal(&scan_id, &selected_item_ids)
+            .await
+    } else {
+        storage
+            .prepare_developer_artifact_removal(&scan_id, &selected_item_ids)
+            .await
+    }
 }
 
 #[tauri::command]
@@ -222,7 +229,10 @@ pub async fn get_installed_apps(
 pub async fn get_app_leftovers(
     state: State<'_, DesktopState>,
 ) -> Result<AppLeftoverInventory, String> {
-    state.storage.app_leftovers().await
+    state
+        .storage
+        .app_leftovers(state.app_identities.clone())
+        .await
 }
 
 #[tauri::command]

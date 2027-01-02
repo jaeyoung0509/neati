@@ -26,6 +26,9 @@ export const machineMock = {
         { pid: 103, pids: [103, 110, 111, 112], name: 'Docker Desktop', memory_bytes: 1.6 * 1024 * 1024 * 1024, process_count: 4, can_terminate: true, termination_lease_id: 'mock-lease-docker' },
         { pid: 105, pids: [105, 114, 115], name: 'Xcode', memory_bytes: 1.4 * 1024 * 1024 * 1024, process_count: 6, can_terminate: true, termination_lease_id: 'mock-lease-xcode' },
         { pid: 104, pids: [104, 113], name: 'Claude', memory_bytes: 840 * 1024 * 1024, process_count: 2, can_terminate: true, termination_lease_id: 'mock-lease-claude' },
+        { pid: 120, pids: [120, 121, 122], name: 'Paperboat', memory_bytes: 612 * 1024 * 1024, process_count: 3, can_terminate: true, termination_lease_id: 'mock-lease-paperboat' },
+        { pid: 124, pids: [124], name: 'KakaoTalk', memory_bytes: 388 * 1024 * 1024, process_count: 1, can_terminate: true, termination_lease_id: 'mock-lease-kakao' },
+        { pid: 130, pids: [130], name: 'WindowServer', memory_bytes: 295 * 1024 * 1024, process_count: 1, can_terminate: false, termination_lease_id: null },
       ],
       busiest_apps: [
         { name: 'Xcode', percent: 9.4, process_count: 6 },

@@ -284,8 +284,9 @@ line; the friend steps aside in a narrow window.
 - **TickGauge**: every gauge is a row of thin flat ticks, 5 px apart, filled up
   to the reading; amber when spent or tight, red only when critical. No track,
   gloss or gradient. An unknown value has no filled tick and no 0%.
-- **ToolLogo**: the tool's real mark from the bundled set, or its first letter on
-  a stable colour of its own. Decorative; the name always stands beside it.
+- **ToolLogo**: the tool's real mark from the bundled set, or for an app its own
+  icon, or the first letter on a stable colour of its own. Decorative; the name
+  always stands beside it, as a person says it: "Orca", never `com.stablyai.orca`.
 - **SegmentedTabs**: one `tabindex="0"`, `aria-selected`, `aria-controls`.
 - **Switch / Checkbox**: a switch for a persistent setting, a checkbox for
   selection. Position and mark carry the state, not colour alone.
@@ -322,9 +323,9 @@ line; the friend steps aside in a narrow window.
   rendered to strips at authoring time (`bake.mjs sprites`). Change the source
   and bake again; never retouch a frame.
 - Tool marks, their sources and licences are recorded in
-  [tool-logos.md](docs/design/tool-logos.md). They are served from the bundle,
-  never fetched, stretched or tinted, except that a mark which would vanish on
-  the page uses ink.
+  [tool-logos.md](docs/design/tool-logos.md). They are served from the bundle and
+  app icons from the installed app, never fetched, stretched or tinted, except that
+  a mark which would vanish on the page uses ink.
 
 ## Feature-specific patterns
 
@@ -423,8 +424,9 @@ to close them as Caches. A place that was never checked never reads as empty. A 
   with the items it applies to; paths and OS errors stay in closed Details.
 - The rest waits behind one closed "What was removed" (`CleanReport`): at most
   five tools and "Everything else", each opening to its item names, then files
-  left alone, items already gone and the disk free-space reading. Only a tool the
-  backend names is named; never read an app out of a folder name or bundle id.
+  left alone, items already gone and the disk free-space reading. Only a tool or an
+  app the backend names is named; the window never reads one out of a folder name
+  or bundle id.
 - The report stays until the person scans, cleans again or leaves the page. It
   has no timer and nothing to dismiss. Starting a run brings the page's top into
   view; ending one moves neither scroll nor focus and is announced once.

@@ -56,12 +56,16 @@ export class AppUpdatesStore {
     this.upgrading = app;
     this.upgradeError = null;
     try {
-      const updated = await tauriUpgradeApp(app.id, app.status.version);
+      const { app: now, problem } = await tauriUpgradeApp(app.id, app.status.version);
       if (this.report) {
-        this.report = { ...this.report, apps: this.report.apps.map((row) => (row.id === app.id ? updated : row)) };
+        this.report = { ...this.report, apps: this.report.apps.map((row) => (row.id === app.id ? now : row)) };
       }
-      this.updated = updated;
-      this.asked = null;
+      // Without the offered version the question stays, as long as it can be asked again.
+      const stays = problem !== null && now.status.kind === 'available';
+      this.asked = stays ? now : null;
+      if (problem === null) this.updated = now;
+      else if (stays) this.upgradeError = problem;
+      else this.error = problem;
     } catch (error) {
       this.upgradeError = describeError(error, 'The app was not updated.');
     } finally {

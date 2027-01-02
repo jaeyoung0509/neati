@@ -26,6 +26,7 @@
     "allow-get-settings",
     "allow-get-platform-capabilities",
     "allow-get-platform-context",
+    "allow-find-app-icons",
     "allow-open-dashboard-window"
   ]
 }

@@ -10,7 +10,7 @@
 <ConfirmDialog
   crew="dusty" title="Quit these apps first?"
   detail="Their caches can only be cleaned while they are closed, so save your work. neati then looks again and shows what it found before cleaning."
-  items={preview.apps.map((app) => ({ id: app.lease_id, name: app.name, logo: app.name }))} itemsLabel="Apps to quit"
+  items={preview.apps.map((app) => ({ id: app.lease_id, name: app.name, logo: app.name, app: true }))} itemsLabel="Apps to quit"
   confirmLabel="Quit and look" confirmDisabled={preview.apps.length === 0}
   {busy} busyLabel={progress || 'Quitting…'} stopLabel="Stop" {onCancel} {onConfirm}
 >

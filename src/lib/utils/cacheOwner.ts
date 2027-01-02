@@ -10,25 +10,15 @@ export function declaredProvider(item: ScanItem): string | null {
   return provider && provider !== UNDECLARED_PROVIDER ? provider : null;
 }
 
-/**
- * Whether the row is one app's folder, which the backend names after that app
- * (#643), and not an entry of the catalog with a name of its own.
- */
-export function isAppFolder(item: ScanItem): boolean {
-  if (declaredProvider(item)) return false;
-  return item.ownership?.confidence === 'inferred' || (!item.ownership?.owner && item.unit?.kind === 'named_subtree');
-}
-
-/** Whether an app's folder belongs to a part of macOS. */
-export function isOfMacOS(item: ScanItem): boolean {
-  return /(?:^|\.)com\.apple\./i.test(item.ownership?.owner ?? '') || /^macOS\b/.test(item.name);
+/** The tool a place belongs to, when it or the catalog states one. */
+export function cacheTool(item: ScanItem): string | null {
+  const stated = item.ownership?.confidence === 'declared' ? item.ownership.owner.trim() : '';
+  return stated || declaredProvider(item);
 }
 
 /** Whose a cache is, as a person says it: "Orca updater" and "Orca (Code Cache)" are Orca's. */
 export function cacheOwner(item: ScanItem): string {
-  if (isAppFolder(item)) return item.name.replace(/ \([^()]*\)$/, '').replace(/ (?:updater|helper)$/, '');
-  const stated = item.ownership?.confidence === 'declared' ? item.ownership.owner.trim() : '';
-  return stated || declaredProvider(item) || item.name;
+  return cacheTool(item) || item.app || item.name;
 }
 
 /** What the picture of a cache is looked up by, as `ToolLogo` takes it. */
@@ -39,8 +29,9 @@ export interface CacheLogo {
 
 export function cacheLogo(item: ScanItem): CacheLogo {
   const owner = item.ownership?.owner;
-  if (!isAppFolder(item)) return { names: [declaredProvider(item), item.signature_id, owner, item.name], app: false };
+  // By the app and not by the row, so that an app and its updater look the same.
+  if (item.app) return { names: [owner, item.app], app: true };
   // The catalog picks these folders by the tool their name starts with: `vite-cache-8f3c`.
   const tool = item.signature_id.startsWith('system.developer_temp') ? owner?.split(/[-_]/)[0] : null;
-  return { names: [owner, tool, item.name], app: true };
+  return { names: [declaredProvider(item), tool, item.signature_id, owner, item.name], app: false };
 }

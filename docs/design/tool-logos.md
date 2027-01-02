@@ -17,6 +17,9 @@ no row changes its picture a moment later. It asks only when its row comes near
 the screen. Rows that ask in the same moment share one `find_app_icons` call;
 the icons are kept in a bounded map while neati is open.
 
+A command line tool (`command`) never gets the icon of an app: Homebrew's `dash`
+is a shell, and Dash is another product.
+
 ## The bundled marks
 
 | File in `src/lib/assets/logos` | Loaded | A name matches |
@@ -27,12 +30,15 @@ the icons are kept in a bounded map while neati is open.
 A whole name may still carry an edition, a version, a legal form or a piece in
 brackets: "Firefox Developer Edition", "python3.12", "Slack (Code Cache)". A mark
 of somebody else is worse than a letter, so "Zed Attack Proxy" is not Zed, and a
-word that names several products (`NOT_AN_APP`) finds nothing for an app.
+word that names several products (`NOT_AN_APP`) finds nothing for an app. neati's
+own drawing of a place stands in only when none of the names has a mark.
 
-Both files hold `key: [name, colour, art]`. Art is the path of a 24×24 drawing in
-one colour, or an `<svg>` with colours of its own. Aliases of the first file are in
-`toolLogos.ts`; the second brings its own in `names`, by letters and digits alone,
-and they may lead to a mark of either file.
+Both files hold `key: [name, colour, art]`, the second under `marks`. Art is the
+path of a 24×24 drawing in one colour, or an `<svg>` with colours of its own.
+Aliases of the first file are in `toolLogos.ts`; the second brings its own in
+`names`, by letters and digits alone, and they may lead to a mark of either file.
+Programs of macOS that are no apps, such as WindowServer, are names of the Apple
+mark there.
 
 | Source | Version | Licence |
 | --- | --- | --- |
@@ -77,13 +83,24 @@ macOS names an app's caches, logs and settings after the app's identifier. A lis
 says "Orca" for `com.stablyai.orca` and "Orca updater" for
 `com.stablyai.orca.ShipIt` (`neati_core::domain::app_names`):
 
-1. the name in the Finder of the installed app with that identifier,
+1. the name in the Finder of the installed app with that identifier, and of two
+   apps that state the same one the plainest name,
 2. the name in `app_names.tsv`, for an app that is not installed any more,
 3. the last part of the identifier that says something, or "macOS …" for a part
-   of macOS that is no app.
+   of macOS that is no app. This is a guess and never takes the name of an app by
+   another maker: `com.othermaker.music` is "Othermaker (music)".
 
-Only the shown name changes. Ids, owners, paths and `--only` references keep the
-folder's own name, because those are compared with the disk.
+A folder with the plain name of a known or installed app is that app's: `discord`.
+Every other folder keeps its own name, such as a log or a crash report.
+
+With the name the backend says whose the files are (`ScanItem.app`). That is
+"Orca" for both folders above, and nothing for a part of macOS or for a folder
+that may be anybody's. Lists take the app from there and never read it out of a
+name.
+
+Only what is shown changes. Ids, owners, paths and `--only` references keep the
+folder's own name, because those are compared with the disk. Rows that end up with
+the same name say where they are or what they hold.
 
 `app_names.tsv` holds identifier and name, in order and in lower case. Its rows
 are facts from the public cask list of [Homebrew](https://formulae.brew.sh/cask/)
@@ -94,10 +111,10 @@ app has moved to another name or a cask lists a part of another app.
 
 - A mark keeps its proportions and colour. One whose colour would vanish on the
   page uses the text colour instead.
-- Pass `app` when the row is an app or files of one. Only bundled art goes through
-  `{@html}`; an app's icon is an `<img>`.
-- To add a mark, add its record to one of the JSON files with its source in this
-  table, and an alias when neati spells the name differently. A tool from the
+- Pass `app` when the row is an app or files of one, and `command` when it is a
+  command. Only bundled art goes through `{@html}`; an app's icon is an `<img>`.
+- To add a mark, add its record to one of the JSON files and its source to the
+  table above, and an alias when neati spells the name differently. A tool from the
   catalog or the page people see first belongs in the first file. Keep the original
   artwork. No chunk may pass 500 KiB, so each file has a limit in
   `brandIcons.test.ts`.

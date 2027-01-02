@@ -96,6 +96,7 @@ impl RootScan<'_> {
             disposition: CleanupDisposition::default(),
             unit: CleanupUnit::new(signature.unit_kind(), path.clone(), path),
             ownership: signature.ownership(),
+            app: None,
             age: None,
             stale: None,
             structured_state: None,

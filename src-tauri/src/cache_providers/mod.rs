@@ -442,6 +442,7 @@ impl CacheProviderRegistry {
             // catalog projection instead of manufacturing a stronger
             // executable-name claim (for example `go` versus provider `Go`).
             ownership: signature.ownership(),
+            app: None,
             age: None,
             stale: None,
             structured_state: None,

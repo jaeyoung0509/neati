@@ -79,6 +79,12 @@ const NOT_AN_APP = new Set([
   'container', 'copilot', 'editor', 'flux', 'gemini-2', 'help', 'hex', 'ide', 'net', 'next', 'nomad', 'pi', 'shell', 'stack', 'task', 'temp', 'tmp', 'updater', 'vault',
 ]);
 
+/** How neati's own drawings are called. They say what kind of place it is, and nobody's name. */
+const DRAWING = 'neati-';
+
+/** What belongs to macOS and is no app of its own. */
+const OF_MACOS = /(?:^|\.)com\.apple\.|^macOS /i;
+
 /** What may follow the name of an app or its maker without making it another one. */
 const EDITION = /^(?:v?\d[\d.]*|alpha|app|beta|browser|canary|ce|client|community|desktop|dev|developer|eap|edition|enterprise|esr|for|helper|ide|insiders|lite|lts|mac|macos|nightly|preview|pro|professional|stable|ultimate|updater|(?:co|corp|corporation|gmbh|inc|llc|ltd)[.,]*)$/i;
 
@@ -133,12 +139,12 @@ function first<T>(values: readonly T[], find: (value: T) => string | null): stri
 
 /** A tool's name, its catalog id, or a sentence that starts with it (`Homebrew downloads`). */
 function toolMark(name: string): string | null {
-  const parts = catalogParts(name);
-  if (parts) return first(parts, lookup);
   const words = name.trim().split(/[\s·:(/]+/).filter(Boolean);
-  return lookup(name)
+  return first(catalogParts(name) ?? [], lookup)
+    ?? lookup(name)
     ?? first([3, 2, 1], (count) => (words.length > count ? lookup(words.slice(0, count).join(' ')) : null))
-    ?? lookup(withoutEdition(name));
+    ?? lookup(withoutEdition(name))
+    ?? (OF_MACOS.test(name) ? 'apple' : null);
 }
 
 /**
@@ -149,12 +155,13 @@ function toolMark(name: string): string | null {
 export function resolveToolLogo(names: LogoNames, app = false): string | null | undefined {
   if (!logos) return undefined;
   const given = names.filter((name) => !!name) as string[];
-  const found = first(given, (name) => (app ? whole(name, app, lookup) : toolMark(name)));
+  const marks = given.map((name) => (app ? whole(name, app, lookup) : toolMark(name))).filter((mark) => mark !== null);
+  // Whoever has a mark of their own comes before a drawing of the place.
+  const found = marks.find((mark) => !mark.startsWith(DRAWING)) ?? marks[0];
   if (found) return found;
   if (!more) return undefined;
   return first(given, (name) => first((app ? null : catalogParts(name)) ?? [], lookupMore) ?? whole(name, app, lookupMore))
-    // What belongs to macOS and is no app of its own.
-    ?? (app && given.some((name) => /(?:^|\.)com\.apple\.|^macOS /i.test(name)) ? 'apple' : null);
+    ?? (app && given.some((name) => OF_MACOS.test(name)) ? 'apple' : null);
 }
 
 function luminance(hex: string): number {

@@ -6,7 +6,7 @@ use crate::models::{
     ObservationQuality, PlatformKind,
 };
 use crate::safety::SymlinkGuard;
-use neati_core::domain::app_names::app_name;
+use neati_core::domain::app_names::{folder_name, Installed};
 use neati_platform::PlatformEnvironment;
 #[cfg(all(test, not(target_os = "windows")))]
 use std::fs;
@@ -27,29 +27,18 @@ struct OwnerInventory {
     incomplete_reasons: Vec<String>,
 }
 
-impl OwnerInventory {
-    /// The name of the app with this identifier, given in lower case.
-    fn name_of(&self, id: &str) -> Option<String> {
-        self.owners
-            .iter()
-            .find(|(_, owner)| {
-                owner
-                    .as_ref()
-                    .is_some_and(|owner| owner.eq_ignore_ascii_case(id))
-            })
-            .map(|(name, _)| name.clone())
-    }
-}
-
-pub fn scan(env: &PlatformEnvironment) -> AppLeftoverInventory {
+/// `names` only says what a row is called. Whose a folder is, is judged by the
+/// folder's own name and the bundles this check reads itself.
+pub fn scan(env: &PlatformEnvironment, names: &dyn Installed) -> AppLeftoverInventory {
     let began = Instant::now();
     let owners = discover_owners(env, &NativeAppFsProbe, began);
-    scan_with(env, &owners, &NativeAppFsProbe, began)
+    scan_with(env, &owners, names, &NativeAppFsProbe, began)
 }
 
 fn scan_with<P: AppFsProbe>(
     env: &PlatformEnvironment,
     apps: &OwnerInventory,
+    names: &dyn Installed,
     probe: &P,
     began: Instant,
 ) -> AppLeftoverInventory {
@@ -151,7 +140,7 @@ fn scan_with<P: AppFsProbe>(
             }
             result.items.push(AppLeftoverItem {
                 id: format!("leftover-{}", uuid::Uuid::new_v4()),
-                name: app_name(&name, &|id| apps.name_of(id)).unwrap_or(name),
+                name: folder_name(&name, names).map_or(name, |named| named.title),
                 display_path: path.to_string_lossy().into_owned(),
                 kind,
                 classification,
@@ -478,6 +467,11 @@ fn measure<P: AppFsProbe>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::applications::installed::{AppFolder, InstalledApps};
+    /// The check as a window asks for it, with the apps every list names.
+    fn review(env: &PlatformEnvironment) -> AppLeftoverInventory {
+        scan(env, &InstalledApps::read(&AppFolder::native(env)))
+    }
     fn inventory() -> OwnerInventory {
         OwnerInventory {
             owners: vec![],
@@ -491,7 +485,7 @@ mod tests {
             let env = PlatformEnvironment::simulated(neati_platform::PathFlavor::Posix)
                 .with_platform(platform)
                 .with_home("/unused-fixture-home");
-            let result = scan(&env);
+            let result = review(&env);
             assert_eq!(result.quality, ObservationQuality::Unavailable);
             assert!(result.items.is_empty());
             assert_eq!(result.observed_roots, 0);
@@ -536,7 +530,7 @@ mod tests {
         let cache = home.join("Library/Caches/com.example.editor.helper");
         fs::create_dir_all(&cache).unwrap();
         fs::write(cache.join("payload"), b"preserve").unwrap();
-        let first = scan(&env);
+        let first = review(&env);
         assert_eq!(
             first.items[0].classification,
             AppLeftoverClassification::PossibleRemovedOwner
@@ -547,7 +541,7 @@ mod tests {
             "New Display Name",
             "com.example.editor",
         );
-        let second = scan(&env);
+        let second = review(&env);
         assert_eq!(
             second.items[0].classification,
             AppLeftoverClassification::InstalledOwner
@@ -561,7 +555,7 @@ mod tests {
             "Editor Beta",
             "com.example.editor",
         );
-        let third = scan(&env);
+        let third = review(&env);
         assert_eq!(
             third.items[0].classification,
             AppLeftoverClassification::AmbiguousSharedOwner
@@ -573,8 +567,9 @@ mod tests {
         assert!(third.limitation.contains("command-line"));
         assert_eq!(fs::read(cache.join("payload")).unwrap(), b"preserve");
     }
-    /// The row says "Paper Boat" while the folder is judged by its own name:
-    /// an app of a similar name does not become its owner (#643).
+    /// The row says "Paper Boat", as every other list does, whatever the app
+    /// calls itself. The folder is judged by its own name: an app of a similar
+    /// name does not become its owner (#643).
     #[cfg(not(target_os = "windows"))]
     #[test]
     fn a_leftover_is_shown_by_the_name_of_its_app_and_judged_by_its_folder() {
@@ -583,8 +578,8 @@ mod tests {
         let env = fixture_environment(&home);
         bundle(
             &home,
-            "Applications/Boat.app",
-            "Paper Boat",
+            "Applications/Paper Boat.app",
+            "Boat Desktop",
             "com.example.boat",
         );
         bundle(&home, "Applications/Orca.app", "Orca", "com.example.orca");
@@ -596,7 +591,7 @@ mod tests {
             fs::create_dir_all(home.join("Library").join(folder)).unwrap();
             fs::write(home.join("Library").join(folder).join("payload"), b"kept").unwrap();
         }
-        let result = scan(&env);
+        let result = review(&env);
         let mut rows: Vec<_> = result
             .items
             .iter()
@@ -655,7 +650,13 @@ mod tests {
             fs::create_dir_all(&path).unwrap();
             fs::write(path.join("payload"), b"observed").unwrap();
         }
-        let result = scan_with(&env, &owners, &NativeAppFsProbe, Instant::now());
+        let result = scan_with(
+            &env,
+            &owners,
+            &InstalledApps::default(),
+            &NativeAppFsProbe,
+            Instant::now(),
+        );
         assert_eq!(result.items.len(), MAX_ITEMS);
         assert_eq!(result.quality, ObservationQuality::Partial);
         assert!(result
@@ -682,7 +683,7 @@ mod tests {
         let cache = home.join("Library/Caches/com.example.absent");
         fs::create_dir_all(&cache).unwrap();
         fs::write(cache.join("payload"), b"preserve").unwrap();
-        let review = scan(&env);
+        let review = review(&env);
         let apps = super::super::ApplicationScanner::scan(&env);
         let app_id = apps.records.keys().next().unwrap();
         let inspection = super::super::ApplicationScanner::inspect(&env, &apps, app_id).unwrap();
@@ -782,7 +783,13 @@ mod tests {
         }
         fs::create_dir_all(home.join("Documents/com.example.other")).unwrap();
         fs::write(home.join("Documents/com.example.other/source"), b"authored").unwrap();
-        let result = scan_with(&env, &inventory(), &NativeAppFsProbe, Instant::now());
+        let result = scan_with(
+            &env,
+            &inventory(),
+            &InstalledApps::default(),
+            &NativeAppFsProbe,
+            Instant::now(),
+        );
         assert_eq!(result.items.len(), 1);
         assert_eq!(
             result.items[0].classification,
@@ -808,7 +815,13 @@ mod tests {
             home.join("Library/Caches/com.example.link"),
         )
         .unwrap();
-        let result = scan_with(&env, &inventory(), &NativeAppFsProbe, Instant::now());
+        let result = scan_with(
+            &env,
+            &inventory(),
+            &InstalledApps::default(),
+            &NativeAppFsProbe,
+            Instant::now(),
+        );
         assert_eq!(result.items[0].quality, ObservationQuality::Unavailable);
         assert_eq!(result.items[0].logical_size, 0);
         assert_eq!(

@@ -229,7 +229,10 @@ pub async fn get_installed_apps(
 pub async fn get_app_leftovers(
     state: State<'_, DesktopState>,
 ) -> Result<AppLeftoverInventory, String> {
-    state.storage.app_leftovers().await
+    state
+        .storage
+        .app_leftovers(state.app_identities.clone())
+        .await
 }
 
 #[tauri::command]

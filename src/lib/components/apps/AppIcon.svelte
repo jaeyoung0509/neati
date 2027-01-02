@@ -13,7 +13,10 @@
 {#if icon}
   <img src={icon} width={size} height={size} alt="" draggable="false" class="shrink-0" />
 {:else}
-  <span {@attach watch} class="inline-flex shrink-0 items-center justify-center" style="width:{size}px;height:{size}px">
-    {#if icon === null}<ToolLogo names={[source.name]} app size={Math.round(size * 0.82)} />{/if}
-  </span>
+  <!-- Another version of the app is asked for again. -->
+  {#key source.key}
+    <span {@attach watch} class="inline-flex shrink-0 items-center justify-center" style="width:{size}px;height:{size}px">
+      {#if icon === null}<ToolLogo names={[source.name]} app size={Math.round(size * 0.82)} />{/if}
+    </span>
+  {/key}
 {/if}

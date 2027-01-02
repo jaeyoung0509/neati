@@ -147,6 +147,7 @@ impl PrunableResource {
                 self.location.to_string(),
             ),
             ownership: CleanupOwnership::unknown(),
+            app: None,
             age: None,
             stale: None,
             structured_state: None,

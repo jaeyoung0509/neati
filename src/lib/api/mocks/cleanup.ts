@@ -50,16 +50,16 @@ function eligibilityFor(items: ScanItem[]): NonNullable<CategoryResult['eligibil
   };
 }
 
-/** Folders in Library/Caches, and what the backend calls them. */
-const APP_CACHES: readonly (readonly [folder: string, name: string, mb: number])[] = [
-  ['com.stablyai.orca', 'Orca', 1_140],
-  ['com.spotify.client', 'Spotify', 905],
-  ['com.example.paperboat', 'Paperboat', 610],
-  ['com.stablyai.orca.ShipIt', 'Orca updater', 236],
-  ['us.zoom.xos', 'Zoom', 128],
-  ['com.apple.Music', 'Music', 74],
+/** Folders in Library/Caches, whose they are, and what the backend calls them. */
+const APP_CACHES: readonly (readonly [folder: string, app: string, name: string, mb: number])[] = [
+  ['com.stablyai.orca', 'Orca', 'Orca', 1_140],
+  ['com.spotify.client', 'Spotify', 'Spotify', 905],
+  ['com.example.paperboat', 'Paperboat', 'Paperboat', 610],
+  ['com.stablyai.orca.ShipIt', 'Orca', 'Orca updater', 236],
+  ['us.zoom.xos', 'Zoom', 'Zoom', 128],
+  ['com.apple.Music', 'Music', 'Music', 74],
 ];
-const APP_CACHE_BYTES = APP_CACHES.reduce((sum, [, , mb]) => sum + mb * 1024 * 1024, 0);
+const APP_CACHE_BYTES = APP_CACHES.reduce((sum, [, , , mb]) => sum + mb * 1024 * 1024, 0);
 
 let lastMockScan: (PublishedScan & { discovery: ScanDiscovery }) | null = null;
 
@@ -281,6 +281,7 @@ export const cleanupMock = {
             path: '~/Library/Caches/com.apple.python',
           },
           ownership: { owner: 'com.apple.python', confidence: 'inferred' },
+          app: 'Python (macOS)',
           entry_kind: 'directory',
           gate: 'open',
           is_selected: true,
@@ -291,7 +292,7 @@ export const cleanupMock = {
         const blockedItem: ScanItem = {
           id: 'system.intensive.user_app_caches.mock-bundled',
           signature_id: 'system.intensive.user_app_caches',
-          name: 'Application Cache (Mock Bundled App)',
+          name: 'Bundled Cache',
           category: 'system',
           risk: 'safe',
           path: '~/Library/Caches/com.example.bundled-cache',
@@ -318,6 +319,7 @@ export const cleanupMock = {
             path: '~/Library/Caches/com.example.bundled-cache',
           },
           ownership: { owner: 'com.example.bundled-cache', confidence: 'inferred' },
+          app: 'Bundled Cache',
           structured_state: 'application_bundle',
           entry_kind: 'directory',
           gate: 'open',
@@ -367,7 +369,7 @@ export const cleanupMock = {
           exists: true,
           quality: 'fresh',
         };
-        const appCaches: ScanItem[] = APP_CACHES.map(([folder, name, mb]) => ({
+        const appCaches: ScanItem[] = APP_CACHES.map(([folder, app, name, mb]) => ({
           ...intensiveItem,
           id: `system.intensive.user_app_caches.${folder}`,
           name,
@@ -377,6 +379,7 @@ export const cleanupMock = {
           disposition: { eligibility: 'auto_cleanable', cleanable_bytes: mb * 1024 * 1024, reason: null },
           unit: { kind: 'child_namespace', root: namespaceRoot, path: `~/Library/Caches/${folder}` },
           ownership: { owner: folder, confidence: 'inferred' },
+          app,
         }));
         const systemItems: ScanItem[] = [recentItem, intensiveItem, ...appCaches, blockedItem];
         const systemCategory: ScanResult['categories'][number] = {

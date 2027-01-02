@@ -1,7 +1,8 @@
 <script lang="ts">
   import type { CategoryResult, DashboardTab, ScanResult } from '../models/types';
-  import { cleanupGuidance, type CleanupGuidance } from '../utils/cleanup';
+  import { cleanupGuidance, sharedNames, type CleanupGuidance } from '../utils/cleanup';
   import { formatBytes } from '../utils/format';
+  import { shortPath } from '../utils/installedApps';
   import Button from './Button.svelte';
   interface Props {
     scan: ScanResult;
@@ -16,6 +17,7 @@
   let rows = $derived(scan.categories.flatMap(category => category.items).map(cleanupGuidance)
     .filter(row => row.cause !== 'ready' || row.retainedBytes > 0)
     .sort((a, b) => b.observedBytes - a.observedBytes || a.name.localeCompare(b.name)));
+  let shared = $derived(sharedNames(rows));
   function hasOwnerAction(row: CleanupGuidance) {
     return row.action === 'review' || row.action === 'quit' || row.action === 'containers' || row.action === 'models';
   }
@@ -45,6 +47,7 @@
         <li class="p-3 space-y-1">
           <div class="flex flex-wrap justify-between gap-2"><span class="text-foreground break-words">{row.name}</span><span class="tabular-nums">{formatBytes(row.observedBytes)}</span></div>
           <p>{#if row.owner !== row.name}{row.owner}{' · '}{/if}{row.label}</p>
+          {#if shared.has(row.name)}<p class="break-all">{shortPath(row.path)}</p>{/if}
           <p class="break-words [overflow-wrap:anywhere]">{row.detail}</p>
           {#if hasOwnerAction(row)}
             <Button variant="outline" size="sm" onclick={() => act(row)} aria-label={`${row.actionLabel}: ${row.name}`} disabled={row.action === 'quit' && !current}>{row.actionLabel}</Button>

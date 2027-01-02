@@ -9,8 +9,24 @@ use std::collections::HashMap;
 use std::path::{Component, Path};
 use std::sync::LazyLock;
 
-/// The name of the installed app with this identifier, given in lower case.
-pub type InstalledName<'a> = &'a dyn Fn(&str) -> Option<String>;
+/// The apps on this Mac, as far as their names go.
+pub trait Installed {
+    /// The name of the app with this identifier, given in lower case.
+    fn name_of(&self, id: &str) -> Option<String>;
+    /// The identifier of the app called `name`, in any case. Empty for an app
+    /// that states none.
+    fn id_of(&self, name: &str) -> Option<String>;
+}
+
+/// What a row about a folder says of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FolderName {
+    /// What the row is called: "Orca updater".
+    pub title: String,
+    /// The app these files belong to: "Orca". `None` for a part of macOS and
+    /// for a folder that may be anybody's.
+    pub app: Option<String>,
+}
 
 /// Identifiers of well-known apps and what they are called, for an app that is
 /// not installed any more. Where the rows come from: `docs/design/tool-logos.md`.
@@ -24,62 +40,110 @@ static KNOWN: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| {
 /// What macOS and apps add to an identifier to name a file after it.
 const ENDINGS: [&str; 3] = [".plist", ".savedState", ".binarycookies"];
 
+/// How an identifier starts, besides with the two letters of a country. Any
+/// other name with dots is a file: `install.log.0.gz`.
+const DOMAINS: [&str; 17] = [
+    "app", "chat", "cloud", "codes", "com", "company", "dev", "edu", "info", "net", "org", "pro",
+    "software", "studio", "tech", "tools", "xyz",
+];
+
 /// Parts that say where an app runs, not what it is called.
-const PLATFORM_WORDS: [&str; 15] = [
+const PLATFORM_WORDS: [&str; 23] = [
     "app",
-    "apps",
     "application",
-    "mac",
-    "macos",
-    "macosx",
-    "osx",
+    "apps",
+    "client",
     "darwin",
     "desktop",
-    "client",
+    "desktop-app",
+    "desktopclient",
     "electron",
+    "mac",
+    "macapp",
+    "macclient",
+    "macos",
+    "macosx",
     "main",
-    "stable",
-    "release",
+    "native",
+    "osx",
+    "prod",
+    "product",
     "production",
+    "release",
+    "stable",
+    "www",
 ];
 
 /// Parts that name a piece of an app, or the service that packed it, and never
 /// the app itself.
-const PIECE_WORDS: [&str; 36] = [
+const PIECE_WORDS: [&str; 69] = [
     "agent",
+    "ai",
     "alpha",
     "background",
+    "backup",
+    "bak",
     "beta",
     "browser",
     "cache",
     "caches",
     "canary",
+    "chat",
     "cli",
     "common",
+    "console",
     "core",
+    "crashreporter",
     "daemon",
     "data",
+    "db",
     "debug",
     "dev",
     "editor",
     "extension",
     "framework",
+    "frontend",
     "group",
     "gui",
     "ide",
     "install4j",
+    "json",
     "launcher",
+    "log",
+    "logs",
+    "manager",
     "menubar",
+    "mobile",
     "nightly",
+    "old",
+    "overlay",
+    "player",
     "plugin",
     "preview",
+    "reader",
+    "remote",
+    "safariextension",
+    "script",
+    "scripts",
     "sdk",
+    "server",
     "service",
     "services",
+    "share",
     "shared",
+    "simulator",
+    "sqlite",
     "staging",
+    "studio",
+    "temp",
+    "tmp",
     "todesktop",
+    "tool",
+    "tools",
+    "txt",
     "ui",
+    "viewer",
+    "web",
     "widget",
     "xpc",
 ];
@@ -88,6 +152,9 @@ const UPDATER_WORDS: [&str; 5] = ["shipit", "updat", "sparkle", "install", "squi
 
 /// Endings a maker glues to a name: `KakaoTalkMac`, `paper-desktop`.
 const GLUED: [&str; 7] = ["-macos", "-mac", "-osx", "-desktop", "-app", "MacOS", "Mac"];
+
+/// How the parts of macOS that are no apps are called: "macOS akd".
+const OF_MACOS: &str = "macOS ";
 
 /// The longest piece of an app a name still spells out.
 const MAX_PIECE: usize = 24;
@@ -112,41 +179,63 @@ pub fn identifiers(folder: &str) -> Vec<String> {
         .collect()
 }
 
-/// The app a folder called `folder` belongs to: `com.stablyai.orca.ShipIt` is
-/// "Orca updater". `None` for a folder that is not named after an identifier,
-/// or after one that says nothing a person would know.
-pub fn app_name(folder: &str, installed: InstalledName<'_>) -> Option<String> {
-    let (text, wrapped) = unwrapped(folder);
+/// The app a folder is named after, by its identifier or by its name:
+/// `com.stablyai.orca.ShipIt` is "Orca updater". `None` for a folder that is
+/// named after no app, or after nothing a person would know.
+pub fn folder_name(folder: &str, installed: &dyn Installed) -> Option<FolderName> {
+    by_identifier(folder, installed).or_else(|| {
+        // `UBF8T346G9.Office`: what stands behind the team is a name.
+        let (text, wrapped) = unwrapped(folder);
+        let name = called(text, installed)
+            .or_else(|| (wrapped && !text.contains('.') && is_name(text)).then(|| titled(text)))?;
+        Some(FolderName {
+            title: name.clone(),
+            app: Some(name),
+        })
+    })
+}
+
+fn by_identifier(folder: &str, installed: &dyn Installed) -> Option<FolderName> {
+    let (text, _) = unwrapped(folder);
     let parts: Vec<&str> = text.split('.').collect();
     let ids = identifiers(folder);
-    if ids.is_empty() {
-        // `UBF8T346G9.Office`: what stands behind the team is a name.
-        return (wrapped && is_name(text)).then(|| titled(text));
-    }
     for (dropped, id) in ids.iter().enumerate() {
         if let Some(name) = name_of_id(id, installed) {
-            return Some(with_piece(&name, &parts[parts.len() - dropped..]));
+            let title = with_piece(&name, &parts[parts.len() - dropped..]);
+            let app = (!name.starts_with(OF_MACOS)).then_some(name);
+            return Some(FolderName { title, app });
         }
     }
-    // Two parts are as often a file or a website as an identifier.
-    if parts.len() < 3 {
+    // Nobody knows the app, so its identifier has to say what it is called. Two
+    // parts are as often a file or a website as an identifier.
+    let domain = parts[0].to_ascii_lowercase();
+    if ids.len() < 2 || (domain.len() != 2 && !DOMAINS.contains(&domain.as_str())) {
         return None;
     }
     let apple = ids.iter().any(|id| id == "com.apple");
     let first = if apple { 2 } else { 1 };
-    let at = (first..parts.len()).rev().find(|at| is_name(parts[*at]))?;
-    let name = if apple {
-        format!("macOS {}", parts[at])
+    let at = (first..parts.len()).rev().find(|at| {
+        is_name(parts[*at]) && (apple || !is_anothers(&titled(parts[*at]), &ids[0], installed))
+    })?;
+    let rest = &parts[at + 1..];
+    Some(if apple {
+        FolderName {
+            title: with_piece(&format!("{OF_MACOS}{}", parts[at]), rest),
+            app: None,
+        }
     } else {
-        titled(parts[at])
-    };
-    Some(with_piece(&name, &parts[at + 1..]))
+        let name = titled(parts[at]);
+        FolderName {
+            title: with_piece(&name, rest),
+            app: Some(name),
+        }
+    })
 }
 
 /// What a row about the folder at `path` is called, when the folder lies where
 /// macOS keeps one folder for each app. A piece of an app is named after it:
 /// "Mail (WebKit)". `None` keeps the name the row has.
-pub fn place_name(path: &Path, installed: InstalledName<'_>) -> Option<String> {
+pub fn place_name(path: &Path, installed: &dyn Installed) -> Option<FolderName> {
     let parts: Vec<&str> = path
         .components()
         .filter_map(|part| match part {
@@ -154,21 +243,29 @@ pub fn place_name(path: &Path, installed: InstalledName<'_>) -> Option<String> {
             _ => None,
         })
         .collect();
-    // Each account's own cache and temporary folder outside its home.
+    // Each account's own cache and temporary folder outside its home. Tools
+    // leave plain names there, and an app its identifier.
     if let [.., "folders", _, _, "C" | "T", folder] = parts[..] {
-        return app_name(folder, installed);
+        return by_identifier(folder, installed);
     }
     let library = parts.iter().position(|part| *part == "Library")?;
     match parts[library + 1..] {
-        ["Caches" | "Logs", folder] => app_name(folder, installed),
-        ["Application Support", app, piece] => Some(piece_of(app, piece, installed)),
-        ["Application Support", app, "Partitions", partition, piece] => {
-            Some(piece_of(app, &format!("{partition}/{piece}"), installed))
+        ["Caches" | "Logs", folder] => folder_name(folder, installed),
+        ["Application Support", app, ref inside @ ..] => {
+            let piece = match inside {
+                [piece] => piece.to_string(),
+                ["Partitions", partition, piece] => format!("{partition}/{piece}"),
+                _ => return None,
+            };
+            // Only apps keep such a piece here, so a plain name is an app's.
+            let plain = (!app.contains('.')).then(|| app.to_string());
+            Some(piece_of(app, plain, &piece, installed))
         }
         ["Containers" | "Group Containers", app, ref inside @ ..] => match inside {
-            ["Data", "Library", "Caches"] | ["Library", "Caches"] => app_name(app, installed),
-            [.., piece] => Some(piece_of(app, piece, installed)),
-            [] => app_name(app, installed),
+            [] | ["Data", "Library", "Caches"] | ["Library", "Caches"] => {
+                folder_name(app, installed)
+            }
+            [.., piece] => Some(piece_of(app, None, piece, installed)),
         },
         _ => None,
     }
@@ -187,14 +284,45 @@ pub fn without_piece(shown: &str) -> &str {
         .unwrap_or(name)
 }
 
-fn name_of_id(id: &str, installed: InstalledName<'_>) -> Option<String> {
+fn name_of_id(id: &str, installed: &dyn Installed) -> Option<String> {
     let known = || known_name(id).map(str::to_string);
-    match installed(id) {
+    match installed.name_of(id) {
         // "zoom.us" is what Zoom's file is called, not its name.
         Some(name) if name.contains('.') => known().or(Some(name)),
         Some(name) => Some(name),
         None => known(),
     }
+}
+
+/// The name of the app that `name` stands for in any case: "Discord" for
+/// `discord`.
+fn called(name: &str, installed: &dyn Installed) -> Option<String> {
+    match installed.id_of(name) {
+        Some(id) => name_of_id(&id, installed).or_else(|| Some(name.to_string())),
+        None => known_ids(name)
+            .next()
+            .and_then(known_name)
+            .map(str::to_string),
+    }
+}
+
+/// The identifiers of the well-known apps called `name`, in any case.
+fn known_ids(name: &str) -> impl Iterator<Item = &'static str> + '_ {
+    KNOWN
+        .iter()
+        .filter(move |(_, known)| known.eq_ignore_ascii_case(name))
+        .map(|(id, _)| *id)
+}
+
+/// Whether `name`, read out of the identifier `id`, is what people call an app
+/// of another maker: `com.othermaker.music` is not Music.
+fn is_anothers(name: &str, id: &str, installed: &dyn Installed) -> bool {
+    let maker = |id: &str| id.match_indices('.').nth(1).map_or(id.len(), |(at, _)| at);
+    let same_maker = |other: &str| other[..maker(other)].eq_ignore_ascii_case(&id[..maker(id)]);
+    let found = installed.id_of(name);
+    (found.is_some() || known_ids(name).next().is_some())
+        && !found.as_deref().is_some_and(same_maker)
+        && !known_ids(name).any(same_maker)
 }
 
 /// `folder` without the ending of a settings file and without the team or
@@ -260,7 +388,10 @@ fn titled(part: &str) -> String {
     }
     name.split(['-', '_'])
         .filter(|word| !word.is_empty())
-        .map(|word| word[..1].to_ascii_uppercase() + &word[1..])
+        .map(|word| {
+            let (first, rest) = word.split_at(word.chars().next().map_or(0, char::len_utf8));
+            first.to_uppercase() + rest
+        })
         .collect::<Vec<_>>()
         .join(" ")
 }
@@ -290,21 +421,35 @@ fn with_piece(name: &str, rest: &[&str]) -> String {
     }
 }
 
-fn piece_of(app: &str, piece: &str, installed: InstalledName<'_>) -> String {
-    let name = app_name(app, installed).unwrap_or_else(|| app.to_string());
-    let piece = app_name(piece, installed).unwrap_or_else(|| piece.to_string());
-    if piece == app || piece == name {
-        return name;
-    }
-    // "Mail (Downloads)" inside Mail stays as it is.
-    if piece
-        .strip_prefix(name.as_str())
+/// The folder `piece` inside the one of `app`, which is called `plain` when
+/// nobody knows it by another name.
+fn piece_of(
+    app: &str,
+    plain: Option<String>,
+    piece: &str,
+    installed: &dyn Installed,
+) -> FolderName {
+    let owner = folder_name(app, installed).unwrap_or_else(|| FolderName {
+        title: app.to_string(),
+        app: plain,
+    });
+    let named = by_identifier(piece, installed).map_or_else(|| piece.to_string(), |it| it.title);
+    let title = if named == app || named == owner.title {
+        owner.title
+    } else if named
+        .strip_prefix(owner.title.as_str())
         .is_some_and(|rest| rest.starts_with(' '))
     {
-        return piece;
+        // "Mail (Downloads)" inside Mail stays as it is.
+        named
+    } else {
+        let piece = named.strip_prefix(OF_MACOS).unwrap_or(&named);
+        format!("{} ({})", owner.title, piece.replace(['(', ')'], ""))
+    };
+    FolderName {
+        title,
+        app: owner.app,
     }
-    let piece = piece.strip_prefix("macOS ").unwrap_or(&piece);
-    format!("{name} ({})", piece.replace(['(', ')'], ""))
 }
 
 fn shortened(piece: &str) -> String {
@@ -319,16 +464,38 @@ fn shortened(piece: &str) -> String {
 mod tests {
     use super::*;
 
-    fn nothing(_: &str) -> Option<String> {
-        None
+    /// The installed apps of a test, each with its identifier and its name.
+    struct Apps<'a>(&'a [(&'a str, &'a str)]);
+
+    impl Installed for Apps<'_> {
+        fn name_of(&self, id: &str) -> Option<String> {
+            let mut apps = self.0.iter().filter(|app| !app.0.is_empty());
+            apps.find(|app| app.0.eq_ignore_ascii_case(id))
+                .map(|app| app.1.to_string())
+        }
+
+        fn id_of(&self, name: &str) -> Option<String> {
+            let mut apps = self.0.iter();
+            apps.find(|app| app.1.eq_ignore_ascii_case(name))
+                .map(|app| app.0.to_string())
+        }
     }
 
-    fn name(folder: &str) -> Option<String> {
-        app_name(folder, &nothing)
+    const NO_APPS: Apps<'static> = Apps(&[]);
+
+    fn title(folder: &str) -> Option<String> {
+        folder_name(folder, &NO_APPS).map(|name| name.title)
     }
 
-    fn place(path: &str) -> Option<String> {
-        place_name(Path::new(path), &nothing)
+    fn place(path: &str) -> Option<FolderName> {
+        place_name(Path::new(path), &NO_APPS)
+    }
+
+    fn named(title: &str, app: Option<&str>) -> Option<FolderName> {
+        Some(FolderName {
+            title: title.to_string(),
+            app: app.map(str::to_string),
+        })
     }
 
     fn some(text: &str) -> Option<String> {
@@ -345,6 +512,11 @@ mod tests {
             assert!(is_identifier_row(id), "{id}");
             assert!(!name.is_empty() && name.trim() == *name, "{id}");
             assert!(name.len() <= 40 && !name.contains(['/', '\\']), "{id}");
+            // One app may have several identifiers, but not several spellings.
+            assert!(
+                known_ids(name).all(|other| KNOWN[other] == *name),
+                "{id}: {name}"
+            );
         }
     }
 
@@ -357,57 +529,142 @@ mod tests {
 
     #[test]
     fn a_known_app_has_its_name_and_its_pieces_are_named_after_it() {
-        for (folder, expected) in [
-            ("com.stablyai.orca", "Orca"),
-            ("com.stablyai.orca.ShipIt", "Orca updater"),
-            ("com.stablyai.orca.helper.Renderer", "Orca helper"),
-            ("com.microsoft.VSCode", "Visual Studio Code"),
-            ("com.google.Chrome.canary", "Google Chrome Canary"),
-            ("com.google.Chrome.AbC4eF", "Google Chrome (AbC4eF)"),
-            ("com.todesktop.230313mzl4w4u92", "Grok Build"),
-            ("com.exafunction.windsurf", "Devin"),
-            ("md.obsidian", "Obsidian"),
-            ("com.apple.Safari.SafeBrowsing", "Safari (SafeBrowsing)"),
-            ("com.stablyai.orca.plist", "Orca"),
-            ("com.stablyai.orca.savedState", "Orca"),
-            ("UBF8T346G9.com.microsoft.teams2", "Microsoft Teams"),
-            ("com.google.GoogleUpdater.update", "Google Updater"),
+        for (folder, title, app) in [
+            ("com.stablyai.orca", "Orca", "Orca"),
+            ("com.stablyai.orca.ShipIt", "Orca updater", "Orca"),
+            ("com.stablyai.orca.helper.Renderer", "Orca helper", "Orca"),
+            (
+                "com.microsoft.VSCode",
+                "Visual Studio Code",
+                "Visual Studio Code",
+            ),
+            (
+                "com.google.Chrome.canary",
+                "Google Chrome Canary",
+                "Google Chrome Canary",
+            ),
+            (
+                "com.google.Chrome.AbC4eF",
+                "Google Chrome (AbC4eF)",
+                "Google Chrome",
+            ),
+            ("com.todesktop.230313mzl4w4u92", "Grok Build", "Grok Build"),
+            ("com.exafunction.windsurf", "Devin", "Devin"),
+            ("md.obsidian", "Obsidian", "Obsidian"),
+            (
+                "com.apple.Safari.SafeBrowsing",
+                "Safari (SafeBrowsing)",
+                "Safari",
+            ),
+            ("com.stablyai.orca.plist", "Orca", "Orca"),
+            ("com.stablyai.orca.savedState", "Orca", "Orca"),
+            (
+                "UBF8T346G9.com.microsoft.teams2",
+                "Microsoft Teams",
+                "Microsoft Teams",
+            ),
+            (
+                "com.google.GoogleUpdater.update",
+                "Google Updater",
+                "Google Updater",
+            ),
         ] {
-            assert_eq!(name(folder), some(expected), "{folder}");
+            assert_eq!(
+                folder_name(folder, &NO_APPS),
+                named(title, Some(app)),
+                "{folder}"
+            );
         }
     }
 
     #[test]
     fn an_unknown_identifier_says_what_it_can() {
-        for (folder, expected) in [
-            ("com.example.paperboat", "Paperboat"),
-            ("com.example.paper-boat", "Paper Boat"),
-            ("com.example.PaperBoatMac", "PaperBoat"),
-            ("com.paperboat.app", "Paperboat"),
-            ("com.paperboat.desktop.ShipIt", "Paperboat updater"),
-            ("com.example.paperboat.helper", "Paperboat helper"),
-            ("com.example.paperboat.beta", "Paperboat (beta)"),
-            ("group.com.example.paperboat", "Paperboat"),
-            ("group.com.example.shared", "Example (shared)"),
-            ("243LU875E5.groups.com.example.paperboat", "Paperboat"),
-            ("UBF8T346G9.Office", "Office"),
-            ("com.apple.akd", "macOS akd"),
-            ("com.apple.e5rt.e5bundlecache", "macOS e5bundlecache"),
+        for (folder, title, app) in [
+            ("com.example.paperboat", "Paperboat", Some("Paperboat")),
+            ("com.example.paper-boat", "Paper Boat", Some("Paper Boat")),
+            ("com.example.PaperBoatMac", "PaperBoat", Some("PaperBoat")),
+            ("com.paperboat.app", "Paperboat", Some("Paperboat")),
+            ("com.paperboat.native", "Paperboat", Some("Paperboat")),
+            (
+                "com.paperboat.desktop.ShipIt",
+                "Paperboat updater",
+                Some("Paperboat"),
+            ),
+            (
+                "com.example.paperboat.helper",
+                "Paperboat helper",
+                Some("Paperboat"),
+            ),
+            (
+                "com.example.paperboat.beta",
+                "Paperboat (beta)",
+                Some("Paperboat"),
+            ),
+            (
+                "com.example.paperboat.log",
+                "Paperboat (log)",
+                Some("Paperboat"),
+            ),
+            (
+                "group.com.example.paperboat",
+                "Paperboat",
+                Some("Paperboat"),
+            ),
+            (
+                "group.com.example.shared",
+                "Example (shared)",
+                Some("Example"),
+            ),
+            (
+                "243LU875E5.groups.com.example.paperboat",
+                "Paperboat",
+                Some("Paperboat"),
+            ),
+            ("UBF8T346G9.Office", "Office", Some("Office")),
+            ("UBF8T346G9.종이배boat", "종이배boat", Some("종이배boat")),
+            // What belongs to macOS and is no app.
+            ("com.apple.akd", "macOS akd", None),
+            ("com.apple.e5rt.e5bundlecache", "macOS e5bundlecache", None),
+            ("com.apple.iconservices", "macOS icons", None),
         ] {
-            assert_eq!(name(folder), some(expected), "{folder}");
+            assert_eq!(folder_name(folder, &NO_APPS), named(title, app), "{folder}");
         }
     }
 
+    /// "Music" would be taken for Apple's app, with its icon.
     #[test]
-    fn a_name_that_is_not_an_identifier_is_left_alone() {
+    fn a_guess_never_takes_the_name_of_an_app_by_another_maker() {
+        for (folder, expected) in [
+            ("com.othermaker.music", some("Othermaker (music)")),
+            ("group.com.othermaker.mail", some("Othermaker (mail)")),
+            ("com.othermaker.orca.ShipIt", some("Othermaker updater")),
+            ("com.mail.app", None),
+            // The same maker may well have changed the identifier.
+            ("com.spotify.spotify", some("Spotify")),
+        ] {
+            assert_eq!(title(folder), expected, "{folder}");
+        }
+        let installed = Apps(&[("io.kite.desktop", "Kite"), ("", "Paperboat")]);
+        let title = |folder| folder_name(folder, &installed).map(|name| name.title);
+        assert_eq!(title("com.example.kite"), some("Example (kite)"));
+        assert_eq!(title("io.kite.beta2"), some("Beta2"));
+        assert_eq!(title("io.kite.daemon"), some("Kite (daemon)"));
+        assert_eq!(title("com.example.paperboat"), some("Example (paperboat)"));
+    }
+
+    #[test]
+    fn a_folder_named_after_no_app_is_left_alone() {
         for folder in [
-            "Homebrew",
+            "GeoServices",
+            "SentryCrash",
             "ms-playwright",
             "claude-cli-nodejs",
-            "zoom.us",
+            "20261220T101530",
+            "0b8f6f0e-2f7c-4a8e-9d39-0a5d3c6f2b11.dmp",
             "llama.cpp",
             "v1.2.3",
             "fsck_hfs.log",
+            "install.log.0.gz",
             "com.todesktop.241012zzz7yxs0e",
             "com.app.desktop",
             "com.example.",
@@ -416,84 +673,139 @@ mod tests {
             "한글.이름.앱",
             "com.example.한글",
         ] {
-            assert_eq!(name(folder), None, "{folder}");
+            assert_eq!(folder_name(folder, &NO_APPS), None, "{folder}");
+        }
+    }
+
+    #[test]
+    fn a_folder_with_the_plain_name_of_an_app_is_that_apps() {
+        assert_eq!(
+            folder_name("discord", &NO_APPS),
+            named("Discord", Some("Discord"))
+        );
+        let installed = Apps(&[("us.zoom.xos", "zoom.us"), ("", "Paperboat")]);
+        for (folder, name) in [("zoom.us", "Zoom"), ("paperboat", "paperboat")] {
+            assert_eq!(folder_name(folder, &NO_APPS), None, "{folder}");
+            assert_eq!(
+                folder_name(folder, &installed),
+                named(name, Some(name)),
+                "{folder}"
+            );
         }
     }
 
     #[test]
     fn an_installed_apps_own_name_comes_first() {
-        let installed = |id: &str| match id {
-            "com.stablyai.orca" => some("Orca Nightly"),
-            "com.example.paperboat" => some("Paper Boat"),
-            "us.zoom.xos" => some("zoom.us"),
-            "com.example.dotted" => some("dotted.io"),
-            _ => None,
-        };
-        let name = |folder| app_name(folder, &installed);
-        assert_eq!(name("com.stablyai.orca"), some("Orca Nightly"));
+        let installed = Apps(&[
+            ("com.stablyai.orca", "Orca Nightly"),
+            ("com.example.paperboat", "Paper Boat"),
+            ("us.zoom.xos", "zoom.us"),
+            ("com.example.dotted", "dotted.io"),
+        ]);
+        let title = |folder| folder_name(folder, &installed).map(|name| name.title);
+        assert_eq!(title("com.stablyai.orca"), some("Orca Nightly"));
         assert_eq!(
-            name("com.Example.PaperBoat.ShipIt"),
+            title("com.Example.PaperBoat.ShipIt"),
             some("Paper Boat updater")
         );
         // A file name with a dot is not a name while there is a better one.
-        assert_eq!(name("us.zoom.xos"), some("Zoom"));
-        assert_eq!(name("com.example.dotted"), some("dotted.io"));
+        assert_eq!(title("us.zoom.xos"), some("Zoom"));
+        assert_eq!(title("com.example.dotted"), some("dotted.io"));
     }
 
     #[test]
     fn a_folder_is_named_only_where_macos_keeps_one_for_each_app() {
-        for (path, expected) in [
-            ("/Users/me/Library/Caches/com.stablyai.orca", "Orca"),
-            ("/Users/me/Library/Logs/com.stablyai.orca", "Orca"),
+        for (path, title, app) in [
+            ("Caches/com.stablyai.orca", "Orca", Some("Orca")),
+            ("Logs/com.stablyai.orca", "Orca", Some("Orca")),
+            ("Logs/Slack", "Slack", Some("Slack")),
             (
-                "/private/var/folders/ab/cdef/C/com.apple.iconservices",
-                "macOS icons",
-            ),
-            (
-                "/Users/me/Library/Application Support/Slack/Code Cache",
+                "Application Support/Slack/Code Cache",
                 "Slack (Code Cache)",
+                Some("Slack"),
             ),
             (
-                "/Users/me/Library/Application Support/com.stablyai.orca/Cache",
+                "Application Support/discord/Cache",
+                "Discord (Cache)",
+                Some("Discord"),
+            ),
+            // Nobody knows it, but only an app keeps such a folder there.
+            (
+                "Application Support/Paperboat/GPUCache",
+                "Paperboat (GPUCache)",
+                Some("Paperboat"),
+            ),
+            (
+                "Application Support/com.stablyai.orca/Cache",
                 "Orca (Cache)",
+                Some("Orca"),
             ),
             (
-                "/Users/me/Library/Application Support/Notion/Partitions/notion/Cache",
+                "Application Support/com.mail.app/Cache",
+                "com.mail.app (Cache)",
+                None,
+            ),
+            (
+                "Application Support/Notion/Partitions/notion/Cache",
                 "Notion (notion/Cache)",
+                Some("Notion"),
             ),
             (
-                "/Users/me/Library/Containers/com.apple.mail/Data/Library/Caches/com.apple.mail",
+                "Containers/com.apple.mail/Data/Library/Caches/com.apple.mail",
                 "Mail",
+                Some("Mail"),
             ),
             (
-                "/Users/me/Library/Containers/com.apple.mail/Data/Library/Caches/WebKit",
+                "Containers/com.apple.mail/Data/Library/Caches/WebKit",
                 "Mail (WebKit)",
+                Some("Mail"),
             ),
             (
-                "/Users/me/Library/Containers/com.apple.mail/Data/Library/Caches/com.apple.mail.tmp",
+                "Containers/com.apple.mail/Data/Library/Caches/com.apple.mail.tmp",
                 "Mail (tmp)",
+                Some("Mail"),
             ),
             (
-                "/Users/me/Library/Containers/com.apple.mail/Data/Library/Caches/com.apple.akd",
+                "Containers/com.apple.mail/Data/Library/Caches/com.apple.akd",
                 "Mail (akd)",
+                Some("Mail"),
             ),
             (
-                "/Users/me/Library/Containers/com.apple.mail/Data/Library/Caches",
+                "Containers/com.apple.mail/Data/Library/Caches",
                 "Mail",
+                Some("Mail"),
             ),
             (
-                "/Users/me/Library/Group Containers/group.com.apple.notes/Library/Caches/x",
+                "Containers/com.apple.geod/Data/tmp/x",
+                "macOS geod (x)",
+                None,
+            ),
+            (
+                "Group Containers/group.com.apple.notes/Library/Caches/x",
                 "Notes (x)",
+                Some("Notes"),
             ),
         ] {
-            assert_eq!(place(path), some(expected), "{path}");
+            let path = format!("/Users/me/Library/{path}");
+            assert_eq!(place(&path), named(title, app), "{path}");
+        }
+        for (folder, expected) in [
+            ("com.apple.iconservices", named("macOS icons", None)),
+            ("com.stablyai.orca", named("Orca", Some("Orca"))),
+            // A tool's own temporary folder, not the app of that name.
+            ("claude", None),
+        ] {
+            let path = format!("/private/var/folders/ab/cdef/T/{folder}");
+            assert_eq!(place(&path), expected, "{path}");
         }
         for path in [
             "/Users/me/Library/Caches",
-            "/Users/me/Library/Caches/Homebrew",
+            "/Users/me/Library/Caches/GeoServices",
             "/Users/me/Library/Caches/com.stablyai.orca/deeper",
             "/Users/me/Library/Logs/DiagnosticReports/com.stablyai.orca",
+            "/Users/me/Library/Application Support/Slack",
             "/Users/me/Library/Application Support/Code/logs/20260101T101010",
+            "/Users/me/Library/Application Support/Arc/Crashpad/completed/0b8f.dmp",
             "/Users/me/projects/com.stablyai.orca",
         ] {
             assert_eq!(place(path), None, "{path}");
@@ -513,7 +825,7 @@ mod tests {
     fn a_long_piece_is_cut() {
         let folder = format!("com.stablyai.orca.{}", "x".repeat(90));
         assert_eq!(
-            name(&folder),
+            title(&folder),
             some(&format!("Orca ({}…)", "x".repeat(MAX_PIECE)))
         );
     }

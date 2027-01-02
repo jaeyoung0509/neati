@@ -885,6 +885,11 @@ pub struct ScanItem {
     /// Who the catalog expects to own this location, and how strongly.
     #[serde(default)]
     pub ownership: CleanupOwnership,
+    /// The app whose files these are, as a person says it, when the folder is
+    /// named after one (#643). It is only shown: ids, owners and plans go by
+    /// the folder's own name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app: Option<String>,
     /// The age policy's verdict, when the unit carries one.
     #[serde(default)]
     pub age: Option<AgeObservation>,
@@ -1095,6 +1100,7 @@ impl ScanItem {
             disposition,
             unit: CleanupUnit::fixed_path(path),
             ownership: CleanupOwnership::unknown(),
+            app: None,
             age: None,
             stale: None,
             structured_state: None,
@@ -1609,6 +1615,7 @@ mod tests {
             disposition: CleanupDisposition::reviewable(MAX_SAFE - 1, None),
             unit: CleanupUnit::fixed_path("/Users/test/Library/Caches/uv"),
             ownership: CleanupOwnership::declared("Astral"),
+            app: None,
             age: None,
             stale: None,
             structured_state: None,

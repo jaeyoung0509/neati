@@ -17,6 +17,8 @@ describe('two files of marks (#643)', () => {
     expect(fresh.resolveToolLogo(['Docker'])).toBe('docker');
     expect(fresh.resolveToolLogo(['KakaoTalk'])).toBeUndefined();
     expect(fresh.resolveToolLogo(['nobody ships this'])).toBeUndefined();
+    // neati's own drawing of a place is enough, so a page of caches does not ask for the second file.
+    expect(fresh.resolveToolLogo(['system.intensive.user_app_caches', 'nobody ships this'])).toBe('neati-apps');
     await fresh.loadMoreToolLogos();
     expect(fresh.resolveToolLogo(['KakaoTalk'])).toBe('kakaotalk');
     expect(fresh.resolveToolLogo(['nobody ships this'])).toBeNull();
@@ -55,6 +57,16 @@ describe('the name of an app finds its mark only whole (#643)', () => {
     // Terminal has its own icon on every Mac.
     expect(names.filter((name) => !app(name))).toEqual(['Terminal']);
     for (const [name, mark] of [['rustc', 'rust'], ['tsserver', 'typescript'], ['next-server', 'nextdotjs'], ['redis-server', 'redis'], ['python3.12', 'python']]) expect(app(name), name).toBe(mark);
+  });
+
+  it('puts the mark of whoever has one before a drawing of the place', () => {
+    const inCaches = (name: string) => resolveToolLogo(['system.intensive.user_app_caches', name]);
+    expect(inCaches('typescript')).toBe('typescript');
+    expect(inCaches('GeoServices')).toBe('neati-apps');
+    expect(inCaches('com.apple.DeviceCheck')).toBe('apple');
+    expect(inCaches('macOS DeviceCheck')).toBe('apple');
+    // A name with a dot can look like an id of the catalog.
+    expect(resolveToolLogo(['zoom.us'])).toBe('zoom');
   });
 
   it('looks past an edition, a version and the legal form of a maker', () => {
@@ -97,6 +109,12 @@ describe('which picture a row shows (#643)', () => {
     expect(chooseLogo(false, 'icon', undefined)).toEqual({ icon: null, mark: undefined });
     // Only these two nulls draw the letter.
     expect(chooseLogo(true, null, null)).toEqual(chooseLogo(false, null, null));
+  });
+
+  it('keeps the icons of apps out of the list of command line tools', () => {
+    // Homebrew's `dash` is a shell, and Dash is an app.
+    const page = readFileSync(new URL('../routes/dashboard/DeveloperToolsView.svelte', import.meta.url), 'utf8');
+    expect(page).toContain('<ToolLogo names={[tool.name]} command ');
   });
 
   it('renders markup from the bundled files alone, and an icon only as an image', () => {

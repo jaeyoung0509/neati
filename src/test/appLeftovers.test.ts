@@ -26,7 +26,9 @@ describe('read-only application resource review', () => {
     const { body } = render(AppLeftoverReview, {
       props: { initialOpen: true, initialInventory: mockAppLeftoverInventory },
     });
-    expect(body).toContain('Possible removed owner');
+    // An app leaves a cache, settings and more behind, and each row has its name.
+    expect(body).toContain('Cache · Possible removed owner');
+    expect(body).toContain('Application support · Protected state');
     expect(body).toContain('Owner uncertain or shared');
     expect(body).toContain('Protected state');
     expect(body).toContain('separate from Cleanup estimates');

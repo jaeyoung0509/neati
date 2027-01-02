@@ -816,6 +816,7 @@ mod tests {
             ),
             unit: crate::models::CleanupUnit::fixed_path("/untrusted/data.img.raw"),
             ownership: Default::default(),
+            app: None,
             age: None,
             stale: None,
             structured_state: None,

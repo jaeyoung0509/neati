@@ -4845,6 +4845,12 @@ export type ScanItem_Deserialize = {
 	unit?: CleanupUnit,
 	/**  Who the catalog expects to own this location, and how strongly. */
 	ownership?: CleanupOwnership,
+	/**
+	 *  The app whose files these are, as a person says it, when the folder is
+	 *  named after one (#643). It is only shown: ids, owners and plans go by
+	 *  the folder's own name.
+	 */
+	app?: string | null,
 	/**  The age policy's verdict, when the unit carries one. */
 	age?: AgeObservation_Deserialize | null,
 	/**
@@ -4947,6 +4953,12 @@ export type ScanItem_Serialize = {
 	unit: CleanupUnit,
 	/**  Who the catalog expects to own this location, and how strongly. */
 	ownership: CleanupOwnership,
+	/**
+	 *  The app whose files these are, as a person says it, when the folder is
+	 *  named after one (#643). It is only shown: ids, owners and plans go by
+	 *  the folder's own name.
+	 */
+	app?: string | null,
 	/**  The age policy's verdict, when the unit carries one. */
 	age: AgeObservation_Serialize | null,
 	/**

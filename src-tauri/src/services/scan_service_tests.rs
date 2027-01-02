@@ -21,8 +21,10 @@ fn home() -> (TempDir, Arc<PlatformEnvironment>) {
         "Caches/com.stablyai.orca",
         "Caches/com.apple.dt.Xcode",
         "Caches/paperboat-cli",
+        "Caches/GeoServices",
         "Logs/com.example.paperboat",
         "Application Support/Kite/Code Cache",
+        "Application Support/Code/logs/20261220T101530",
         "Application Support/MobileSync/Backup/1",
         "Containers/com.example.paperboat/Data/Library/Caches/WebKit",
     ] {
@@ -56,6 +58,7 @@ fn service(environment: &Arc<PlatformEnvironment>) -> ScanService {
         "system.app_support_cache_segments",
         "system.intensive.containers_caches",
         "system.advisory.device_backups",
+        "system.vscode.session_logs",
     ] {
         registry.register(catalog.get(id).unwrap().clone());
     }
@@ -133,6 +136,11 @@ fn a_row_is_called_by_its_app_and_nothing_else_about_it_changes() {
             // Only measured here; its own cleaner removes it.
             ("/Caches/com.apple.dt.Xcode", "Xcode"),
             ("/Caches/paperboat-cli", "paperboat-cli"),
+            ("/Caches/GeoServices", "GeoServices"),
+            (
+                "/Application Support/Code/logs/20261220T101530",
+                "20261220T101530"
+            ),
             ("/Logs/com.example.paperboat", "Paper Boat"),
             ("/Application Support/Kite/Code Cache", "Kite (Code Cache)"),
             (
@@ -143,11 +151,33 @@ fn a_row_is_called_by_its_app_and_nothing_else_about_it_changes() {
         ])
     );
 
-    // The same rows but for their names, so saved choices, `--only` and the
-    // planner find what they always found.
+    // Whose the files are is said only where a folder is named after an app.
+    let owners: BTreeMap<&str, Option<&str>> = named
+        .values()
+        .map(|item| (item.name.as_str(), item.app.as_deref()))
+        .collect();
+    assert_eq!(
+        owners,
+        BTreeMap::from([
+            ("Paper Boat", Some("Paper Boat")),
+            ("Paper Boat updater", Some("Paper Boat")),
+            ("Paper Boat (WebKit)", Some("Paper Boat")),
+            ("Orca", Some("Orca")),
+            ("Xcode", Some("Xcode")),
+            ("Kite (Code Cache)", Some("Kite")),
+            ("paperboat-cli", None),
+            ("GeoServices", None),
+            ("20261220T101530", None),
+            ("Device Backups", None),
+        ])
+    );
+
+    // The same rows but for that, so saved choices, `--only` and the planner
+    // find what they always found.
     let mut expected = unnamed(&service);
     for (id, item) in &mut expected {
         item.name.clone_from(&named[id].name);
+        item.app.clone_from(&named[id].app);
     }
     assert_eq!(named, expected);
     assert_eq!(named, *shown.lock().unwrap());

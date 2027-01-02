@@ -3,7 +3,6 @@
 
 use neati_core::domain::app_names;
 use neati_platform::PlatformEnvironment;
-use rayon::prelude::*;
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -12,6 +11,9 @@ use std::time::SystemTime;
 /// More apps than any Mac holds, and more folders than a person sorts them into.
 const MAX_APPS: usize = 2_048;
 const MAX_FOLDERS: usize = 256;
+
+/// Threads that read what the apps say they are.
+const READERS: usize = 4;
 
 /// A folder that holds apps, and whether the folders in it do as well.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -92,7 +94,7 @@ impl InstalledApps {
                 read.list(&folder, false, &mut bundles);
             }
         }
-        read.apps = bundles.par_iter().map(|path| describe(path)).collect();
+        read.apps = describe_all(&bundles);
         for (at, app) in read.apps.iter().enumerate() {
             if let Some(id) = &app.bundle_id {
                 read.by_id.entry(id.to_ascii_lowercase()).or_insert(at);
@@ -114,6 +116,7 @@ impl InstalledApps {
         // Before the listing, so that an app added meanwhile is found next time.
         self.folders
             .push((folder.to_path_buf(), changed_at(folder)));
+        let listed = bundles.len();
         let mut below = Vec::new();
         for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
             // A link is another folder's app.
@@ -132,6 +135,11 @@ impl InstalledApps {
                 below.push(path);
             }
         }
+        // The disk lists in any order. Of two apps with one identifier, such as
+        // "Orca" and "Orca Beta", the plainest name is the one to show.
+        let plainest = |path: &PathBuf| (path.as_os_str().len(), path.clone());
+        bundles[listed..].sort_by_cached_key(plainest);
+        below.sort();
         below
     }
 
@@ -140,11 +148,6 @@ impl InstalledApps {
         self.folders
             .iter()
             .all(|(folder, changed)| changed_at(folder) == *changed)
-    }
-
-    /// The Finder's name of the app with this identifier, given in lower case.
-    pub fn name_of(&self, id: &str) -> Option<String> {
-        self.by_id.get(id).map(|at| self.apps[*at].name.clone())
     }
 
     /// The bundle of the app that `shown` names: its name, its identifier, or
@@ -165,8 +168,37 @@ impl InstalledApps {
     }
 }
 
+impl app_names::Installed for InstalledApps {
+    /// As the Finder writes it.
+    fn name_of(&self, id: &str) -> Option<String> {
+        self.by_id.get(id).map(|at| self.apps[*at].name.clone())
+    }
+
+    fn id_of(&self, name: &str) -> Option<String> {
+        let at = self.by_name.get(&name.to_lowercase())?;
+        let id = self.apps[*at].bundle_id.as_deref().unwrap_or_default();
+        Some(id.to_ascii_lowercase())
+    }
+}
+
 fn changed_at(folder: &Path) -> Option<SystemTime> {
     fs::metadata(folder).and_then(|facts| facts.modified()).ok()
+}
+
+/// Each app in turn, read by threads of its own: a shared pool may be busy
+/// measuring a whole disk while a list waits for its pictures.
+fn describe_all(bundles: &[PathBuf]) -> Vec<InstalledApp> {
+    let each = bundles.len().div_ceil(READERS).max(1);
+    std::thread::scope(|scope| {
+        let readers: Vec<_> = bundles
+            .chunks(each)
+            .map(|part| scope.spawn(|| part.iter().map(|path| describe(path)).collect::<Vec<_>>()))
+            .collect();
+        readers
+            .into_iter()
+            .flat_map(|reader| reader.join().unwrap_or_default())
+            .collect()
+    })
 }
 
 /// What an app says it is. One whose description cannot be read, such as an
@@ -194,6 +226,7 @@ fn describe(bundle: &Path) -> InstalledApp {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use neati_core::domain::app_names::{folder_name, Installed};
     use neati_platform::paths::SimulatedPaths;
     use neati_platform::PathFlavor;
     use std::sync::Arc;
@@ -259,6 +292,40 @@ mod tests {
         let apps = InstalledApps::read(&nested(folder.path()));
         assert_eq!(apps.bundle_of("Paperboat"), Some(paperboat.as_path()));
         assert_eq!(apps.bundle_of("Kite Desktop"), Some(kite.as_path()));
+    }
+
+    /// A release and its beta may state the same identifier. The disk lists them
+    /// in any order, so the name is tried with many pairs.
+    #[test]
+    fn of_two_apps_with_one_identifier_the_plainest_name_is_shown() {
+        let folder = TempDir::new().unwrap();
+        for pair in 0..40 {
+            let id = format!("com.example.kite{pair}");
+            app(folder.path(), &format!("Kite {pair} Beta.app"), &id);
+            app(folder.path(), &format!("Kite {pair}.app"), &id);
+        }
+        let apps = InstalledApps::read(&nested(folder.path()));
+        for pair in 0..40 {
+            let id = format!("com.example.kite{pair}");
+            assert_eq!(apps.name_of(&id), Some(format!("Kite {pair}")));
+            let icon = apps.bundle_of(&id).unwrap();
+            assert_eq!(icon, folder.path().join(format!("Kite {pair}.app")));
+        }
+    }
+
+    /// A folder of somebody else's "Music" is not the installed Music's: it gets
+    /// neither its name nor its icon.
+    #[test]
+    fn a_guessed_name_never_leads_to_the_icon_of_an_installed_app() {
+        let folder = TempDir::new().unwrap();
+        app(folder.path(), "Kite.app", "io.kite.desktop");
+        let apps = InstalledApps::read(&nested(folder.path()));
+        assert_eq!(apps.id_of("kite").as_deref(), Some("io.kite.desktop"));
+        let named = folder_name("com.othermaker.kite", &apps).unwrap();
+        assert_eq!(named.title, "Othermaker (kite)");
+        for shown in ["com.othermaker.kite", &named.title, &named.app.unwrap()] {
+            assert_eq!(apps.bundle_of(shown), None, "{shown}");
+        }
     }
 
     #[test]

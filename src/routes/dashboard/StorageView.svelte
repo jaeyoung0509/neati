@@ -6,7 +6,7 @@
   import { cleanReportStore } from '../../lib/stores/cleanReport.svelte';
   import { platformContextStore } from '../../lib/stores/platformContext.svelte';
   import { scanStore } from '../../lib/stores/scan.svelte';
-  import { cleanableBytes, cleanupAvailability, isActionable, isBulkSelectable, summarizeCategory } from '../../lib/utils/cleanup';
+  import { cleanableBytes, cleanupAvailability, isActionable, isBulkSelectable, sharedNames, summarizeCategory } from '../../lib/utils/cleanup';
   import { cleanupView } from '../../lib/utils/cleanupView';
   import { countLabel, formatBytes } from '../../lib/utils/format';
   import AnimatedValue from '../../lib/components/AnimatedValue.svelte';
@@ -54,6 +54,7 @@
   let summary = $derived(summarizeCategory(presentation.items, scanStore.selectedMap));
   let ready = $derived(presentation.items.filter(isBulkSelectable).sort((a, b) => cleanableBytes(b) - cleanableBytes(a)));
   let rows = $derived(showAll ? ready : ready.slice(0, FIRST_ROWS));
+  let shared = $derived(sharedNames(ready));
   let categories = $derived(
     [...(scan?.categories ?? [])].sort((a, b) => summarizeCategory(b.items).cleanable_bytes - summarizeCategory(a.items).cleanable_bytes)
   );
@@ -160,7 +161,7 @@
             <span class="ml-auto">Largest first</span>
           </div>
           <ul class="rows rise">
-            {#each rows as item (item.id)}<CacheRow {item} disabled={!scanStore.canClean || flow.isPreparing} />{/each}
+            {#each rows as item (item.id)}<CacheRow {item} placed={shared.has(item.name)} disabled={!scanStore.canClean || flow.isPreparing} />{/each}
           </ul>
           {#if ready.length > FIRST_ROWS}
             <Button variant="ghost" size="sm" class="mt-1 -ml-2" aria-expanded={showAll} onclick={() => (showAll = !showAll)}>

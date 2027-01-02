@@ -759,7 +759,11 @@ impl StorageService {
     }
 
     /// Metadata-only review, kept separate from installed uninstall authority.
-    pub async fn app_leftovers(&self) -> Result<AppLeftoverInventory, String> {
+    /// The rows are called as `names` says.
+    pub async fn app_leftovers(
+        &self,
+        names: Arc<super::app_identities::AppIdentities>,
+    ) -> Result<AppLeftoverInventory, String> {
         self.platform_capabilities
             .capabilities()
             .require(PlatformFeature::InstalledApps, CapabilityAccess::Inspect)
@@ -770,7 +774,10 @@ impl StorageService {
         crate::blocking::run_blocking(
             move || -> Result<_, String> {
                 let _permit = permit;
-                Ok(operation_gate.run_read(|| crate::applications::leftovers::scan(&environment)))
+                let names = names.current();
+                Ok(operation_gate.run_read(|| {
+                    crate::applications::leftovers::scan(&environment, names.as_ref())
+                }))
             },
             "Application resource review worker panicked",
         )

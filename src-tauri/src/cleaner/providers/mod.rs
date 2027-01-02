@@ -280,6 +280,7 @@ impl LifecycleProviderRegistry {
                 location.to_string(),
             ),
             ownership: signature.ownership(),
+            app: None,
             age: None,
             stale: None,
             structured_state: None,

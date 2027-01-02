@@ -45,7 +45,7 @@
 
 {#snippet toolRow(tool: ToolUpdate)}
   <li class="row min-h-[56px]">
-    <ToolLogo names={[tool.name]} size={24} />
+    <ToolLogo names={[tool.name]} command size={24} />
     <div class="min-w-0 flex-1">
       <p class="truncate">{tool.name}</p>
       <p class="truncate text-meta tabular-nums text-muted-foreground" title={versions(tool)}>{versions(tool)}</p>

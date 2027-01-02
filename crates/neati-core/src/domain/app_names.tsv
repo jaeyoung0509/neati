@@ -229,6 +229,7 @@ com.apple.imovieapp	iMovie
 com.apple.iwork.keynote	Keynote
 com.apple.iwork.numbers	Numbers
 com.apple.iwork.pages	Pages
+com.apple.logic10	Logic Pro
 com.apple.mail	Mail
 com.apple.maps	Maps
 com.apple.mobilesms	Messages
@@ -243,6 +244,7 @@ com.apple.preview	Preview
 com.apple.python	Python (macOS)
 com.apple.quicklook.thumbnailcache	Quick Look previews
 com.apple.reminders	Reminders
+com.apple.remotedesktop	Apple Remote Desktop
 com.apple.safari	Safari
 com.apple.screensharing	Screen Sharing
 com.apple.shortcuts	Shortcuts
@@ -554,6 +556,7 @@ com.gizmolabs.openwhispr	OpenWhispr
 com.globaldelight.boom3d	Boom 3D
 com.glouel.aerial-app	Aerial
 com.gog.galaxy	GOG Galaxy
+com.goodnotesapp.x	Goodnotes
 com.goodsnooze.macwhisper	MacWhisper
 com.google.android.studio	Android Studio
 com.google.antigravity	Antigravity
@@ -1227,12 +1230,14 @@ com.vicinaehq.vicinae	Vicinae
 com.vinayak.supasidebar	supasidebar
 com.vincelwt.gloomberb	Gloom
 com.viscosityvpn.viscosity	Viscosity
+com.visualstudio.code.oss	Code - OSS
 com.vivaldi.vivaldi	Vivaldi
 com.vmware.fusion	VMware Fusion
 com.vng.zalo	Zalo
 com.voicemod.desktop	Voicemod
 com.vorssaint.utils	Vorssaint
 com.voyagerx.vrew	Vrew
+com.vscodium	VSCodium
 com.vscodium.shipit	VSCodium
 com.w.paper	pap.er
 com.w.paper-launchatloginhelper	pap.er
@@ -1550,6 +1555,7 @@ no.tip.tapmap	TapMap
 notion.id	Notion
 now.typeless.desktop	Typeless
 org.agentseal.codeburn-desktop	CodeBurn
+org.alacritty	Alacritty
 org.amneziavpn.amneziavpn	Amnezia VPN
 org.audacityteam.audacity	Audacity
 org.audacityteam.audacity4	Audacity

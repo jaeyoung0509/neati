@@ -1,8 +1,10 @@
 import type { Category, CleanItemResult, CleanResult, DeveloperArtifact, ScanItem } from '../models/types';
-import { cacheOwner, declaredProvider, isAppFolder, isOfMacOS } from './cacheOwner';
+import { cacheLogo, cacheTool, declaredProvider } from './cacheOwner';
 import { diskFreeChange, groupByReason, wasAlreadyGone, type ProjectCleanOutcome } from './cleanResult';
+import { sharedNames } from './cleanup';
 import { developerArtifactKindLabel } from './developerArtifactKinds';
 import { countLabel, formatBytes, listNames } from './format';
+import { shortPath } from './installedApps';
 import { goneIds, removalOutcome, takenIds, takenLabel } from './removalOutcome';
 import type { LogoNames } from './toolLogos';
 
@@ -40,20 +42,15 @@ const CATEGORY_SOURCE: Record<Category, Omit<CleanSource, 'names'>> = {
 const UNKNOWN_SOURCE: CleanSource = { label: 'Other caches', phrase: 'other caches', names: [] };
 
 /**
- * Only a tool or an app the backend names is named. What is macOS's own
- * (`com.apple.parsecd`) says little to a person and goes to its category.
+ * Only a tool or an app the backend names is named. A part of macOS
+ * (`com.apple.parsecd`) or the name of a log says little to a person and goes
+ * to its category.
  */
 export function cleanSource(item: ScanItem): CleanSource {
-  const declared = item.ownership?.confidence === 'declared' ? item.ownership.owner.trim() : '';
-  const provider = declaredProvider(item);
   // The Docker adapter reports these itself, without a catalog provider.
-  const docker = item.unit?.kind === 'container_resource' ? 'Docker' : '';
-  const tool = declared || provider || docker;
-  if (tool) return { label: tool, phrase: tool, names: [provider, item.signature_id, tool] };
-  if (isAppFolder(item) && !isOfMacOS(item)) {
-    const app = cacheOwner(item);
-    return { label: app, phrase: app, names: [item.ownership?.owner, app], app: true };
-  }
+  const tool = cacheTool(item) || (item.unit?.kind === 'container_resource' ? 'Docker' : '');
+  if (tool) return { label: tool, phrase: tool, names: [declaredProvider(item), item.signature_id, tool] };
+  if (item.app) return { label: item.app, phrase: item.app, ...cacheLogo(item) };
   const category = CATEGORY_SOURCE[item.category];
   return category ? { ...category, names: [] } : UNKNOWN_SOURCE;
 }
@@ -105,6 +102,7 @@ const isRemoved = (item: CleanItemResult) => item.bytes_reclaimed > 0 || item.st
 
 function cacheGroups(report: CleanReport): (RemovedGroup & { phrase: string })[] {
   const groups = new Map<string, RemovedGroup & { phrase: string }>();
+  const shared = sharedNames(report.caches?.items ?? []);
   for (const item of (report.caches?.items ?? []).filter(isRemoved)) {
     const source = report.sources.get(item.item_id) ?? UNKNOWN_SOURCE;
     const group = groups.get(source.label) ?? { ...source, bytes: 0, atLeast: false, items: [] };
@@ -113,7 +111,7 @@ function cacheGroups(report: CleanReport): (RemovedGroup & { phrase: string })[]
       id: item.item_id,
       name: item.name,
       bytes: item.bytes_reclaimed,
-      note: isKept(item) ? null : item.error_message || null,
+      note: [shared.has(item.name) ? shortPath(item.path) : null, isKept(item) ? null : item.error_message].filter(Boolean).join(' · ') || null,
     });
     groups.set(source.label, group);
   }

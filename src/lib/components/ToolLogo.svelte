@@ -21,11 +21,13 @@
     names: LogoNames;
     /** The row is an app, or files of one: its own icon comes before any mark. */
     app?: boolean;
+    /** The row is a command: `dash` is a shell, and the icon of the app Dash is not its. */
+    command?: boolean;
     size?: number;
     class?: string;
   }
 
-  let { names, app = false, size = 20, class: className = '' }: Props = $props();
+  let { names, app = false, command = false, size = 20, class: className = '' }: Props = $props();
 
   load();
   // A page made without a window, as in a test, has nobody to ask.
@@ -33,7 +35,7 @@
   let near = $state(false);
   let read = $state.raw<{ question: string; icon: string | null }>();
 
-  let question = $derived(iconQuestion(names));
+  let question = $derived(command ? '' : iconQuestion(names));
   let icon = $derived(read?.question === question ? read.icon : asks ? knownAppIcon(question) : null);
   let mark = $derived.by(() => {
     const key = files.first ? resolveToolLogo(names, app) : undefined;

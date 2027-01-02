@@ -109,10 +109,11 @@ impl ScanService {
     }
 }
 
-/// Calls a row by its app where the scan could only name the folder (#643).
+/// Calls a row by its app where the scan could only name the folder, and says
+/// which app that is (#643).
 ///
-/// This is the last thing that happens to a row and changes nothing but its
-/// name. The id, the owner and the path keep the folder's own name: saved
+/// This is the last thing that happens to a row and changes nothing else about
+/// it. The id, the owner and the path keep the folder's own name: saved
 /// choices, `--only` and the planner compare those.
 struct FolderNames<'a> {
     registry: &'a SignatureRegistry,
@@ -148,21 +149,18 @@ impl<'a> FolderNames<'a> {
         {
             return;
         }
-        let Some(name) = app_names::place_name(Path::new(&item.path), &|id| self.name_of(id))
-        else {
+        let installed = self
+            .installed
+            .get_or_init(|| self.apps.map(AppIdentities::current).unwrap_or_default());
+        let Some(named) = app_names::place_name(Path::new(&item.path), installed.as_ref()) else {
             return;
         };
         item.name = if item.name.ends_with(SCAN_INCOMPLETE) {
-            name + SCAN_INCOMPLETE
+            named.title + SCAN_INCOMPLETE
         } else {
-            name
+            named.title
         };
-    }
-
-    fn name_of(&self, id: &str) -> Option<String> {
-        self.installed
-            .get_or_init(|| self.apps.map(AppIdentities::current).unwrap_or_default())
-            .name_of(id)
+        item.app = named.app;
     }
 }
 

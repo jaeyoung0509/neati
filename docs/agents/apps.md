@@ -99,9 +99,10 @@ Owner direction, January 1, 2027: let the person remove old versions.
   that hold apps once, and again after one of them changed. What a window sends
   to `find_app_icons` is compared with names found there and never becomes a path;
   the call is bounded in rows, names and length, and answers with pictures only.
-- A folder named after an identifier is shown by the app's name
-  (`neati_core::domain::app_names`). That is the last step and changes the shown
-  name alone: ids, owners, paths and references stay raw.
+- A folder named after an app is shown by the app's name, and a scan row says whose
+  it is in `ScanItem.app` (`neati_core::domain::app_names`). That is the last step
+  and only for showing: ids, owners, paths and references stay raw, and nothing
+  decides by it. Leftovers of apps use the same names.
 
 ## What opens at login (#611)
 

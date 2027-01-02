@@ -2,7 +2,9 @@ import { readFileSync } from 'node:fs';
 import { render } from 'svelte/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import LidWork from '../lib/components/LidWork.svelte';
-import type { LidTrip, LidWorkState } from '../lib/models/types';
+import AwakeView from '../routes/dashboard/AwakeView.svelte';
+import type { AwakeState, LidTrip, LidWorkState } from '../lib/models/types';
+import { awakeStore } from '../lib/stores/awake.svelte';
 import { lidWorkStore } from '../lib/stores/lidWork.svelte';
 import { settingsStore } from '../lib/stores/settings.svelte';
 import {
@@ -33,6 +35,7 @@ describe('Working with the lid closed (#640)', () => {
     settingsStore.settings = { ...settingsStore.settings, lid_work: { enabled: true, min_battery_percent: 30, max_chip_celsius: 85, needs_internet: true, apps: [] } };
   });
 
+  const awake = (extra: Partial<AwakeState>): AwakeState => ({ ...awakeStore.state, ...extra });
   const page = () => render(LidWork).body.replace(/<!--.*?-->/g, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
   const set = (lid_work: Partial<NonNullable<typeof settingsStore.settings.lid_work>>) => {
     settingsStore.settings = { ...settingsStore.settings, lid_work: { ...settingsStore.settings.lid_work!, ...lid_work } };
@@ -40,7 +43,7 @@ describe('Working with the lid closed (#640)', () => {
 
   it('says in one sentence whose work goes on and where it stops', () => {
     expect(page()).toContain('With the lid closed, keep this Mac running while any AI app works, until the battery is at 30%, the chip reaches 85 °C or there is no internet.');
-    expect(page()).toContain('You can close the lid: ChatGPT is working. Bags get hot: leave the zip open.');
+    expect(page()).toContain('You can close the lid: ChatGPT is working. Keep this Mac out of a closed bag: it gets hot there.');
     set({ apps: ['terminal', 'Claude'], needs_internet: false, min_battery_percent: 20 });
     expect(page()).toContain('keep this Mac running while Claude or a terminal agent works, until the battery is at 20% or the chip reaches 85 °C, even without internet.');
   });
@@ -63,8 +66,8 @@ describe('Working with the lid closed (#640)', () => {
   });
 
   it('offers the AI apps on this Mac and the chosen ones, no other', () => {
-    expect(lidWorkers(['Claude', 'ChatGPT'], ['Cursor']).map(({ name }) => name)).toEqual(['Any AI app', 'Claude', 'ChatGPT', 'Cursor', 'Agents in a terminal']);
-    expect(lidWorkers([], []).map(({ name }) => name)).toEqual(['Any AI app', 'Agents in a terminal']);
+    expect(lidWorkers(['Claude', 'ChatGPT'], ['Cursor']).map(({ name }) => name)).toEqual(['Any AI app', 'Claude', 'ChatGPT', 'Cursor', 'Terminal agents, like Claude Code']);
+    expect(lidWorkers([], []).map(({ name }) => name)).toEqual(['Any AI app', 'Terminal agents, like Claude Code']);
   });
 
   it('knows every name the backend knows, so a chosen app is never missing from the sentence', () => {
@@ -82,11 +85,20 @@ describe('Working with the lid closed (#640)', () => {
     expect(toggleLidWorker(['Claude', 'Codex'], ANY_AI_APP)).toEqual([]);
   });
 
-  it('names what else keeps a closed Mac going only while it does', () => {
-    const done = 'Any of them, or only the ones you pick. Once they are done, this Mac sleeps after 3 minutes.';
-    expect(lidWorkersHelp(null, ['Claude'])).toBe(done);
-    expect(lidWorkersHelp('The timer', ['Claude'])).toBe('Any of them, or only the ones you pick. The timer keeps it running too.');
-    expect(lidWorkersHelp('Claude', ['Claude'])).toBe(done);
+  it('names what else keeps a closed Mac going, and promises no sleep while it does', () => {
+    const help = (extra: Partial<AwakeState>, chosen: string[] = []) => lidWorkersHelp(awake(extra), chosen).replace(/^Pick .*?\. /, '');
+    expect(help({}, ['Claude'])).toBe('Once their work is done, this Mac sleeps after 3 minutes.');
+    for (const chosen of [[], ['terminal', 'Claude']]) expect(help({}, chosen)).toBe('Once their work is done, this Mac sleeps after 3 minutes, or 18 for a terminal agent.');
+    expect(help({ is_active: true, trigger: 'manual' })).toBe('The timer keeps this Mac awake now, and that counts too.');
+    // An open app counts also while it does nothing, and also when it is one of the chosen ones.
+    const open = { is_active: true, trigger: 'rule', active_process_name: 'Claude Code / Claude Desktop', active_rule_id: 'rule.claude' } as const;
+    expect(help(open, ['Claude'])).toBe('Claude keeps this Mac awake now, and that counts too.');
+    expect(help({ ...open, active_process_name: 'AI Control Center', active_rule_id: 'ai-control.verified-session' })).toBe('A coding agent keeps this Mac awake now, and that counts too.');
+  });
+
+  it('says that a picked app takes the place of any AI app', () => {
+    expect(lidWorkersHelp(awake({}), [])).toMatch(/^Pick some, and only those keep it running\. /);
+    expect(lidWorkersHelp(awake({}), ['Claude'])).toMatch(/^Pick as many as you like\. /);
   });
 
   it('offers the usual limits with the saved one among them', () => {
@@ -107,18 +119,59 @@ describe('Working with the lid closed (#640)', () => {
   });
 
   it('says what closing the lid does', () => {
-    expect(lidWorkAnswer({ ...reading, source: { kind: 'agent' } })).toBe('You can close the lid: a coding agent is working.');
-    expect(lidWorkAnswer({ ...reading, source: { kind: 'keep_awake' } })).toBe('You can close the lid: Keep awake is on.');
-    expect(lidWorkAnswer({ ...reading, ready: false, stop: 'offline' })).toBe('Closed now, this Mac sleeps: there is no internet.');
-    expect(lidWorkAnswer({ ...reading, ready: false })).toBe('Closed now, this Mac sleeps as usual.');
+    const answer = (extra: Partial<LidWorkState>, needsInternet = true) => lidWorkAnswer({ ...reading, ...extra }, needsInternet)?.text ?? null;
+    expect(answer({ source: { kind: 'agent' } })).toBe('You can close the lid: a coding agent is working.');
+    expect(answer({ source: { kind: 'keep_awake' } })).toBe('You can close the lid: Keep awake is on.');
+    expect(answer({ ready: false, stop: 'offline' })).toBe('Closed now, this Mac sleeps: there is no internet.');
+    // Read before the setting was on, it says nothing about now.
+    expect(answer({ ready: false })).toBeNull();
+  });
+
+  it('says it in no other place either while it pauses', () => {
+    awakeStore.loadPhase = 'ready';
+    const heading = () => render(AwakeView).body.match(/<h1[^>]*>([^<]*)/)![1];
+    expect(heading()).toBe('You can close the lid');
+    lidWorkStore.state = { ...reading, source: null };
+    expect(heading()).toBe('This Mac sleeps as usual');
+    lidWorkStore.state = { ...reading, online: false };
+    expect(heading()).toBe('This Mac sleeps as usual');
+    set({ needs_internet: false });
+    expect(heading()).toBe('You can close the lid');
+    awakeStore.loadPhase = 'idle';
+  });
+
+  it('says that a pause has begun instead of that the lid can be closed', () => {
+    const answer = (extra: Partial<LidWorkState>, needsInternet = true) => lidWorkAnswer({ ...reading, ...extra }, needsInternet);
+    expect(answer({ source: null })).toEqual({ text: 'Nothing is working any more. Closed now, this Mac sleeps within 3 minutes.', good: false });
+    // An internet nobody can read counts as none.
+    for (const online of [false, null]) {
+      expect(answer({ online })).toEqual({ text: 'No internet right now. Closed, this Mac sleeps within 5 minutes unless it comes back.', good: false });
+      expect(answer({ online }, false)).toEqual({ text: 'You can close the lid: ChatGPT is working.', good: true });
+    }
+    for (const pause of [{ source: null }, { online: false }]) {
+      lidWorkStore.state = { ...reading, ...pause };
+      expect(render(LidWork).body).not.toContain('text-success');
+    }
+  });
+
+  it('says the minutes the backend waits', () => {
+    const rust = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
+    const lid = rust('crates/neati-core/src/domain/lid_work.rs');
+    expect(lid).toContain('OFFLINE_GRACE_SECONDS: u64 = 5 * 60');
+    expect(lid).toContain('WORK_GRACE_SECONDS: u64 = 3 * 60');
+    // 18 for a terminal agent: it counts this long after it last did something, and the 3 come on top.
+    expect(rust('src-tauri/src/agent_activity/mod.rs')).toContain('DEFAULT_INACTIVITY_THRESHOLD_SECONDS: u64 = 15 * 60');
   });
 
   it('helps to choose a limit with the reading it is compared with', () => {
     expect(batteryHelp(reading)).toBe('The battery is at 64% now.');
     expect(batteryHelp({ ...reading, plugged_in: true })).toBe('Plugged in, at 64%. The limit counts on battery.');
     expect(batteryHelp({ ...reading, battery_percent: null })).toContain('cannot be read');
+    // The limit is for the battery, so a Mac that is plugged in goes on without it.
+    expect(batteryHelp({ ...reading, plugged_in: true, battery_percent: null })).toBe('Plugged in. The limit counts on battery.');
     expect(heatHelp(reading)).toBe('The chip is at 51 °C now. Lower stays cooler in a bag, higher works longer.');
     expect(heatHelp({ ...reading, chip_celsius: null })).toContain('does not tell how warm');
+    expect(heatHelp({ ...reading, chip_celsius: null, heat: null })).toBe('How warm this Mac is cannot be read right now, so it sleeps when closed.');
     expect(internetHelp({ ...reading, online: false })).toMatch(/^No internet now\./);
     expect(internetHelp({ ...reading, online: null })).toBe('Most AI apps need the internet to work.');
   });

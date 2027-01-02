@@ -11,6 +11,7 @@ import { SettingsStore, settingsStore } from '../lib/stores/settings.svelte';
 import { OPENROUTER_SIGN_IN_TIMEOUT_SECONDS, openRouterWaitHint } from '../lib/utils/providerSignIn';
 import {
   tauriConnectOpenRouter,
+  tauriDisableManualAwake,
   tauriGetAwakeState,
   tauriSetManualAwake,
 } from '../lib/utils/tauri';
@@ -22,6 +23,7 @@ vi.mock('../lib/utils/tauri', async (importOriginal) => {
   return {
     ...actual,
     tauriConnectOpenRouter: vi.fn(),
+    tauriDisableManualAwake: vi.fn(),
     tauriGetAwakeState: vi.fn(),
     tauriSetManualAwake: vi.fn(),
   };
@@ -200,12 +202,13 @@ describe('Keep Awake busy states', () => {
     expect(body).not.toContain('sleeps as usual');
   });
 
-  it('waits with Start while a timer is being saved', () => {
+  it('says that it starts while a timer is being saved, and keeps the focus of the button', () => {
     awakeStore.loadPhase = 'ready';
     awakeStore.pending = { kind: 'manual', durationSecs: 3600 };
     const start = buttonTag(render(AwakeView).body, 'Start');
-    expect(isDisabled(start)).toBe(true);
     expect(start).toContain('aria-busy="true"');
+    // A disabled button would lose it. A second press is ignored by the store.
+    expect(isDisabled(start)).toBe(false);
   });
 
   it('locks the switches of the apps until settings load, and not while the timer saves', () => {
@@ -238,12 +241,78 @@ describe('Keep Awake busy states', () => {
 
     // What is chosen next counts like the chosen ones, so the sentence stays true for all.
     await store.setPower('always');
-    await store.switchOn(settingsStore.settings.awake_rules.find((rule) => rule.id === 'rule.codex')!);
+    await store.switchOn(['rule.codex']);
     await store.addApplication({ name: 'Figma', executable_pattern: 'Figma', path: '/Applications/Figma.app' });
     const chosen = settingsStore.settings.awake_rules.filter((rule) => rule.enabled);
     expect(chosen.map((rule) => [rule.app_name, rule.power_condition])).toEqual([['Codex', 'always'], ['Blender', 'always'], ['Figma', 'always']]);
     expect(settingsStore.settings.awake_rules.find((rule) => rule.id === 'rule.claude')!.power_condition).toBe('ac_power_only');
     settingsStore.settings = before;
+  });
+
+  it('makes an app that came with neati that very app once it is picked, and leaves a typed name', async () => {
+    const before = settingsStore.settings;
+    vi.spyOn(settingsStore, 'save').mockImplementation(async (next) => {
+      settingsStore.settings = { ...settingsStore.settings, ...next } as typeof settingsStore.settings;
+      return true;
+    });
+    const store = new AwakeStore();
+    const count = before.awake_rules.length;
+    const rule = (id: string) => settingsStore.settings.awake_rules.find((candidate) => candidate.id === id)!;
+    const app = (name: string) => ({ name, executable_pattern: name, path: `/Applications/${name}.app` });
+    // `claude` is a tool of the same name as well.
+    await store.addApplication(app('Claude'));
+    expect(rule('rule.claude')).toMatchObject({ enabled: true, application: { display_name: 'Claude', executable_name: 'Claude', path: '/Applications/Claude.app' } });
+
+    await store.updateRule({ ...rule('rule.codex'), executable_pattern: 'codex exec' });
+    await store.addApplication(app('Codex'));
+    expect(rule('rule.codex')).toMatchObject({ enabled: true, application: null, executable_pattern: 'codex exec' });
+    expect(settingsStore.settings.awake_rules).toHaveLength(count);
+    settingsStore.settings = before;
+  });
+
+  it('adds a program that counts like the chosen apps', async () => {
+    const before = settingsStore.settings;
+    vi.spyOn(settingsStore, 'save').mockImplementation(async (next) => {
+      settingsStore.settings = { ...settingsStore.settings, ...next } as typeof settingsStore.settings;
+      return true;
+    });
+    const store = new AwakeStore();
+    await store.switchOn(['rule.codex']);
+    await store.setPower('always');
+    await Promise.all(['one', 'two'].map((app_name) => store.addRule({ app_name, executable_pattern: app_name, requires_process_pattern: null })));
+    const added = settingsStore.settings.awake_rules.slice(-2);
+    expect(added.map(({ app_name, enabled, power_condition }) => [app_name, enabled, power_condition])).toEqual([['one', true, 'always'], ['two', true, 'always']]);
+    expect(added[0].id).not.toBe(added[1].id);
+    settingsStore.settings = before;
+  });
+
+  it('keeps a screen choice and a length that are changed while the timer still saves, and stops after them', async () => {
+    const running: AwakeState = { ...awakeIdle, is_active: true, trigger: 'manual', behavior: 'prevent_system_sleep', manual_expires_at: Math.floor(Date.now() / 1000) + 3600 };
+    vi.mocked(tauriGetAwakeState).mockResolvedValue(running);
+    const first = deferred();
+    vi.mocked(tauriSetManualAwake).mockReset().mockReturnValueOnce(first.promise).mockResolvedValue(undefined);
+    vi.spyOn(settingsStore, 'save').mockResolvedValue(true);
+    const store = new AwakeStore();
+    await store.refresh();
+    const changes = [store.changeTimer({ seconds: 5400 }), store.setTimerBehavior('keep_display_awake'), store.changeTimer({ seconds: 7200 })];
+    expect(store.asked).toEqual({ seconds: 7200, behavior: 'keep_display_awake' });
+    first.resolve();
+    await Promise.all(changes);
+    expect(vi.mocked(tauriSetManualAwake).mock.calls).toEqual([[5400, 'prevent_system_sleep'], [7200, 'keep_display_awake']]);
+    expect(store.asked).toBeNull();
+
+    // Stop comes after the change that still saves, and drops the one that waits.
+    const second = deferred();
+    const order: string[] = [];
+    vi.mocked(tauriSetManualAwake).mockReset().mockImplementation(async (seconds) => { order.push(`set ${seconds}`); await second.promise; });
+    vi.mocked(tauriDisableManualAwake).mockImplementation(async () => { order.push('stop'); });
+    void store.changeTimer({ seconds: 1800 });
+    void store.changeTimer({ seconds: 900 });
+    const stopped = store.disableManual();
+    expect(store.asked).toBeNull();
+    second.resolve();
+    await stopped;
+    expect(order).toEqual(['set 1800', 'stop']);
   });
 
   it('keeps the end of a running timer when the screen choice changes', async () => {
@@ -260,6 +329,16 @@ describe('Keep Awake busy states', () => {
     expect(left).toBeLessThanOrEqual(3600);
     expect(behavior).toBe('keep_display_awake');
     expect(save).toHaveBeenCalledWith({ awake_timer: { minutes: 60, behavior: 'keep_display_awake' } });
+  });
+
+  it('counts what is left from when the timer was read, however slowly the clock of a window ticks', async () => {
+    vi.useFakeTimers({ now: T0, toFake: ['Date'] });
+    vi.mocked(tauriGetAwakeState).mockResolvedValue({ ...awakeIdle, is_active: true, trigger: 'manual', manual_expires_at: T0 / 1000 + 7200 });
+    const store = new AwakeStore();
+    await store.refresh();
+    expect(store.remaining(T0 - 25_000)).toBe('2h left');
+    expect(store.remaining(T0 + 60_000)).toBe('1h 59m left');
+    vi.useRealTimers();
   });
 
   it('remembers the length of a timer that started, and not of one macOS refused', async () => {

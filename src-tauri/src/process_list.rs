@@ -42,6 +42,23 @@ pub fn running_programs() -> Option<Vec<PathBuf>> {
     )
 }
 
+/// Whether neati started this process, or started what started it. neati asks
+/// other tools for their limits, and that is nobody at work. What it opens for
+/// somebody belongs to macOS. On Windows a terminal stays its child, so nothing
+/// is called its own there.
+pub fn is_started_by_neati(system: &System, process: &sysinfo::Process) -> bool {
+    if cfg!(target_os = "windows") {
+        return false;
+    }
+    let neati = sysinfo::Pid::from_u32(std::process::id());
+    // The bound is for a number that macOS gave to another process meanwhile.
+    std::iter::successors(process.parent(), |parent| {
+        system.process(*parent).and_then(sysinfo::Process::parent)
+    })
+    .take(8)
+    .any(|parent| parent == neati)
+}
+
 /// The app a program belongs to: the outermost bundle, because a helper app
 /// inside belongs to the app around it.
 pub fn outermost_app(program: &Path) -> Option<PathBuf> {
@@ -81,6 +98,38 @@ mod tests {
         let process = system.process(own).expect("this test is running");
         assert!(!process.cmd().is_empty());
         assert!(process.exe().is_some());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn what_neati_starts_is_known_however_deep_it_is() {
+        let mut shell = std::process::Command::new("/bin/sh")
+            .args(["-c", "/bin/sh -c 'echo ready; read line'; true"])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        // Then the inner shell runs as well.
+        let mut ready = [0; 6];
+        std::io::Read::read_exact(shell.stdout.as_mut().unwrap(), &mut ready).unwrap();
+        let system = read(Detail::Program);
+        let outer = sysinfo::Pid::from_u32(shell.id());
+        let inner = system
+            .processes()
+            .values()
+            .find(|process| process.parent() == Some(outer));
+        let answers = [system.process(outer), inner]
+            .map(|process| process.map(|process| is_started_by_neati(&system, process)));
+        drop(shell.stdin.take());
+        shell.wait().unwrap();
+        assert_eq!(answers, [Some(true), Some(true)]);
+        // Not neati itself, nor what it was started from.
+        let own = system
+            .process(sysinfo::Pid::from_u32(std::process::id()))
+            .unwrap();
+        assert!(!is_started_by_neati(&system, own));
+        let before = own.parent().and_then(|parent| system.process(parent));
+        assert!(!before.is_some_and(|process| is_started_by_neati(&system, process)));
     }
 
     #[test]

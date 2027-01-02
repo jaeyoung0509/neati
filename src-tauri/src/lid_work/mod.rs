@@ -65,6 +65,8 @@ pub struct LidWork {
     sleep: Box<dyn LidSleep>,
     settings: Arc<SettingsAuthority>,
     run: Mutex<Run>,
+    /// Whether the last check left a hold, for the loop that must not wait.
+    holds: AtomicBool,
     /// What the last check said, for a window that must not wait for the next.
     ready: AtomicBool,
     wake: tokio::sync::Notify,
@@ -97,6 +99,7 @@ impl LidWork {
             sleep,
             settings,
             run: Mutex::new(Run::default()),
+            holds: AtomicBool::new(false),
             ready: AtomicBool::new(false),
             wake: tokio::sync::Notify::new(),
         }
@@ -114,7 +117,8 @@ impl LidWork {
         state
     }
 
-    /// Whether this Mac goes on with its lid closed, without looking again.
+    /// Whether the lid can be closed, without looking again. Not while the work
+    /// or the internet pauses: this Mac still goes on then, but may sleep soon.
     pub fn is_ready(&self) -> bool {
         self.ready.load(Ordering::Relaxed)
     }
@@ -122,7 +126,7 @@ impl LidWork {
     /// Whether the next check has something to do. Switched off while it holds
     /// this Mac, one more lets go, also when no window asks for it.
     fn has_work(&self) -> bool {
-        self.limits().enabled || self.is_ready()
+        self.limits().enabled || self.holds.load(Ordering::Relaxed)
     }
 
     /// Lets the Mac sleep again, when neati ends.
@@ -150,6 +154,7 @@ impl LidWork {
         let mut run = self.run();
         let Some(lid_closed) = self.senses.lid_closed() else {
             *run = Run::default();
+            self.holds.store(false, Ordering::Relaxed);
             self.ready.store(false, Ordering::Relaxed);
             return run.state.clone();
         };
@@ -183,7 +188,9 @@ impl LidWork {
             }
         };
         let ready = run.hold.is_some();
-        self.ready.store(ready, Ordering::Relaxed);
+        let pauses = !reading.works || (limits.needs_internet && reading.online != Some(true));
+        self.holds.store(ready, Ordering::Relaxed);
+        self.ready.store(ready && !pauses, Ordering::Relaxed);
         let stop = verdict.err();
         let last_trip = follow_trip(
             run.state.last_trip.take(),

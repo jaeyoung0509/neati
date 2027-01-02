@@ -150,6 +150,7 @@ fn process_records(
     system
         .processes()
         .iter()
+        .filter(|(_, process)| !crate::process_list::is_started_by_neati(&system, process))
         .map(|(pid, process)| ProcessRecord {
             pid: pid.as_u32(),
             owner: crate::process_owner::ProcessOwner::verified(
@@ -186,6 +187,7 @@ fn agent_records<'a>(
             || record.started_at == 0
             || record.pid <= 1
             || record.pid == std::process::id()
+            || adapters::only_waits(executable, &record.cmd)
         {
             return None;
         }
@@ -702,6 +704,31 @@ mod tests {
         assert!(works("/usr/bin/codex", 0.1, 1_000 + 2 * quiet - 1));
         assert!(!works("/usr/bin/codex", 0.1, 1_000 + 2 * quiet));
         assert!(works("/usr/bin/codex", 12.0, 1_000 + 3 * quiet));
+    }
+
+    /// Chrome keeps it running for as long as it is open itself.
+    #[cfg(unix)]
+    #[test]
+    fn what_claude_code_runs_for_chrome_is_nobody_at_work() {
+        let owner = crate::process_owner::ProcessOwner::Unix(501);
+        let mut store = store::AgentActivityStore::new();
+        let mut works = |option: &str| {
+            any_agent_works(
+                vec![record_with_cmd(
+                    "/opt/homebrew/bin/claude",
+                    vec!["claude".into(), option.into()],
+                    owner.clone(),
+                    10,
+                    None,
+                )],
+                &owner,
+                1_000,
+                &mut store,
+                &test_environment(),
+            )
+        };
+        assert!(works("--continue"));
+        assert!(!works("--chrome-native-host"));
     }
 
     #[cfg(unix)]

@@ -25,20 +25,21 @@
 
   /** What the next timer runs for, once it was changed here: a length, or up to a clock time. */
   let next = $state.raw<{ minutes: number | null } | { until: string } | null>(null);
-  /** A change to the running timer that still saves: shown at once, and only the last one is sent. */
-  let asked = $state.raw<{ seconds: number | null } | null>(null);
   /** A clock time typed for the running timer, which is not disturbed by every key. */
   let typed = $state<string | null>(null);
+  /** The length after − or +, for assistive technology. */
+  let announced = $state('');
 
   let unread = $derived(awaitingFirstAnswer(awakeStore.loadPhase));
   let running = $derived(awakeStore.timerRuns);
+  let asked = $derived(running ? awakeStore.asked : null);
   let length = $derived(next ?? { minutes: awakeStore.nextTimer.minutes });
-  let behavior = $derived((running ? awakeStore.state.behavior : null) ?? awakeStore.nextTimer.behavior);
+  let behavior = $derived((running ? (asked ?? awakeStore.state).behavior : null) ?? awakeStore.nextTimer.behavior);
   /** How long it still runs, and when that ends; `null` has no end. */
   let time = $derived.by((): { seconds: number; endsAt: number } | null => {
     const expiresAt = awakeStore.state.manual_expires_at ?? null;
     if (running && !asked) return expiresAt === null ? null : { seconds: Math.max(0, Math.floor(expiresAt - now / 1000)), endsAt: expiresAt * 1000 };
-    const seconds = running && asked ? asked.seconds : 'until' in length ? secondsUntilClock(length.until, now) : length.minutes === null ? null : length.minutes * 60;
+    const seconds = asked ? asked.seconds : 'until' in length ? secondsUntilClock(length.until, now) : length.minutes === null ? null : length.minutes * 60;
     return seconds === null ? null : { seconds, endsAt: now + seconds * 1000 };
   });
   /** A length is said with its end, so that nobody reads "1:00" as a minute. */
@@ -47,29 +48,25 @@
     const end = clockLabel(time.endsAt, now);
     return running || 'until' in length ? { before: 'until ', word: end } : { before: 'for ', word: timerLength(length.minutes), after: `until ${end}.` };
   });
+  /** The number in words: "1:00" alone can be a minute or a clock. */
+  let inFull = $derived(timerLength(time && Math.ceil(time.seconds / 60)));
   let shorter = $derived(stepTimer(time?.seconds ?? null, -1));
   let longer = $derived(stepTimer(time?.seconds ?? null, 1));
-  let busy = $derived(awakeStore.pending?.kind === 'manual' || awakeStore.pending?.kind === 'stop-manual');
+  /** It starts or stops. A change to the running timer shows by itself. */
+  let busy = $derived(awakeStore.pending?.kind === 'stop-manual' || (!running && awakeStore.pending !== null));
 
   $effect(() => {
-    if (row.name !== 'length') typed = null;
+    if (row.name !== 'length' || !running) typed = null;
   });
 
-  /** Changes the running timer. Quick presses do not wait for each other. */
-  async function change(seconds: number | null) {
-    const saving = asked !== null;
-    asked = { seconds };
-    if (saving) return;
-    while (asked) {
-      const sent: { seconds: number | null } = asked;
-      await awakeStore.setManual(sent.seconds === null ? null : Math.ceil(sent.seconds), behavior);
-      if (asked === sent) asked = null;
-    }
+  function set(minutes: number | null) {
+    if (running) void awakeStore.changeTimer({ seconds: minutes === null ? null : minutes * 60 });
+    else next = { minutes };
   }
 
-  function set(minutes: number | null) {
-    if (running) void change(minutes === null ? null : minutes * 60);
-    else next = { minutes };
+  function take(minutes: number) {
+    set(minutes);
+    announced = timerLength(minutes);
   }
 
   function endAt(clock: string) {
@@ -78,10 +75,13 @@
     else if (clock) next = { until: clock };
   }
 
+  /** The clock time is the one that was meant. */
   function takeTyped() {
-    const seconds = typed ? secondsUntilClock(typed, Date.now()) : null;
-    if (seconds === null) return;
-    void change(seconds);
+    if (running) {
+      const seconds = typed ? secondsUntilClock(typed, Date.now()) : null;
+      if (seconds === null) return;
+      void awakeStore.changeTimer({ seconds });
+    }
     row.close();
   }
 
@@ -93,10 +93,15 @@
     // What comes after this one is what this one had.
     if (started) next = null;
   }
+
+  function startOrStop() {
+    if (!busy) void (running ? awakeStore.disableManual() : start());
+  }
 </script>
 
+<!-- A disabled button loses the focus, so the buttons pressed here stay what they are and do nothing. -->
 {#snippet step(minutes: number | null, label: string, Icon: typeof Minus)}
-  <button type="button" class="step" aria-label={label} title={minutes === null ? label : timerLength(minutes)} disabled={unread || minutes === null} onclick={() => set(minutes)}><Icon size={18} strokeWidth={1.5} aria-hidden="true" /></button>
+  <button type="button" class="step" aria-label={label} title={minutes === null ? label : timerLength(minutes)} disabled={unread} aria-disabled={minutes === null} onclick={() => { if (minutes !== null) take(minutes); }}><Icon size={18} strokeWidth={1.5} aria-hidden="true" /></button>
 {/snippet}
 
 <section aria-label="Timer" class="text-center">
@@ -104,9 +109,10 @@
 
   <div class="flex items-center justify-center gap-3 pt-2">
     {@render step(shorter, 'Shorter', Minus)}
-    <button type="button" class="number" class:running aria-label={`${timerNumber(time?.seconds ?? null)}. Choose how long`} aria-expanded={row.name === 'length'} title={timerLength(time && Math.ceil(time.seconds / 60))} disabled={unread} onclick={(event) => row.press('length', event)}>{timerNumber(time?.seconds ?? null)}</button>
+    <button type="button" class="number" class:running aria-label={`${inFull}. Choose how long`} aria-expanded={row.name === 'length'} title={inFull} disabled={unread} onclick={(event) => row.press('length', event)}>{timerNumber(time?.seconds ?? null)}</button>
     {@render step(longer, 'Longer', Plus)}
   </div>
+  <p class="sr-only" role="status">{announced}</p>
 
   <p class="text-muted-foreground">
     {#if unread}
@@ -139,7 +145,7 @@
   {/if}
 
   <div class="pt-5">
-    <Button size="lg" class="min-w-28 rounded-full px-7" disabled={unread || awakeStore.isLoading} aria-busy={busy} onclick={() => void (running ? awakeStore.disableManual() : start())}>
+    <Button size="lg" class="min-w-28 rounded-full px-7" disabled={unread} aria-busy={busy} onclick={startOrStop}>
       <LoadingActionContent {busy} busyLabel="">{running ? 'Stop' : 'Start'}</LoadingActionContent>
     </Button>
   </div>
@@ -167,9 +173,9 @@
     background: hsl(var(--foreground) / 0.06);
     transition: background-color var(--duration-fast), scale var(--duration-fast) var(--ease-out-cubic);
   }
-  .step:hover:not(:disabled) { background: hsl(var(--foreground) / 0.1); }
-  .step:active:not(:disabled) { scale: 0.94; }
-  .step:disabled { opacity: 0.4; }
+  .step:hover:not(:disabled, [aria-disabled='true']) { background: hsl(var(--foreground) / 0.1); }
+  .step:active:not(:disabled, [aria-disabled='true']) { scale: 0.94; }
+  .step:disabled, .step[aria-disabled='true'] { opacity: 0.4; cursor: default; }
   .step:focus-visible, .number:focus-visible { outline: none; box-shadow: 0 0 0 2px hsl(var(--ring)); }
   /* A clock time is one more choice in the row, and typed right in its place. */
   .end { display: inline-flex; align-items: center; gap: 0.35rem; height: 2rem; padding: 0 0.7rem; border-radius: 999px; transition: background-color var(--duration-fast); }

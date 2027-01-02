@@ -45,8 +45,10 @@ const BUILT_IN_NAMES: Readonly<Record<string, string>> = {
   'Docker Desktop': 'Docker',
   Opencode: 'OpenCode',
   'OMP (Opencode)': 'OMP',
-  'Warp + Codex/OMP (compound)': 'Warp with an agent',
+  'Warp + Codex/OMP (compound)': 'Warp with a coding agent',
   'Terminal / iTerm2 / Ghostty': 'Terminal, iTerm2 or Ghostty',
+  // Not a rule: the setting that keeps this Mac awake for a verified session.
+  'AI Control Center': 'A coding agent',
 };
 
 function plainName(name: string): string {
@@ -60,17 +62,41 @@ export function awakeRuleName(rule: AwakeRule): string {
 
 /** Whose mark stands beside a rule. */
 export function awakeRuleLogo(rule: AwakeRule): string {
-  return awakeRuleName(rule).replace(/ with an agent$/, '');
+  return awakeRuleName(rule).replace(/ with a coding agent$/, '');
 }
+
+/** What the built-in rules look for, and what has to run as well; the same as in `models/awake.rs`. */
+const BUILT_IN_PROGRAMS: Readonly<Record<string, readonly [programs: string, also?: string]>> = {
+  'rule.codex': ['codex'],
+  'rule.claude': ['claude'],
+  'rule.warp': ['warp'],
+  'rule.opencode': ['opencode'],
+  'rule.omp': ['omp'],
+  'rule.warp-codex': ['warp', 'codex|opencode|omp|claude'],
+  'rule.docker': ['com.docker.backend'],
+  'rule.terminal': ['Terminal|iTerm2|ghostty'],
+};
+
+/** It still looks for what it came with, which are whole names of programs. What somebody typed can be a part of a name or a command. */
+export function namesPrograms(rule: Pick<AwakeRule, 'id' | 'executable_pattern' | 'requires_process_pattern'>): boolean {
+  const came = BUILT_IN_PROGRAMS[rule.id];
+  return came !== undefined && rule.executable_pattern === came[0] && (rule.requires_process_pattern || undefined) === came[1];
+}
+
+/** The one built-in rule that stands for several apps, until somebody changes what it looks for. */
+function isAnyTerminal(rule: AwakeRule): boolean {
+  return rule.app_name === 'Terminal / iTerm2 / Ghostty' && namesPrograms(rule);
+}
+const TERMINALS = ['terminal', 'iterm', 'iterm2', 'ghostty'];
 
 /** The app of a rule as it reads in a sentence. */
 function appWord(rule: AwakeRule): string {
-  return rule.app_name === 'Terminal / iTerm2 / Ghostty' ? 'a terminal' : awakeRuleName(rule);
+  return isAnyTerminal(rule) ? 'a terminal' : awakeRuleName(rule);
 }
 
 /** What has to be open for a rule, as it reads in a sentence. */
 export function awakeRuleWord(rule: AwakeRule): string {
-  return (rule.agent_ids ?? []).length > 0 ? `${appWord(rule)} with an agent` : appWord(rule);
+  return (rule.agent_ids ?? []).length > 0 ? `${appWord(rule)} with a coding agent` : appWord(rule);
 }
 
 /** Rules in the order of their names, which stays when one is switched. */
@@ -93,33 +119,58 @@ export function chosenPower(rules: readonly AwakeRule[]): PowerCondition | 'mixe
 export function chosenPowerWords(rules: readonly AwakeRule[]): string {
   const power = chosenPower(rules);
   if (power !== 'mixed') return power === 'always' ? 'on battery too' : 'only when plugged in';
-  const some = byRuleName(rules.filter((rule) => rule.enabled && rulePower(rule) === 'always')).map(appWord);
-  return `on battery only ${some.length > 2 ? 'some' : listed(some, 'and')}`;
+  const some = [...new Set(byRuleName(rules.filter((rule) => rule.enabled && rulePower(rule) === 'always')).map(appWord))];
+  return `on battery only for ${some.length > 2 ? 'some' : listed(some, 'and')}`;
 }
 
-/** An app that can be picked: one with a rule, or one that is open and has none yet. */
-export type AwakeAppChoice = { id: string; name: string; logo: string; rule: AwakeRule | null; app: SelectedApplication | null };
+/** The chosen apps, to pick the ones that use the battery; an app that two entries stand for is one. */
+export function batteryChoices(chosen: readonly AwakeRule[]): { id: string; name: string; logo: string; rules: AwakeRule[]; on: boolean }[] {
+  return [...new Set(chosen.map(awakeRuleName))].map((name) => {
+    const rules = chosen.filter((rule) => awakeRuleName(rule) === name);
+    return { id: name, name, logo: awakeRuleLogo(rules[0]), rules, on: rules.every((rule) => rulePower(rule) === 'always') };
+  });
+}
+
+/**
+ * A rule that came with neati for one app and still looks for the program it
+ * came with. That program can be a tool of the same name as well, so picking
+ * the app itself says better what is meant. What somebody typed stays.
+ */
+export function isAsItCame(rule: AwakeRule): boolean {
+  return !rule.application && !rule.requires_process_pattern && rule.id === `rule.${rule.executable_pattern}`;
+}
+
+/** The rules that stand for an app: its own, and those that only have its name. */
+export function rulesOfApp(rules: readonly AwakeRule[], path: string, name: string): AwakeRule[] {
+  const wanted = plainName(name).toLowerCase();
+  return rules.filter((rule) => (rule.application ? rule.application.path === path : awakeRuleName(rule).toLowerCase() === wanted));
+}
+
+/** An app that can be picked, with every rule that stands for it; `app` is set while it is open. */
+export type AwakeAppChoice = { id: string; name: string; logo: string; rules: AwakeRule[]; app: SelectedApplication | null };
 
 /**
  * The apps to choose from: open now, chosen, added before, or switched off
- * just now (`kept`). An open app that a rule stands for already is that rule,
- * so nothing is offered twice. An added app keeps its id, and with it its
- * place and the focus, when picking it makes a rule of it.
+ * just now (`kept`). Each is offered once, whatever stands for it, and keeps its
+ * id, and with it its place and the focus, when picking it makes a rule of it.
  */
 export function awakeAppChoices(rules: readonly AwakeRule[], open: readonly SelectedApplication[], kept: readonly string[]): AwakeAppChoice[] {
   const choices = new Map<string, AwakeAppChoice>();
-  const offer = (rule: AwakeRule) => {
-    const id = rule.application?.path ?? rule.id;
-    choices.set(id, { id, name: awakeRuleName(rule), logo: awakeRuleLogo(rule), rule, app: null });
+  const offer = (id: string, name: string, standing: AwakeRule[], app: SelectedApplication | null) => {
+    const [rule] = standing;
+    choices.set(id, { id, name: rule ? awakeRuleName(rule) : name, logo: rule ? awakeRuleLogo(rule) : name, rules: standing, app });
   };
-  for (const rule of rules) {
-    if (rule.enabled || rule.application || kept.includes(rule.id)) offer(rule);
-  }
+  const counts = (rule: AwakeRule) => rule.enabled || kept.includes(rule.id);
+  const anyTerminal = rules.some((rule) => isAnyTerminal(rule) && counts(rule));
   for (const app of open) {
-    const rule = rules.find(({ application }) => application?.path === app.path)
-      ?? rules.find((candidate) => !candidate.application && awakeRuleName(candidate).toLowerCase() === plainName(app.name).toLowerCase());
-    if (rule) offer(rule);
-    else choices.set(app.path, { id: app.path, name: app.name, logo: app.name, rule: null, app });
+    if (anyTerminal && TERMINALS.includes(app.name.toLowerCase())) continue;
+    offer(app.path, app.name, rulesOfApp(rules, app.path, app.name), app);
+  }
+  for (const { application } of rules) {
+    if (application && !choices.has(application.path)) offer(application.path, application.display_name, rulesOfApp(rules, application.path, application.display_name), null);
+  }
+  for (const rule of rules) {
+    if (counts(rule) && ![...choices.values()].some((choice) => choice.rules.includes(rule))) offer(rule.id, rule.app_name, [rule], null);
   }
   return [...choices.values()].sort((one, other) => one.name.localeCompare(other.name, 'en'));
 }
@@ -137,16 +188,19 @@ export function awakeHolder(state: AwakeState): string | null {
 
 /** What the apps do right now: which one keeps this Mac awake, or why an open one does not. Empty while none is open. */
 export function awakeAppsNote(rules: readonly AwakeRule[], state: AwakeState): string {
-  const named = (status: AwakeRuleStatus) => rules
-    .filter((rule) => rule.enabled && state.rule_evaluations.some((evaluation) => evaluation.rule_id === rule.id && evaluation.status === status))
-    .map(awakeRuleName);
+  const said = (status: AwakeRuleStatus, what: string) => {
+    const names = rules
+      .filter((rule) => rule.enabled && state.rule_evaluations.some((evaluation) => evaluation.rule_id === rule.id && evaluation.status === status))
+      .map(awakeRuleName);
+    return names.length > 0 ? `${listed(names, 'and')} ${names.length > 1 ? 'are' : 'is'} ${what}.` : '';
+  };
   const holder = state.trigger === 'rule' ? awakeHolder(state) : null;
-  const waiting = state.is_active ? [] : named('waiting_power');
-  const gone = named('invalid_application');
+  const plugged = state.power_source === 'unknown' ? 'neati cannot tell whether this Mac is plugged in' : 'this Mac is not plugged in';
   return [
     holder ? `${holder} keeps this Mac awake now.` : '',
-    waiting.length > 0 ? `${listed(waiting, 'and')} ${waiting.length > 1 ? 'are' : 'is'} open, but this Mac is not plugged in.` : '',
-    gone.length > 0 ? `${listed(gone, 'and')} ${gone.length > 1 ? 'are' : 'is'} not on this Mac any more.` : '',
+    state.is_active ? '' : said('waiting_power', `open, but ${plugged}`),
+    state.is_active ? '' : said('waiting_agent', 'open, but no coding agent runs'),
+    said('invalid_application', 'not on this Mac any more'),
   ].filter(Boolean).join(' ');
 }
 
@@ -154,8 +208,8 @@ const WAITING: Readonly<Record<AwakeRuleStatus, string>> = {
   active: 'Open now',
   waiting_application: 'Waiting for it to open',
   waiting_process: 'Waiting for it to open',
-  waiting_agent: 'Open, waiting for an agent to work',
-  waiting_power: 'Open, but not plugged in',
+  waiting_agent: 'Open, waiting for a coding agent',
+  waiting_power: 'Open, but counts only when plugged in',
   invalid_application: 'This app is gone. Remove it, or add it again.',
   disabled: '',
 };
@@ -169,7 +223,7 @@ export function awakeRuleLine(rule: AwakeRule, status: AwakeRuleStatus | undefin
   const now = !rule.enabled || !status ? '' : holding ? 'Keeping this Mac awake' : WAITING[status];
   return [
     now,
-    agents.length > 0 ? `only while ${agents.length < AWAKE_AGENT_OPTIONS.length ? `${listed(agents)} works` : 'an agent works in it'}` : '',
+    agents.length > 0 ? `only while ${agents.length < AWAKE_AGENT_OPTIONS.length ? listed(agents) : 'a coding agent'} runs too` : '',
     rule.power_condition === 'always' ? 'on battery too' : '',
     rule.behavior === 'keep_display_awake' ? 'screen stays on' : '',
   ].filter(Boolean).join(' · ').replace(/^./, (first) => first.toUpperCase());
@@ -197,7 +251,8 @@ export function awakeSessionLabel(state: AwakeState): string | null {
  */
 export function awakeSessionRemaining(state: AwakeState, nowMs: number = Date.now()): string | null {
   if (state.trigger !== 'manual' || state.manual_expires_at == null) return null;
-  return state.manual_expires_at * 1000 <= nowMs
-    ? 'ending now'
-    : `${formatTimeUntil(state.manual_expires_at, nowMs)} left`;
+  const now = Math.floor(nowMs / 1000);
+  const left = state.manual_expires_at - now;
+  // A started minute counts as a whole one, like in the big number of its page.
+  return left <= 0 ? 'ending now' : `${formatTimeUntil(now + (left < 60 ? left : Math.ceil(left / 60) * 60), nowMs)} left`;
 }

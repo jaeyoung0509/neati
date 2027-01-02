@@ -15,7 +15,7 @@
     { id: 'memory', label: 'Memory', description: 'How much memory is in use.' },
     { id: 'categories', label: 'Caches by kind', description: 'What can go, by kind.' },
     { id: 'agent_activity', label: 'AI & Agents', description: 'Limits of every account, and running sessions.' },
-    { id: 'awake', label: 'Keep Awake', description: 'Keep your Mac awake for an hour.' },
+    { id: 'awake', label: 'Keep awake', description: 'Keeps your Mac awake, as long as last time.' },
   ];
   const FALLBACK_QUICK_PANEL_OPTIONS: { id: ProviderId; label: string }[] = [
     { id: 'codex', label: 'Codex' },

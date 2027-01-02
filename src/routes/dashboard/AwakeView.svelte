@@ -9,7 +9,7 @@
   import LidWork from '../../lib/components/LidWork.svelte';
   import { awaitingFirstAnswer } from '../../lib/utils/loadPhase';
   import { observeWhileVisible } from '../../lib/utils/visiblePolling';
-  import { awakeRuleName, awakeSessionRemaining } from '../../lib/utils/awake';
+  import { awakeHolder } from '../../lib/utils/awake';
 
   let now = $state(Date.now());
 
@@ -25,21 +25,19 @@
   });
 
   let awakeState = $derived(awakeStore.state);
-  let rules = $derived(settingsStore.settings.awake_rules);
-  let activeRule = $derived(rules.find((rule) => rule.id === awakeState.active_rule_id) ?? null);
   // Before the first state read answers, "Normal sleep is active" is not a result (#491).
   let checking = $derived(awaitingFirstAnswer(awakeStore.loadPhase));
   let unread = $derived(awakeStore.loadPhase === 'error');
-  let remaining = $derived(awakeSessionRemaining(awakeState, now));
+  let remaining = $derived(awakeStore.remaining(now));
 
-  let lidReady = $derived(lidWorkStore.state?.ready === true);
+  let lidReady = $derived(lidWorkStore.answer?.good === true);
 
   let title = $derived.by(() => {
     if (checking) return 'Keep awake';
     if (unread) return 'Keep awake state unknown';
     if (!awakeState.is_active) return lidReady ? 'You can close the lid' : 'This Mac sleeps as usual';
-    if (remaining) return `Awake for ${remaining.replace(/ (remaining|left)$/, '')}`;
-    return activeRule ? `Awake for ${awakeRuleName(activeRule)}` : 'Awake until you stop it';
+    if (remaining) return remaining.endsWith(' left') ? `Awake for ${remaining.slice(0, -' left'.length)}` : 'The timer is ending';
+    return awakeState.trigger === 'manual' ? 'Awake until you stop it' : `${awakeHolder(awakeState)} keeps this Mac awake`;
   });
 </script>
 

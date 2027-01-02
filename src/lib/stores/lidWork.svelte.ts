@@ -1,5 +1,6 @@
 import type { LidWorkSettings, LidWorkState } from '../models/types';
 import { describeError } from '../utils/errors';
+import { lidWorkAnswer } from '../utils/lidWork';
 import { tauriGetLidWork } from '../utils/tauri';
 import { awakeStore } from './awake.svelte';
 import { settingsStore } from './settings.svelte';
@@ -12,6 +13,11 @@ export class LidWorkStore {
 
   get limits(): Required<LidWorkSettings> {
     return { enabled: false, min_battery_percent: 30, max_chip_celsius: 85, needs_internet: true, apps: [], ...settingsStore.settings.lid_work };
+  }
+
+  /** What closing the lid does right now; `null` while nobody can say. */
+  get answer(): ReturnType<typeof lidWorkAnswer> {
+    return this.state && lidWorkAnswer(this.state, this.limits.needs_internet);
   }
 
   async refresh(): Promise<void> {

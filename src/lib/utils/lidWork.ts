@@ -1,4 +1,5 @@
-import type { LidTrip, LidWorkSource, LidWorkState, LidWorkStop } from '../models/types';
+import type { AwakeState, LidTrip, LidWorkSource, LidWorkState, LidWorkStop } from '../models/types';
+import { awakeHolder } from './awake';
 
 /** Words for working with the lid closed (#640). */
 
@@ -14,7 +15,7 @@ export const ANY_AI_APP = 'any';
  */
 const WORKERS: readonly { id: string; name: string; word: string; logo?: string }[] = [
   ...['Claude', 'ChatGPT', 'Codex', 'Cursor', 'Antigravity', 'Gemini', 'Windsurf', 'Conductor'].map((name) => ({ id: name, name, word: name, logo: name })),
-  { id: TERMINAL, name: 'Agents in a terminal', word: 'a terminal agent' },
+  { id: TERMINAL, name: 'Terminal agents, like Claude Code', word: 'a terminal agent' },
 ];
 
 /** What can be chosen: everybody, the AI apps on this Mac, and what was chosen before. */
@@ -38,8 +39,7 @@ export function limitChoices(usual: readonly number[], saved: number, unit: stri
   return [...new Set([...usual, saved])].sort((one, other) => one - other).map((id) => ({ id, name: `${id}${unit}` }));
 }
 
-function source(works: LidWorkSource | null): string {
-  if (!works) return 'nothing is working';
+function source(works: LidWorkSource): string {
   if (works.kind === 'app') return `${works.name} is working`;
   return works.kind === 'agent' ? 'a coding agent is working' : 'Keep awake is on';
 }
@@ -53,31 +53,51 @@ const WHY_IT_SLEEPS: Readonly<Record<LidWorkStop, string>> = {
   offline: 'there is no internet',
 };
 
-/** What closing the lid does right now, in one line. */
-export function lidWorkAnswer(state: LidWorkState): string {
-  if (state.ready) return `You can close the lid: ${source(state.source)}.`;
-  return state.stop ? `Closed now, this Mac sleeps: ${WHY_IT_SLEEPS[state.stop]}.` : 'Closed now, this Mac sleeps as usual.';
+/**
+ * What closing the lid does right now, in one line, and whether that is good
+ * news; `null` for a reading from before the setting was on. Work and the
+ * internet may pause for a few minutes, and a pause that has begun is said. The
+ * backend takes an internet it cannot read for none.
+ */
+export function lidWorkAnswer(state: LidWorkState, needsInternet: boolean): { text: string; good: boolean } | null {
+  if (!state.ready) return state.stop && { text: `Closed now, this Mac sleeps: ${WHY_IT_SLEEPS[state.stop]}.`, good: false };
+  if (!state.source) return { text: 'Nothing is working any more. Closed now, this Mac sleeps within 3 minutes.', good: false };
+  if (needsInternet && !state.online) return { text: 'No internet right now. Closed, this Mac sleeps within 5 minutes unless it comes back.', good: false };
+  return { text: `You can close the lid: ${source(state.source)}.`, good: true };
 }
 
-/** A timer or an app that keeps this Mac awake (`holder`) counts besides the ones that do here, so it is named while it does. */
-export function lidWorkersHelp(holder: string | null, counting: readonly string[]): string {
-  return `Any of them, or only the ones you pick. ${holder && !counting.includes(holder) ? `${holder} keeps it running too.` : 'Once they are done, this Mac sleeps after 3 minutes.'}`;
+/**
+ * When a closed Mac sleeps: after the chosen ones are done, or later. What keeps
+ * it awake anyway counts besides them, an open app also while it does nothing.
+ * A terminal agent does not say that it is done, so it counts for 15 minutes
+ * longer.
+ */
+export function lidWorkersHelp(awake: AwakeState, chosen: readonly string[]): string {
+  const holder = awakeHolder(awake);
+  const agents = chosen.length === 0 || chosen.includes(TERMINAL);
+  return [
+    chosen.length === 0 ? 'Pick some, and only those keep it running.' : 'Pick as many as you like.',
+    holder
+      ? `${holder} keeps this Mac awake now, and that counts too.`
+      : `Once their work is done, this Mac sleeps after 3 minutes${agents ? ', or 18 for a terminal agent' : ''}.`,
+  ].join(' ');
 }
 
 /** How the battery is, to choose its limit by. */
 export function batteryHelp(state: LidWorkState): string {
-  const percent = state.battery_percent;
-  if (percent === null) return 'The battery cannot be read right now, so this Mac sleeps when closed.';
-  const now = state.plugged_in ? `Plugged in, at ${Math.round(percent)}%. The limit counts on battery.` : `The battery is at ${Math.round(percent)}% now.`;
+  const percent = state.battery_percent === null ? null : `${Math.round(state.battery_percent)}%`;
+  if (!percent && !state.plugged_in) return 'The battery cannot be read right now, so this Mac sleeps when closed.';
+  const now = state.plugged_in ? `Plugged in${percent ? `, at ${percent}` : ''}. The limit counts on battery.` : `The battery is at ${percent} now.`;
   const trip = state.last_trip ? lidTripSummary(state.last_trip) : null;
   return trip ? `${now} ${trip}` : now;
 }
 
 /** How warm the chip is, to choose its limit by. */
 export function heatHelp(state: LidWorkState): string {
-  return state.chip_celsius === null
-    ? 'This Mac does not tell how warm its chip is. It sleeps when macOS says it is too hot.'
-    : `The chip is at ${Math.round(state.chip_celsius)} °C now. Lower stays cooler in a bag, higher works longer.`;
+  if (state.chip_celsius !== null) return `The chip is at ${Math.round(state.chip_celsius)} °C now. Lower stays cooler in a bag, higher works longer.`;
+  return state.heat === null
+    ? 'How warm this Mac is cannot be read right now, so it sleeps when closed.'
+    : 'This Mac does not tell how warm its chip is. It sleeps when macOS says it is too hot.';
 }
 
 export function internetHelp(state: LidWorkState): string {

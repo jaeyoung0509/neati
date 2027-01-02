@@ -306,6 +306,41 @@ fn another_window_hears_what_the_last_check_said() {
     }
 }
 
+/// A closed Mac goes on through a pause, but nobody should close it then.
+#[test]
+fn another_window_does_not_call_a_pause_ready() {
+    let scene = scene(true);
+    for (second, change, closable) in [
+        (0, (|_| {}) as fn(&mut Machine), true),
+        (5, |machine| machine.source = None, false),
+        (10, |machine| *machine = Machine::default(), true),
+        (15, |machine| machine.online = false, false),
+        (20, |machine| machine.online = true, true),
+    ] {
+        scene.change(change);
+        assert!(scene.at(second).ready, "it goes on at {second}");
+        assert_eq!(scene.work.is_ready(), closable, "at {second}");
+    }
+    // Who does not need the internet does not wait for it.
+    let mut settings = saved(true);
+    settings.lid_work.needs_internet = false;
+    scene.settings.replace(settings).unwrap();
+    scene.change(|machine| machine.online = false);
+    assert!(scene.at(25).ready && scene.work.is_ready());
+}
+
+#[test]
+fn switched_off_in_a_pause_it_lets_go_as_well() {
+    let scene = scene(true);
+    scene.at(0);
+    scene.change(|machine| machine.source = None);
+    assert!(scene.at(5).ready && !scene.work.is_ready());
+    scene.settings.replace(saved(false)).unwrap();
+    assert!(scene.work.has_work(), "it still holds this Mac");
+    scene.at(10);
+    assert_eq!(scene.held(), 0);
+}
+
 #[test]
 fn only_the_window_asks_which_ai_apps_there_are() {
     let scene = scene(true);

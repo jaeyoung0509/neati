@@ -260,96 +260,7 @@ impl Default for NeatiSettings {
             intensive_cleanup: true,
             theme: "light".to_string(),
             excluded_signatures: Vec::new(),
-            awake_rules: vec![
-                AwakeRule {
-                    id: "rule.codex".to_string(),
-                    app_name: "Codex".to_string(),
-                    executable_pattern: "codex".to_string(),
-                    requires_process_pattern: None,
-                    application: None,
-                    agent_ids: Vec::new(),
-                    behavior: crate::models::AwakeBehavior::PreventSystemSleep,
-                    power_condition: crate::models::PowerCondition::AcPowerOnly,
-                    enabled: false,
-                },
-                AwakeRule {
-                    id: "rule.claude".to_string(),
-                    app_name: "Claude Code / Claude Desktop".to_string(),
-                    executable_pattern: "claude".to_string(),
-                    requires_process_pattern: None,
-                    application: None,
-                    agent_ids: Vec::new(),
-                    behavior: crate::models::AwakeBehavior::PreventSystemSleep,
-                    power_condition: crate::models::PowerCondition::AcPowerOnly,
-                    enabled: false,
-                },
-                AwakeRule {
-                    id: "rule.warp".to_string(),
-                    app_name: "Warp".to_string(),
-                    executable_pattern: "warp".to_string(),
-                    requires_process_pattern: None,
-                    application: None,
-                    agent_ids: Vec::new(),
-                    behavior: crate::models::AwakeBehavior::PreventSystemSleep,
-                    power_condition: crate::models::PowerCondition::AcPowerOnly,
-                    enabled: false,
-                },
-                AwakeRule {
-                    id: "rule.opencode".to_string(),
-                    app_name: "Opencode".to_string(),
-                    executable_pattern: "opencode".to_string(),
-                    requires_process_pattern: None,
-                    application: None,
-                    agent_ids: Vec::new(),
-                    behavior: crate::models::AwakeBehavior::PreventSystemSleep,
-                    power_condition: crate::models::PowerCondition::AcPowerOnly,
-                    enabled: false,
-                },
-                AwakeRule {
-                    id: "rule.omp".to_string(),
-                    app_name: "OMP (Opencode)".to_string(),
-                    executable_pattern: "omp".to_string(),
-                    requires_process_pattern: None,
-                    application: None,
-                    agent_ids: Vec::new(),
-                    behavior: crate::models::AwakeBehavior::PreventSystemSleep,
-                    power_condition: crate::models::PowerCondition::AcPowerOnly,
-                    enabled: false,
-                },
-                AwakeRule {
-                    id: "rule.warp-codex".to_string(),
-                    app_name: "Warp + Codex/OMP (compound)".to_string(),
-                    executable_pattern: "warp".to_string(),
-                    requires_process_pattern: Some("codex|opencode|omp|claude".to_string()),
-                    application: None,
-                    agent_ids: Vec::new(),
-                    behavior: crate::models::AwakeBehavior::PreventSystemSleep,
-                    power_condition: crate::models::PowerCondition::AcPowerOnly,
-                    enabled: false,
-                },
-                AwakeRule {
-                    id: "rule.docker".to_string(),
-                    app_name: "Docker Desktop".to_string(),
-                    executable_pattern: "com.docker.backend".to_string(),
-                    requires_process_pattern: None,
-                    application: None,
-                    agent_ids: Vec::new(),
-                    behavior: crate::models::AwakeBehavior::PreventSystemSleep,
-                    power_condition: crate::models::PowerCondition::AcPowerOnly,
-                    enabled: false,
-                },
-                AwakeRule {
-                    id: "rule.terminal".to_string(),
-                    app_name: "Terminal / iTerm2 / Ghostty".to_string(),
-                    executable_pattern: "Terminal|iTerm2|ghostty".to_string(),
-                    requires_process_pattern: None,
-                    application: None,
-                    agent_ids: Vec::new(),
-                    behavior: crate::models::AwakeBehavior::PreventSystemSleep,
-                    power_condition: crate::models::PowerCondition::AcPowerOnly,
-                    enabled: false,
-                },
-            ],
+            awake_rules: AwakeRule::built_in(),
             quick_panel_sections: QuickPanelSection::DEFAULTS.to_vec(),
             quick_panel_ai_providers:
                 crate::ai_providers::ProviderRegistry::default_quick_panel_providers(),
@@ -553,7 +464,11 @@ impl NeatiSettings {
         for rule in &mut self.awake_rules {
             let mut agents = HashSet::new();
             rule.agent_ids.retain(|agent| agents.insert(*agent));
-            if let Some(application) = &rule.application {
+            if let Some(application) = &mut rule.application {
+                application.path =
+                    crate::models::as_the_person_finds_it(application.path.as_str().into())
+                        .to_string_lossy()
+                        .into_owned();
                 rule.app_name = application.display_name.clone();
                 rule.executable_pattern = application.executable_name.clone();
                 rule.requires_process_pattern = None;
@@ -948,6 +863,28 @@ mod tests {
         assert_eq!(rule.app_name, "Warp");
         assert_eq!(rule.executable_pattern, "stable");
         assert_eq!(rule.requires_process_pattern, None);
+    }
+
+    /// Otherwise the open Safari would be offered beside the one that is saved.
+    #[test]
+    fn sanitize_knows_the_safari_an_older_version_saved() {
+        let saved = |path: &str| {
+            let mut settings = NeatiSettings::default();
+            settings.awake_rules.truncate(1);
+            settings.awake_rules[0].application = Some(ApplicationIdentity {
+                display_name: "Safari".into(),
+                executable_name: "Safari".into(),
+                path: path.into(),
+            });
+            let rule = settings.sanitize().awake_rules.remove(0);
+            rule.application.unwrap().path
+        };
+        let real = "/System/Volumes/Preboot/Cryptexes/App/System/Applications/Safari.app";
+        assert_eq!(
+            std::path::PathBuf::from(saved(real)),
+            std::path::PathBuf::from("/Applications/Safari.app")
+        );
+        assert_eq!(saved("/Applications/Warp.app"), "/Applications/Warp.app");
     }
 
     #[test]

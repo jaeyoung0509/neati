@@ -139,6 +139,19 @@ pub struct ApplicationIdentity {
     pub path: String,
 }
 
+/// Where macOS keeps the apps it updates apart from itself, which is Safari.
+/// The person finds a link to it in `/Applications`, and a rule follows it.
+const LINKED_APPS: &str = "/System/Volumes/Preboot/Cryptexes/App/System/Applications";
+
+/// A path as the person finds it. The dialog and the process list both name the
+/// file behind the link, and so did what older versions saved.
+pub fn as_the_person_finds_it(path: std::path::PathBuf) -> std::path::PathBuf {
+    match path.strip_prefix(LINKED_APPS) {
+        Ok(inside) => std::path::Path::new("/Applications").join(inside),
+        Err(_) => path,
+    }
+}
+
 impl ApplicationIdentity {
     pub fn is_structurally_valid(&self) -> bool {
         let executable_name = self.executable_name.trim();
@@ -172,6 +185,64 @@ pub struct AwakeRule {
     #[serde(default)]
     pub power_condition: PowerCondition,
     pub enabled: bool,
+}
+
+/// What neati offers before the person added anything: an id, a name, the
+/// programs it stands for, and the ones of which one has to run as well.
+const BUILT_IN_RULES: [(&str, &str, &str, Option<&str>); 8] = [
+    ("rule.codex", "Codex", "codex", None),
+    (
+        "rule.claude",
+        "Claude Code / Claude Desktop",
+        "claude",
+        None,
+    ),
+    ("rule.warp", "Warp", "warp", None),
+    ("rule.opencode", "Opencode", "opencode", None),
+    ("rule.omp", "OMP (Opencode)", "omp", None),
+    (
+        "rule.warp-codex",
+        "Warp + Codex/OMP (compound)",
+        "warp",
+        Some("codex|opencode|omp|claude"),
+    ),
+    ("rule.docker", "Docker Desktop", "com.docker.backend", None),
+    (
+        "rule.terminal",
+        "Terminal / iTerm2 / Ghostty",
+        "Terminal|iTerm2|ghostty",
+        None,
+    ),
+];
+
+impl AwakeRule {
+    /// The rules neati comes with, all of them off.
+    pub fn built_in() -> Vec<Self> {
+        BUILT_IN_RULES
+            .into_iter()
+            .map(|(id, name, programs, also)| Self {
+                id: id.to_owned(),
+                app_name: name.to_owned(),
+                executable_pattern: programs.to_owned(),
+                requires_process_pattern: also.map(str::to_owned),
+                application: None,
+                agent_ids: Vec::new(),
+                behavior: AwakeBehavior::PreventSystemSleep,
+                power_condition: PowerCondition::AcPowerOnly,
+                enabled: false,
+            })
+            .collect()
+    }
+
+    /// It still looks for what it came with, and those are names of programs.
+    /// What a person typed can be any part of a command.
+    pub fn names_programs(&self) -> bool {
+        BUILT_IN_RULES.iter().any(|(id, _, programs, also)| {
+            self.id == *id
+                && self.executable_pattern == *programs
+                && self.requires_process_pattern.as_deref() == *also
+        })
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -213,7 +284,7 @@ pub struct AwakeState {
     pub active_rules_count: usize,
     pub power_source: PowerSourceType,
     pub last_error: Option<String>,
-    /// This Mac goes on with its lid closed, which keeps it awake as well
+    /// The lid can be closed and this Mac goes on, which keeps it awake as well
     /// (#640). Nothing here decides that, so the command adds it.
     #[serde(default)]
     pub lid_ready: bool,
@@ -243,6 +314,43 @@ mod tests {
         assert_eq!(rule.requires_process_pattern, None);
         assert_eq!(rule.application, None);
         assert!(rule.agent_ids.is_empty());
+    }
+
+    #[test]
+    fn safari_is_where_the_person_finds_it() {
+        let found = |path: &str| as_the_person_finds_it(path.into());
+        let real = "/System/Volumes/Preboot/Cryptexes/App/System/Applications/Safari.app";
+        // What the process list names, and what the dialog returns.
+        assert_eq!(
+            found(&format!("{real}/Contents/MacOS/Safari")),
+            std::path::PathBuf::from("/Applications/Safari.app/Contents/MacOS/Safari")
+        );
+        assert_eq!(
+            found(real),
+            std::path::PathBuf::from("/Applications/Safari.app")
+        );
+        let helper = "/System/Volumes/Preboot/Cryptexes/App/usr/libexec/SafariLaunchAgent";
+        assert_eq!(found(helper), std::path::PathBuf::from(helper));
+    }
+
+    #[test]
+    fn a_rule_names_programs_until_somebody_changes_what_it_looks_for() {
+        let rules = AwakeRule::built_in();
+        assert!(rules.iter().all(|rule| !rule.enabled));
+        assert!(rules.iter().all(AwakeRule::names_programs));
+        let edited = |change: fn(&mut AwakeRule)| {
+            let mut rule = rules[0].clone();
+            change(&mut rule);
+            rule.names_programs()
+        };
+        assert!(edited(|rule| rule.enabled = true));
+        assert!(edited(|rule| rule.app_name = "Mine".into()));
+        assert!(!edited(|rule| rule.executable_pattern = "codex exec".into()));
+        assert!(!edited(
+            |rule| rule.requires_process_pattern = Some("node".into())
+        ));
+        // The same words in a rule of the person's own are only words.
+        assert!(!edited(|rule| rule.id = "rule.1700000000000".into()));
     }
 
     #[test]

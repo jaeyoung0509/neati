@@ -64,6 +64,27 @@ Part of the [engineering guide](../../AGENTS.md). Read before changing a window,
   of the process list each time the choices open, never on a timer, and only for
   the main window: the outermost bundle whose own program runs, in the folders
   for apps, without neati and apps that only work in the background, at most 40.
+  Safari in `/Applications` is a link, and a process names the file behind it, so
+  a rule follows the link (`behind_a_link`) and keeps the path the person chose.
+  An app without its program in `Contents/MacOS` is refused with a reason: no
+  process would ever be it.
+- What a Keep Awake entry stands for (#640): a picked app is that app's own
+  program and nothing else. An entry neati came with looks for whole names
+  (`AwakeRule::names_programs`): the program, the app around it, or the script
+  that node or bun runs. Only a name somebody typed may be a part of a name, a
+  path or a command, and its dialog says so. Picking an app turns the entry neati
+  came with for it into that app. On a Mac only a capital letter tells the app
+  `Claude` from the agent `claude`, so agents are compared with it.
+- What only waits for somebody else is nobody at work, and never counts for an
+  entry, an agent or the lid: the server Codex leaves in the background, the one
+  of Claude Code that Chrome talks to (`adapters::only_waits`), and every process
+  neati started itself, for example to read a limit
+  (`process_list::is_started_by_neati`).
+- A coding agent is verified by the place its program is in
+  (`agent_activity::adapters`), or the script that node or bun runs. A process has
+  the path it was started with: the link in `bin` from a shell, often the file
+  behind it from another program. A new installer needs both folders there, or its
+  agents never count as work.
 - The Keep Awake timer starts like the last one in every window:
   `NeatiSettings.awake_timer`, a length or no end, and whether the screen stays
   on. The Quick Panel may start and stop that timer and change nothing else about
@@ -78,7 +99,8 @@ Part of the [engineering guide](../../AGENTS.md). Read before changing a window,
   and an active Keep Awake session always counts. Which of these apps are on this
   Mac is looked up only when the window asks (`LidWorkState.ai_apps`). Other pages
   and the Quick Panel read the last answer with the Keep Awake state
-  (`AwakeState.lid_ready`) and never cause a check.
+  (`AwakeState.lid_ready`) and never cause a check. A pause of the work or the
+  internet still goes on for some minutes, but is never called ready.
 - The kernel keeps the lid switch after the program that set it ends, so only
   the guard sets it: neati's own executable started with `--hold-lid-sleep`
   (`neati_platform::lid_hold`). It puts the switch back when its pipe closes,

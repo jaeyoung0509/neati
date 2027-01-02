@@ -11,13 +11,12 @@ import { settingsMock } from './settings';
 
 let manual: { behavior: AwakeBehavior; expiresAt: number | null } | null = null;
 
-function application(name: string, program = name): SelectedApplication {
-  return { name, executable_pattern: program, path: `/Applications/${name}.app` };
+function application(name: string): SelectedApplication {
+  return { name, executable_pattern: name, path: `/Applications/${name}.app` };
 }
 
 const open = [
   application('Claude'),
-  application('Docker', 'com.docker.backend'),
   application('Figma'),
   application('Google Chrome'),
   application('Slack'),
@@ -47,6 +46,7 @@ export const keepAwakeMock = {
   async getAwakeState(): Promise<AwakeState> {
     const rules = (await settingsMock.getSettings()).awake_rules;
     const holding = rules.find((rule) => statusOf(rule) === 'active');
+    const lid = await machineMock.getLidWork();
     return {
       is_active: manual !== null || holding !== undefined,
       behavior: manual?.behavior ?? holding?.behavior ?? null,
@@ -57,7 +57,7 @@ export const keepAwakeMock = {
       active_rules_count: rules.filter((rule) => rule.enabled).length,
       power_source: 'battery',
       last_error: null,
-      lid_ready: (await machineMock.getLidWork()).ready,
+      lid_ready: lid.ready && lid.source !== null,
       rule_evaluations: rules.map((rule) => ({
         rule_id: rule.id,
         status: statusOf(rule),

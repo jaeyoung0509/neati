@@ -33,8 +33,11 @@ pub fn open_applications(
     if environment.flavor().is_windows() {
         return Ok(Vec::new());
     }
-    let programs =
-        crate::process_list::running_programs().ok_or("The open apps could not be read.")?;
+    let programs = crate::process_list::running_programs()
+        .ok_or("The open apps could not be read.")?
+        .into_iter()
+        .map(crate::models::as_the_person_finds_it)
+        .collect::<Vec<_>>();
     let folders = application_folders(environment)
         .into_iter()
         .chain([PathBuf::from("/System/Applications")])

@@ -132,8 +132,7 @@ impl KeepAwakeManager {
     pub fn validate_rules(rules: &[AwakeRule]) -> Result<(), String> {
         if rules.len() > MAX_AWAKE_RULES {
             return Err(format!(
-                "Too many Keep Awake rules: {} exceeds the maximum of {MAX_AWAKE_RULES}.",
-                rules.len()
+                "The list holds {MAX_AWAKE_RULES} apps and is full. Remove one first."
             ));
         }
         // Every process is compared with every alternative of every rule.
@@ -149,7 +148,7 @@ impl KeepAwakeManager {
                     .is_some_and(too_long)
                 || rule.agent_ids.len() > MAX_AWAKE_PATTERN_ALTERNATIVES
         }) {
-            return Err("A Keep Awake rule names too many programs.".to_string());
+            return Err("One entry of the list looks for too many programs.".to_string());
         }
         Ok(())
     }
@@ -401,6 +400,16 @@ impl KeepAwakeManager {
             None
         };
 
+        let running: Vec<&sysinfo::Process> = sys
+            .iter()
+            .flat_map(|system| {
+                system
+                    .processes()
+                    .values()
+                    .filter(move |process| Self::says_something(system, process))
+            })
+            .collect();
+
         let mut evaluations = Vec::with_capacity(rules.len());
         let mut first_eligible_rule: Option<AwakeRule> = None;
 
@@ -423,81 +432,56 @@ impl KeepAwakeManager {
             // Typed rules use the native application identity and the
             // allowlisted agent adapter identities. Legacy rules retain their
             // raw matcher and are intentionally evaluated only in this branch.
-            let (is_process_running, status) =
-                if let Some(application) = rule.application.as_ref() {
-                    let application_valid = Self::application_identity_is_available(application);
-                    let app_running = application_valid
-                        && sys.as_ref().is_some_and(|system| {
-                            system.processes().values().any(|process| {
-                                Self::process_matches_application(process, application)
-                            })
-                        });
-                    let agent_required = !rule.agent_ids.is_empty();
-                    let agent_running = !agent_required
-                        || (app_running
-                            && sys.as_ref().is_some_and(|system| {
-                                rule.agent_ids.iter().any(|agent| {
-                                    system
-                                        .processes()
-                                        .values()
-                                        .any(|process| Self::process_matches_agent(process, *agent))
-                                })
-                            }));
-                    Self::typed_rule_status(
-                        application_valid,
-                        app_running,
-                        agent_required,
-                        agent_running,
-                        is_power_eligible,
-                    )
-                } else {
-                    let patterns_lower: Vec<String> = rule
-                        .executable_pattern
-                        .split('|')
-                        .map(|s| s.trim().to_lowercase())
-                        .filter(|s| !s.is_empty())
-                        .collect();
-
-                    let requires_lower: Option<Vec<String>> = rule
+            let (is_process_running, status) = if let Some(application) = rule.application.as_ref()
+            {
+                let application_valid = Self::application_identity_is_available(application);
+                let application = &Self::behind_a_link(application);
+                let app_running = application_valid
+                    && running
+                        .iter()
+                        .any(|process| Self::process_matches_application(process, application));
+                let agent_required = !rule.agent_ids.is_empty();
+                let agent_running = !agent_required
+                    || (app_running
+                        && rule.agent_ids.iter().any(|agent| {
+                            running
+                                .iter()
+                                .any(|process| Self::process_matches_agent(process, *agent))
+                        }));
+                Self::typed_rule_status(
+                    application_valid,
+                    app_running,
+                    agent_required,
+                    agent_running,
+                    is_power_eligible,
+                )
+            } else {
+                let whole_names = rule.names_programs();
+                let runs = |wanted: &[String]| {
+                    running
+                        .iter()
+                        .any(|process| Self::process_is_meant(process, wanted, whole_names))
+                };
+                // The second one may be the same process as the first.
+                let is_running = runs(&Self::names_in(&rule.executable_pattern))
+                    && rule
                         .requires_process_pattern
                         .as_deref()
-                        .map(|pat| {
-                            pat.split('|')
-                                .map(|s| s.trim().to_lowercase())
-                                .filter(|s| !s.is_empty())
-                                .collect::<Vec<_>>()
-                        })
-                        .filter(|v| !v.is_empty());
+                        .map(Self::names_in)
+                        .filter(|also| !also.is_empty())
+                        .is_none_or(|also| runs(&also));
 
-                    let is_running = sys.as_ref().is_some_and(|s| {
-                        let has_primary = s
-                            .processes()
-                            .values()
-                            .any(|proc| Self::process_matches_patterns(proc, &patterns_lower));
-                        if !has_primary {
-                            return false;
-                        }
-                        if let Some(req) = &requires_lower {
-                            // Require at least one (different or same) process matching the secondary pattern
-                            s.processes()
-                                .values()
-                                .any(|proc| Self::process_matches_patterns(proc, req))
-                        } else {
-                            true
-                        }
-                    });
-
-                    (
-                        is_running,
-                        if !is_running {
-                            AwakeRuleStatus::WaitingProcess
-                        } else if !is_power_eligible {
-                            AwakeRuleStatus::WaitingPower
-                        } else {
-                            AwakeRuleStatus::Active
-                        },
-                    )
-                };
+                (
+                    is_running,
+                    if !is_running {
+                        AwakeRuleStatus::WaitingProcess
+                    } else if !is_power_eligible {
+                        AwakeRuleStatus::WaitingPower
+                    } else {
+                        AwakeRuleStatus::Active
+                    },
+                )
+            };
 
             if status == AwakeRuleStatus::Active && first_eligible_rule.is_none() {
                 first_eligible_rule = Some(rule.clone());

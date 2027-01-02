@@ -16,20 +16,20 @@
   let { row, name, text, label, then = '' }: Props = $props();
 </script>
 
-<span class="whitespace-nowrap"><button type="button" aria-label={`${text}. ${label}`} aria-expanded={row.name === name} onclick={(event) => row.press(name, event)}>{text}</button>{then}</span>
+<!-- A button is a box of its own in the line. A long text wraps inside it, so what follows the text is in there as well. -->
+<button type="button" aria-label={`${text}. ${label}`} aria-expanded={row.name === name} onclick={(event) => row.press(name, event)}><span class="word">{text}</span>{#if then}<span aria-hidden="true">{then}</span>{/if}</button>
 
 <style>
-  button {
-    white-space: normal;
+  button { text-align: start; border-radius: 4px; }
+  .word {
     font-weight: 450;
     font-variant-numeric: tabular-nums;
     text-decoration: underline;
     text-decoration-color: hsl(var(--switch));
     text-decoration-thickness: 1.5px;
     text-underline-offset: 0.28em;
-    border-radius: 4px;
     transition: color var(--duration-fast);
   }
-  button:hover, button[aria-expanded='true'] { color: hsl(var(--switch)); }
+  button:hover .word, button[aria-expanded='true'] .word { color: hsl(var(--switch)); }
   button:focus-visible { outline: none; box-shadow: 0 0 0 2px hsl(var(--ring)); }
 </style>

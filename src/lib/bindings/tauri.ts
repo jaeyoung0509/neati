@@ -1432,7 +1432,7 @@ export type AwakeState_Deserialize = {
 	power_source: PowerSourceType,
 	last_error: string | null,
 	/**
-	 *  This Mac goes on with its lid closed, which keeps it awake as well
+	 *  The lid can be closed and this Mac goes on, which keeps it awake as well
 	 *  (#640). Nothing here decides that, so the command adds it.
 	 */
 	lid_ready?: boolean,
@@ -1456,7 +1456,7 @@ export type AwakeState_Serialize = {
 	power_source: PowerSourceType,
 	last_error: string | null,
 	/**
-	 *  This Mac goes on with its lid closed, which keeps it awake as well
+	 *  The lid can be closed and this Mac goes on, which keeps it awake as well
 	 *  (#640). Nothing here decides that, so the command adds it.
 	 */
 	lid_ready: boolean,

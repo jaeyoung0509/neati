@@ -46,7 +46,7 @@ export class SettingsStore {
       },
       {
         id: 'rule.claude',
-        app_name: 'Claude Code',
+        app_name: 'Claude Code / Claude Desktop',
         executable_pattern: 'claude',
         application: null,
         agent_ids: [],

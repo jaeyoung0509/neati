@@ -1,10 +1,11 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { ChevronDown } from '@lucide/svelte';
-  import type { AwakeRule } from '../models/types';
+  import type { AwakeAgentId, AwakeRule } from '../models/types';
   import { awakeStore } from '../stores/awake.svelte';
   import { settingsStore } from '../stores/settings.svelte';
   import { AWAKE_AGENT_OPTIONS, POWER_CHOICES, SCREEN_CHOICES, awakeRuleLine, awakeRuleLogo, awakeRuleName, byRuleName, rulePower, toggleAwakeAgent, typedAwakeRule } from '../utils/awake';
+  import { isFocusRingShown } from '../utils/focus';
   import { intoView, type OpenRow } from '../utils/openRow.svelte';
   import AwakeRuleEditor from './AwakeRuleEditor.svelte';
   import ChoiceRow from './ChoiceRow.svelte';
@@ -14,7 +15,7 @@
   /**
    * Every app this Mac can stay awake for, one switch each, and under its name
    * what only some people need: its own power and screen, which agents have to
-   * work in it, and the process it looks for. A change counts at once.
+   * run as well, and the process it looks for. A change counts at once.
    */
   let { row }: { row: OpenRow<'apps' | 'power' | 'list'> } = $props();
 
@@ -24,6 +25,8 @@
   /** The process-name editor: a rule, `new`, or closed. */
   let editing = $state<AwakeRule | 'new' | null>(null);
   let list: HTMLUListElement;
+  let fewer: HTMLButtonElement;
+  const everyAgent = AWAKE_AGENT_OPTIONS.map(({ id }) => id);
 
   onMount(() => row.entered(list));
 
@@ -31,9 +34,25 @@
     void awakeStore.updateRule({ ...rule, ...next });
   }
 
-  /** Being open is enough, or an agent has to work in it. At first every agent counts, and pressing one leaves it out. */
+  /** Being open is enough, or an agent has to run as well. At first every agent counts, and pressing one leaves it out. */
   function needsAgent(rule: AwakeRule, needed: boolean) {
-    if (needed !== (rule.agent_ids ?? []).length > 0) change(rule, { agent_ids: needed ? AWAKE_AGENT_OPTIONS.map(({ id }) => id) : [] });
+    if (needed !== (rule.agent_ids ?? []).length > 0) change(rule, { agent_ids: needed ? everyAgent : [] });
+  }
+
+  /** Without any agent being open would be enough, which is the other choice. So every agent counts again after the last one. */
+  function chooseAgent(rule: AwakeRule, id: AwakeAgentId) {
+    const agents = toggleAwakeAgent(rule.agent_ids ?? [], id);
+    change(rule, { agent_ids: agents.length > 0 ? agents : everyAgent });
+  }
+
+  /** What was pressed goes with the app, so the focus goes to the next one. */
+  async function remove(rule: AwakeRule) {
+    const at = apps.findIndex(({ id }) => id === rule.id);
+    const ring = isFocusRingShown();
+    void awakeStore.deleteRule(rule.id);
+    await tick();
+    const heads = list.querySelectorAll<HTMLElement>('.head');
+    (heads[Math.min(at, heads.length - 1)] ?? fewer).focus({ focusVisible: ring } as FocusOptions);
   }
 
   /** `a|b` in words. */
@@ -78,9 +97,9 @@
             <div class="option">
               <span>Awake</span>
               <div class="grid gap-1">
-                <ChoiceRow label={`When ${name} keeps this Mac awake`} choices={[{ id: 'open' as const, name: 'While it is open' }, { id: 'agent' as const, name: 'While an agent works in it' }]} chosen={[agents.length > 0 ? 'agent' as const : 'open' as const]} disabled={locked} onchoose={(id) => needsAgent(rule, id === 'agent')} />
+                <ChoiceRow label={`When ${name} keeps this Mac awake`} choices={[{ id: 'open' as const, name: 'While it is open' }, { id: 'agent' as const, name: 'Only while a coding agent runs too' }]} chosen={[agents.length > 0 ? 'agent' as const : 'open' as const]} disabled={locked} onchoose={(id) => needsAgent(rule, id === 'agent')} />
                 {#if agents.length > 0}
-                  <ChoiceRow several label={`Agents that count in ${name}`} choices={AWAKE_AGENT_OPTIONS.map(({ id, label }) => ({ id, name: label, logo: label }))} chosen={agents} disabled={locked} onchoose={(id) => change(rule, { agent_ids: toggleAwakeAgent(agents, id) })} />
+                  <ChoiceRow several label={`Agents that count in ${name}`} choices={AWAKE_AGENT_OPTIONS.map(({ id, label }) => ({ id, name: label, logo: label }))} chosen={agents} disabled={locked} onchoose={(id) => chooseAgent(rule, id)} />
                 {/if}
               </div>
             </div>
@@ -90,7 +109,7 @@
               <span class="min-w-0 [overflow-wrap:anywhere]">{anyOf(rule.executable_pattern)}{rule.requires_process_pattern ? `, together with ${anyOf(rule.requires_process_pattern)}` : ''} <button type="button" class="link ml-1" disabled={locked} aria-label={`Edit ${name}`} onclick={() => (editing = rule)}>Edit</button></span>
             </div>
           {/if}
-          <button type="button" class="quiet mt-1.5" disabled={locked} aria-label={`Remove ${name}`} onclick={() => void awakeStore.deleteRule(rule.id)}>Remove from this list</button>
+          <button type="button" class="quiet mt-1.5" disabled={locked} aria-label={`Remove ${name}`} onclick={() => void remove(rule)}>Remove from this list</button>
         </div>
       {/if}
     </li>
@@ -98,7 +117,7 @@
 </ul>
 
 <div class="flex flex-wrap items-center gap-x-5 gap-y-1 pt-3">
-  <button type="button" class="quiet" onclick={(event) => row.show('apps', event)}>Fewer options</button>
+  <button bind:this={fewer} type="button" class="quiet" onclick={(event) => row.show('apps', event)}>Fewer options</button>
   <button type="button" class="quiet" disabled={locked} onclick={() => (editing = 'new')}>Add a program that is not an app</button>
 </div>
 

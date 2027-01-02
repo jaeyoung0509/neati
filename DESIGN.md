@@ -608,7 +608,9 @@ Everything is set in one way: press an underlined word (`SentenceValue`), press
 one choice in the `ChoiceRow` under that sentence, and the sentence says it. Each
 sentence opens one row at a time, so nothing above it moves, and all of them are
 closed when the page opens. What is true right now is one line in ink under its
-sentence; everything that only helps is grey.
+sentence; everything that only helps is grey. A button that saves, or has nothing
+left to do, keeps the focus (`aria-busy`, `aria-disabled`): a disabled one would
+send somebody with a keyboard back to the top of the page.
 
 - **The timer.** Hoot stands over the number: how long the timer will run, grey,
   or the time left once it runs, in ink. − and + beside it take 15 minutes below
@@ -626,19 +628,26 @@ sentence; everything that only helps is grey.
   the internet. Only AI apps that are on this Mac are offered, with "Any AI app"
   first. A saved limit that is not one of the usual ones stands among them. The
   help under a limit tells the reading it is compared with and how the last
-  closed time went; a reading nobody has is named, not shown as zero. The line
-  that says what closing the lid does right now stays while it is on, with the
-  short warning about a bag, and so does a last time that a limit or macOS cut
-  short. A choice never turns the switch on. While it is off, the line says so
-  after a choice, and as long as a timer or an app keeps this Mac awake, because
-  a closed lid ends both.
-- **Stay awake while an app is open** offers the apps that are open right now,
-  the chosen and the added ones, by name, and "Another app…" for any other. An
-  open app that neati has a rule for is that rule, never a second one. The other
-  word says whether they count on battery too, for all of them or for each, and
-  then names the ones that do. What is picked next counts like the rest, so the
-  sentence stays true. The line under it says which app keeps this Mac awake, or
-  why an open one does not. Every app with its own power, screen, agents and
+  closed time went; a reading nobody has is named, not shown as zero. The help
+  under the apps says how long after their work this Mac sleeps, or what keeps it
+  running besides them. The line that says what closing the lid does right now
+  stays while it is on, with the short warning about a bag, and so does a last
+  time that a limit or macOS cut short. Only a lid that can be closed has the
+  green mark: when the work or the internet has just ended, the line says after
+  how many minutes this Mac sleeps. A choice never turns the switch on. While it
+  is off, the line says so after a choice, and as long as the timer runs, because
+  a closed lid ends that as well.
+- **Stay awake while an app is open** offers the apps that are open right now, the
+  chosen and the added ones, by name, and "Another app…" for any other. Each app
+  stands there once: one that neati came with an entry for is that entry, and
+  picking it means this very app from then on. One that was just switched off
+  keeps its place, and the next press brings it back as it was. The other word
+  says whether they count on battery too: none, all, or only some, which are
+  picked in one more row of the same kind and then named. What is picked next
+  counts like the rest, so the sentence stays true. The line under it says which
+  app keeps this Mac awake, or why an open one does not. That a closed lid ends
+  this stands there too, not under the sentence above, where it would move the
+  choices under the pointer. Every app with its own power, screen, agents and
   process name is behind "More options". Names are plain (`awakeRuleName`), and
   nothing is called a "rule".
 

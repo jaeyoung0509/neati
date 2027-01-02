@@ -15,7 +15,7 @@
   import { platformContextStore } from '../../lib/stores/platformContext.svelte';
   import { usageStore } from '../../lib/stores/usage.svelte';
   import { formatBytes, formatTimeAgo } from '../../lib/utils/format';
-  import { awakeSessionLabel, awakeSessionRemaining } from '../../lib/utils/awake';
+  import { awakeSessionLabel } from '../../lib/utils/awake';
   import { nextTimerButton, nextTimerLabel, nextTimerNote } from '../../lib/utils/awakeTimer';
   import { batteryChargeStateLabel, memoryPressureLabel } from '../../lib/utils/systemReadings';
   import {
@@ -250,7 +250,7 @@
     void tauriStartWindowDrag().catch(() => undefined);
   }
 
-  let awakeRemaining = $derived(awakeSessionRemaining(awakeState, usageNow));
+  let awakeRemaining = $derived(awakeStore.remaining(usageNow));
 </script>
 
 <div bind:this={panelShell} data-material={isTauri() && platformContextStore.context?.platform === 'macos' ? 'native' : 'web'} class="quick-liquid-shell w-full h-full rounded-2xl flex flex-col select-none text-foreground font-sans overflow-hidden relative">
@@ -431,7 +431,7 @@
     {#if panelActive && aiAvailable}<AgentWaits compact now={usageNow} />{/if}
     <QuickAiActivity active={panelActive} now={usageNow} summary={agentSummary} onOpen={() => handleOpenRoute('projects')} />
   {:else if section === 'awake'}
-    <section class="quick-data-row flex items-center gap-2.5" aria-label="Keep Awake">
+    <section class="quick-data-row flex items-center gap-2.5" aria-label="Keep awake">
       <span class="flex h-7 w-7 shrink-0 items-center justify-center" aria-hidden="true"><Moon size={17} strokeWidth={1.5} /></span>
       <span class="shrink-0 text-meta">Keep awake</span>
       <span class="min-w-0 flex-1 truncate text-right text-caption text-muted-foreground">

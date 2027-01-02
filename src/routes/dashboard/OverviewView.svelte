@@ -14,7 +14,7 @@
   import { systemMetricsStore } from '../../lib/stores/systemMetrics.svelte';
   import { usageStore } from '../../lib/stores/usage.svelte';
   import { worktreeStore } from '../../lib/stores/worktrees.svelte';
-  import { awakeSessionLabel, awakeSessionRemaining } from '../../lib/utils/awake';
+  import { awakeSessionLabel } from '../../lib/utils/awake';
   import { nextTimerButton, nextTimerLabel } from '../../lib/utils/awakeTimer';
   import { cleanupAvailability } from '../../lib/utils/cleanup';
   import { cleanupSummaryState, scanCompletionNotice } from '../../lib/utils/cleanupSummary';
@@ -68,7 +68,7 @@
   let awake = $derived(awakeStore.state);
   let now = $state(Date.now());
   let awakeLabel = $derived(awakeSessionLabel(awake));
-  let awakeRemaining = $derived(awakeSessionRemaining(awake, now));
+  let awakeRemaining = $derived(awakeStore.remaining(now));
 
   let cleanupAvailable = $derived(platformCapabilitiesStore.isAvailable('cleanup'));
   let memoryAvailable = $derived(platformCapabilitiesStore.isInspectable('memory_metrics'));
@@ -260,12 +260,12 @@
     {/if}
 
     {#if awakeAvailable}
-      <div class="row border-t border-border" role="group" aria-label="Keep Awake">
+      <div class="row border-t border-border" role="group" aria-label="Keep awake">
         <p class="min-w-0 flex-1 text-body">
           {awakeLabel ? 'Staying awake' : 'Keep this Mac awake'}
           <span class="block text-caption text-muted-foreground">
             {#if awakeLabel}{awakeLabel}{awakeRemaining ? ` · ${awakeRemaining}` : ''}
-            {:else}{awake.active_rules_count === 0 ? 'It may sleep now' : `On for ${countLabel(awake.active_rules_count, 'app')}, none needs it now`}{/if}
+            {:else}It may sleep now{awake.active_rules_count > 0 ? ` · ${countLabel(awake.active_rules_count, 'app')} can keep it awake` : ''}{/if}
           </span>
           {#if awakeStore.error}<span class="block text-caption text-destructive" role="alert">{awakeStore.error}</span>{/if}
         </p>

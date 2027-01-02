@@ -675,6 +675,7 @@ fn an_export_of_every_session_names_what_it_leaves_behind() {
 #[test]
 fn a_session_a_bundle_cannot_hold_is_named() {
     use std::os::unix::fs::PermissionsExt;
+    type Spoil<'a> = &'a dyn Fn(&Path);
     const ODD: &str = "0b5c7e2a-2222-4c3e-9a1b-2c3d4e5f6a7b";
     let close = |path: &Path| {
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o000)).unwrap();
@@ -692,7 +693,7 @@ fn a_session_a_bundle_cannot_hold_is_named() {
         let text = std::fs::read_to_string(&path).unwrap();
         std::fs::write(&path, text.replace("/work/app", "/work/\\u0007app")).unwrap();
     };
-    let cases: [(&dyn Fn(&Path), &str); 4] = [
+    let cases: [(Spoil<'_>, &str); 4] = [
         (&odd_name, "has a file whose name a bundle cannot hold"),
         (&closed_side, "could not be read"),
         (&closed_main, "could not be read"),

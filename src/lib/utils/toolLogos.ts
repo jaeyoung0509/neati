@@ -76,7 +76,7 @@ export const ALIASES: Readonly<Record<string, string>> = {
 
 /** Words that stand for a tool in neati's own sentences and for something else, or for several things, as an app. */
 const NOT_AN_APP = new Set([
-  'container', 'copilot', 'editor', 'flux', 'gemini-2', 'help', 'hex', 'ide', 'net', 'next', 'nomad', 'pi', 'shell', 'stack', 'task', 'temp', 'tmp', 'updater', 'vault',
+  'container', 'copilot', 'editor', 'gemini-2', 'help', 'hex', 'ide', 'net', 'next', 'nomad', 'pi', 'shell', 'stack', 'task', 'temp', 'tmp', 'updater', 'vault',
 ]);
 
 /** How neati's own drawings are called. They say what kind of place it is, and nobody's name. */

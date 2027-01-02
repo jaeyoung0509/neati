@@ -36,6 +36,14 @@ describe('bundled tool marks (#579)', () => {
     }
   });
 
+  it('leaves out a new mark that comes with terms of its own (#643)', () => {
+    // simple-icons is CC0, but notes another licence for these. An installed app shows its own icon anyway.
+    const others = [
+      'anki', 'apacheairflow', 'apachespark', 'deluge', 'flux', 'floorp', 'gimp', 'gnuprivacyguard', 'inkscape', 'kicad', 'kitty', 'kiwix', 'luanti', 'pandoc', 'webex',
+    ];
+    expect(others.filter((key) => Object.hasOwn(more.marks, key))).toEqual([]);
+  });
+
   it('finds a mark from a catalog id, a tool name or a sentence that starts with one', () => {
     expect(resolveToolLogo(['dev.cargo.registry.cache'])).toBe('rust');
     expect(resolveToolLogo(['Claude Code'])).toBe('claudecode');

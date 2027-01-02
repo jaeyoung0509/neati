@@ -42,10 +42,22 @@ mark there.
 
 | Source | Version | Licence |
 | --- | --- | --- |
-| [simple-icons](https://github.com/simple-icons/simple-icons) | 16.42.0 | CC0-1.0 |
+| [simple-icons](https://github.com/simple-icons/simple-icons) | 16.42.0 | CC0-1.0, except where its data file notes a `license` for a mark. Some marks of the first file have such terms of their maker, none of the second |
 | [@lobehub/icons-static-svg](https://github.com/lobehub/lobe-icons) | 1.107.0 | MIT |
-| [devicon](https://github.com/devicons/devicon): Visual Studio Code in the first file; Adobe After Effects, Illustrator, Photoshop and Premiere Pro, Apache NetBeans, Apache Tomcat, CouchDB, FileZilla, Heroku, LaTeX, Memcached, Mercurial, Playwright, PowerShell, Safari, Slack, Spyder, Teleport, Visual Studio and Windows in the second | 2.17.0 | MIT |
+| [devicon](https://github.com/devicons/devicon) | 2.17.0 | MIT |
 | neati's own line drawings (`neati-…`) for places that belong to no one app | | |
+
+In the second file these are from devicon: Adobe After Effects, Illustrator,
+Photoshop and Premiere Pro, Apache NetBeans, Apache Tomcat, CouchDB, FileZilla,
+Heroku, LaTeX, Memcached, Mercurial, Playwright, PowerShell, Safari, Slack,
+Spyder, Teleport, Visual Studio and Windows. These are from @lobehub: Adobe,
+AWS, Azure, ByteDance, CapCut, Cerebras, Cherry Studio, CodeBuddy, Cohere,
+Command Code, Devin, Dify, Doubao, ElevenLabs, Fireworks, Google, Grok Bot,
+Groq, Junie, Kilo Code, Langfuse, LlamaIndex, Lovable, Manus, MCP, Meta,
+Microsoft, Midjourney, MiniMax, Monica, Moonshot AI, n8n, NotebookLM, oMLX, Open
+WebUI, OpenClaw, OpenHands, Pi, Qoder, Replicate, Runway, Suno, Tencent,
+Together AI, Unsloth, v0, WorkBuddy, Z.ai, Zapier, Zencoder, Zhipu. Every other
+one is from simple-icons. Visual Studio Code in the first file is from devicon.
 
 The MIT notice, which also covers devicon (Copyright (c) 2015 konpa):
 
@@ -119,4 +131,6 @@ app has moved to another name or a cask lists a part of another app.
   artwork. No chunk may pass 500 KiB, so each file has a limit in
   `brandIcons.test.ts`.
 - A mark is for the product of that name. Leave out one that shares only the word.
+- Look a new mark of simple-icons up in its data file. Leave it out when a `license`
+  other than CC0 is noted there. An installed app shows its own icon anyway.
 - To add a name, add its row to `app_names.tsv` where it belongs in the order.

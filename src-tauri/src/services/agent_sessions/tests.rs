@@ -7,7 +7,7 @@ use neati_platform::path_algebra::PathFlavor;
 use neati_platform::PlatformEnvironment;
 
 use super::desk::SessionDesk;
-use super::ports::{SessionLibrary, SessionSelection};
+use super::ports::{ExportConsent, SessionLibrary, SessionSelection};
 use super::{resolve_selection, AgentSessionLibrary};
 use crate::agent_sessions::inventory::{DiscoveredSession, SessionFile};
 use crate::agent_sessions::picker::BundlePicker;
@@ -87,6 +87,7 @@ fn session(key: &str, id: &str) -> DiscoveredSession {
             relative: "sessions/x.jsonl".into(),
             size: 1,
         }],
+        whole: true,
         cwd: None,
         title: None,
         started_at: None,
@@ -424,6 +425,277 @@ fn a_session_that_went_on_has_an_older_copy_and_keeps_both() {
         .unwrap()
         .kept_copies;
     assert_eq!(copies.len(), 2);
+}
+
+fn side_file(home: &Path, name: &str) -> PathBuf {
+    let path = project_folder(home).join(ID).join(name);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    path
+}
+
+/// Writes a side file as if the session had gone on after `care`'s clock.
+fn write_later(path: &Path, text: &str) {
+    std::fs::write(path, text).unwrap();
+    let later = std::time::UNIX_EPOCH + std::time::Duration::from_secs(an_hour_later() + 60);
+    std::fs::File::options()
+        .append(true)
+        .open(path)
+        .unwrap()
+        .set_modified(later)
+        .unwrap();
+}
+
+/// What the list says about the copy, and what the delete question says.
+fn copy_states(home: &Path) -> (Option<KeptCopyState>, Option<KeptCopyState>) {
+    let (desk, _) = desk(home);
+    let listed = tauri::async_runtime::block_on(desk.inventory())
+        .unwrap()
+        .projects[0]
+        .sessions[0]
+        .kept;
+    let much_later = || an_hour_later() + 7_200;
+    let asked = care(home, vec![]).with_clock(much_later);
+    let (_, preview) = tauri::async_runtime::block_on(asked.approve(ID.to_string())).unwrap();
+    (listed, preview.kept)
+}
+
+fn keep_all(home: &Path) -> (u32, u32) {
+    let outcome = tauri::async_runtime::block_on(
+        care(home, vec![]).keep(vec![ID.to_string()], SessionCancel::new()),
+    )
+    .unwrap();
+    assert!(outcome.failed.is_empty(), "{:?}", outcome.failed);
+    (outcome.kept, outcome.already_kept)
+}
+
+/// The session's own file says nothing about the files beside it.
+#[cfg(unix)]
+#[test]
+fn a_side_file_that_changed_after_keeping_makes_the_copy_an_older_one() {
+    let current = Some(KeptCopyState::Current);
+    let older = Some(KeptCopyState::Older);
+    let add = |home: &Path| write_later(&side_file(home, "subagents/new.jsonl"), "{}\n");
+    let edit = |home: &Path| write_later(&side_file(home, "tool-results/r1.txt"), "AFTER!");
+    let remove = |home: &Path| {
+        std::fs::remove_file(side_file(home, "tool-results/r1.txt")).unwrap();
+    };
+    let changes: [&dyn Fn(&Path); 3] = [&add, &edit, &remove];
+    for change in changes {
+        let home = home_with_session(false);
+        std::fs::write(side_file(home.path(), "tool-results/r1.txt"), "before").unwrap();
+        assert_eq!(keep_all(home.path()), (1, 0));
+        assert_eq!(copy_states(home.path()), (current, current));
+        change(home.path());
+        assert_eq!(copy_states(home.path()), (older, older));
+    }
+}
+
+/// A list goes by dates, which a program can set. The question does not.
+#[cfg(unix)]
+#[test]
+fn the_delete_question_compares_content_and_not_dates() {
+    for main in [true, false] {
+        let home = home_with_session(false);
+        std::fs::write(side_file(home.path(), "tool-results/r1.txt"), "before").unwrap();
+        keep_all(home.path());
+        let path = match main {
+            true => main_file(home.path()),
+            false => side_file(home.path(), "tool-results/r1.txt"),
+        };
+        let date = std::fs::metadata(&path).unwrap().modified().unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        std::fs::write(&path, text.to_uppercase()).unwrap();
+        let file = std::fs::File::options().append(true).open(&path).unwrap();
+        file.set_modified(date).unwrap();
+        assert_eq!(copy_states(home.path()).1, Some(KeptCopyState::Older));
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_damaged_copy_is_never_offered_as_a_way_back() {
+    let home = home_with_session(false);
+    keep_all(home.path());
+    let (desk, _) = desk(home.path());
+    let id = tauri::async_runtime::block_on(desk.inventory())
+        .unwrap()
+        .kept_copies[0]
+        .id
+        .clone();
+    let copy = care(home.path(), vec![]).copy_path(&id).unwrap();
+    let whole = std::fs::read(&copy).unwrap();
+
+    // Still listed in the index, and its table of contents is intact.
+    let mut damaged = whole.clone();
+    for byte in &mut damaged[60..90] {
+        *byte ^= 0xff;
+    }
+    for bytes in [&damaged[..], &whole[..whole.len() / 2], b""] {
+        std::fs::write(&copy, bytes).unwrap();
+        assert_eq!(copy_states(home.path()).1, None, "{} bytes", bytes.len());
+        // Keeping it again makes it whole in the same place.
+        assert_eq!(keep_all(home.path()), (1, 0));
+        assert_eq!(copy_states(home.path()).1, Some(KeptCopyState::Current));
+    }
+    std::fs::write(&copy, b"cut").unwrap();
+    assert_eq!(copy_states(home.path()).0, None);
+}
+
+#[cfg(unix)]
+#[test]
+fn keeping_again_holds_every_file_and_leaves_the_earlier_copy() {
+    let home = home_with_session(false);
+    std::fs::write(side_file(home.path(), "tool-results/r1.txt"), "before").unwrap();
+    keep_all(home.path());
+    write_later(&side_file(home.path(), "tool-results/r1.txt"), "AFTER!");
+    write_later(&side_file(home.path(), "subagents/new.jsonl"), "{}\n");
+    assert_eq!(keep_all(home.path()), (1, 0));
+    assert_eq!(keep_all(home.path()), (0, 1), "the same files once more");
+
+    let files = |folder: &Path| -> Vec<(PathBuf, Vec<u8>)> {
+        let mut files: Vec<_> = walkdir::WalkDir::new(folder)
+            .into_iter()
+            .map(|entry| entry.unwrap())
+            .filter(|entry| entry.file_type().is_file())
+            .map(|entry| {
+                let path = entry.path().strip_prefix(folder).unwrap().to_path_buf();
+                (path, std::fs::read(entry.path()).unwrap())
+            })
+            .collect();
+        files.sort();
+        files
+    };
+    let (desk, _) = desk(home.path());
+    let original = files(&project_folder(home.path()));
+    let copies = tauri::async_runtime::block_on(desk.inventory())
+        .unwrap()
+        .kept_copies;
+    assert_eq!(copies.len(), 2);
+
+    // Delete it the way the window does, and bring it back.
+    let asked = care(home.path(), vec![]).with_clock(|| an_hour_later() + 7_200);
+    let (approved, preview) =
+        tauri::async_runtime::block_on(asked.approve(ID.to_string())).unwrap();
+    assert_eq!(preview.kept, Some(KeptCopyState::Current));
+    tauri::async_runtime::block_on(asked.delete(approved)).unwrap();
+    assert!(files(&project_folder(home.path())).is_empty());
+    let newest = copies.iter().find(|copy| copy.id.contains("-2.")).unwrap();
+    let review = tauri::async_runtime::block_on(desk.open_kept(&newest.id)).unwrap();
+    tauri::async_runtime::block_on(desk.import(review.id, vec![])).unwrap();
+    assert_eq!(files(&project_folder(home.path())), original);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_session_neati_cannot_list_whole_gets_no_copy() {
+    let home = home_with_session(false);
+    let side = side_file(home.path(), "link.txt");
+    std::os::unix::fs::symlink(main_file(home.path()), &side).unwrap();
+    let keep = || {
+        tauri::async_runtime::block_on(
+            care(home.path(), vec![]).keep(vec![ID.to_string()], SessionCancel::new()),
+        )
+        .unwrap()
+    };
+    let outcome = keep();
+    assert_eq!((outcome.kept, outcome.failed.len()), (0, 1));
+    assert!(outcome.failed[0].message.contains("would not be whole"));
+    std::fs::remove_file(&side).unwrap();
+    assert_eq!(keep().kept, 1);
+}
+
+/// The answer to the question was given because a copy was there.
+#[cfg(unix)]
+#[test]
+fn a_copy_that_changed_after_the_question_stops_the_deletion() {
+    let changes: [&dyn Fn(&Path); 2] = [&|copy| std::fs::remove_file(copy).unwrap(), &|copy| {
+        std::fs::write(copy, b"cut").unwrap()
+    }];
+    for change in changes {
+        let home = home_with_session(false);
+        keep_all(home.path());
+        let service = care(home.path(), vec![]);
+        let (approved, preview) =
+            tauri::async_runtime::block_on(service.approve(ID.to_string())).unwrap();
+        assert_eq!(preview.kept, Some(KeptCopyState::Current));
+        let (desk, _) = desk(home.path());
+        let id = tauri::async_runtime::block_on(desk.inventory())
+            .unwrap()
+            .kept_copies[0]
+            .id
+            .clone();
+        change(&service.copy_path(&id).unwrap());
+        let message = tauri::async_runtime::block_on(service.delete(approved)).unwrap_err();
+        assert!(message.contains("neati's copy"), "{message}");
+        assert!(main_file(home.path()).exists());
+    }
+}
+
+// ---------------------------------------------------------------------------
+// "Every session" means every one.
+
+#[test]
+fn an_export_of_every_session_names_what_it_leaves_behind() {
+    let home = home_with_session(false);
+    let legacy = project_folder(home.path()).join("legacy-1.jsonl");
+    std::fs::copy(main_file(home.path()), &legacy).unwrap();
+    let library = AgentSessionLibrary::new(environment(home.path()));
+    let prepare = |selection| {
+        tauri::async_runtime::block_on(library.prepare_export(selection, SessionCancel::new()))
+    };
+    let prepared = prepare(SessionSelection::All).unwrap();
+    assert_eq!(prepared.sessions.len(), 1);
+    assert_eq!(prepared.left_out.len(), 1);
+    assert!(prepared.left_out[0].starts_with("legacy-1 is not named"));
+
+    let out = tempfile::tempdir().unwrap();
+    let path = out.path().join("all.neati-sessions");
+    let export = |consent| {
+        tauri::async_runtime::block_on(library.export(
+            prepared.clone(),
+            path.clone(),
+            consent,
+            SessionCancel::new(),
+        ))
+    };
+    assert!(export(ExportConsent::default()).is_err());
+    assert!(!path.exists());
+    let partial = ExportConsent {
+        partial: true,
+        ..ExportConsent::default()
+    };
+    assert_eq!(export(partial).unwrap().sessions, 1);
+
+    // One that was asked for by name is never left out quietly.
+    let error = prepare(SessionSelection::Only(vec![ID.into(), "legacy-1".into()])).unwrap_err();
+    assert!(error.contains("legacy-1") && error.contains("Nothing was written"));
+
+    std::fs::remove_file(main_file(home.path())).unwrap();
+    let error = prepare(SessionSelection::All).unwrap_err();
+    assert!(error.starts_with("No session can be exported."), "{error}");
+}
+
+#[test]
+fn sessions_over_a_cap_are_left_out_by_name_and_not_in_silence() {
+    use crate::agent_sessions::inventory::InventoryLimits;
+    let home = home_with_session(false);
+    let second = "0b5c7e2a-2222-4c3e-9a1b-2c3d4e5f6a7b";
+    let other = project_folder(home.path()).join(format!("{second}.jsonl"));
+    std::fs::copy(main_file(home.path()), other).unwrap();
+    let limits = InventoryLimits {
+        max_sessions_per_tool: 1,
+        ..InventoryLimits::default()
+    };
+    let every = |library: AgentSessionLibrary| {
+        let all = library.prepare_export(SessionSelection::All, SessionCancel::new());
+        let prepared = tauri::async_runtime::block_on(all).unwrap();
+        (prepared.sessions.len(), prepared.left_out)
+    };
+    let library = || AgentSessionLibrary::new(environment(home.path()));
+    let (sessions, left_out) = every(library().with_limits(limits));
+    assert_eq!((sessions, left_out.len()), (1, 1));
+    assert!(left_out[0].contains("1 older session"), "{left_out:?}");
+    assert_eq!(every(library()), (2, Vec::new()));
 }
 
 #[test]

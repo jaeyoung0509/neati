@@ -79,7 +79,7 @@ pub(super) fn observe_with_inspection_handles(
             command.arg("--");
         }
         command.arg(path);
-        match crate::subprocess::run_with_timeout(command, Duration::from_secs(3)) {
+        match crate::subprocess::run_for_whole_output(command, Duration::from_secs(3)) {
             Ok(output) => classify_usage_with_inspection_handles(
                 output.status.code(),
                 &output.stdout,

@@ -15,7 +15,7 @@ use crate::services::ports::{Activity, ActivityPort, PortFuture};
 use crate::services::progress::DeveloperArtifactScanSink;
 use crate::services::{CleanupService, SettingsAuthority, StorageService};
 
-use super::ports::{CacheCleanup, ProjectCleanup, ProjectInventory, RemovalReport};
+use super::ports::{CacheCleanup, ProjectCleanup, ProjectInventory, RemovalReport, UnitReport};
 use super::selection::{category_label, kind_label};
 
 /// [`CacheCleanup`] over [`CleanupService`].
@@ -106,27 +106,20 @@ impl CacheCleanup for ServiceCacheCleanup {
                 .reviewed_quick_clean_safe(scan_id, ids, &settings, sink)
                 .await
                 .map_err(|failure| failure.to_string())?;
-            let mut report = RemovalReport {
+            Ok(RemovalReport {
                 reclaimed_bytes: cleaned.total_reclaimed_bytes,
-                ..RemovalReport::default()
-            };
-            for item in cleaned.items {
-                match item.status {
-                    CleanStatus::Success | CleanStatus::Partial => {
-                        report.removed.push(item.item_id)
-                    }
+                units: cleaned
+                    .items
+                    .into_iter()
                     // Already gone is what the run was for, not something kept.
-                    CleanStatus::Skipped
-                        if item.failure_reason == Some(CleanFailureReason::NotFound) => {}
-                    CleanStatus::Skipped => report.skipped += 1,
-                    CleanStatus::Failed => report.failed.push((
-                        item.item_id,
-                        item.error_message
-                            .unwrap_or_else(|| "Not removed.".to_string()),
-                    )),
-                }
-            }
-            Ok(report)
+                    .filter(|item| item.failure_reason != Some(CleanFailureReason::NotFound))
+                    .map(|item| UnitReport {
+                        backend_id: item.item_id,
+                        status: item.status,
+                        message: item.error_message.unwrap_or_default(),
+                    })
+                    .collect(),
+            })
         })
     }
 }
@@ -203,22 +196,21 @@ impl ProjectCleanup for ServiceProjectCleanup {
             });
             let plan = self
                 .storage
-                .prepare_developer_artifact_removal(&scan_id, &ids)
+                .prepare_chosen_artifact_removal(&scan_id, &ids)
                 .await?;
             let removed = self.storage.execute_removal_plan(plan.id).await?;
-            let mut report = RemovalReport {
+            Ok(RemovalReport {
                 reclaimed_bytes: removed.removed_allocated_size,
-                skipped: removed.skipped_count as u64,
-                ..RemovalReport::default()
-            };
-            for item in removed.items {
-                if item.success {
-                    report.removed.push(item.item_id);
-                } else {
-                    report.failed.push((item.item_id, item.message));
-                }
-            }
-            Ok(report)
+                units: removed
+                    .items
+                    .into_iter()
+                    .map(|item| UnitReport {
+                        backend_id: item.item_id,
+                        status: item.status,
+                        message: item.message,
+                    })
+                    .collect(),
+            })
         })
     }
 }
@@ -295,15 +287,19 @@ impl super::ports::WorktreeCleanup for ServiceWorktreeCleanup {
                     });
                 })
                 .await?;
+            let removed = result.removed.into_iter().map(|backend_id| UnitReport {
+                backend_id,
+                status: CleanStatus::Success,
+                message: String::new(),
+            });
+            let left = result.failed.into_iter().map(|failure| UnitReport {
+                backend_id: failure.id,
+                status: failure.status,
+                message: failure.message,
+            });
             Ok(RemovalReport {
                 reclaimed_bytes: result.reclaimed_bytes,
-                removed: result.removed,
-                skipped: 0,
-                failed: result
-                    .failed
-                    .into_iter()
-                    .map(|failure| (failure.id, failure.message))
-                    .collect(),
+                units: removed.chain(left).collect(),
             })
         })
     }

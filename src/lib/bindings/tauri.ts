@@ -342,7 +342,7 @@ export const commands = {
 	addSuggestedDeveloperWorkspace: (path: string) => typedError<DeveloperWorkspace, string>(__TAURI_INVOKE("add_suggested_developer_workspace", { path })),
 	startDeveloperArtifactScan: (workspaceIds: string[], onEvent: Channel<DeveloperArtifactScanEvent_Deserialize>) => typedError<DeveloperArtifactScanResult_Serialize, string>(__TAURI_INVOKE("start_developer_artifact_scan", { workspaceIds, onEvent })),
 	cancelDeveloperArtifactScan: (scanId: string) => typedError<null, string>(__TAURI_INVOKE("cancel_developer_artifact_scan", { scanId })),
-	prepareDeveloperArtifactCleanup: (scanId: string, selectedItemIds: string[]) => typedError<RemovalPlanPreview_Serialize, string>(__TAURI_INVOKE("prepare_developer_artifact_cleanup", { scanId, selectedItemIds })),
+	prepareDeveloperArtifactCleanup: (scanId: string, selectedItemIds: string[], chosenByRules: boolean) => typedError<RemovalPlanPreview_Serialize, string>(__TAURI_INVOKE("prepare_developer_artifact_cleanup", { scanId, selectedItemIds, chosenByRules })),
 	/**  Scans the saved project folders' repositories for linked worktrees (#505). */
 	scanWorktrees: () => typedError<WorktreeInventory_Serialize, string>(__TAURI_INVOKE("scan_worktrees")),
 	/**  Holds the selected finished worktrees as a one-shot removal plan. */
@@ -376,7 +376,7 @@ export const commands = {
 	/**  Permanently removes one older version nothing uses. */
 	removeClaudeVersion: (versionId: string) => typedError<null, string>(__TAURI_INVOKE("remove_claude_version", { versionId })),
 	/**  Lets Homebrew replace one app with the version the window showed. */
-	upgradeApp: (updateId: string, version: string) => typedError<AppUpdate, string>(__TAURI_INVOKE("upgrade_app", { updateId, version })),
+	upgradeApp: (updateId: string, version: string) => typedError<AppUpgrade, string>(__TAURI_INVOKE("upgrade_app", { updateId, version })),
 	/**  Opens the app, its website or the App Store, whichever has the update. */
 	openAppUpdate: (updateId: string) => typedError<null, string>(__TAURI_INVOKE("open_app_update", { updateId })),
 	getAppUpdateIcon: (updateId: string) => typedError<string | null, string>(__TAURI_INVOKE("get_app_update_icon", { updateId })),
@@ -1242,6 +1242,14 @@ export type AppUpdateReport = {
 	catalogue_read: boolean,
 };
 
+/**  What became of an app Homebrew was asked to update. */
+export type AppUpgrade = {
+	/**  The app as it is now. */
+	app: AppUpdate,
+	/**  Why it does not have the offered version; none when it has. */
+	problem: string | null,
+};
+
 export type ApplicationIdentity = {
 	display_name: string,
 	executable_name: string,
@@ -1288,18 +1296,30 @@ export type AutomaticCleanRun = AutomaticCleanRun_Serialize | AutomaticCleanRun_
 export type AutomaticCleanRun_Deserialize = {
 	at: number,
 	reclaimed_bytes: number,
+	/**  Units that are gone completely. */
 	removed: number,
-	failed: number,
+	/**  Units of which a part went. They count in `left` too. */
+	partly?: number,
 	/**  Why the run stopped before removing anything, when it did. */
 	error: string | null,
+} & {
+	/**  Units that are still there, whole or in part. */
+	left: number,
+} | {
+	/**  Units that are still there, whole or in part. */
+	failed: number,
 };
 
 /**  One automatic run, kept so Settings can say what happened. */
 export type AutomaticCleanRun_Serialize = {
 	at: number,
 	reclaimed_bytes: number,
+	/**  Units that are gone completely. */
 	removed: number,
-	failed: number,
+	/**  Units of which a part went. They count in `left` too. */
+	partly: number,
+	/**  Units that are still there, whole or in part. */
+	left: number,
 	/**  Why the run stopped before removing anything, when it did. */
 	error: string | null,
 };
@@ -1791,6 +1811,8 @@ export type CleanInclusion =
 "not_offered" |
 /**  Measurement or generated-only ownership is not verified. */
 "not_verified" |
+/**  It also holds files that no build wrote. */
+"holds_other_files" |
 /**  A dependency store, and the dependency rule is off. */
 "rule_off" |
 /**  A dependency store without its ecosystem's lockfile beside it. */
@@ -1905,7 +1927,8 @@ export type CleanStatus =
 /**
  *  The target was not removed, and nothing about it was wrong: it was
  *  already gone (a replayed plan, or a target another process removed),
- *  or executing the plan would have deleted a different object.
+ *  executing the plan would have deleted a different object, or the last
+ *  check before removal said to leave it alone.
  */
 "skipped" |
 /**  Some of the target was removed. */
@@ -2549,6 +2572,11 @@ export type DeveloperArtifact_Deserialize = {
 	project_last_activity: number | null,
 	/**  Why one-button Clean includes this artifact or leaves it for review. */
 	clean_inclusion: CleanInclusion,
+	/**
+	 *  Files in a build output that no build wrote, by their paths in it.
+	 *  `None` when it could not be looked through, so it may hold some.
+	 */
+	other_files: string[] | null,
 };
 
 export type DeveloperArtifact_Serialize = {
@@ -2581,6 +2609,11 @@ export type DeveloperArtifact_Serialize = {
 	project_last_activity: number | null,
 	/**  Why one-button Clean includes this artifact or leaves it for review. */
 	clean_inclusion: CleanInclusion,
+	/**
+	 *  Files in a build output that no build wrote, by their paths in it.
+	 *  `None` when it could not be looked through, so it may hold some.
+	 */
+	other_files: string[] | null,
 };
 
 export type DeveloperEcosystem = "rust" | "node" | "python" | "go" | "java" | "kotlin" | "php" | "ruby" | "dotnet" | "c" | "cpp" | "swift" | "dart" | "elixir" | "erlang" | "scala" | "clojure" | "haskell" | "zig" | "objective_c" | "r" | "julia" | "lua" | "terraform" | "unity" | "unreal" | "godot" | "elm";
@@ -3372,6 +3405,8 @@ export type IpcOptionalU64_Serialize = number | null;
 export type KeptCopy = {
 	copy: IdenticalCopy,
 	reason: KeptReason,
+	/**  The name of the other version in the same folder, when both stay. */
+	other: string | null,
 };
 
 /**  How a kept copy compares with the session's file now (#588). */
@@ -3381,7 +3416,9 @@ export type KeptCopyState =
 /**  The session went on after the newest copy. */
 "older";
 
-export type KeptReason = "changed" | "open" | "different" | "special" | "refused";
+export type KeptReason = "changed" | "open" | "different" | "special" | "refused" |
+/**  It was saved or opened while its copy took its place: both stay. */
+"beside";
 
 /**  A copy of one session in neati's own folder (#588). */
 export type KeptSession = KeptSession_Serialize | KeptSession_Deserialize;
@@ -3503,6 +3540,21 @@ export type LeftoverKind = "command" | "probable_mcp_server";
 export type LeftoverStopState = "stopped" | "already_gone" |
 /**  It is no longer what was shown, so nothing was signalled. */
 "changed" | "still_running" | "failed";
+
+/**
+ *  What a spent limit stops. The label is words for people; a rule about which
+ *  limit holds an account back reads this.
+ */
+export type LimitScope =
+/**  Every use of the account's plan. */
+{ kind: "account" } |
+/**  One model or model family; the rest of the plan still works. */
+{ kind: "model"; name: string } |
+/**
+ *  Work paid with credits once a plan limit is spent. It stops nothing
+ *  while the plan has room.
+ */
+{ kind: "credits" };
 
 export type ListenerExposure = "loopback" | "network" | "all_interfaces";
 
@@ -3824,12 +3876,6 @@ export type ObservationSourceKind = "live_authoritative" | "live_quota" | "local
 /**  What the use case is doing, streamed to the window. */
 export type OneButtonActivity = { type: "scanning"; location: string } | { type: "measuring"; project: string; kind: string } | { type: "removing"; name: string; index: number; total: number } | { type: "checking"; source: string };
 
-export type OneButtonFailure = {
-	reference: string,
-	name: string,
-	message: string,
-};
-
 export type OneButtonItem = OneButtonItem_Serialize | OneButtonItem_Deserialize;
 
 export type OneButtonItem_Deserialize = {
@@ -3852,20 +3898,28 @@ export type OneButtonItem_Serialize = {
 	bytes: number,
 };
 
+/**  A unit that is still there, whole or in part, and why. */
+export type OneButtonLeft = {
+	reference: string,
+	name: string,
+	status: CleanStatus,
+	message: string,
+};
+
 export type OneButtonOutcome = OneButtonOutcome_Serialize | OneButtonOutcome_Deserialize;
 
 export type OneButtonOutcome_Deserialize = {
 	reclaimed_bytes: number,
+	/**  Units that are gone completely. */
 	removed: number,
-	skipped: number,
-	failed: OneButtonFailure[],
+	left: OneButtonLeft[],
 };
 
 export type OneButtonOutcome_Serialize = {
 	reclaimed_bytes: number,
+	/**  Units that are gone completely. */
 	removed: number,
-	skipped: number,
-	failed: OneButtonFailure[],
+	left: OneButtonLeft[],
 };
 
 export type OneButtonPreview = OneButtonPreview_Serialize | OneButtonPreview_Deserialize;
@@ -4421,7 +4475,7 @@ export type ReleaseOutcome = "released" | "still_listening" | "ownership_changed
 
 export type RemovalItemResult = {
 	item_id: string,
-	success: boolean,
+	status: CleanStatus,
 	message: string,
 };
 
@@ -4445,20 +4499,31 @@ export type RemovalPlanPreview_Serialize = {
 	size_is_lower_bound: boolean,
 };
 
+/**  What a reviewed removal did. Every item counts once, by its own status. */
 export type RemovalResult = RemovalResult_Serialize | RemovalResult_Deserialize;
 
+/**  What a reviewed removal did. Every item counts once, by its own status. */
 export type RemovalResult_Deserialize = {
 	removed_count: number,
+	/**  Some of it is gone, and the rest is still there. */
+	partial_count: number,
+	/**  It should have gone and could not. */
 	failed_count: number,
+	/**  It was left alone: in use, changed, or no longer what was approved. */
 	skipped_count: number,
 	removed_allocated_size: number,
 	items: RemovalItemResult[],
 	size_is_lower_bound?: boolean,
 };
 
+/**  What a reviewed removal did. Every item counts once, by its own status. */
 export type RemovalResult_Serialize = {
 	removed_count: number,
+	/**  Some of it is gone, and the rest is still there. */
+	partial_count: number,
+	/**  It should have gone and could not. */
 	failed_count: number,
+	/**  It was left alone: in use, changed, or no longer what was approved. */
 	skipped_count: number,
 	removed_allocated_size: number,
 	items: RemovalItemResult[],
@@ -6001,6 +6066,8 @@ export type ToolchainUse =
 { kind: "linked" } |
 /**  Not every saved project could be looked at, so one may ask for it. */
 { kind: "unknown" } |
+/**  No project folder is saved, so no project was looked at. */
+{ kind: "no_folders" } |
 /**  Nothing neati could see asks for it. */
 { kind: "free" };
 
@@ -6114,12 +6181,14 @@ export type UsageWindow = UsageWindow_Serialize | UsageWindow_Deserialize;
 
 export type UsageWindow_Deserialize = {
 	label: string,
+	scope: LimitScope,
 	used_percent: number | null,
 	resets_at: number | null,
 };
 
 export type UsageWindow_Serialize = {
 	label: string,
+	scope: LimitScope,
 	used_percent: number | null,
 	resets_at: number | null,
 };
@@ -6239,9 +6308,15 @@ export type WorktreeItem_Serialize = {
 	selected_by_default: boolean,
 };
 
+/**  A worktree that is still there, and why. */
 export type WorktreeRemovalFailure = {
 	id: string,
 	name: string,
+	/**
+	 *  `Skipped` when a check left it alone, `Failed` when Git could not
+	 *  remove it, `Partial` when Git did and its folder is still there.
+	 */
+	status: CleanStatus,
 	message: string,
 };
 

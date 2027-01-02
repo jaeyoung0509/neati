@@ -53,6 +53,23 @@ export function sessionIssueLabel(issue: AgentSessionIssue | null): string | nul
   }
 }
 
+/**
+ * Where an imported session's folder goes: to the one chosen for it, or along
+ * with the nearest chosen folder around it. Shown only; the import decides.
+ */
+export function movedFolder(
+  cwd: string,
+  remaps: Readonly<Record<string, string>>,
+): { to: string; along: string | null } | null {
+  const trimmed = (path: string) => path.replace(/\/+$/, '');
+  const nearest = Object.keys(remaps)
+    .filter((from) => trimmed(from) !== '' && `${cwd}/`.startsWith(`${trimmed(from)}/`))
+    .sort((left, right) => trimmed(right).length - trimmed(left).length)[0];
+  if (nearest === undefined) return null;
+  const from = trimmed(nearest);
+  return { to: `${trimmed(remaps[nearest])}${cwd.slice(from.length)}`, along: cwd === from ? null : from };
+}
+
 /** `3 sessions · 12 files · 52 MB` */
 export function bundleSummary(sessions: number, files: number, bytes: number): string {
   return `${countLabel(sessions, 'session')} · ${countLabel(files, 'file')} · ${formatBytes(bytes)}`;

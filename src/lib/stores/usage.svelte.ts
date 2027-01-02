@@ -1,5 +1,5 @@
 import { describeError } from '../utils/errors';
-import type { AiProviderUsage, AiUsageSnapshot, ProviderDescriptor, ProviderId } from '../models/types';
+import type { AiProviderUsage, AiToolProfile, AiUsageSnapshot, ProviderDescriptor, ProviderId } from '../models/types';
 import {
   refusalForPreview,
   tauriConnectOpenRouter,
@@ -12,6 +12,7 @@ import { observeWhileVisible } from '../utils/visiblePolling';
 import { loadFailed, loadStarted, type LoadPhase } from '../utils/loadPhase';
 import type { OpenRouterAction } from '../utils/providerSignIn';
 import { SharedSubscription } from '../utils/sharedSubscription';
+import { hasProfile, savedAccounts } from '../utils/aiToolProfiles';
 
 const USAGE_CACHE_TTL_MS = 60_000;
 const USAGE_RECHECK_INTERVAL_MS = 10_000;
@@ -83,6 +84,22 @@ export function projectProviderSlots(
     .filter((provider): provider is AiProviderUsage => Boolean(provider));
 }
 
+/** What a collection asks about; an answer is shown only while the settings still ask it. */
+interface UsageQuestion {
+  providers: readonly ProviderId[];
+  profiles: readonly AiToolProfile[];
+}
+
+function currentQuestion(): UsageQuestion {
+  const { ai_accounts_quota_providers, ai_tool_profiles } = settingsStore.settings;
+  return {
+    providers: [...ai_accounts_quota_providers],
+    profiles: (ai_tool_profiles ?? []).map(({ tool, path, label }) => ({ tool, path, label: label ?? undefined })),
+  };
+}
+
+const isSame = <T>(a: T, b: T) => JSON.stringify(a) === JSON.stringify(b);
+
 export class UsageStore {
   snapshot = $state<AiUsageSnapshot | null>(null);
   descriptors = $state<ProviderDescriptor[]>([]);
@@ -94,6 +111,10 @@ export class UsageStore {
   /** One OpenRouter sign-in or disconnect at a time, with when it started. */
   openRouterAction = $state<{ kind: OpenRouterAction; startedAt: number } | null>(null);
   private refreshPromise: Promise<void> | null = null;
+  /** The running collection began before something it reads was changed. */
+  private askAgain = false;
+  /** The profiles each shown row was asked for. */
+  private askedProfiles: Partial<Record<ProviderId, readonly AiToolProfile[]>> = {};
   private readonly autoRefresh = new SharedSubscription((ttlMs: number, intervalMs: number) =>
     observeWhileVisible(() => { if (!this.error) void this.refreshIfStale(ttlMs); }, intervalMs));
   private providerReceivedAt = $state<Partial<Record<ProviderId, number>>>({});
@@ -126,23 +147,55 @@ export class UsageStore {
   }
 
   async refresh(force = false) {
-    if (this.refreshPromise) return this.refreshPromise;
-    this.refreshPromise = this.performRefresh(force);
-    try {
-      await this.refreshPromise;
-    } finally {
-      this.refreshPromise = null;
-    }
+    this.followProfiles();
+    this.refreshPromise ??= this.collectUntilCurrent(force);
+    return this.refreshPromise;
+  }
+
+  /**
+   * For a change to the accounts or to how a tool is signed in. A collection
+   * already running began before it, so another one follows right after.
+   */
+  async refreshAfterChange() {
+    this.askAgain = true;
+    await this.refresh(true);
   }
 
   async refreshIfStale(ttlMs = USAGE_CACHE_TTL_MS) {
     const fetchedAt = (this.snapshot?.fetched_at ?? 0) * 1000;
-    const selectedIds = settingsStore.settings.ai_accounts_quota_providers;
-    const snapshotMatchesSelection =
+    const { providers: selectedIds, profiles } = currentQuestion();
+    const snapshotMatchesSettings =
       this.snapshot?.providers.length === selectedIds.length &&
-      this.snapshot.providers.every((provider, index) => provider.id === selectedIds[index]);
-    if (this.snapshot && snapshotMatchesSelection && Date.now() - fetchedAt < ttlMs) return;
+      this.snapshot.providers.every(({ id }, index) =>
+        id === selectedIds[index] && isSame(this.askedProfiles[id] ?? profiles, profiles));
+    if (this.snapshot && snapshotMatchesSettings && Date.now() - fetchedAt < ttlMs) return;
     await this.refresh(false);
+  }
+
+  /** A removed account leaves the window now, not when the tools have answered. */
+  private followProfiles() {
+    const { profiles } = currentQuestion();
+    for (const provider of this.snapshot?.providers ?? []) {
+      const asked = this.askedProfiles[provider.id];
+      if (!asked || provider.accounts.length === 0) continue;
+      provider.accounts = savedAccounts(provider, asked, profiles);
+      this.askedProfiles[provider.id] = asked.filter((profile) => hasProfile(profiles, profile));
+    }
+  }
+
+  /** One collection at a time; a change during one is asked again after it. */
+  private async collectUntilCurrent(force: boolean) {
+    try {
+      for (;;) {
+        this.askAgain = false;
+        const question = currentQuestion();
+        await this.performRefresh(force, question);
+        if (!this.askAgain && isSame(question, currentQuestion())) return;
+        force = this.askAgain;
+      }
+    } finally {
+      this.refreshPromise = null;
+    }
   }
 
   async loadDescriptors(): Promise<ProviderDescriptor[]> {
@@ -172,25 +225,22 @@ export class UsageStore {
     }));
   }
 
-  private async performRefresh(force: boolean) {
+  private async performRefresh(force: boolean, question: UsageQuestion) {
     if (!settingsStore.hasLoaded || settingsStore.isLoading) return;
-    const selection = [...settingsStore.settings.ai_accounts_quota_providers];
-    const revision = settingsStore.revision;
-    const isCurrent = () => settingsStore.hasLoaded && settingsStore.revision === revision &&
-      selection.length === settingsStore.settings.ai_accounts_quota_providers.length &&
-      selection.every((id, index) => id === settingsStore.settings.ai_accounts_quota_providers[index]);
+    const isCurrent = () => isSame(question, currentQuestion());
     this.isLoading = true;
     this.loadPhase = loadStarted(this.loadPhase);
     this.error = null;
     void this.loadDescriptors();
-    this.loadingProviders = [...settingsStore.settings.ai_accounts_quota_providers];
+    this.loadingProviders = [...question.providers];
     try {
       const snapshot = await tauriGetAiUsage(force, (provider) => {
-        if (!isCurrent() || !selection.includes(provider.id)) return;
+        if (!isCurrent() || !question.providers.includes(provider.id)) return;
         const canonicalId: ProviderId = (provider.id as string) === 'grok' ? 'grok-build' : (provider.id as ProviderId);
         // A completed provider must not inherit the old aggregate timestamp
         // while another provider is still being collected.
         this.providerReceivedAt[canonicalId] = Date.now();
+        this.askedProfiles[canonicalId] = question.profiles;
         this.loadingProviders = this.loadingProviders.filter((id) => id !== canonicalId);
         const normalizedProvider: AiProviderUsage = {
           ...provider,
@@ -210,10 +260,13 @@ export class UsageStore {
           }
         }
       });
-      if (isCurrent()) this.snapshot = snapshot;
+      if (!isCurrent()) return;
+      this.snapshot = snapshot;
+      this.askedProfiles = Object.fromEntries(snapshot.providers.map(({ id }) => [id, question.profiles]));
       this.providerReceivedAt = {};
       this.loadPhase = 'ready';
     } catch (error) {
+      if (!isCurrent()) return;
       this.error = describeError(error, 'Could not load AI usage');
       this.loadPhase = loadFailed(this.loadPhase);
     } finally {
@@ -233,7 +286,7 @@ export class UsageStore {
     this.error = null;
     try {
       await tauriConnectOpenRouter();
-      await this.refresh(true);
+      await this.refreshAfterChange();
     } catch (error) {
       this.error = describeError(error, 'OpenRouter sign-in failed');
     } finally {
@@ -252,12 +305,13 @@ export class UsageStore {
     this.error = null;
     try {
       await tauriDisconnectAiProvider('openrouter');
-      await this.refresh(true);
+      await this.refreshAfterChange();
     } catch (error) {
       // The credential is removed locally even when provider revocation fails;
       // surface the message and refresh so the UI shows the disconnected state.
-      this.error = describeError(error, 'OpenRouter disconnect failed');
-      await this.refresh(true);
+      const message = describeError(error, 'OpenRouter disconnect failed');
+      await this.refreshAfterChange();
+      this.error = message;
     } finally {
       this.openRouterAction = null;
     }

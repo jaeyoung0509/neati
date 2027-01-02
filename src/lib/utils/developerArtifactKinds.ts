@@ -1,4 +1,4 @@
-import { countLabel } from './format';
+import { countLabel, shortNames } from './format';
 import type {
   DeveloperArtifact,
   DeveloperArtifactKind,
@@ -123,6 +123,36 @@ export function artifactScopeLabel(item: DeveloperArtifact): string {
   }
   if (item.kind === 'python_venv' && item.path.endsWith('/.venv')) return '.venv/';
   return SCOPE_LABELS[item.kind];
+}
+
+/** What a build folder holds that no build wrote, in one line; null for nothing. */
+export function otherFilesNote(item: DeveloperArtifact): string | null {
+  if (item.other_files === null) return 'neati could not look through all of it, so it may hold files of yours.';
+  return item.other_files.length > 0 ? `Also holds ${shortNames(item.other_files)}, which no build wrote.` : null;
+}
+
+/** What deleting these folders means. What no build wrote does not come back. */
+export function removalConsequence(items: readonly DeveloperArtifact[]): string {
+  return items.some((item) => otherFilesNote(item) !== null)
+    ? 'Deleting is permanent. Your tools can build these again, but not the files of yours in them.'
+    : 'Deleting is permanent, but your code and settings stay, and your tools can build these again.';
+}
+
+/** What a person agrees to before these folders are deleted, beyond the list. */
+export function removalConsents(items: readonly DeveloperArtifact[]): { id: string; label: string }[] {
+  const consents = [];
+  if (items.some((item) => item.status === 'measurement_incomplete')) {
+    consents.push({ id: 'partial', label: 'Delete them even if they are larger than shown' });
+  }
+  const named = items.flatMap((item) => (item.other_files ?? []).map((name) => `${item.project_name}/${name}`));
+  const unclear = items.filter((item) => item.other_files === null).map((item) => item.project_name);
+  if (named.length > 0) {
+    consents.push({ id: 'other-files', label: `Also delete what no build wrote: ${shortNames(named)}` });
+  }
+  if (unclear.length > 0) {
+    consents.push({ id: 'unclear', label: `Delete files of yours too, if any are in ${shortNames(unclear)}` });
+  }
+  return consents;
 }
 
 export function ecosystemLabel(item: DeveloperArtifact): string {

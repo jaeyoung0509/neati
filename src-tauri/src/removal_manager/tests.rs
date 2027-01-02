@@ -421,7 +421,7 @@ fn verified_framework_subtree_binds_fingerprint_and_preserves_deployment_parent(
     let result = RemovalExecutor::execute_with(&environment, fresh, |approved| {
         assert_eq!(approved.path(), cache);
         std::fs::rename(approved.path(), temp.path().join("fixture-reviewed-cache"))
-            .map_err(|error| error.to_string())
+            .map_err(|error| RemovalError::Failed(error.to_string()))
     });
     assert_eq!(result.removed_count, 1);
     assert!(!cache.exists());
@@ -699,6 +699,7 @@ fn developer_artifact_planner_accepts_complete_and_partial_opaque_candidates() {
         reviewable: false,
         project_last_activity: None,
         clean_inclusion: crate::models::CleanInclusion::NotOffered,
+        other_files: Some(Vec::new()),
     };
     let record = crate::developer_artifacts::DeveloperArtifactRecord {
         artifact,
@@ -711,6 +712,7 @@ fn developer_artifact_planner_accepts_complete_and_partial_opaque_candidates() {
         artifact_relative: PathBuf::from("target"),
         marker_identities: vec![(marker, marker_identity)],
         stale_units: Vec::new(),
+        by_hand: Default::default(),
     };
     let inventory = DeveloperArtifactInventory {
         rules: crate::models::CleanupRules::default(),
@@ -813,6 +815,7 @@ fn developer_artifact_execution_rejects_removed_project_evidence() {
             reviewable: false,
             project_last_activity: None,
             clean_inclusion: crate::models::CleanInclusion::NotOffered,
+            other_files: Some(Vec::new()),
         },
         path: target.clone(),
         identity: identity_from_path(&target).unwrap(),
@@ -823,6 +826,7 @@ fn developer_artifact_execution_rejects_removed_project_evidence() {
         artifact_relative: PathBuf::from("target"),
         marker_identities: vec![(marker.clone(), marker_identity)],
         stale_units: Vec::new(),
+        by_hand: Default::default(),
     };
     let inventory = DeveloperArtifactInventory {
         rules: crate::models::CleanupRules::default(),
@@ -897,6 +901,7 @@ fn rust_cleanup_moves_only_target_when_project_is_the_selected_workspace() {
             reviewable: false,
             project_last_activity: None,
             clean_inclusion: crate::models::CleanInclusion::NotOffered,
+            other_files: Some(Vec::new()),
         },
         path: target.clone(),
         identity: identity_from_path(&target).unwrap(),
@@ -907,6 +912,7 @@ fn rust_cleanup_moves_only_target_when_project_is_the_selected_workspace() {
         artifact_relative: PathBuf::from("target"),
         marker_identities: vec![(marker.clone(), identity_from_path(&marker).unwrap())],
         stale_units: Vec::new(),
+        by_hand: Default::default(),
     };
     let inventory = DeveloperArtifactInventory {
         rules: crate::models::CleanupRules::default(),
@@ -930,7 +936,8 @@ fn rust_cleanup_moves_only_target_when_project_is_the_selected_workspace() {
 
     let result = RemovalExecutor::execute_with(&environment, plan, |approved| {
         assert_eq!(approved.path(), target);
-        std::fs::rename(approved.path(), &trashed).map_err(|error| error.to_string())
+        std::fs::rename(approved.path(), &trashed)
+            .map_err(|error| RemovalError::Failed(error.to_string()))
     });
 
     assert_eq!(result.removed_count, 1);
@@ -1026,6 +1033,7 @@ fn app_related_items_are_skipped_when_the_app_bundle_cannot_move() {
                 scope: RemovalScope::AppRelated,
             },
         ],
+        chosen_by: None,
     };
     let environment = PlatformEnvironment::simulated(PathFlavor::Posix).with_home(
         if PathFlavor::Posix.is_windows() {
@@ -1045,6 +1053,76 @@ fn app_related_items_are_skipped_when_the_app_bundle_cannot_move() {
     assert!(result.items[1]
         .message
         .contains("app bundle was not permanently removed"));
+}
+
+/// Gone, partly gone, left alone and not removed are four different answers,
+/// and each target gets exactly one of them.
+#[test]
+fn a_run_counts_every_target_once_under_what_became_of_it() {
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path().join("profile");
+    let documents = home.join("Documents");
+    std::fs::create_dir_all(&documents).unwrap();
+    let environment = PlatformEnvironment::simulated(PathFlavor::current())
+        .with_home(&home)
+        .with_known_folder(KnownFolder::Documents, documents.clone());
+    let target = |name: &str| {
+        let path = documents.join(name);
+        std::fs::write(&path, b"video data").unwrap();
+        RemovalTarget {
+            item_id: name.to_string(),
+            identity: identity_from_path(&path).unwrap(),
+            path,
+            logical_size: 10,
+            allocated_size: 4096,
+            size_is_lower_bound: false,
+            scope: RemovalScope::LargeFile {
+                approved_parent: documents.clone(),
+            },
+        }
+    };
+    let plan = RemovalPlan {
+        id: Uuid::new_v4(),
+        created_at: unix_timestamp(),
+        inventory_id: "test".to_string(),
+        targets: ["gone", "kept", "stuck", "half"].map(target).into(),
+        chosen_by: None,
+    };
+    let result = RemovalExecutor::execute_with(&environment, plan, |approved| {
+        match approved.target().item_id.as_str() {
+            "kept" => Err(RemovalError::Kept("It is open now.".into())),
+            "stuck" => Err(RemovalError::Failed("It is locked.".into())),
+            "half" => Err(RemovalError::Stopped("It stopped midway.".into())),
+            _ => Ok(()),
+        }
+    });
+
+    let ended: Vec<(&str, CleanStatus)> = result
+        .items
+        .iter()
+        .map(|item| (item.item_id.as_str(), item.status))
+        .collect();
+    assert_eq!(
+        ended,
+        [
+            ("gone", CleanStatus::Success),
+            ("kept", CleanStatus::Skipped),
+            ("stuck", CleanStatus::Failed),
+            ("half", CleanStatus::Partial),
+        ]
+    );
+    assert_eq!(
+        (
+            result.removed_count,
+            result.partial_count,
+            result.skipped_count,
+            result.failed_count,
+        ),
+        (1, 1, 1, 1)
+    );
+    // What the half one gave back is unknown: the sum is "at least this".
+    assert_eq!(result.removed_allocated_size, 4096);
+    assert!(result.size_is_lower_bound);
 }
 
 #[test]
@@ -1084,6 +1162,7 @@ fn a_reviewed_target_that_changed_after_review_is_refused_before_the_move() {
             created_at: unix_timestamp(),
             inventory_id: "inventory".to_string(),
             targets: vec![item],
+            chosen_by: None,
         },
         |_| {
             move_attempts += 1;
@@ -1127,7 +1206,7 @@ fn zero_identity_fails_verification() {
         size_is_lower_bound: false,
         scope: RemovalScope::DeveloperArtifact {
             workspace_root: workspace,
-            workspace_identity,
+            workspace_identity: Box::new(workspace_identity),
             project_root: project,
             project_identity: Box::new(project_identity),
             artifact_relative: PathBuf::from("target"),
@@ -1136,6 +1215,7 @@ fn zero_identity_fails_verification() {
             framework_fingerprint: None,
             framework_snapshot: None,
             stale_units: Vec::new(),
+            by_hand: Default::default(),
         },
     };
     let environment = PlatformEnvironment::simulated(PathFlavor::current())
@@ -1165,12 +1245,14 @@ fn the_shared_plan_store_expires_reviewed_removal_plans_at_the_boundary() {
         created_at: now - (ttl - 1),
         inventory_id: "test".to_string(),
         targets: vec![],
+        chosen_by: None,
     };
     let stale = RemovalPlan {
         id: Uuid::new_v4(),
         created_at: now - ttl,
         inventory_id: "test".to_string(),
         targets: vec![],
+        chosen_by: None,
     };
 
     let fresh_id = fresh.id;
@@ -1182,6 +1264,7 @@ fn the_shared_plan_store_expires_reviewed_removal_plans_at_the_boundary() {
         created_at: now,
         inventory_id: "test".to_string(),
         targets: vec![],
+        chosen_by: None,
     }
     .preview(ttl);
     assert_eq!(preview.expires_at, now + ttl);
@@ -1212,6 +1295,7 @@ fn the_shared_plan_store_caps_reviewed_removal_plans_and_evicts_the_oldest() {
             created_at: now + i,
             inventory_id: format!("inv-{i}"),
             targets: vec![],
+            chosen_by: None,
         };
         ids.push(plan.id);
         store.insert(plan, now + i).unwrap();
@@ -1270,6 +1354,7 @@ fn trash_plan_preview_and_result_reflect_size_is_lower_bound() {
                 },
             },
         ],
+        chosen_by: None,
     };
 
     let preview = plan.preview(300);
@@ -1281,6 +1366,7 @@ fn trash_plan_preview_and_result_reflect_size_is_lower_bound() {
         created_at: unix_timestamp(),
         inventory_id: "test".to_string(),
         targets: vec![plan.targets[0].clone()],
+        chosen_by: None,
     };
     let res1 = RemovalExecutor::execute_with(&environment, single_target_plan, |_| Ok(()));
     assert!(!res1.size_is_lower_bound);
@@ -1292,6 +1378,7 @@ fn trash_plan_preview_and_result_reflect_size_is_lower_bound() {
         created_at: unix_timestamp(),
         inventory_id: "test".to_string(),
         targets: vec![plan.targets[1].clone()],
+        chosen_by: None,
     };
     let res2 = RemovalExecutor::execute_with(&environment, lower_target_plan, |_| Ok(()));
     assert!(res2.size_is_lower_bound);
@@ -1326,6 +1413,7 @@ fn removal_executor_can_use_mock_removal_backend() {
                 approved_parent: documents,
             },
         }],
+        chosen_by: None,
     };
 
     let mock_backend = Arc::new(neati_platform::MockRemovalBackend::new());
@@ -1363,6 +1451,7 @@ fn native_reviewed_file_removal_deletes_only_the_selected_file() {
                 approved_parent: documents,
             },
         }],
+        chosen_by: None,
     };
     let result =
         idle_executor(Arc::new(neati_platform::NativeRemovalBackend)).execute(&environment, plan);

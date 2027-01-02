@@ -440,9 +440,10 @@ fn map_error_to_usage(descriptor: &ProviderDescriptor, err: ProviderError) -> Ai
     let mut usage = base_provider(descriptor.id, &descriptor.display_name, auth_label);
     usage.support = UsageSupport::Manual;
     usage.connected = false;
-    // A CLI that asked for a sign-in is installed; `neati ai` lists it.
+    // A CLI that answered late, badly or not at all is still installed; only
+    // one that was not found is not.
     usage.installed = descriptor.credential_kind == super::registry::CredentialKind::Cli
-        && matches!(err, ProviderError::AuthenticationFailed(_));
+        && !matches!(err, ProviderError::CliNotInstalled(_));
     usage.model_vendor = descriptor.model_vendor.clone();
     usage.model_identity = descriptor.model_identity.clone();
     use crate::models::UsageCollectionStatus;

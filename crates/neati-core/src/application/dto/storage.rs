@@ -7,6 +7,7 @@
 //! turns a selection into a mutation never appears here: a `RemovalPlanPreview`
 //! carries a plan ID and byte totals, not the plan.
 
+use super::cleanup::CleanStatus;
 use crate::domain::storage::{
     AppInstallSource, AppLeftoverClassification, AppRelatedConfidence, AppRelatedKind,
     LargeFileFilter, LargeFileKind,
@@ -219,14 +220,19 @@ pub struct RemovalPlanPreview {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 pub struct RemovalItemResult {
     pub item_id: String,
-    pub success: bool,
+    pub status: CleanStatus,
     pub message: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+/// What a reviewed removal did. Every item counts once, by its own status.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, specta::Type)]
 pub struct RemovalResult {
     pub removed_count: usize,
+    /// Some of it is gone, and the rest is still there.
+    pub partial_count: usize,
+    /// It should have gone and could not.
     pub failed_count: usize,
+    /// It was left alone: in use, changed, or no longer what was approved.
     pub skipped_count: usize,
     #[serde(with = "crate::ipc_numeric::u64")]
     #[specta(type = u64)]
@@ -234,6 +240,25 @@ pub struct RemovalResult {
     pub items: Vec<RemovalItemResult>,
     #[serde(default)]
     pub size_is_lower_bound: bool,
+}
+
+impl RemovalResult {
+    /// Adds one item. The counts come only from here, so they cannot disagree
+    /// with the items.
+    pub fn record(&mut self, item_id: String, status: CleanStatus, message: impl Into<String>) {
+        let count = match status {
+            CleanStatus::Success => &mut self.removed_count,
+            CleanStatus::Partial => &mut self.partial_count,
+            CleanStatus::Failed => &mut self.failed_count,
+            CleanStatus::Skipped => &mut self.skipped_count,
+        };
+        *count += 1;
+        self.items.push(RemovalItemResult {
+            item_id,
+            status,
+            message: message.into(),
+        });
+    }
 }
 
 #[cfg(test)]

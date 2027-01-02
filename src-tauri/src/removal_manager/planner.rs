@@ -44,6 +44,7 @@ impl RemovalPlanner {
             created_at: unix_timestamp(),
             inventory_id: inventory.scan_id.clone(),
             targets,
+            chosen_by: None,
         })
     }
 
@@ -92,6 +93,7 @@ impl RemovalPlanner {
             created_at: unix_timestamp(),
             inventory_id: inspection.inspection.inspection_id.clone(),
             targets,
+            chosen_by: None,
         })
     }
 
@@ -174,7 +176,7 @@ impl RemovalPlanner {
                     == DeveloperArtifactStatus::MeasurementIncomplete,
                 scope: RemovalScope::DeveloperArtifact {
                     workspace_root: record.workspace_path.clone(),
-                    workspace_identity: record.workspace_identity.clone(),
+                    workspace_identity: Box::new(record.workspace_identity.clone()),
                     project_root: record.project_root.clone(),
                     project_identity: Box::new(record.project_identity.clone()),
                     artifact_relative: record.artifact_relative.clone(),
@@ -203,6 +205,7 @@ impl RemovalPlanner {
                     .transpose()?
                     .map(Box::new),
                     stale_units: record.stale_units.clone(),
+                    by_hand: record.by_hand.clone(),
                 },
             };
             // Preparation re-derives ownership and scope rather than trusting
@@ -225,6 +228,7 @@ impl RemovalPlanner {
             created_at: unix_timestamp(),
             inventory_id: inventory.scan_id.clone(),
             targets,
+            chosen_by: None,
         })
     }
 }

@@ -56,6 +56,11 @@ pub(super) trait Served: Send + Sync + 'static {
         head: &[u8],
         body: Vec<u8>,
     ) -> impl Future<Output = io::Result<()>> + Send;
+
+    /// Waits for what cut connections had already handed to the disk.
+    fn settled(&self) -> impl Future<Output = ()> + Send {
+        async {}
+    }
 }
 
 /// A running server. Dropping it stops it.
@@ -91,6 +96,10 @@ impl Serving {
 
     pub(super) fn stop(&self) {
         self.stop.send_replace(true);
+    }
+
+    pub(super) fn has_ended(&self) -> bool {
+        self.ended.borrow().is_some()
     }
 
     pub(super) fn ended(&self) -> impl Future<Output = ListenerEnd> + Send + 'static {
@@ -145,6 +154,7 @@ async fn serve(
     };
     drop(listener);
     connections.shutdown().await;
+    served.settled().await;
     end
 }
 

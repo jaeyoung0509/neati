@@ -26,9 +26,16 @@ Part of the [engineering guide](../../AGENTS.md). Read before changing `src-taur
   dependency stores when the person's rule is on) through a one-shot
   developer-artifact plan, and finished worktrees the person's worktree rule
   includes through `WorktreeService`. It never accepts a path. `--only`/`--skip`
-  references narrow that set, and an unknown reference refuses the whole run.
+  references narrow that set, and an unknown reference refuses the whole run. So
+  does one that was left out but lies inside a unit the run would remove whole
+  (`selection::narrow`, #642): an inner unit goes with its outer one, which is
+  named once, and is never taken against the person's word.
   Without `--yes` it is a preview unless a person answers the terminal prompt;
   `--json` without `--yes` never removes.
+- The command a preview prints names the units it showed (#642), so what turns
+  up between the two runs is not removed unseen. Every unit ends in one of four
+  ways (`words::LEFT` and gone), and the exit code is 1 while anything that was
+  approved is still there, also when neati left it alone for a good reason.
 - `neati ui` (#582) is the full-screen interface in `cli/ui`, built on ratatui.
   It receives `CleanUseCase` and `InsightQueries` only, takes no path, and
   removes nothing outside the one-button set. The confirmation is drawn from a

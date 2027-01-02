@@ -409,9 +409,15 @@ impl DotSlashArtifactsProvider {
                     format!("; the original permissions could not be restored: {restore}")
                 })
                 .unwrap_or_default();
-            return refuse(format!(
-                "The artifact could not be permanently removed: {error}{restore_detail}"
-            ));
+            return OwnerUnitOutcome::not_removed(
+                unit.item_id.clone(),
+                unit.unit_key.clone(),
+                error.reworded(|error| {
+                    format!(
+                        "The artifact could not be permanently removed: {error}{restore_detail}"
+                    )
+                }),
+            );
         }
         if let Err(error) = restore_result {
             crate::diagnostics::log_error(
@@ -740,9 +746,9 @@ mod tests {
             &self,
             path: &Path,
             _: neati_core::domain::identity::FileIdentity,
-        ) -> Result<(), String> {
+        ) -> Result<(), neati_platform::RemovalError> {
             fs::rename(path, self.0.join(path.file_name().unwrap()))
-                .map_err(|error| error.to_string())
+                .map_err(|error| neati_platform::RemovalError::Failed(error.to_string()))
         }
     }
 

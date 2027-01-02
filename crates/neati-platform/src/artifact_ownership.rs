@@ -4,7 +4,7 @@
 //! Git's index, never deployment key contents or project scripts. Absence of a
 //! repository is established by a bounded ancestor walk; a broken Git marker
 //! cannot be mistaken for that absence.
-use crate::{run_with_timeout_cancellable, PlatformEnvironment, SubprocessError};
+use crate::{run_for_whole_output_cancellable, PlatformEnvironment, SubprocessError};
 use neati_core::domain::storage::{
     ArtifactOwnershipEvidence as Evidence, ArtifactOwnershipUncertainty as Uncertainty,
 };
@@ -272,7 +272,7 @@ pub fn probe_artifact_ownership(
         cancel,
         MAX_ENTRIES,
         &|command, timeout, cancel| {
-            run_with_timeout_cancellable(command, timeout, &|| cancel.load(Ordering::Relaxed))
+            run_for_whole_output_cancellable(command, timeout, &|| cancel.load(Ordering::Relaxed))
         },
         &|| {},
     )
@@ -329,7 +329,7 @@ pub fn probe_staged_artifact_ownership(
         cancel,
         MAX_ENTRIES,
         &|command, timeout, cancel| {
-            run_with_timeout_cancellable(command, timeout, &|| cancel.load(Ordering::Relaxed))
+            run_for_whole_output_cancellable(command, timeout, &|| cancel.load(Ordering::Relaxed))
         },
         &|| {},
     )

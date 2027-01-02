@@ -4,6 +4,10 @@
 //! links, caps how many it reads, and reads a bounded head and tail of each:
 //! enough for the session id, the project folder, the dates and a short
 //! title. A whole transcript is never parsed. Nothing is written or removed.
+//!
+//! What a listing leaves out is part of it: [`Discovery::missing`] says why
+//! sessions are not in it, and [`DiscoveredSession::whole`] whether a session's
+//! files are all there. A copy is made of whole sessions only.
 
 use std::collections::BTreeMap;
 use std::io::{Read, Seek, SeekFrom};
@@ -48,6 +52,21 @@ impl Default for InventoryLimits {
     }
 }
 
+/// As deep as Claude Code's side folders go in a bundle.
+const SIDE_DEPTH: usize = 4;
+
+impl InventoryLimits {
+    /// For copying, exporting and deleting. These go by what is there, so as
+    /// many files are listed as one bundle can hold.
+    pub fn for_copies() -> Self {
+        Self {
+            max_sessions_per_tool: 100_000,
+            max_companion_files: 100_000,
+            ..Self::default()
+        }
+    }
+}
+
 /// A file that belongs to a session, with its path relative to the tool root.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SessionFile {
@@ -64,6 +83,8 @@ pub struct DiscoveredSession {
     pub session_id: String,
     /// The `.jsonl` file first; Claude's side-folder files follow.
     pub files: Vec<SessionFile>,
+    /// Every file of the session is in `files`.
+    pub whole: bool,
     pub cwd: Option<String>,
     pub title: Option<String>,
     pub started_at: Option<u64>,
@@ -90,7 +111,43 @@ pub struct Discovery {
     pub present: Vec<AgentSessionTool>,
     pub truncated: bool,
     pub cancelled: bool,
+    /// Every way in which the listing is less than what is there.
     pub reasons: Vec<String>,
+    /// The reasons why sessions are there and not in `sessions`.
+    pub missing: Vec<String>,
+}
+
+impl Discovery {
+    fn misses(&mut self, tool: AgentSessionTool, what: String) {
+        let reason = format!("{}: {what}", tool.label());
+        self.truncated = true;
+        self.missing.push(reason.clone());
+        self.reasons.push(reason);
+    }
+}
+
+/// What a tool's folder holds and the listing does not.
+#[derive(Default)]
+struct Skipped {
+    unread: usize,
+    links: usize,
+}
+
+impl Skipped {
+    fn report(self, tool: AgentSessionTool, discovery: &mut Discovery) {
+        if self.unread > 0 {
+            let what = plural(self.unread, "file or folder", "files or folders");
+            discovery.misses(tool, format!("{what} could not be read."));
+        }
+        if self.links > 0 {
+            let what = plural(self.links, "link", "links");
+            discovery.misses(tool, format!("{what} to files elsewhere not followed."));
+        }
+    }
+}
+
+fn plural(count: usize, one: &str, many: &str) -> String {
+    format!("{count} {}", if count == 1 { one } else { many })
 }
 
 /// The opaque reference for a session file.
@@ -129,12 +186,14 @@ pub fn discover(
             candidates.sort_by_key(|candidate| std::cmp::Reverse(candidate.modified));
             let dropped = candidates.len() - limits.max_sessions_per_tool;
             candidates.truncate(limits.max_sessions_per_tool);
-            discovery.truncated = true;
-            discovery.reasons.push(format!(
-                "{}: {dropped} older sessions were not read (limit {}).",
-                tool.label(),
-                limits.max_sessions_per_tool
-            ));
+            discovery.misses(
+                tool,
+                format!(
+                    "{} not read (limit {}).",
+                    plural(dropped, "older session was", "older sessions were"),
+                    limits.max_sessions_per_tool
+                ),
+            );
         }
         candidates.sort_by(|left, right| left.relative.cmp(&right.relative));
         for candidate in candidates {
@@ -142,9 +201,19 @@ pub fn discover(
                 discovery.cancelled = true;
                 break;
             }
-            let session = read_session(roots, tool, candidate, limits, &mut budget, &mut discovery);
+            let session = read_session(roots, tool, candidate, limits, &mut budget);
             discovery.sessions.push(session);
         }
+    }
+    let partial = discovery.sessions.iter().filter(|session| !session.whole);
+    let partial = partial.count();
+    if partial > 0 {
+        discovery.truncated = true;
+        discovery.reasons.push(format!(
+            "{} files neati could not list, so no copy of {} would be whole.",
+            plural(partial, "session has", "sessions have"),
+            if partial == 1 { "it" } else { "them" }
+        ));
     }
     if budget.exhausted > 0 {
         discovery.truncated = true;
@@ -175,11 +244,12 @@ fn seconds(time: std::io::Result<std::time::SystemTime>) -> Option<u64> {
     time.ok().and_then(neati_platform::unix_seconds)
 }
 
+fn is_jsonl(path: &Path) -> bool {
+    path.extension().and_then(|extension| extension.to_str()) == Some("jsonl")
+}
+
 /// A regular, unlinked `.jsonl` file at `path`, measured without following it.
 fn jsonl_candidate(root: &Path, path: &Path) -> Option<Candidate> {
-    if path.extension().and_then(|extension| extension.to_str()) != Some("jsonl") {
-        return None;
-    }
     let metadata = std::fs::symlink_metadata(path).ok()?;
     if !metadata.file_type().is_file() {
         return None;
@@ -195,51 +265,111 @@ fn jsonl_candidate(root: &Path, path: &Path) -> Option<Candidate> {
     })
 }
 
-fn real_directory(path: &Path) -> bool {
-    std::fs::symlink_metadata(path).is_ok_and(|metadata| metadata.file_type().is_dir())
+/// Whether `link` leads to something the listing has no other way to. A link
+/// to a neighbour in the tool's own folder does not: that one is listed by its
+/// own name. Only the text of the link is read.
+fn leads_elsewhere(root: &Path, link: &Path) -> bool {
+    let (Ok(target), Some(folder)) = (std::fs::read_link(link), link.parent()) else {
+        return true;
+    };
+    let mut target_path = PathBuf::new();
+    for part in folder.join(target).components() {
+        match part {
+            std::path::Component::CurDir => {}
+            std::path::Component::ParentDir => {
+                target_path.pop();
+            }
+            part => target_path.push(part),
+        }
+    }
+    let depth = link.components().count() - root.components().count();
+    let listed_under = |root: &Path| {
+        target_path
+            .strip_prefix(root)
+            .is_ok_and(|rest| rest.components().count() == depth)
+    };
+    !listed_under(root) && !root.canonicalize().is_ok_and(|root| listed_under(&root))
 }
 
-fn sorted_entries(directory: &Path) -> Vec<std::fs::DirEntry> {
-    let mut entries: Vec<_> = std::fs::read_dir(directory)
-        .map(|entries| entries.flatten().collect())
-        .unwrap_or_default();
+/// Whether `path` is a real folder. What is there and is not one is counted.
+fn real_directory(path: &Path, skipped: &mut Skipped) -> bool {
+    match std::fs::symlink_metadata(path) {
+        Ok(metadata) if metadata.file_type().is_dir() => return true,
+        Ok(metadata) if metadata.file_type().is_symlink() => skipped.links += 1,
+        Ok(_) => skipped.unread += 1,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(_) => skipped.unread += 1,
+    }
+    false
+}
+
+fn sorted_entries(directory: &Path, skipped: &mut Skipped) -> Vec<std::fs::DirEntry> {
+    let Ok(listing) = std::fs::read_dir(directory) else {
+        skipped.unread += 1;
+        return Vec::new();
+    };
+    let mut entries = Vec::new();
+    for entry in listing {
+        match entry {
+            Ok(entry) => entries.push(entry),
+            Err(_) => skipped.unread += 1,
+        }
+    }
     entries.sort_by_key(|entry| entry.file_name());
     entries
 }
 
 fn claude_candidates(roots: &SessionRoots, discovery: &mut Discovery) -> Vec<Candidate> {
     let root = &roots.claude_projects;
-    if !real_directory(root) {
-        return Vec::new();
-    }
-    discovery.present.push(AgentSessionTool::Claude);
+    let mut skipped = Skipped::default();
     let mut candidates = Vec::new();
-    for project in sorted_entries(root) {
-        // `DirEntry::file_type` does not follow links.
-        if !project.file_type().is_ok_and(|kind| kind.is_dir()) {
-            continue;
-        }
-        let folder = project.file_name().to_string_lossy().into_owned();
-        for entry in sorted_entries(&project.path()) {
-            if !entry.file_type().is_ok_and(|kind| kind.is_file()) {
-                continue;
+    if real_directory(root, &mut skipped) {
+        discovery.present.push(AgentSessionTool::Claude);
+        for project in sorted_entries(root, &mut skipped) {
+            // `DirEntry::file_type` does not follow links.
+            match project.file_type() {
+                Ok(kind) if kind.is_dir() => {}
+                Ok(kind) => {
+                    let missed = kind.is_symlink() && leads_elsewhere(root, &project.path());
+                    skipped.links += usize::from(missed);
+                    continue;
+                }
+                Err(_) => {
+                    skipped.unread += 1;
+                    continue;
+                }
             }
-            if let Some(mut candidate) = jsonl_candidate(root, &entry.path()) {
-                candidate.claude_folder = Some(folder.clone());
-                candidates.push(candidate);
+            let folder = project.file_name().to_string_lossy().into_owned();
+            for entry in sorted_entries(&project.path(), &mut skipped) {
+                if !is_jsonl(&entry.path()) {
+                    continue;
+                }
+                if entry.file_type().is_ok_and(|kind| kind.is_symlink()) {
+                    skipped.links += usize::from(leads_elsewhere(root, &entry.path()));
+                    continue;
+                }
+                match jsonl_candidate(root, &entry.path()) {
+                    Some(mut candidate) => {
+                        candidate.claude_folder = Some(folder.clone());
+                        candidates.push(candidate);
+                    }
+                    None => skipped.unread += 1,
+                }
             }
         }
     }
+    skipped.report(AgentSessionTool::Claude, discovery);
     candidates
 }
 
 fn codex_candidates(roots: &SessionRoots, discovery: &mut Discovery) -> Vec<Candidate> {
     let root = &roots.codex_home;
+    let mut skipped = Skipped::default();
     let mut candidates = Vec::new();
     let mut any = false;
     for (folder, archived) in [("sessions", false), ("archived_sessions", true)] {
         let directory = root.join(folder);
-        if !real_directory(&directory) {
+        if !real_directory(&directory, &mut skipped) {
             continue;
         }
         any = true;
@@ -248,78 +378,92 @@ fn codex_candidates(roots: &SessionRoots, discovery: &mut Discovery) -> Vec<Cand
             .min_depth(1)
             .max_depth(4)
             .sort_by_file_name()
-            .into_iter()
-            .flatten()
         {
-            if !entry.file_type().is_file() {
+            let Ok(entry) = entry else {
+                skipped.unread += 1;
+                continue;
+            };
+            if entry.file_type().is_symlink() {
+                skipped.links += usize::from(leads_elsewhere(root, entry.path()));
                 continue;
             }
-            if let Some(mut candidate) = jsonl_candidate(root, entry.path()) {
-                candidate.archived = archived;
-                candidates.push(candidate);
+            if entry.file_type().is_dir() || !is_jsonl(entry.path()) {
+                continue;
+            }
+            match jsonl_candidate(root, entry.path()) {
+                Some(mut candidate) => {
+                    candidate.archived = archived;
+                    candidates.push(candidate);
+                }
+                None => skipped.unread += 1,
             }
         }
     }
     if any {
         discovery.present.push(AgentSessionTool::Codex);
     }
+    skipped.report(AgentSessionTool::Codex, discovery);
     candidates
 }
 
-/// Claude's side folder `<folder>/<session>/` (subagents, tool results).
+/// Claude's side folder `<folder>/<session>/` (subagents, tool results), and
+/// whether all of it is listed: a link, a file too deep for a bundle or one
+/// that cannot be read makes the listing partial.
 fn claude_companions(
     root: &Path,
     main: &Path,
     limits: &InventoryLimits,
-    discovery: &mut Discovery,
-) -> Vec<SessionFile> {
-    let Some(stem) = main.file_stem() else {
-        return Vec::new();
-    };
+) -> (Vec<SessionFile>, bool) {
     // Claude names both after the session's UUID. Any other name, such as
     // `memory`, is a folder of the project's own.
-    if !stem
-        .to_str()
-        .is_some_and(|id| uuid::Uuid::parse_str(id).is_ok())
-    {
-        return Vec::new();
-    }
-    let side = main.with_file_name(stem);
-    if !real_directory(&side) {
-        return Vec::new();
+    let Some(id) = main
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .filter(|id| uuid::Uuid::parse_str(id).is_ok())
+    else {
+        return (Vec::new(), true);
+    };
+    let side = main.with_file_name(id);
+    let mut skipped = Skipped::default();
+    if !real_directory(&side, &mut skipped) {
+        return (Vec::new(), skipped.unread + skipped.links == 0);
     }
     let mut files = Vec::new();
+    let mut whole = true;
     for entry in walkdir::WalkDir::new(&side)
         .follow_links(false)
         .min_depth(1)
-        .max_depth(4)
+        .max_depth(SIDE_DEPTH + 1)
         .sort_by_file_name()
-        .into_iter()
-        .flatten()
     {
-        if !entry.file_type().is_file() {
+        let Ok(entry) = entry else {
+            whole = false;
+            continue;
+        };
+        let within = entry.depth() <= SIDE_DEPTH;
+        if within && entry.file_type().is_dir() {
             continue;
         }
         if files.len() >= limits.max_companion_files {
-            discovery.truncated = true;
-            discovery.reasons.push(format!(
-                "A Claude Code session has more than {} side files; the rest were not counted.",
-                limits.max_companion_files
-            ));
-            break;
+            return (files, false);
         }
-        let Ok(metadata) = entry.metadata() else {
-            continue;
-        };
-        if let Some(relative) = relative_slash_path(root, entry.path()) {
-            files.push(SessionFile {
-                path: entry.path().to_path_buf(),
-                relative,
-                size: metadata.len(),
-            });
+        let file = (within && entry.file_type().is_file())
+            .then(|| side_file(root, &entry))
+            .flatten();
+        match file {
+            Some(file) => files.push(file),
+            None => whole = false,
         }
     }
-    files
+    (files, whole)
+}
+
+fn side_file(root: &Path, entry: &walkdir::DirEntry) -> Option<SessionFile> {
+    Some(SessionFile {
+        path: entry.path().to_path_buf(),
+        relative: relative_slash_path(root, entry.path())?,
+        size: entry.metadata().ok()?.len(),
+    })
 }
 
 /// The session id a file name states: Claude's `<id>.jsonl`, Codex's
@@ -358,7 +502,6 @@ fn read_session(
     candidate: Candidate,
     limits: &InventoryLimits,
     budget: &mut Budget,
-    discovery: &mut Discovery,
 ) -> DiscoveredSession {
     let root = roots.tool_root(tool);
     let mut files = vec![SessionFile {
@@ -366,8 +509,11 @@ fn read_session(
         relative: candidate.relative.clone(),
         size: candidate.size,
     }];
+    let mut whole = true;
     if tool == AgentSessionTool::Claude {
-        files.extend(claude_companions(root, &candidate.main, limits, discovery));
+        let (side, all) = claude_companions(root, &candidate.main, limits);
+        files.extend(side);
+        whole = all;
     }
     let (facts, tail, issue) = if budget.remaining == 0 {
         budget.exhausted += 1;
@@ -408,6 +554,7 @@ fn read_session(
         key: session_key(tool, &candidate.relative),
         session_id,
         files,
+        whole,
         cwd: facts
             .cwd
             .filter(|cwd| cwd.starts_with('/') || cwd.contains(":\\")),

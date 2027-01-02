@@ -1,7 +1,7 @@
 use super::registry::ProviderRegistry;
 use super::support::{base_provider, command_exists, parse_rfc3339_to_unix_secs};
 use super::{CollectionContext, ProviderAdapter, ProviderDescriptor, ProviderError};
-use crate::models::{AiProviderUsage, ProviderId, UsageSupport, UsageWindow};
+use crate::models::{AiProviderUsage, LimitScope, ProviderId, UsageSupport, UsageWindow};
 use crate::tooling;
 use serde_json::Value;
 use std::path::Path;
@@ -125,6 +125,9 @@ pub fn parse_antigravity_usage_json(value: &Value, provider: &mut AiProviderUsag
 
                 windows.push(UsageWindow {
                     label,
+                    scope: LimitScope::Model {
+                        name: group_prefix.into(),
+                    },
                     used_percent,
                     resets_at,
                 });

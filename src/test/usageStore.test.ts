@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AiProviderUsage, AiUsageSnapshot, ProviderId } from '../lib/models/types';
+import type { AiProviderUsage, AiToolProfile, AiUsageSnapshot, ProviderId } from '../lib/models/types';
 import { UsageStore, projectProviderSlots } from '../lib/stores/usage.svelte';
-import { tauriGetAiProviderDescriptors, tauriGetAiUsage } from '../lib/utils/tauri';
+import { tauriConnectOpenRouter, tauriDisconnectAiProvider, tauriGetAiProviderDescriptors, tauriGetAiUsage } from '../lib/utils/tauri';
 import { settingsStore } from '../lib/stores/settings.svelte';
 
 vi.mock('../lib/utils/tauri', async (importOriginal) => {
@@ -10,6 +10,9 @@ vi.mock('../lib/utils/tauri', async (importOriginal) => {
     ...actual,
     tauriGetAiUsage: vi.fn(),
     tauriGetAiProviderDescriptors: vi.fn(),
+    tauriConnectOpenRouter: vi.fn(),
+    tauriDisconnectAiProvider: vi.fn(),
+    refusalForPreview: vi.fn(() => null),
   };
 });
 
@@ -74,6 +77,7 @@ describe('AI usage auto-refresh while visible', () => {
     vi.setSystemTime(1000_000);
     vi.stubGlobal('document', Object.assign(new EventTarget(), { visibilityState: 'visible' }));
     vi.resetAllMocks();
+    vi.mocked(tauriGetAiProviderDescriptors).mockResolvedValue([]);
     vi.mocked(tauriGetAiUsage).mockImplementation(async () =>
       autoSnapshot(Math.floor(Date.now() / 1000))
     );
@@ -100,21 +104,33 @@ describe('AI usage auto-refresh while visible', () => {
     expect(store.snapshot).toBeNull();
   });
 
-  it('rejects late progress and completion after a selection revision, including ABA', async () => {
+  it('never shows an answer the settings no longer ask for, and asks again', async () => {
     const store = new UsageStore();
-    let emit!: (value: AiProviderUsage) => void;
-    let complete!: (value: AiUsageSnapshot) => void;
-    vi.mocked(tauriGetAiUsage).mockImplementation((_force, onProvider) => {
-      emit = onProvider!;
-      return new Promise(resolve => { complete = resolve; });
-    });
+    const asked = collections();
+    const pending = store.refresh();
+    settingsStore.settings.ai_accounts_quota_providers = ['claude'];
+    asked[0].emit(provider('claude', 'Claude Code'));
+    asked[0].complete(autoSnapshot(1000));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.snapshot).toBeNull();
+    expect(store.isLoading).toBe(true);
+    expect(asked).toHaveLength(2);
+    asked[1].complete({ fetched_at: 1000, providers: [provider('claude', 'Claude Code')] });
+    await pending;
+    expect(store.snapshot?.providers.map(({ id }) => id)).toEqual(['claude']);
+    expect(store.isLoading).toBe(false);
+  });
+
+  it('keeps an answer when a setting it does not depend on changes meanwhile', async () => {
+    const store = new UsageStore();
+    const asked = collections();
     const pending = store.refresh();
     settingsStore.revision++;
-    emit(provider('claude', 'Claude Code'));
-    complete(autoSnapshot(1000));
+    settingsStore.settings.sidebar_collapsed = !settingsStore.settings.sidebar_collapsed;
+    asked[0].complete(autoSnapshot(1000));
     await pending;
-    expect(store.snapshot).toBeNull();
-    expect(store.isLoading).toBe(false);
+    expect(asked).toHaveLength(1);
+    expect(store.snapshot?.providers).toHaveLength(AUTO_REFRESH_IDS.length);
   });
 
   it('revalidates when the TTL lapses while visible and stays quiet when fresh', async () => {
@@ -218,6 +234,153 @@ describe('AI usage auto-refresh while visible', () => {
     expect(vi.getTimerCount()).toBe(1);
     second();
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+/** Collections answered by hand, in the order the store asked for them. */
+function collections() {
+  const asked: { force: boolean; emit: (value: AiProviderUsage) => void; complete: (value: AiUsageSnapshot) => void; fail: (cause: Error) => void }[] = [];
+  vi.mocked(tauriGetAiUsage).mockImplementation((force, onProvider) =>
+    new Promise((resolve, reject) => { asked.push({ force: force ?? false, emit: onProvider!, complete: resolve, fail: reject }); }));
+  return asked;
+}
+
+describe('accounts changed while usage is being read', () => {
+  const profile = (folder: string, label?: string): AiToolProfile => ({ tool: 'claude', path: `/Users/me/${folder}`, ...(label ? { label } : {}) });
+  const work = profile('.claude-work', 'Work');
+  const client = profile('.claude-client', 'Client');
+  const answer = (...labels: string[]): AiUsageSnapshot => ({
+    fetched_at: Math.floor(Date.now() / 1000),
+    providers: [{
+      ...provider('claude', 'Claude Code'),
+      accounts: labels.map((label) => ({ id: label.toLowerCase(), label, connected: true, collection_status: 'fresh', status_message: '', windows: [], subscription: null })),
+    }],
+  });
+  const labels = (store: UsageStore) => store.snapshot?.providers[0].accounts.map(({ label }) => label);
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.mocked(tauriGetAiProviderDescriptors).mockResolvedValue([]);
+    settingsStore.hasLoaded = true;
+    settingsStore.isLoading = false;
+    settingsStore.settings.ai_accounts_quota_providers = ['claude'];
+    settingsStore.settings.ai_tool_profiles = [work, client];
+  });
+  afterEach(() => { settingsStore.settings.ai_tool_profiles = []; });
+
+  /** A store that shows both accounts and is reading them again. */
+  async function readingAgain() {
+    const store = new UsageStore();
+    const asked = collections();
+    const first = store.refresh();
+    asked[0].complete(answer('Work', 'Client'));
+    await first;
+    const pending = store.refresh(true);
+    return { store, asked, pending };
+  }
+
+  it('takes a removed account off at once, and the running answer does not bring it back', async () => {
+    const { store, asked, pending } = await readingAgain();
+    settingsStore.settings.ai_tool_profiles = [work];
+    const changed = store.refreshAfterChange();
+    expect(labels(store)).toEqual(['Work']);
+
+    asked[1].emit(answer('Work', 'Client').providers[0]);
+    expect(labels(store)).toEqual(['Work']);
+    asked[1].complete(answer('Work', 'Client'));
+    await vi.waitFor(() => expect(asked).toHaveLength(3));
+    expect(labels(store)).toEqual(['Work']);
+    expect(store.isLoading).toBe(true);
+    expect(asked[2].force).toBe(true);
+
+    asked[2].complete(answer('Work'));
+    await Promise.all([pending, changed]);
+    expect(labels(store)).toEqual(['Work']);
+    expect(store.isLoading).toBe(false);
+    expect(asked).toHaveLength(3);
+  });
+
+  it('shows a new name at once, and the running answer does not bring the old one back', async () => {
+    const { store, asked, pending } = await readingAgain();
+    settingsStore.settings.ai_tool_profiles = [work, { ...client, label: 'Acme' }];
+    const changed = store.refreshAfterChange();
+    expect(labels(store)).toEqual(['Work', 'Acme']);
+    asked[1].complete(answer('Work', 'Client'));
+    await vi.waitFor(() => expect(asked).toHaveLength(3));
+    asked[2].complete(answer('Work', 'Acme'));
+    await Promise.all([pending, changed]);
+    expect(labels(store)).toEqual(['Work', 'Acme']);
+  });
+
+  it('asks again when the running collection fails after the change', async () => {
+    const { store, asked, pending } = await readingAgain();
+    settingsStore.settings.ai_tool_profiles = [work];
+    const changed = store.refreshAfterChange();
+    asked[1].fail(new Error('Interrupted'));
+    await vi.waitFor(() => expect(asked).toHaveLength(3));
+    asked[2].complete(answer('Work'));
+    await Promise.all([pending, changed]);
+    expect(store.error).toBeNull();
+    expect(labels(store)).toEqual(['Work']);
+  });
+
+  it('shows no extra account of a row that was only half read', async () => {
+    const store = new UsageStore();
+    const asked = collections();
+    const pending = store.refresh();
+    asked[0].emit(answer('Client').providers[0]);
+    settingsStore.settings.ai_tool_profiles = [work];
+    const changed = store.refreshAfterChange();
+    // One account of two: which one is not known, so neither is shown.
+    expect(labels(store)).toEqual([]);
+    asked[0].complete(answer('Work', 'Client'));
+    await vi.waitFor(() => expect(asked).toHaveLength(2));
+    asked[1].complete(answer('Work'));
+    await Promise.all([pending, changed]);
+    expect(labels(store)).toEqual(['Work']);
+  });
+
+  it('does not wait for the reading to age when another window changed the accounts', async () => {
+    const store = new UsageStore();
+    const asked = collections();
+    const first = store.refresh();
+    asked[0].complete(answer('Work', 'Client'));
+    await first;
+    await store.refreshIfStale();
+    expect(asked).toHaveLength(1);
+    settingsStore.settings.ai_tool_profiles = [client];
+    const again = store.refreshIfStale();
+    expect(labels(store)).toEqual(['Client']);
+    expect(asked).toHaveLength(2);
+    expect(asked[1].force).toBe(false);
+    asked[1].complete(answer('Client'));
+    await again;
+  });
+
+  it('reads again after a sign-in that a running collection began before', async () => {
+    const store = new UsageStore();
+    const asked = collections();
+    vi.mocked(tauriConnectOpenRouter).mockResolvedValue(undefined);
+    const pending = store.refresh();
+    const connected = store.connectOpenRouter();
+    await vi.waitFor(() => expect(tauriConnectOpenRouter).toHaveBeenCalled());
+    asked[0].complete(answer('Work', 'Client'));
+    await vi.waitFor(() => expect(asked).toHaveLength(2));
+    expect(store.openRouterAction?.kind).toBe('connecting');
+    asked[1].complete(answer('Work', 'Client'));
+    await Promise.all([pending, connected]);
+    expect(store.openRouterAction).toBeNull();
+  });
+
+  it('keeps the reason when signing out failed, next to what was read after it', async () => {
+    const store = new UsageStore();
+    const asked = collections();
+    vi.mocked(tauriDisconnectAiProvider).mockRejectedValue(new Error('Revocation failed'));
+    const done = store.disconnectOpenRouter();
+    await vi.waitFor(() => expect(asked).toHaveLength(1));
+    asked[0].complete(answer('Work', 'Client'));
+    await done;
+    expect(store.error).toContain('Revocation failed');
   });
 });
 

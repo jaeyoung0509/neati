@@ -3,8 +3,10 @@ import { render } from 'svelte/server';
 import CleanReport from '../lib/components/clean/CleanReport.svelte';
 import { cleanReportStore } from '../lib/stores/cleanReport.svelte';
 import type { CleanItemResult, CleanResult, RemovalResult, ScanItem } from '../lib/models/types';
-import { cleanReportView, cleanSource, shortNames, shownGroups, type CleanReport as Report } from '../lib/utils/cleanReport';
+import { cleanReportView, cleanSource, shownGroups, type CleanReport as Report } from '../lib/utils/cleanReport';
+import { shortNames } from '../lib/utils/format';
 import { groupByReason } from '../lib/utils/cleanResult';
+import { oneButtonResult } from '../lib/utils/oneButtonClean';
 
 const MB = 1024 * 1024;
 const item = (id: string, extra: Partial<CleanItemResult> = {}): CleanItemResult => ({
@@ -21,10 +23,13 @@ const run = (items: CleanItemResult[], extra: Partial<CleanResult> = {}): CleanR
   partial_count: 0, failed_count: 0, skipped_count: 0, items, actual_disk_free_delta: null, ...extra,
 });
 const removal = (kept: string[], extra: Partial<RemovalResult> = {}): RemovalResult => ({
-  removed_count: 1, failed_count: 0, skipped_count: kept.length, removed_allocated_size: 30 * MB, size_is_lower_bound: false,
-  items: [{ item_id: 'p1', success: true, message: 'Removed' }, ...kept.map((message, i) => ({ item_id: `k${i}`, success: false, message }))],
+  removed_count: 1, partial_count: 0, failed_count: 0, skipped_count: kept.length, removed_allocated_size: 30 * MB, size_is_lower_bound: false,
+  items: [
+    { item_id: 'p1', status: 'success', message: 'Removed' },
+    ...kept.map((message, i) => ({ item_id: `k${i}`, status: 'skipped' as const, message })),
+  ],
   ...extra,
-} as RemovalResult);
+});
 const tools = (names: Record<string, string>) =>
   new Map(Object.entries(names).map(([id, label]) => [id, { label, phrase: label, names: [label] }]));
 const report = (extra: Partial<Report>): Report =>
@@ -107,6 +112,43 @@ describe('what a clean kept (#574, #628)', () => {
     expect(shown).toContain(`${reason} api · Cargo target`);
     const refused = cleanReportView(report({ caches: run([item('a')]), projects: { removal: null, error: 'The plan expired.' }, projectNames: new Map([['p1', 'a'], ['p2', 'b']]) }));
     expect(refused).toMatchObject({ keptCount: 2, kept: [{ reason: 'The plan expired.' }] });
+  });
+
+  it('counts a project folder that only half went in both places', () => {
+    const view = cleanReportView(report({
+      caches: run([]),
+      projects: {
+        removal: removal([], {
+          removed_count: 0, partial_count: 1, removed_allocated_size: 30 * MB, size_is_lower_bound: true,
+          items: [{ item_id: 'k0', status: 'partial', message: 'It stopped midway.' }],
+        }),
+        error: null,
+      },
+      projectNames: new Map([['k0', 'api · Cargo target']]),
+    }));
+    expect(view.sentence).toBe('Build output from part of 1 project folder.');
+    expect(view.removed[0].items).toMatchObject([{ name: 'api · Cargo target' }]);
+    expect(view.kept).toEqual([{ reason: 'It stopped midway.', names: ['api · Cargo target'], details: [] }]);
+    expect(view.keptCount).toBe(1);
+  });
+
+  it('counts a run the way the Quick Panel and the terminal do', () => {
+    // One cache went, one went in part; one project went, one was left alone.
+    const home = cleanReportView(report({
+      caches: run([item('a'), busy('b')], { partial_count: 1 }),
+      projects: { removal: removal(['A build is using it.']), error: null },
+      projectNames: new Map([['p1', 'web'], ['k0', 'api']]),
+    }));
+    const quick = oneButtonResult({
+      reclaimed_bytes: 32 * MB, removed: 2,
+      left: [
+        { reference: 'b', name: 'Cache b', status: 'partial', message: 'Stopped.' },
+        { reference: 'k0', name: 'api', status: 'skipped', message: 'A build is using it.' },
+      ],
+    });
+    expect([home.keptCount, home.removedBytes]).toEqual([quick.keptCount, 32 * MB]);
+    expect(home.kept.flatMap((group) => group.names)).toEqual(quick.kept.flatMap((group) => group.names));
+    expect(quick.detail).toBe('2 items and part of 1 more deleted permanently');
   });
 
   it('states a reason once when a cache and a project share it', () => {

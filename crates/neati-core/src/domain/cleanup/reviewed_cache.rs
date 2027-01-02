@@ -3,7 +3,8 @@
 use super::{
     CleanFailureReason, OwnerProviderAuthorization, OwnerProviderExecution, OwnerProviderRefusal,
     OwnerProviderSelection, OwnerProviderUnit, OwnerStoreObservation, OwnerUnitObservation,
-    OwnerUnitOutcome, OwnerUnitRefusal, OwnerUnitState, ProviderStatus, RunningProcessPolicy,
+    OwnerUnitOutcome, OwnerUnitRefusal, OwnerUnitState, ProviderStatus, RemovalError,
+    RunningProcessPolicy,
 };
 use crate::domain::{CleanupIdentity, RiskTier};
 use std::path::Path;
@@ -85,7 +86,7 @@ pub trait ReviewedCachePort: Send + Sync {
         &self,
         kind: ReviewedCacheKind,
         unit: &OwnerProviderUnit,
-    ) -> Result<(), String>;
+    ) -> Result<(), RemovalError>;
     fn is_absent(&self, path: &Path) -> bool;
 }
 
@@ -167,7 +168,7 @@ pub fn execute(
         .units
         .iter()
         .map(|unit| {
-            let refuse = |detail| {
+            let refuse = |detail: &str| {
                 OwnerUnitOutcome::refused(
                     unit.item_id.clone(),
                     unit.unit_key.clone(),
@@ -178,9 +179,7 @@ pub fn execute(
             if plan.provider_id != kind.id()
                 || plan.requires_confirmation != kind.requires_confirmation()
             {
-                return refuse(
-                    "The authorization does not match this reviewed owner operation".into(),
-                );
+                return refuse("The authorization does not match this reviewed owner operation");
             }
             let eligible = inventory.status.is_ready()
                 && inventory.units.iter().any(|u| {
@@ -190,12 +189,14 @@ pub fn execute(
                         && u.allocated_bytes == unit.expected_bytes
                 });
             if !eligible || port.identity(&unit.path).as_ref() != Some(&unit.identity) {
-                return refuse(
-                    "The reviewed unit changed or its owner is active; scan again".into(),
-                );
+                return refuse("The reviewed unit changed or its owner is active; scan again");
             }
-            if let Err(detail) = port.move_verified(kind, unit) {
-                return refuse(detail);
+            if let Err(error) = port.move_verified(kind, unit) {
+                return OwnerUnitOutcome::not_removed(
+                    unit.item_id.clone(),
+                    unit.unit_key.clone(),
+                    error,
+                );
             }
             if port.is_absent(&unit.path) {
                 OwnerUnitOutcome::cleaned(

@@ -9,12 +9,12 @@ use crate::large_files::{
     allowed_large_file_root, identity_from_path, is_allowed_large_file_path, LargeFileInventory,
 };
 use crate::models::{
-    DeveloperArtifactKind, DeveloperArtifactStatus, RemovalItemResult, RemovalPlanPreview,
-    RemovalResult, ReviewedFileIdentity,
+    CleanStatus, DeveloperArtifactKind, DeveloperArtifactStatus, RemovalPlanPreview, RemovalResult,
+    ReviewedFileIdentity,
 };
 use crate::safety::{Blacklist, SymlinkGuard};
 use neati_platform::description::PlatformEnvironment;
-use neati_platform::unix_timestamp;
+use neati_platform::{unix_timestamp, RemovalError};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
@@ -51,7 +51,7 @@ pub enum RemovalScope {
     AppRelated,
     DeveloperArtifact {
         workspace_root: PathBuf,
-        workspace_identity: ReviewedFileIdentity,
+        workspace_identity: Box<ReviewedFileIdentity>,
         project_root: PathBuf,
         project_identity: Box<ReviewedFileIdentity>,
         artifact_relative: PathBuf,
@@ -63,6 +63,8 @@ pub enum RemovalScope {
         /// The target itself is never removed; only these units, each still
         /// unused since its cutoff.
         stale_units: Vec<crate::developer_artifacts::cargo_units::StaleUnit>,
+        /// What a build output held when it was approved that no build wrote.
+        by_hand: crate::developer_artifacts::by_hand::ByHand,
     },
 }
 
@@ -72,6 +74,9 @@ pub struct RemovalPlan {
     pub created_at: u64,
     pub inventory_id: String,
     pub targets: Vec<RemovalTarget>,
+    /// The cleanup rules that chose the targets, when no person reviewed them
+    /// one by one. They are asked again right before each removal.
+    pub chosen_by: Option<crate::models::CleanupRules>,
 }
 
 impl crate::services::OneShotPlan for RemovalPlan {
@@ -85,6 +90,21 @@ impl crate::services::OneShotPlan for RemovalPlan {
 }
 
 impl RemovalPlan {
+    /// The whole project folders this plan removes, by item.
+    pub fn project_folders(&self) -> std::collections::HashMap<String, PathBuf> {
+        self.targets
+            .iter()
+            .filter(|target| {
+                matches!(
+                    &target.scope,
+                    // A trim keeps its folder (#537).
+                    RemovalScope::DeveloperArtifact { stale_units, .. } if stale_units.is_empty()
+                )
+            })
+            .map(|target| (target.item_id.clone(), target.path.clone()))
+            .collect()
+    }
+
     /// The preview shown for review, with the window the store enforces.
     ///
     /// The TTL is a parameter for the same reason it is on `DeletePlan`: the

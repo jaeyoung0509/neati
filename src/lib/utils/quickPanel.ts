@@ -1,4 +1,4 @@
-import { accountsOf, windowModel, type UsageAccount } from './usageAccounts';
+import { accountStanding, accountsOf, leadingLimit, spentModels, wholePercent, windowModel, type UsageAccount } from './usageAccounts';
 import { formatTimeUntil } from './format';
 import type { AgentQuickSessionRow, AiProviderUsage, ProviderId, UsageWindow } from '../models/types';
 import { resolveBrandIdentity } from './brandIcons';
@@ -147,21 +147,12 @@ export function formatQuickReset(resetsAt: number | null | undefined, now = Math
   return `Resets in ${days}d${hours ? ` ${hours}h` : ''}`;
 }
 
-/**
- * The window that decides whether work can go on (#548): the one closest to
- * its limit. While a spent window continues on credits, the credit limit the
- * backend lists first is the one that binds.
- */
-export function quickProviderUsageWindow(provider: AiProviderUsage, loading: boolean, stale = false) {
+/** The limit that decides whether work can go on (#548), for a live reading. */
+export function quickProviderUsageWindow(provider: AiProviderUsage, loading: boolean, stale = false, now = Date.now()) {
   if (loading || stale || !provider.installed || !provider.connected) return null;
   if (provider.collection_status && provider.collection_status !== 'fresh') return null;
-  const measured = provider.windows.filter(entry => entry.used_percent != null && Number.isFinite(entry.used_percent));
-  const window = provider.subscription?.continues_on_credits
-    ? measured[0]
-    : measured.reduce<UsageWindow | undefined>((closest, entry) =>
-        closest == null || entry.used_percent! > closest.used_percent! ? entry : closest, undefined);
-  if (window?.used_percent == null) return null;
-  return { ...window, used_percent: Math.round(Math.min(100, Math.max(0, window.used_percent))) };
+  const limit = leadingLimit(provider, now);
+  return limit && { ...limit, used_percent: wholePercent(limit, now) };
 }
 
 /** "Weekly" reads as "Weekly limit"; "Credit limit" already does. */
@@ -169,7 +160,7 @@ function limitName(label: string): string {
   return /limit$/i.test(label) ? label : `${label} limit`;
 }
 
-export function formatQuickProviderUsage(provider: AiProviderUsage, loading: boolean, stale = false): string {
+export function formatQuickProviderUsage(provider: AiProviderUsage, loading: boolean, stale = false, now = Date.now()): string {
   if (loading) return 'Updating usage…';
   if (provider.collection_status && provider.collection_status !== 'fresh') {
     return provider.status_message;
@@ -178,19 +169,21 @@ export function formatQuickProviderUsage(provider: AiProviderUsage, loading: boo
   if (!provider.installed) return 'Not installed';
   if (!provider.connected) return 'Not connected';
 
-  const window = quickProviderUsageWindow(provider, loading, stale);
+  const window = quickProviderUsageWindow(provider, loading, stale, now);
   if (window) {
-    const reset = formatQuickReset(window.resets_at);
+    const reset = formatQuickReset(window.resets_at, Math.floor(now / 1000));
+    const standing = accountStanding(provider, now);
     // A spent window that continues on credits says so (#533): "100% used"
     // alone reads as blocked when work is still allowed.
-    const spent = provider.subscription?.continues_on_credits
-      ? provider.windows.find(entry => entry.label !== window.label && entry.used_percent != null && entry.used_percent >= 100)
-      : undefined;
-    if (spent) return `${limitName(spent.label)} spent · credits ${window.used_percent}% used · ${reset}`;
+    if (standing.kind === 'credits') {
+      const credits = standing.limit ? `credits ${window.used_percent}% used` : 'work continues on credits';
+      return `${limitName(standing.spent.label)} spent · ${credits} · ${reset}`;
+    }
     // The window is named: a bare percentage does not say whether it is the
     // session, the week or a credit limit (#531).
-    if (window.used_percent >= 100) return `${limitName(window.label)} reached · ${reset}`;
-    return `${window.label} · ${window.used_percent}% used · ${reset}`;
+    if (window.used_percent === 100) return `${limitName(window.label)} reached · ${reset}`;
+    const models = spentModels(provider, now);
+    return [`${window.label} · ${window.used_percent}% used`, reset, ...(models.length > 0 ? [`${models.join(', ')} spent`] : [])].join(' · ');
   }
   if (provider.summary.local_sessions != null) return `${provider.summary.local_sessions} local sessions`;
   if (provider.summary.usage_usd != null) return `$${provider.summary.usage_usd.toFixed(2)} local usage`;
@@ -207,20 +200,29 @@ export interface QuickAccountLine {
 }
 
 /**
- * The closest limit in two words: which one, when it is not the whole
- * account's, and how much of it is used or when a spent one is back.
+ * The leading limit in two words: which one, when it is not the whole
+ * account's, and how much of it is used or when a spent one is back. `spent`
+ * is for an account or a model that cannot be used now.
  */
 export function quickUsageReading(
   provider: AiProviderUsage,
-  window: Pick<UsageWindow, 'label' | 'used_percent' | 'resets_at'>,
+  window: UsageWindow,
   now = Date.now(),
 ): { scope: string | null; value: string; spent: boolean } {
-  const used = window.used_percent;
-  const scope = windowModel(window) ?? (provider.subscription?.continues_on_credits ? 'credits' : null);
+  const used = wholePercent(window, now);
+  const model = windowModel(window);
   // A window without a reading is not an unused one.
-  if (used === null) return { scope, value: '—', spent: false };
-  const back = used >= 100 && window.resets_at ? formatTimeUntil(window.resets_at, now) : '';
-  return { scope, value: back ? `back in ${back}` : `${used}%`, spent: used >= 100 };
+  if (used === null) return { scope: model, value: '—', spent: false };
+  if (accountStanding(provider, now).kind === 'credits') {
+    return window.scope.kind === 'credits'
+      ? { scope: 'credits', value: `${used}%`, spent: false }
+      : { scope: null, value: 'on credits', spent: false };
+  }
+  if (used === 100) {
+    return { scope: model, value: window.resets_at == null ? 'spent' : `back in ${formatTimeUntil(window.resets_at, now)}`, spent: true };
+  }
+  const models = spentModels(provider, now);
+  return { scope: model ?? (models.length > 0 ? `${models.join(', ')} spent` : null), value: `${used}%`, spent: false };
 }
 
 /** Every account of a tool, one line each (#579). */
@@ -231,6 +233,8 @@ export function quickAccountLines(provider: AiProviderUsage): QuickAccountLine[]
     account,
     usage: index === 0 ? provider : {
       ...provider,
+      // What became of the default account says nothing about this one.
+      installed: provider.accounts[index - 1].collection_status !== 'not_installed',
       connected: account.connected,
       status_message: account.message,
       collection_status: provider.accounts[index - 1].collection_status,

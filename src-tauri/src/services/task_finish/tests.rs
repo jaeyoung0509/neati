@@ -63,6 +63,7 @@ impl TaskWorktrees for Port {
             repository: "/Users/me/app".into(),
             path: FOLDER.into(),
             identity: None,
+            only_here: Default::default(),
         })
     }
     fn blocked(&self, _: WorktreeRecord) -> PortFuture<'_, Result<Option<String>, String>> {
@@ -166,7 +167,7 @@ impl SessionLibrary for Port {
         &self,
         _: ExportSelection,
         _: PathBuf,
-        _: bool,
+        _: crate::services::agent_sessions::ports::ExportConsent,
         _: SessionCancel,
     ) -> PortFuture<'_, Result<SessionExportOutcome, String>> {
         unreachable!()

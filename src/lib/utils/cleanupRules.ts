@@ -45,6 +45,8 @@ export function cleanInclusionLabel(inclusion: CleanInclusion): string {
       return 'Review only';
     case 'not_verified':
       return 'Not verified';
+    case 'holds_other_files':
+      return 'Holds other files';
     case 'rule_off':
       return 'Dependency rule off';
     case 'no_lockfile':
@@ -75,6 +77,8 @@ export function cleanInclusionDetail(inclusion: CleanInclusion): string {
       return 'This kind is always reviewed here before removal.';
     case 'not_verified':
       return 'Its size or generated-only ownership was not fully verified, so Clean leaves it.';
+    case 'holds_other_files':
+      return 'It may hold files that no build wrote, so Clean leaves it to you.';
     case 'rule_off':
       return 'Turn on "Dependency folders of inactive projects" in Settings to include it in Clean.';
     case 'no_lockfile':

@@ -975,22 +975,17 @@ fn test_local_model_and_app_inventory_serialization_enforces_safe_integers() {
 
     let safe_result = RemovalResult {
         removed_count: 1,
-        failed_count: 0,
-        skipped_count: 0,
         removed_allocated_size: 1024,
-        items: vec![],
         size_is_lower_bound: true,
+        ..RemovalResult::default()
     };
     let result_json = serde_json::to_string(&safe_result).expect("safe result serializes");
     assert!(result_json.contains("\"size_is_lower_bound\":true"));
 
     let unsafe_result = RemovalResult {
         removed_count: 1,
-        failed_count: 0,
-        skipped_count: 0,
         removed_allocated_size: neati_lib::ipc_numeric::MAX_SAFE_INTEGER + 1,
-        items: vec![],
-        size_is_lower_bound: false,
+        ..RemovalResult::default()
     };
     let result_error = serde_json::to_string(&unsafe_result)
         .unwrap_err()

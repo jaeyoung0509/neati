@@ -33,6 +33,7 @@ use std::path::{Path, PathBuf};
 
 use super::plan::{CleanFailureReason, RunningProcessPolicy};
 use super::provider::ProviderStatus;
+use super::removal::RemovalError;
 use crate::domain::identity::CleanupIdentity;
 use crate::domain::risk::RiskTier;
 
@@ -482,6 +483,22 @@ impl OwnerUnitOutcome {
             reclaimed_bytes: 0,
             remaining_bytes: None,
             detail: Some(detail.into()),
+        }
+    }
+
+    /// The removal did not finish: part of the unit went, or none of it.
+    pub fn not_removed(
+        item_id: impl Into<String>,
+        unit_key: impl Into<String>,
+        error: RemovalError,
+    ) -> Self {
+        match error {
+            RemovalError::Stopped(reason) => {
+                Self::partially_cleaned(item_id, unit_key, 0, None, reason)
+            }
+            RemovalError::Kept(reason) | RemovalError::Failed(reason) => {
+                Self::refused(item_id, unit_key, ProviderStatus::Blocked, reason)
+            }
         }
     }
 

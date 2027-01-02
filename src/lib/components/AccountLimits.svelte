@@ -1,10 +1,10 @@
 <script lang="ts">
   import { onDestroy, type Snippet } from 'svelte';
   import { Popover } from 'bits-ui';
-  import type { AiProviderUsage } from '../models/types';
+  import type { AiProviderUsage, UsageWindow } from '../models/types';
   import { formatResetDate, formatTimeUntil } from '../utils/format';
   import { resetCreditSummary } from '../utils/quickPanel';
-  import { accountName, isSpent, usedPercent, windowName, type UsageAccount } from '../utils/usageAccounts';
+  import { accountName, isSpent, usedPercent, wholePercent, windowName, type UsageAccount } from '../utils/usageAccounts';
   import TickGauge from './TickGauge.svelte';
   import ToolLogo from './ToolLogo.svelte';
 
@@ -46,10 +46,14 @@
   }
   onDestroy(() => clearTimeout(timer));
 
+  const words = (window: UsageWindow, unknown: string, spent: string) => {
+    const used = wholePercent(window);
+    return used === null ? unknown : isSpent(window) ? spent : `${used}% used`;
+  };
   let spoken = $derived(
     account.windows.length === 0
       ? `${name}, ${account.message}`
-      : `${account.label ? `${account.toolName} ${name}` : name}, ${account.windows.map((window) => `${windowName(window)} ${isSpent(window) ? 'spent' : usedPercent(window) === null ? 'unknown' : `${Math.round(usedPercent(window)!)}% used`}`).join(', ')}${resets ? `, ${resets.label}` : ''}`
+      : `${account.label ? `${account.toolName} ${name}` : name}, ${account.windows.map((window) => `${windowName(window)} ${words(window, 'unknown', 'spent')}`).join(', ')}${resets ? `, ${resets.label}` : ''}`
   );
 </script>
 
@@ -89,7 +93,7 @@
           <div>
             <dt class="flex justify-between gap-2 text-meta">
               <span class="truncate">{windowName(window)}</span>
-              <span class="tabular-nums {isSpent(window) ? 'text-warning' : ''}">{isSpent(window) ? 'Spent' : usedPercent(window) === null ? 'No reading' : `${Math.round(usedPercent(window)!)}% used`}</span>
+              <span class="tabular-nums {isSpent(window) ? 'text-warning' : ''}">{words(window, 'No reading', 'Spent')}</span>
             </dt>
             <dd class="mt-1.5">
               <TickGauge value={usedPercent(window)} tone={isSpent(window) ? 'warning' : 'default'} />

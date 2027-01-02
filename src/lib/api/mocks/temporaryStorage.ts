@@ -96,9 +96,9 @@ export function createTemporaryStorageMock(fixture: TemporaryStorageInventory = 
       const preview = drafts.get(id); drafts.delete(id);
       if (!preview || preview.expires_at <= Date.now() / 1000) throw new Error('The review expired or was already used.');
       if (!consent.confirmed || (preview.has_unknown_usage && !consent.accept_unknown_usage) || (preview.has_whole_folders && !consent.accept_source_loss)) throw new Error('Confirm the folders and what you may lose first.');
-      return { removed_count: preview.selected.length, failed_count: 0, skipped_count: 0,
+      return { removed_count: preview.selected.length, partial_count: 0, failed_count: 0, skipped_count: 0,
         removed_allocated_size: preview.known_allocated_bytes, size_is_lower_bound: !!preview.unknown_estimates,
-        items: preview.selected.map(option => ({ item_id: option.id, success: true, message: `Preview only: ${option.path} would be deleted. No files were changed.` })) };
+        items: preview.selected.map(option => ({ item_id: option.id, status: 'success' as const, message: `Preview only: ${option.path} would be deleted. No files were changed.` })) };
     },
     async cancelExecution(id: string): Promise<void> { drafts.delete(id); },
   };

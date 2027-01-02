@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { TemporaryReviewStore } from '../../stores/temporaryReview.svelte';
   import { countLabel, formatBytes } from '../../utils/format';
+  import { takenLabel } from '../../utils/removalOutcome';
   import { plannedFolder } from '../../utils/temporaryFolders';
   import { isTauri } from '../../utils/tauri';
   import ConfirmDialog, { type ConfirmConsent } from '../ConfirmDialog.svelte';
@@ -16,14 +17,15 @@
   let preview = $derived(review.preview!);
   let result = $derived(review.result);
   let deleting = $derived(review.busy === 'execute');
-  let kept = $derived(result?.items.filter((item) => !item.success) ?? []);
+  let kept = $derived(result?.items.filter((item) => item.status !== 'success') ?? []);
   const name = (id: string) => plannedFolder(review.inventory?.items ?? [], preview.selected, id);
   const folders = (count: number) => `${countLabel(count, 'folder')}`;
 
   let title = $derived.by(() => {
     if (!result) return preview.selected.length === 1 ? `Delete ${name(preview.selected[0].id).name}?` : `Delete ${folders(preview.selected.length)}?`;
     if (!isTauri()) return `Would delete ${folders(result.removed_count)}`;
-    return result.removed_count > 0 ? `Deleted ${folders(result.removed_count)}` : 'Nothing was deleted';
+    const taken = takenLabel(result.removed_count, result.partial_count, 'folder');
+    return taken ? `Deleted ${taken}` : 'Nothing was deleted';
   });
   let detail = $derived(result
     ? `${result.size_is_lower_bound ? 'At least ' : ''}${formatBytes(result.removed_allocated_size)}${kept.length > 0 ? `. ${folders(kept.length)} stayed.` : '.'}${isTauri() ? '' : ' This is a preview, so no files changed.'}`

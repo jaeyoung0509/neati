@@ -22,7 +22,8 @@ use crate::services::ports::PortFuture;
 /// Which sessions an export takes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SessionSelection {
-    /// Every session the inventory lists.
+    /// Every session on this Mac. What a bundle cannot hold is named in
+    /// [`ExportSelection::left_out`].
     All,
     /// Session keys from the inventory, or session ids. An unknown or
     /// ambiguous reference refuses the whole export.
@@ -37,6 +38,18 @@ pub struct ExportSelection {
     pub bytes: u64,
     /// Counts per kind; never a value.
     pub findings: Vec<SecretFinding>,
+    /// What "every session" would leave behind, one sentence each.
+    pub left_out: Vec<String>,
+}
+
+/// What the person allowed an export to do.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ExportConsent {
+    /// The bundle may include likely secrets.
+    pub secrets: bool,
+    /// The bundle may hold less than every session. "Everything" is often
+    /// asked for right before the original goes.
+    pub partial: bool,
 }
 
 /// A verified bundle and what importing it would do on this machine.
@@ -54,20 +67,21 @@ pub trait SessionLibrary: Send + Sync {
         cancel: SessionCancel,
     ) -> PortFuture<'_, Result<AgentSessionInventory, String>>;
 
-    /// Resolves the selection and counts likely secrets. Writes nothing.
+    /// Resolves the selection and counts likely secrets. Writes nothing. A
+    /// named session that a bundle cannot hold whole refuses the export.
     fn prepare_export(
         &self,
         selection: SessionSelection,
         cancel: SessionCancel,
     ) -> PortFuture<'_, Result<ExportSelection, String>>;
 
-    /// Writes the bundle to `destination`, which must not exist. Refuses when
-    /// secrets are found and `allow_secrets` is false.
+    /// Writes the bundle to `destination`, which must not exist. Refuses what
+    /// `consent` does not cover.
     fn export(
         &self,
         selection: ExportSelection,
         destination: PathBuf,
-        allow_secrets: bool,
+        consent: ExportConsent,
         cancel: SessionCancel,
     ) -> PortFuture<'_, Result<SessionExportOutcome, String>>;
 
@@ -103,7 +117,8 @@ pub trait KeepSessions: Send + Sync {
 
 /// Deleting one conversation a person named (#588).
 pub trait DeleteSession: Send + Sync {
-    /// Checks that `key` may be deleted now and freezes its files.
+    /// Checks that `key` may be deleted now, freezes its files, and proves the
+    /// kept copy the question names.
     fn approve(
         &self,
         key: String,

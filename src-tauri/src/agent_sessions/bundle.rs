@@ -7,7 +7,8 @@
 //! and SHA-256. No machine name and no account is recorded.
 //!
 //! Export never replaces an existing file and refuses to finish when likely
-//! secrets were found unless the person allowed them. Import verifies the
+//! secrets were found unless the person allowed them. It saves only what it
+//! could read back the way an import does. Import verifies the
 //! manifest and every checksum before writing anything, refuses absolute
 //! paths, `..`, links and unlisted entries, writes into the tool's own session
 //! folder with the original layout, never through a link, and never over an
@@ -23,14 +24,15 @@ use sha2::{Digest, Sha256};
 use crate::models::{AgentSessionTool, ProjectFolderState, SessionRemap};
 
 use super::inventory::{valid_session_id, SessionFile};
-use super::remap::{claude_project_folder, remap_path, rewrite_line};
+use super::remap::{claude_project_folder, rewrite_line, Moves};
 use super::secrets::{SecretCounts, SecretScanner};
 use super::{open_no_follow, SessionCancel, SessionRoots};
 
 pub const SCHEMA: &str = "neati.sessions/1";
 pub const EXTENSION: &str = "neati-sessions";
 const MANIFEST: &str = "manifest.json";
-const MAX_MANIFEST_BYTES: u64 = 8 * 1024 * 1024;
+/// Room for as many files as a bundle may list, with ordinary paths.
+const MAX_MANIFEST_BYTES: u64 = 32 * 1024 * 1024;
 /// Everything one import may write, and one line it may hold in memory. Both
 /// are far above any real history; a small bundle can state any size.
 const MAX_TOTAL_BYTES: u64 = 32 * 1024 * 1024 * 1024;
@@ -115,22 +117,41 @@ pub fn validate_relative_path(
     }
 }
 
-/// Whether a bundle may bring a session with this id.
+/// Whether a bundle may hold a session with this id. Export and import ask
+/// the same question, so nothing is written that could not come back.
 ///
 /// Claude Code names every session by a UUID and keeps other things beside
 /// them, such as a project's `memory` folder. Any other name could put files
-/// there that later sessions read as the person's own instructions.
-fn importable_id(tool: AgentSessionTool, id: &str) -> bool {
+/// there that later sessions read as the person's own instructions. Older
+/// versions also wrote a subagent's transcript there, as `agent-<id>`.
+fn bundled_id(tool: AgentSessionTool, id: &str) -> bool {
     match tool {
         AgentSessionTool::Claude => {
-            let groups: Vec<&str> = id.split('-').collect();
-            groups.iter().map(|group| group.len()).eq([8, 4, 4, 4, 12])
-                && groups
-                    .iter()
-                    .all(|group| group.bytes().all(|byte| byte.is_ascii_hexdigit()))
+            is_session_uuid(id) || id.strip_prefix("agent-").is_some_and(valid_session_id)
         }
         AgentSessionTool::Codex => valid_session_id(id),
     }
+}
+
+/// Why a bundle cannot hold a session with this id, when it cannot.
+pub fn unfit_name(tool: AgentSessionTool, id: &str) -> Option<String> {
+    if bundled_id(tool, id) {
+        return None;
+    }
+    let name = Some(id).filter(|id| valid_session_id(id));
+    Some(format!(
+        "{} is not named the way {} names a session, so it could not be imported again.",
+        name.unwrap_or("One session"),
+        tool.label()
+    ))
+}
+
+fn is_session_uuid(id: &str) -> bool {
+    let groups: Vec<&str> = id.split('-').collect();
+    groups.iter().map(|group| group.len()).eq([8, 4, 4, 4, 12])
+        && groups
+            .iter()
+            .all(|group| group.bytes().all(|byte| byte.is_ascii_hexdigit()))
 }
 
 /// Checks a manifest's shape: schema, ids, paths, one main file per session,
@@ -155,7 +176,7 @@ pub fn validate_manifest(manifest: &Manifest) -> Result<(), String> {
     let mut entries = 0usize;
     let mut bytes = 0u64;
     for session in &manifest.sessions {
-        if !importable_id(session.tool, &session.session_id) {
+        if !bundled_id(session.tool, &session.session_id) {
             return Err("The bundle names a session id neati does not accept.".to_string());
         }
         if session.files.is_empty() {
@@ -187,7 +208,12 @@ pub fn validate_manifest(manifest: &Manifest) -> Result<(), String> {
             folders.insert(file.path.split('/').next().unwrap_or_default().to_string());
         }
         let one_main = match session.tool {
-            AgentSessionTool::Claude => mains == 1 && folders.len() == 1,
+            // Only a session named by a UUID has a folder of its own.
+            AgentSessionTool::Claude => {
+                mains == 1
+                    && folders.len() == 1
+                    && (session.files.len() == 1 || is_session_uuid(&session.session_id))
+            }
             AgentSessionTool::Codex => session.files.len() == 1,
         };
         if !one_main {
@@ -282,8 +308,8 @@ fn check_export_shape(sessions: &[ExportSession]) -> Result<(), String> {
     }
     let mut seen = BTreeSet::new();
     for session in sessions {
-        if !valid_session_id(&session.session_id) {
-            return Err("A chosen session has an id neati cannot bundle.".to_string());
+        if let Some(reason) = unfit_name(session.tool, &session.session_id) {
+            return Err(reason);
         }
         for file in &session.files {
             validate_relative_path(session.tool, &session.session_id, &file.relative)?;
@@ -293,6 +319,16 @@ fn check_export_shape(sessions: &[ExportSession]) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// The size and checksum `file` has now.
+pub fn content_of(file: &SessionFile, cancel: &SessionCancel) -> Result<(u64, String), String> {
+    let mut hasher = Sha256::new();
+    let size = stream_file(file, cancel, |chunk| {
+        hasher.update(chunk);
+        Ok(())
+    })?;
+    Ok((size, crate::hash::hex(&hasher.finalize())))
 }
 
 /// Counts likely secrets in the chosen sessions before anything is written.
@@ -324,7 +360,9 @@ pub fn scan_for_export(
 }
 
 /// Writes a bundle to `destination`, which must not exist. Secrets found while
-/// writing refuse the bundle unless `allow_secrets`.
+/// writing refuse the bundle unless `allow_secrets`. It gets its name only
+/// after it was read back as an import reads it: nobody would notice a bundle
+/// that cannot be opened until the sessions are gone.
 pub fn write_bundle(
     sessions: &[ExportSession],
     destination: &Path,
@@ -407,6 +445,12 @@ pub fn write_bundle(
     }
     let manifest_bytes =
         serde_json::to_vec_pretty(&manifest).map_err(|error| write_error(&error))?;
+    if manifest_bytes.len() as u64 > MAX_MANIFEST_BYTES {
+        return Err(
+            "These sessions have more files than one bundle can list. Export fewer at once."
+                .to_string(),
+        );
+    }
     zip.start_file(
         MANIFEST,
         zip::write::SimpleFileOptions::default()
@@ -421,6 +465,20 @@ pub fn write_bundle(
         .as_file()
         .sync_all()
         .map_err(|error| write_error(&error))?;
+    match read_bundle(temporary.path(), cancel) {
+        Ok(copy) if copy.manifest == manifest => {}
+        Err(error) if cancel.is_cancelled() => return Err(error),
+        Ok(_) => {
+            return Err(
+                "The bundle was not written as it should be. Nothing was saved.".to_string(),
+            )
+        }
+        Err(error) => {
+            return Err(format!(
+                "The bundle could not be read back, so it was not saved: {error}"
+            ))
+        }
+    }
     temporary.persist_noclobber(destination).map_err(|error| {
         if error.error.kind() == std::io::ErrorKind::AlreadyExists {
             format!(
@@ -541,26 +599,37 @@ fn verify_end<R>(hashing: Hashing<R>, file: &ManifestFile) -> Result<(), String>
     Ok(())
 }
 
-/// Reads `path`, checks its manifest and the checksum of every file.
-pub fn read_bundle(path: &Path, cancel: &SessionCancel) -> Result<VerifiedBundle, String> {
-    let (mut archive, length, modified) = open_archive(path)?;
+/// The manifest of an open bundle, with its shape checked. What it says about
+/// the files is not proven yet.
+fn manifest_in(archive: &mut zip::ZipArchive<std::fs::File>) -> Result<Manifest, String> {
     if archive.len() > MAX_ENTRIES + 1 {
         return Err("The bundle holds too many entries.".to_string());
     }
-    let manifest = {
-        let entry = archive.by_name(MANIFEST).map_err(|_| not_a_bundle())?;
-        if entry.size() > MAX_MANIFEST_BYTES || !entry.is_file() || entry.encrypted() {
-            return Err(not_a_bundle());
-        }
-        let mut text = Vec::new();
-        entry
-            .take(MAX_MANIFEST_BYTES + 1)
-            .read_to_end(&mut text)
-            .map_err(|_| not_a_bundle())?;
-        serde_json::from_slice::<Manifest>(&text)
-            .map_err(|_| "The bundle's manifest could not be read.".to_string())?
-    };
+    let entry = archive.by_name(MANIFEST).map_err(|_| not_a_bundle())?;
+    if entry.size() > MAX_MANIFEST_BYTES || !entry.is_file() || entry.encrypted() {
+        return Err(not_a_bundle());
+    }
+    let mut text = Vec::new();
+    entry
+        .take(MAX_MANIFEST_BYTES + 1)
+        .read_to_end(&mut text)
+        .map_err(|_| not_a_bundle())?;
+    let manifest = serde_json::from_slice::<Manifest>(&text)
+        .map_err(|_| "The bundle's manifest could not be read.".to_string())?;
     validate_manifest(&manifest)?;
+    Ok(manifest)
+}
+
+/// What the bundle at `path` says it holds. Reads no file in it, so this is a
+/// hint for a list; [`read_bundle`] proves it.
+pub fn read_manifest(path: &Path) -> Result<Manifest, String> {
+    manifest_in(&mut open_archive(path)?.0)
+}
+
+/// Reads `path`, checks its manifest and the checksum of every file.
+pub fn read_bundle(path: &Path, cancel: &SessionCancel) -> Result<VerifiedBundle, String> {
+    let (mut archive, length, modified) = open_archive(path)?;
+    let manifest = manifest_in(&mut archive)?;
     let expected: BTreeSet<String> = manifest
         .sessions
         .iter()
@@ -617,7 +686,6 @@ pub struct PlannedFile {
     /// `tool/relative` as written, for reports.
     pub display: String,
     pub exists: bool,
-    pub rewrite: Option<(String, String)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -692,8 +760,7 @@ pub(super) fn other_folder(session: &ManifestSession) -> Option<String> {
     (!expected).then(|| folder.to_string())
 }
 
-/// Decides where every file goes, which ones exist already, and which are
-/// rewritten by a remap. Writes nothing.
+/// Decides where every file goes and which ones exist already. Writes nothing.
 pub fn plan_import(
     bundle: &VerifiedBundle,
     roots: &SessionRoots,
@@ -701,21 +768,15 @@ pub fn plan_import(
     folder_state: &dyn Fn(&str) -> ProjectFolderState,
 ) -> Result<Vec<PlannedSession>, String> {
     check_remaps(&bundle.manifest, remaps, folder_state)?;
+    let moves = Moves::new(remaps);
     let mut planned = Vec::new();
     for session in &bundle.manifest.sessions {
-        let remap = session.original_cwd.as_deref().and_then(|cwd| {
-            remaps.iter().find_map(|remap| {
-                remap_path(cwd, &remap.from, &remap.to).map(|moved| {
-                    (
-                        trimmed(&remap.from).to_string(),
-                        trimmed(&remap.to).to_string(),
-                        moved,
-                    )
-                })
-            })
-        });
-        let claude_folder = match (&remap, session.tool) {
-            (Some((_, _, moved)), AgentSessionTool::Claude) => {
+        let moved = session
+            .original_cwd
+            .as_deref()
+            .and_then(|cwd| moves.place_of(cwd));
+        let claude_folder = match (&moved, session.tool) {
+            (Some(moved), AgentSessionTool::Claude) => {
                 Some(claude_project_folder(moved).ok_or_else(|| {
                     "The new folder's path is too long for Claude Code's session folders."
                         .to_string()
@@ -735,17 +796,12 @@ pub fn plan_import(
                 .iter()
                 .fold(root.to_path_buf(), |path, part| path.join(part));
             let exists = std::fs::symlink_metadata(&destination).is_ok();
-            let rewrite = remap
-                .as_ref()
-                .filter(|_| file.path.ends_with(".jsonl"))
-                .map(|(from, to, _)| (from.clone(), to.clone()));
             files.push(PlannedFile {
                 file: file.clone(),
                 entry: entry_name(session.tool, &file.path),
                 destination,
                 display: entry_name(session.tool, &relative),
                 exists,
-                rewrite,
             });
         }
         planned.push(PlannedSession {
@@ -824,56 +880,54 @@ fn ensure_folders(root: &Path, parts: &[&str]) -> Result<PathBuf, String> {
     Ok(path)
 }
 
-/// Copies one entry into a new temporary file, rewriting `cwd` fields when
-/// asked, and verifies the source bytes against the manifest.
+/// Copies one entry into a new temporary file, rewriting the `cwd` fields of
+/// folders that moved, and verifies the source bytes against the manifest.
 fn copy_entry(
     archive: &mut zip::ZipArchive<std::fs::File>,
     planned: &PlannedFile,
+    moves: &Moves,
     output: &mut std::fs::File,
 ) -> Result<bool, String> {
     let hashing = open_entry(archive, &planned.entry, planned.file.size)?;
     let write_error =
         |error: std::io::Error| format!("A session file could not be written: {error}");
     let mut changed = false;
-    let hashing = match &planned.rewrite {
-        None => {
-            let mut hashing = hashing;
-            std::io::copy(&mut hashing, output).map_err(write_error)?;
-            hashing
-        }
-        Some((from, to)) => {
-            let mut reader = BufReader::with_capacity(CHUNK, hashing);
-            let mut line = Vec::new();
-            loop {
-                line.clear();
-                let read = reader
-                    .by_ref()
-                    .take(MAX_LINE_BYTES + 1)
-                    .read_until(b'\n', &mut line)
-                    .map_err(|_| "A file in the bundle could not be read.".to_string())?;
-                if read == 0 {
-                    break;
-                }
-                if line.len() as u64 > MAX_LINE_BYTES {
-                    return Err("A line in the bundle is too long to rewrite.".to_string());
-                }
-                let ending = if line.ends_with(b"\r\n") {
-                    2
-                } else {
-                    usize::from(line.ends_with(b"\n"))
-                };
-                let (content, terminator) = line.split_at(line.len() - ending);
-                match rewrite_line(content, from, to) {
-                    Some(rewritten) => {
-                        changed = true;
-                        output.write_all(&rewritten).map_err(write_error)?;
-                        output.write_all(terminator).map_err(write_error)?;
-                    }
-                    None => output.write_all(&line).map_err(write_error)?,
-                }
+    let hashing = if moves.is_empty() || !planned.file.path.ends_with(".jsonl") {
+        let mut hashing = hashing;
+        std::io::copy(&mut hashing, output).map_err(write_error)?;
+        hashing
+    } else {
+        let mut reader = BufReader::with_capacity(CHUNK, hashing);
+        let mut line = Vec::new();
+        loop {
+            line.clear();
+            let read = reader
+                .by_ref()
+                .take(MAX_LINE_BYTES + 1)
+                .read_until(b'\n', &mut line)
+                .map_err(|_| "A file in the bundle could not be read.".to_string())?;
+            if read == 0 {
+                break;
             }
-            reader.into_inner()
+            if line.len() as u64 > MAX_LINE_BYTES {
+                return Err("A line in the bundle is too long to rewrite.".to_string());
+            }
+            let ending = if line.ends_with(b"\r\n") {
+                2
+            } else {
+                usize::from(line.ends_with(b"\n"))
+            };
+            let (content, terminator) = line.split_at(line.len() - ending);
+            match rewrite_line(content, moves) {
+                Some(rewritten) => {
+                    changed = true;
+                    output.write_all(&rewritten).map_err(write_error)?;
+                    output.write_all(terminator).map_err(write_error)?;
+                }
+                None => output.write_all(&line).map_err(write_error)?,
+            }
         }
+        reader.into_inner()
     };
     verify_end(hashing, &planned.file)?;
     Ok(changed)
@@ -889,6 +943,7 @@ pub fn import_bundle(
     cancel: &SessionCancel,
 ) -> Result<ImportReport, String> {
     let plan = plan_import(bundle, roots, remaps, folder_state)?;
+    let moves = Moves::new(remaps);
     let (mut archive, length, modified) = open_archive(&bundle.path)?;
     if length != bundle.length || modified != bundle.modified {
         return Err("The bundle changed since it was checked. Open it again.".to_string());
@@ -931,8 +986,8 @@ pub fn import_bundle(
                 .suffix(".partial")
                 .tempfile_in(&folder)
                 .map_err(|error| format!("A session file could not be written: {error}"))?;
-            let changed =
-                copy_entry(&mut archive, planned, temporary.as_file_mut()).map_err(|error| {
+            let changed = copy_entry(&mut archive, planned, &moves, temporary.as_file_mut())
+                .map_err(|error| {
                     if report.written > 0 {
                         format!("{error} {} files were written before it.", report.written)
                     } else {

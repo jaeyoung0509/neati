@@ -18,8 +18,8 @@ describe('developer artifact review workflow', () => {
         const child = result.items.find(item => item.id === 'whole-child-next_output')!;
         expect(whole.status).toBe('observation_only');
         expect(child.status).toBe('safety_blocked');
-        await expect(mockStorageApi.prepareDeveloperArtifactCleanup(result.scan_id, [whole.id])).rejects.toThrow('unavailable');
-        await expect(mockStorageApi.prepareDeveloperArtifactCleanup(result.scan_id, [child.id])).rejects.toThrow('safety checks');
+        await expect(mockStorageApi.prepareDeveloperArtifactCleanup(result.scan_id, [whole.id], false)).rejects.toThrow('unavailable');
+        await expect(mockStorageApi.prepareDeveloperArtifactCleanup(result.scan_id, [child.id], false)).rejects.toThrow('safety checks');
       }
     } finally { setPreviewPlatform('macos'); }
   });
@@ -30,9 +30,9 @@ describe('developer artifact review workflow', () => {
     const custom = result.items.find(item => item.id === 'custom-next-output')!;
     expect(whole.selected_by_default).toBe(false);
     expect(whole.status).toBe('complete');
-    await expect(mockStorageApi.prepareDeveloperArtifactCleanup(result.scan_id, [whole.id])).resolves.toMatchObject({ allocated_size: whole.allocated_bytes, item_count: 1 });
-    await expect(mockStorageApi.prepareDeveloperArtifactCleanup(result.scan_id, [whole.id, child.id])).rejects.toThrow('overlap');
-    await expect(mockStorageApi.prepareDeveloperArtifactCleanup(result.scan_id, [custom.id])).rejects.toThrow('unavailable');
+    await expect(mockStorageApi.prepareDeveloperArtifactCleanup(result.scan_id, [whole.id], false)).resolves.toMatchObject({ allocated_size: whole.allocated_bytes, item_count: 1 });
+    await expect(mockStorageApi.prepareDeveloperArtifactCleanup(result.scan_id, [whole.id, child.id], false)).rejects.toThrow('overlap');
+    await expect(mockStorageApi.prepareDeveloperArtifactCleanup(result.scan_id, [custom.id], false)).rejects.toThrow('unavailable');
     const body = render(DeveloperArtifactsView, { props: { initialResult: { ...result, items: [whole, child, custom] } } }).body;
     expect(body).toContain('generated/site');
     expect(body).toContain('Shown only');
@@ -82,7 +82,7 @@ describe('developer artifact review workflow', () => {
     const incomplete = result.items.find((item) => item.status === 'measurement_incomplete');
     expect(incomplete).toBeDefined();
     await expect(
-      mockStorageApi.prepareDeveloperArtifactCleanup(result.scan_id, [incomplete!.id])
+      mockStorageApi.prepareDeveloperArtifactCleanup(result.scan_id, [incomplete!.id], false)
     ).resolves.toMatchObject({ item_count: 1 });
   });
 
@@ -91,7 +91,7 @@ describe('developer artifact review workflow', () => {
     const blocked = result.items.find((item) => item.status === 'safety_blocked');
     expect(blocked).toBeDefined();
     await expect(
-      mockStorageApi.prepareDeveloperArtifactCleanup(result.scan_id, [blocked!.id])
+      mockStorageApi.prepareDeveloperArtifactCleanup(result.scan_id, [blocked!.id], false)
     ).rejects.toThrow('safety checks');
   });
 
@@ -101,7 +101,7 @@ describe('developer artifact review workflow', () => {
     expect(observations.map((item) => item.kind).sort()).toEqual(['next_output', 'svelte_kit_output']);
     expect(observations.every((item) => !item.selected_by_default && item.logical_bytes > 0)).toBe(true);
     for (const item of observations) {
-      await expect(mockStorageApi.prepareDeveloperArtifactCleanup(result.scan_id, [item.id])).rejects.toThrow('cleanup is unavailable');
+      await expect(mockStorageApi.prepareDeveloperArtifactCleanup(result.scan_id, [item.id], false)).rejects.toThrow('cleanup is unavailable');
     }
     const rendered = render(DeveloperArtifactsView, { props: { initialResult: result } });
     expect(rendered.body).toContain('SvelteKit output');
@@ -127,7 +127,7 @@ describe('developer artifact review workflow', () => {
     expect(children).toHaveLength(2);
     expect(children.every(item => item.status === 'complete' && !item.selected_by_default)).toBe(true);
     for (const child of children) {
-      const preview = await mockStorageApi.prepareDeveloperArtifactCleanup(result.scan_id, [child.id]);
+      const preview = await mockStorageApi.prepareDeveloperArtifactCleanup(result.scan_id, [child.id], false);
       expect(preview).toMatchObject({ item_count: 1, allocated_size: child.allocated_bytes });
     }
     const body = render(DeveloperArtifactsView, { props: { initialResult: result } }).body;
@@ -141,7 +141,7 @@ describe('developer artifact review workflow', () => {
     const valid = result.items.find((item) => item.status === 'complete');
     expect(valid).toBeDefined();
     await expect(
-      mockStorageApi.prepareDeveloperArtifactCleanup(result.scan_id, [valid!.id, 'forged-artifact'])
+      mockStorageApi.prepareDeveloperArtifactCleanup(result.scan_id, [valid!.id, 'forged-artifact'], false)
     ).rejects.toThrow('inventory changed');
   });
 

@@ -96,6 +96,12 @@
     cleanableBytes: cacheBytes,
   }));
   let cachesKnown = $derived(['ready', 'clean', 'partial'].includes(cleanupState));
+  // A finished run tells in its own report what it could not remove.
+  let projectNotice = $derived.by(() => {
+    if (working || flow.isPreparing || report) return null;
+    if (flow.refusal) return { title: 'Clean did not start', message: flow.refusal };
+    return projectCleanupStore.error ? { title: 'Your project folders', message: projectCleanupStore.error } : null;
+  });
   // Space an open browser or editor still uses is the largest part on many Macs (#601).
   let heldBytes = $derived(cachesKnown && scanStore.canClean ? cleanupAvailability(flow.items).running : 0);
   let needsScan = $derived(['unknown', 'stale', 'failed', 'stopped'].includes(cleanupState));
@@ -215,6 +221,9 @@
   <div class="space-y-7">
     {#if scanStore.error && !working}
       <InlineNotice variant="destructive" message={scanStore.error} />
+    {/if}
+    {#if projectNotice}
+      <InlineNotice variant="warning" title={projectNotice.title} message={projectNotice.message} />
     {/if}
     {#if report}<CleanReport />{/if}
 

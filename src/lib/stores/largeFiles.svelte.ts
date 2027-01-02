@@ -8,6 +8,7 @@ import type {
 } from '../models/types';
 import { describeError } from '../utils/errors';
 import type { LoadPhase } from '../utils/loadPhase';
+import { takenIds } from '../utils/removalOutcome';
 import {
   refusalForPreview,
   tauriCancelLargeFileScan,
@@ -218,7 +219,7 @@ export class LargeFilesStore {
     try {
       const result = await this.port.execute(this.plan.id);
       this.removal = result;
-      const removed = new Set(result.items.filter((item) => item.success).map((item) => item.item_id));
+      const removed = takenIds(result);
       this.items = this.items.filter((item) => !removed.has(item.id));
       this.selectedIds = this.selectedIds.filter((id) => !removed.has(id));
       this.plan = null;

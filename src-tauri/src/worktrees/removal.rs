@@ -4,11 +4,13 @@
 //! folder is the same entity, Git still lists it as a linked worktree of the
 //! same repository, it is not locked, `git status` is still empty, its commit
 //! is still reachable, it is still inactive, it holds no ignored file the
-//! person was not told about, and an exact open-file check proves it idle. Only then does Git remove it, with fixed arguments and
-//! never `--force`, so Git refuses a checkout that became dirty in between.
-//! The branch and its commits stay in the repository.
+//! person was not told about, and an exact open-file check proves it idle.
+//! Only then does Git remove it, with fixed arguments and never `--force`, so
+//! Git refuses a checkout that became dirty in between. The branch and its
+//! commits stay in the repository.
 
 use super::*;
+use neati_platform::RemovalError;
 
 /// Git removes the whole checkout, including ignored build output, which can
 /// take a while for a large tree. A run that times out is reported, never
@@ -97,7 +99,23 @@ pub fn remove(
     environment: &PlatformEnvironment,
     record: &WorktreeRecord,
     observation: &Observation<'_>,
-) -> Result<u64, String> {
+) -> Result<u64, RemovalError> {
+    still_removable(environment, record, observation).map_err(RemovalError::Kept)?;
+    run_git_removal(environment, &record.repository, &record.path).map_err(RemovalError::Failed)?;
+    if fs::symlink_metadata(&record.path).is_ok() {
+        return Err(RemovalError::Stopped(
+            "Git reported success, but the folder is still there.".into(),
+        ));
+    }
+    Ok(record.item.allocated_bytes)
+}
+
+/// Everything that decided the worktree is finished, asked again.
+fn still_removable(
+    environment: &PlatformEnvironment,
+    record: &WorktreeRecord,
+    observation: &Observation<'_>,
+) -> Result<(), String> {
     let entry = listed_entry(environment, record)?;
     let mut working = None;
     let mut observed = Observed::default();
@@ -110,27 +128,18 @@ pub fn remove(
         &mut observed,
     )
     .map_err(|(state, reason)| refusal(state, reason))?;
-    if observed
-        .ignored_files
-        .iter()
-        .any(|file| !record.item.ignored_files.contains(file))
-    {
+    if !ignored::was_agreed_to(&observed.only_here, &record.only_here) {
         return Err(
-            "Skipped because it now has files that Git ignores and that exist only there.".into(),
+            "Skipped because files that Git ignores and that exist only there are new or changed. Scan again to see them."
+                .into(),
         );
     }
     let use_state = (observation.use_probe)(std::slice::from_ref(&record.path), &|| false);
     match use_state.first() {
-        Some(OpenFileState::Idle) => {}
-        Some(OpenFileState::InUse) => return Err(refusal(WorktreeState::InUse, None)),
-        _ => return Err(refusal(WorktreeState::UseUnknown, None)),
+        Some(OpenFileState::Idle) => Ok(()),
+        Some(OpenFileState::InUse) => Err(refusal(WorktreeState::InUse, None)),
+        _ => Err(refusal(WorktreeState::UseUnknown, None)),
     }
-
-    run_git_removal(environment, &record.repository, &record.path)?;
-    if fs::symlink_metadata(&record.path).is_ok() {
-        return Err("Git reported success, but the folder is still there.".into());
-    }
-    Ok(record.item.allocated_bytes)
 }
 
 fn run_git_removal(
@@ -144,6 +153,5 @@ fn run_git_removal(
         &[os("worktree"), os("remove"), path.as_os_str()],
         REMOVE_TIMEOUT,
     )
-    .map(|_| ())
     .map_err(|reason| format!("Git did not remove it: {reason}"))
 }

@@ -2,8 +2,8 @@ use super::registry::ProviderRegistry;
 use super::support::{append_rate_windows, base_provider, u64_field};
 use super::{CollectionContext, ProviderAdapter, ProviderDescriptor, ProviderError};
 use crate::models::{
-    AiProviderUsage, ProviderId, ResetCredit, SubscriptionStatus, UsageCollectionStatus,
-    UsageWindow,
+    AiProviderUsage, LimitScope, ProviderId, ResetCredit, SubscriptionStatus,
+    UsageCollectionStatus, UsageWindow,
 };
 use crate::tooling;
 use neati_platform::PlatformEnvironment;
@@ -353,6 +353,7 @@ fn apply_plan_facts(
         if let Some(used_percent) = used_percent {
             let window = UsageWindow {
                 label: CREDIT_LIMIT_LABEL.into(),
+                scope: LimitScope::Credits,
                 used_percent,
                 resets_at: u64_field(limit, "resetsAt"),
             };
@@ -456,6 +457,8 @@ mod tests {
         let (windows, status) = plan_facts(&business_limits(100, true));
         let labels: Vec<&str> = windows.iter().map(|w| w.label.as_str()).collect();
         assert_eq!(labels, [CREDIT_LIMIT_LABEL, "Weekly"]);
+        assert_eq!(windows[0].scope, LimitScope::Credits);
+        assert_eq!(windows[1].scope, LimitScope::Account);
         assert_eq!(windows[0].used_percent, 87.0);
         assert_eq!(windows[0].resets_at, Some(1796083200));
         let status = status.unwrap();

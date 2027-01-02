@@ -170,12 +170,9 @@ impl IdenticalFiles {
                 }
                 match result {
                     Ok(()) => outcome.shared += 1,
-                    Err(reason) => {
+                    Err(kept) => {
                         stayed = true;
-                        outcome.kept.push(KeptCopy {
-                            copy: self.copy(&target.path),
-                            reason: reason_of(reason),
-                        });
+                        outcome.kept.push(self.kept(target, &kept));
                     }
                 }
             }
@@ -225,6 +222,17 @@ impl IdenticalFiles {
             .collect()
     }
 
+    fn kept(&self, target: &Found, kept: &Kept) -> KeptCopy {
+        KeptCopy {
+            copy: self.copy(&target.path),
+            reason: reason_of(kept),
+            other: match kept {
+                Kept::Beside(path) => Some(self.copy(path).name),
+                _ => None,
+            },
+        }
+    }
+
     fn copy(&self, path: &Path) -> IdenticalCopy {
         let folder = path.parent().unwrap_or(path);
         let below = self
@@ -252,13 +260,14 @@ fn is_still(found: &Found) -> bool {
         .is_some_and(|now| now == found.state)
 }
 
-fn reason_of(kept: Kept) -> KeptReason {
+fn reason_of(kept: &Kept) -> KeptReason {
     match kept {
         Kept::Changed => KeptReason::Changed,
         Kept::Open => KeptReason::Open,
         Kept::Different => KeptReason::Different,
         Kept::Special => KeptReason::Special,
         Kept::Refused => KeptReason::Refused,
+        Kept::Beside(_) => KeptReason::Beside,
     }
 }
 

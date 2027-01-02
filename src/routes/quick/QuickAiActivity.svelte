@@ -87,10 +87,10 @@
               </p>
             {/if}
             {#each lines as line (line.key)}
-              {@const usageWindow = quickProviderUsageWindow(line.usage, loading, stale)}
+              {@const usageWindow = quickProviderUsageWindow(line.usage, loading, stale, now)}
               {@const reading = usageWindow ? quickUsageReading(line.usage, usageWindow, now) : null}
               {@const resets = !loading && !stale ? resetCreditSummary(line.usage, Math.floor(now / 1000)) : null}
-              {@const text = formatQuickProviderUsage(line.usage, loading, stale)}
+              {@const text = formatQuickProviderUsage(line.usage, loading, stale, now)}
               <div class="quick-ai-gauge-slot flex min-h-7 items-center gap-1">
                 <!-- One line: whose limit, how full, how much. The card has the rest. -->
                 <AccountLimits account={line.account} provider={row.provider!} {loading} disabled={!usageWindow} cardClass="bg-[hsl(var(--glass-surface))]!" class="flex min-h-7 min-w-0 flex-1 items-center gap-3">
@@ -110,8 +110,8 @@
                     >
                       <TickGauge value={usageWindow.used_percent} height={10} tone={reading.spent ? 'warning' : 'default'} />
                     </span>
-                    <span class="w-[106px] shrink-0 truncate text-right text-meta tabular-nums {reading.spent ? 'text-warning' : ''}">
-                      {#if reading.scope}<span class="mr-1 text-caption text-muted-foreground">{reading.scope}</span>{/if}{reading.value}
+                    <span class="flex w-[106px] shrink-0 items-baseline justify-end gap-1 text-meta tabular-nums {reading.spent ? 'text-warning' : ''}">
+                      {#if reading.scope}<span class="min-w-0 truncate text-caption text-muted-foreground">{reading.scope}</span>{/if}<span class="shrink-0">{reading.value}</span>
                     </span>
                   {:else}
                     <span class="ml-auto inline-flex min-w-0 items-center gap-1.5 text-caption text-muted-foreground" title={text}>

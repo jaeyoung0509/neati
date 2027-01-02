@@ -1,6 +1,7 @@
 //! The only production path from a reviewed plan to the removal backend.
 
 use super::*;
+use crate::developer_artifacts::preselection;
 
 /// Permanently removes reviewed targets, one at a time.
 ///
@@ -54,10 +55,43 @@ impl RemovalExecutor {
     }
 
     /// Removes every target of `plan`, validating each immediately before removal.
-    pub fn execute(
+    pub fn execute(&self, environment: &PlatformEnvironment, plan: RemovalPlan) -> RemovalResult {
+        let Some(rules) = plan.chosen_by else {
+            return self.remove_all(environment, plan, None);
+        };
+        let activity = preselection::native_activity(environment);
+        self.execute_chosen(
+            environment,
+            plan,
+            &preselection::Selection::native(rules, &activity),
+        )
+    }
+
+    /// Removes what cleanup rules chose, each target only while they still do.
+    pub(crate) fn execute_chosen(
+        &self,
+        environment: &PlatformEnvironment,
+        plan: RemovalPlan,
+        selection: &preselection::Selection<'_>,
+    ) -> RemovalResult {
+        let projects = plan
+            .targets
+            .iter()
+            .filter_map(|target| match &target.scope {
+                RemovalScope::DeveloperArtifact {
+                    kind, project_root, ..
+                } => Some((*kind, project_root.as_path())),
+                _ => None,
+            });
+        let rules = preselection::Recheck::before_removal(selection, projects);
+        self.remove_all(environment, plan, Some(&rules))
+    }
+
+    fn remove_all(
         &self,
         environment: &PlatformEnvironment,
         mut plan: RemovalPlan,
+        rules: Option<&preselection::Recheck<'_>>,
     ) -> RemovalResult {
         // Trims remove units inside a kept build folder (#537); everything
         // else is a whole reviewed target.
@@ -69,9 +103,9 @@ impl RemovalExecutor {
                 )
             });
         plan.targets = whole;
-        let mut result = self.execute_whole(environment, plan);
+        let mut result = self.execute_whole(environment, plan, rules);
         for target in &trims {
-            self.execute_trim(environment, target, &mut result);
+            self.execute_trim(environment, target, rules, &mut result);
         }
         result
     }
@@ -85,6 +119,7 @@ impl RemovalExecutor {
         &self,
         environment: &PlatformEnvironment,
         target: &RemovalTarget,
+        rules: Option<&preselection::Recheck<'_>>,
         result: &mut RemovalResult,
     ) {
         let RemovalScope::DeveloperArtifact { stale_units, .. } = &target.scope else {
@@ -92,26 +127,24 @@ impl RemovalExecutor {
         };
         let refused = validate_target_with_probe(environment, target, &probe_ownership)
             .err()
+            .or_else(|| rules_refusal(target, rules).err())
             .or_else(|| build_output_use_refusal(target, self.open_files.as_ref()).err());
         if let Some(message) = refused {
-            result.skipped_count += 1;
-            result.items.push(RemovalItemResult {
-                item_id: target.item_id.clone(),
-                success: false,
-                message,
-            });
+            result.record(target.item_id.clone(), CleanStatus::Skipped, message);
             return;
         }
         let mut removed = 0usize;
         let mut removed_bytes = 0u64;
         let mut kept: std::collections::BTreeMap<String, usize> = Default::default();
+        // What the units that stayed mean for the whole trim.
+        let mut stayed = CleanStatus::Skipped;
         for unit in stale_units {
             let check =
                 || match crate::developer_artifacts::cargo_units::refusal_now(&target.path, unit) {
                     Some(reason) => Err(reason.to_string()),
                     None => Ok(()),
                 };
-            let outcome = check().and_then(|()| {
+            let outcome = check().map_err(RemovalError::Kept).and_then(|()| {
                 self.backend.remove_checked(
                     &target.path.join(&unit.relative),
                     unit.identity.entity(),
@@ -123,7 +156,16 @@ impl RemovalExecutor {
                     removed += 1;
                     removed_bytes = removed_bytes.saturating_add(unit.allocated_bytes);
                 }
-                Err(reason) => *kept.entry(reason).or_default() += 1,
+                Err(error) => {
+                    stayed = match (stayed, CleanStatus::from(&error)) {
+                        (_, CleanStatus::Partial) | (CleanStatus::Partial, _) => {
+                            CleanStatus::Partial
+                        }
+                        (CleanStatus::Skipped, CleanStatus::Skipped) => CleanStatus::Skipped,
+                        _ => CleanStatus::Failed,
+                    };
+                    *kept.entry(error.to_string()).or_default() += 1;
+                }
             }
         }
         let kept_count: usize = kept.values().sum();
@@ -133,31 +175,33 @@ impl RemovalExecutor {
             .collect::<Vec<_>>()
             .join(" ");
         if removed == 0 {
-            result.failed_count += 1;
-            result.items.push(RemovalItemResult {
-                item_id: target.item_id.clone(),
-                success: false,
-                message: format!("No superseded build unit was removed. {reasons}"),
-            });
+            result.record(
+                target.item_id.clone(),
+                stayed,
+                format!("No superseded build unit was removed. {reasons}"),
+            );
             return;
         }
-        if target.size_is_lower_bound || kept_count > 0 {
-            result.size_is_lower_bound |= target.size_is_lower_bound;
-        }
-        result.removed_count += 1;
+        result.size_is_lower_bound |= target.size_is_lower_bound || stayed == CleanStatus::Partial;
         result.removed_allocated_size = result.removed_allocated_size.saturating_add(removed_bytes);
-        result.items.push(RemovalItemResult {
-            item_id: target.item_id.clone(),
-            success: true,
-            message: if kept_count == 0 {
-                format!("Permanently removed {removed} superseded build units")
-            } else {
-                format!("Permanently removed {removed} superseded build units. {reasons}")
-            },
-        });
+        let done = format!("Permanently removed {removed} superseded build units");
+        if kept_count == 0 {
+            result.record(target.item_id.clone(), CleanStatus::Success, done);
+        } else {
+            result.record(
+                target.item_id.clone(),
+                CleanStatus::Partial,
+                format!("{done}. {reasons}"),
+            );
+        }
     }
 
-    fn execute_whole(&self, environment: &PlatformEnvironment, plan: RemovalPlan) -> RemovalResult {
+    fn execute_whole(
+        &self,
+        environment: &PlatformEnvironment,
+        plan: RemovalPlan,
+        rules: Option<&preselection::Recheck<'_>>,
+    ) -> RemovalResult {
         let backend = self.backend.as_ref();
         let final_use_probe: &dyn Fn(
             &PlatformEnvironment,
@@ -217,6 +261,7 @@ impl RemovalExecutor {
                 approved.target().identity.entity(),
                 &|_| {
                     validate_target_with_probe(environment, approved.target(), &probe_ownership)?;
+                    rules_refusal(approved.target(), rules)?;
                     build_output_use_refusal(approved.target(), open_files)
                 },
             )
@@ -229,7 +274,7 @@ impl RemovalExecutor {
         remove_permanently: F,
     ) -> RemovalResult
     where
-        F: FnMut(&ApprovedRemovalTarget<'_>) -> Result<(), String>,
+        F: FnMut(&ApprovedRemovalTarget<'_>) -> Result<(), RemovalError>,
     {
         Self::execute_with_probe(environment, plan, remove_permanently, &probe_ownership)
     }
@@ -241,16 +286,9 @@ impl RemovalExecutor {
         ownership_probe: &OwnershipProbe<'_>,
     ) -> RemovalResult
     where
-        F: FnMut(&ApprovedRemovalTarget<'_>) -> Result<(), String>,
+        F: FnMut(&ApprovedRemovalTarget<'_>) -> Result<(), RemovalError>,
     {
-        let mut result = RemovalResult {
-            removed_count: 0,
-            failed_count: 0,
-            skipped_count: 0,
-            removed_allocated_size: 0,
-            items: Vec::new(),
-            size_is_lower_bound: false,
-        };
+        let mut result = RemovalResult::default();
 
         let app_uninstall = matches!(
             plan.targets.first().map(|target| &target.scope),
@@ -260,13 +298,11 @@ impl RemovalExecutor {
 
         for (index, target) in plan.targets.into_iter().enumerate() {
             if app_uninstall && index > 0 && !app_bundle_removed {
-                result.skipped_count += 1;
-                result.items.push(RemovalItemResult {
-                    item_id: target.item_id,
-                    success: false,
-                    message: "Skipped because the reviewed app bundle was not permanently removed."
-                        .to_string(),
-                });
+                result.record(
+                    target.item_id,
+                    CleanStatus::Skipped,
+                    "Skipped because the reviewed app bundle was not permanently removed.",
+                );
                 continue;
             }
             match validate_target_with_probe(environment, &target, ownership_probe) {
@@ -278,39 +314,29 @@ impl RemovalExecutor {
                         if target.size_is_lower_bound {
                             result.size_is_lower_bound = true;
                         }
-                        result.removed_count += 1;
                         result.removed_allocated_size = result
                             .removed_allocated_size
                             .saturating_add(target.allocated_size);
-                        result.items.push(RemovalItemResult {
-                            item_id: target.item_id,
-                            success: true,
-                            message: "Permanently removed".to_string(),
-                        });
+                        result.record(target.item_id, CleanStatus::Success, "Permanently removed");
                     }
-                    Err(message) => {
-                        result.failed_count += 1;
-                        result.items.push(RemovalItemResult {
-                            item_id: target.item_id,
-                            success: false,
+                    Err(error) => {
+                        let status = CleanStatus::from(&error);
+                        // How much went before it stopped is not known.
+                        result.size_is_lower_bound |= status == CleanStatus::Partial;
+                        result.record(
+                            target.item_id,
+                            status,
                             // A refused removal reads as a generic OS error; when
                             // the policy explains it, the text says so.
-                            message: neati_platform::environment::describe_access_refusal(
+                            neati_platform::environment::describe_access_refusal(
                                 environment,
                                 Path::new(&target.path),
-                                &message,
+                                &error.to_string(),
                             ),
-                        });
+                        );
                     }
                 },
-                Err(error) => {
-                    result.skipped_count += 1;
-                    result.items.push(RemovalItemResult {
-                        item_id: target.item_id,
-                        success: false,
-                        message: error,
-                    });
-                }
+                Err(reason) => result.record(target.item_id, CleanStatus::Skipped, reason),
             }
         }
         result

@@ -38,10 +38,9 @@ fn log_subprocess_error(message: &str) {
 
 /// Bytes of `stdout` and of `stderr` one child may hand back.
 ///
-/// Capture is capped so a chatty child cannot exhaust memory, and an answer
-/// that reaches the cap may have been cut short: a caller that needs a complete
-/// listing has to compare against this value instead of reading a truncated one
-/// as complete.
+/// Capture is capped so a chatty child cannot exhaust memory. A caller that
+/// needs all of an answer asks with [`run_for_whole_output`], which refuses one
+/// that was cut.
 pub const MAX_CAPTURE_BYTES: usize = 1024 * 1024;
 
 #[derive(Debug)]
@@ -50,6 +49,8 @@ pub enum SubprocessError {
     SpawnFailed(String, std::io::Error),
     WaitFailed(String, std::io::Error),
     Cancelled(String),
+    /// The child ended, but not everything it wrote could be read.
+    Incomplete(String),
 }
 
 impl std::fmt::Display for SubprocessError {
@@ -59,6 +60,9 @@ impl std::fmt::Display for SubprocessError {
             Self::SpawnFailed(cmd, err) => write!(f, "Failed to spawn `{cmd}`: {err}"),
             Self::WaitFailed(cmd, err) => write!(f, "Failed to wait on `{cmd}`: {err}"),
             Self::Cancelled(cmd) => write!(f, "Command `{cmd}` was cancelled"),
+            Self::Incomplete(cmd) => {
+                write!(f, "Command `{cmd}` answered more than neati could read")
+            }
         }
     }
 }
@@ -130,10 +134,79 @@ pub fn run_with_timeout(cmd: Command, timeout: Duration) -> Result<Output, Subpr
 /// cancellation terminates and reaps the same owned process tree as a timeout,
 /// so a stopped scan cannot leave a provider CLI running in the background.
 pub fn run_with_timeout_cancellable(
-    mut cmd: Command,
+    cmd: Command,
     timeout: Duration,
     is_cancelled: &dyn Fn() -> bool,
 ) -> Result<Output, SubprocessError> {
+    capture(cmd, timeout, is_cancelled, DRAIN_WAIT).map(|captured| captured.output)
+}
+
+/// [`run_with_timeout`] for an answer that counts only when all of it is here,
+/// such as the listing that allows a removal. One that was cut at
+/// [`MAX_CAPTURE_BYTES`], or broke off, is an error: what is missing could be
+/// the one line that forbids it.
+pub fn run_for_whole_output(cmd: Command, timeout: Duration) -> Result<Output, SubprocessError> {
+    run_for_whole_output_cancellable(cmd, timeout, &|| false)
+}
+
+/// [`run_for_whole_output`] with a caller-owned cancellation signal.
+pub fn run_for_whole_output_cancellable(
+    cmd: Command,
+    timeout: Duration,
+    is_cancelled: &dyn Fn() -> bool,
+) -> Result<Output, SubprocessError> {
+    let program = cmd.get_program().to_string_lossy().to_string();
+    let captured = capture(cmd, timeout, is_cancelled, WHOLE_DRAIN_WAIT)?;
+    if captured.whole {
+        Ok(captured.output)
+    } else {
+        Err(SubprocessError::Incomplete(program))
+    }
+}
+
+/// How long what an ended child wrote may take to arrive. Another process can
+/// hold its pipe open, so there is always a limit.
+const DRAIN_WAIT: Duration = Duration::from_millis(200);
+/// The same when a part of it is worth nothing. A busy Mac must not turn a
+/// whole answer into a broken one.
+const WHOLE_DRAIN_WAIT: Duration = Duration::from_secs(3);
+
+struct Captured {
+    output: Output,
+    /// Both streams were read to their end, and neither was longer than
+    /// [`MAX_CAPTURE_BYTES`].
+    whole: bool,
+}
+
+/// Reads `stream` to its end and hands on at most [`MAX_CAPTURE_BYTES`] of it.
+/// Answers whether that was all.
+fn hand_on(mut stream: impl Read, to: &mpsc::Sender<Vec<u8>>) -> bool {
+    let mut chunk = [0u8; 8192];
+    let mut captured = 0usize;
+    let mut whole = true;
+    loop {
+        match stream.read(&mut chunk) {
+            Ok(0) => return whole,
+            Ok(n) => {
+                let keep = n.min(MAX_CAPTURE_BYTES - captured);
+                captured += keep;
+                whole &= keep == n;
+                if keep > 0 && to.send(chunk[..keep].to_vec()).is_err() {
+                    return false;
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(_) => return false,
+        }
+    }
+}
+
+fn capture(
+    mut cmd: Command,
+    timeout: Duration,
+    is_cancelled: &dyn Fn() -> bool,
+    drain_wait: Duration,
+) -> Result<Captured, SubprocessError> {
     let program = cmd.get_program().to_string_lossy().to_string();
     if is_cancelled() {
         return Err(SubprocessError::Cancelled(program));
@@ -197,67 +270,29 @@ pub fn run_with_timeout_cancellable(
     #[cfg(unix)]
     let pid = child.id() as i32;
 
-    let mut stdout_stream = child.stdout.take();
-    let mut stderr_stream = child.stderr.take();
+    let stdout_stream = child.stdout.take();
+    let stderr_stream = child.stderr.take();
 
     let (tx_out, rx_out) = mpsc::channel::<Vec<u8>>();
-    let stdout_handle = std::thread::spawn(move || {
-        if let Some(mut stream) = stdout_stream.take() {
-            let mut chunk = [0u8; 8192];
-            let mut captured = 0usize;
-            loop {
-                match stream.read(&mut chunk) {
-                    Ok(0) => break,
-                    Ok(n) => {
-                        let keep = n.min(MAX_CAPTURE_BYTES.saturating_sub(captured));
-                        captured = captured.saturating_add(keep);
-                        if keep > 0 && tx_out.send(chunk[..keep].to_vec()).is_err() {
-                            break;
-                        }
-                    }
-                    Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
-                    Err(_) => break,
-                }
-            }
-        }
-    });
+    let stdout_handle =
+        std::thread::spawn(move || stdout_stream.is_none_or(|stream| hand_on(stream, &tx_out)));
 
     let (tx_err, rx_err) = mpsc::channel::<Vec<u8>>();
-    let stderr_handle = std::thread::spawn(move || {
-        if let Some(mut stream) = stderr_stream.take() {
-            let mut chunk = [0u8; 8192];
-            let mut captured = 0usize;
-            loop {
-                match stream.read(&mut chunk) {
-                    Ok(0) => break,
-                    Ok(n) => {
-                        let keep = n.min(MAX_CAPTURE_BYTES.saturating_sub(captured));
-                        captured = captured.saturating_add(keep);
-                        if keep > 0 && tx_err.send(chunk[..keep].to_vec()).is_err() {
-                            break;
-                        }
-                    }
-                    Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
-                    Err(_) => break,
-                }
-            }
-        }
-    });
+    let stderr_handle =
+        std::thread::spawn(move || stderr_stream.is_none_or(|stream| hand_on(stream, &tx_err)));
 
+    // What arrived, and whether it is all of it.
     let drain_stream = |rx: &mpsc::Receiver<Vec<u8>>,
-                        handle: std::thread::JoinHandle<()>,
-                        timeout_dur: Duration|
-     -> Vec<u8> {
+                        handle: std::thread::JoinHandle<bool>,
+                        wait: Duration|
+     -> (Vec<u8>, bool) {
         let mut collected = Vec::new();
-        let deadline = Instant::now() + timeout_dur;
+        let deadline = Instant::now() + wait;
         let mut finished = false;
 
         while Instant::now() < deadline {
             match rx.recv_timeout(Duration::from_millis(15)) {
-                Ok(chunk) => {
-                    let remaining = MAX_CAPTURE_BYTES.saturating_sub(collected.len());
-                    collected.extend_from_slice(&chunk[..chunk.len().min(remaining)]);
-                }
+                Ok(chunk) => collected.extend_from_slice(&chunk),
                 Err(mpsc::RecvTimeoutError::Disconnected) => {
                     finished = true;
                     break;
@@ -267,20 +302,17 @@ pub fn run_with_timeout_cancellable(
         }
 
         while let Ok(chunk) = rx.try_recv() {
-            let remaining = MAX_CAPTURE_BYTES.saturating_sub(collected.len());
-            collected.extend_from_slice(&chunk[..chunk.len().min(remaining)]);
+            collected.extend_from_slice(&chunk);
         }
 
-        if finished {
-            let _ = handle.join();
-        }
-
-        collected
+        let whole = finished && handle.join().unwrap_or(false);
+        (collected, whole)
     };
 
-    let cleanup_and_drain = |_kill_tree: bool| -> (Vec<u8>, Vec<u8>) {
+    // Ends what is left of the child's process tree, then reads the rest.
+    let cleanup_and_drain = |wait: Duration| -> (Vec<u8>, Vec<u8>, bool) {
         #[cfg(unix)]
-        if _kill_tree && pid > 1 {
+        if pid > 1 {
             unsafe {
                 libc::kill(-pid, libc::SIGKILL);
                 libc::kill(pid, libc::SIGKILL);
@@ -292,41 +324,42 @@ pub fn run_with_timeout_cancellable(
             use windows_sys::Win32::Foundation::CloseHandle;
             use windows_sys::Win32::System::JobObjects::TerminateJobObject;
             if !job_handle.is_null() {
-                if _kill_tree {
-                    TerminateJobObject(job_handle, 1);
-                }
+                TerminateJobObject(job_handle, 1);
                 CloseHandle(job_handle);
             }
         }
 
-        let stdout = drain_stream(&rx_out, stdout_handle, Duration::from_millis(200));
-        let stderr = drain_stream(&rx_err, stderr_handle, Duration::from_millis(200));
+        let (stdout, all_out) = drain_stream(&rx_out, stdout_handle, wait);
+        let (stderr, all_err) = drain_stream(&rx_err, stderr_handle, wait);
 
-        (stdout, stderr)
+        (stdout, stderr, all_out && all_err)
     };
 
     let start = Instant::now();
     loop {
         match child.try_wait() {
             Ok(Some(status)) => {
-                let (stdout, stderr) = cleanup_and_drain(true);
-                return Ok(Output {
-                    status,
-                    stdout,
-                    stderr,
+                let (stdout, stderr, whole) = cleanup_and_drain(drain_wait);
+                return Ok(Captured {
+                    output: Output {
+                        status,
+                        stdout,
+                        stderr,
+                    },
+                    whole,
                 });
             }
             Ok(None) => {
                 if is_cancelled() {
                     let _ = child.kill();
                     let _ = child.wait();
-                    let _ = cleanup_and_drain(true);
+                    let _ = cleanup_and_drain(DRAIN_WAIT);
                     return Err(SubprocessError::Cancelled(program.clone()));
                 }
                 if start.elapsed() >= timeout {
                     let _ = child.kill();
                     let _ = child.wait();
-                    let _ = cleanup_and_drain(true);
+                    let _ = cleanup_and_drain(DRAIN_WAIT);
                     let err = SubprocessError::Timeout(program.clone(), timeout);
                     log_subprocess_error(&err.to_string());
                     return Err(err);
@@ -336,7 +369,7 @@ pub fn run_with_timeout_cancellable(
             Err(e) => {
                 let _ = child.kill();
                 let _ = child.wait();
-                let _ = cleanup_and_drain(true);
+                let _ = cleanup_and_drain(DRAIN_WAIT);
                 let err = SubprocessError::WaitFailed(program.clone(), e);
                 log_subprocess_error(&err.to_string());
                 return Err(err);
@@ -422,6 +455,51 @@ mod tests {
         cmd.args(["-c", "yes x | head -c 2097152"]);
         let output = super::run_with_timeout(cmd, std::time::Duration::from_secs(3)).unwrap();
         assert_eq!(output.stdout.len(), super::MAX_CAPTURE_BYTES);
+    }
+
+    /// A listing that stops at a clean line end looks whole, and is not.
+    #[cfg(unix)]
+    #[test]
+    fn an_answer_that_was_cut_is_no_whole_answer() {
+        let ask = |bytes: usize| {
+            let mut cmd = std::process::Command::new("sh");
+            cmd.args(["-c", &format!("yes x | head -c {bytes}")]);
+            super::run_for_whole_output(cmd, std::time::Duration::from_secs(10))
+        };
+        let most = super::MAX_CAPTURE_BYTES;
+        assert_eq!(ask(most).unwrap().stdout.len(), most);
+        assert!(matches!(
+            ask(most + 1),
+            Err(super::SubprocessError::Incomplete(_))
+        ));
+
+        let mut warned = std::process::Command::new("sh");
+        warned.args(["-c", "echo all; yes x | head -c 2097152 >&2"]);
+        assert!(matches!(
+            super::run_for_whole_output(warned, std::time::Duration::from_secs(10)),
+            Err(super::SubprocessError::Incomplete(_))
+        ));
+    }
+
+    /// Someone else still writes to the pipe after the child itself is gone.
+    #[cfg(unix)]
+    #[test]
+    fn an_answer_that_never_ends_is_no_whole_answer() {
+        use std::os::unix::process::CommandExt;
+        let mut cmd = std::process::Command::new("sh");
+        // In a group of its own, so ending the child's group does not reach it.
+        cmd.args([
+            "-c",
+            "perl -e 'use POSIX; fork and exit; POSIX::setsid(); sleep 8' & sleep 1; echo part",
+        ]);
+        cmd.process_group(0);
+        let start = std::time::Instant::now();
+        let answer = super::run_for_whole_output(cmd, std::time::Duration::from_secs(5));
+        assert!(
+            matches!(answer, Err(super::SubprocessError::Incomplete(_))),
+            "{answer:?}"
+        );
+        assert!(start.elapsed() < std::time::Duration::from_secs(8));
     }
 
     #[cfg(unix)]

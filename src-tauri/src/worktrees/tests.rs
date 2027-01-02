@@ -1,8 +1,11 @@
 use super::*;
 use crate::models::IdleRule;
+use neati_platform::RemovalError;
 use std::process::Command;
 
 const NOW: u64 = 2_000_000_000;
+/// What Cargo writes into a `target` folder.
+const CARGO_TAG: &str = "Signature: 8a477f597d28d172789f06886806bc55\n";
 
 struct Fixture {
     _temp: tempfile::TempDir,
@@ -81,8 +84,15 @@ impl Fixture {
             ],
         );
         fs::create_dir_all(path.join("target/debug")).unwrap();
+        fs::write(path.join("target/CACHEDIR.TAG"), CARGO_TAG).unwrap();
         fs::write(path.join("target/debug/app"), [7u8; 4096]).unwrap();
         path
+    }
+
+    /// Lets Git ignore `patterns` in every worktree made from here on.
+    fn ignoring(&self, patterns: &str) {
+        fs::write(self.repository.join(".gitignore"), patterns).unwrap();
+        git(&self.repository, &["commit", "-q", "-am", "ignore more"]);
     }
 
     fn folders(&self) -> Vec<String> {
@@ -256,7 +266,7 @@ fn remove_with(
     record: &WorktreeRecord,
     days_ago: u64,
     use_state: OpenFileState,
-) -> Result<u64, String> {
+) -> Result<u64, RemovalError> {
     let activity = move |_: &Path| Some(NOW - days_ago * DAY_SECONDS);
     let use_probe = move |paths: &[PathBuf], _: &dyn Fn() -> bool| vec![use_state; paths.len()];
     let observation = Observation {
@@ -267,6 +277,15 @@ fn remove_with(
         working_directories: &Vec::new,
     };
     removal::remove(&fixture.environment, record, &observation)
+}
+
+/// Why a worktree was left alone. Any other ending is a wrong one here: nothing
+/// was tried yet.
+fn kept(outcome: Result<u64, RemovalError>) -> String {
+    match outcome {
+        Err(RemovalError::Kept(reason)) => reason,
+        other => panic!("expected it to be left alone: {other:?}"),
+    }
 }
 
 #[test]
@@ -300,13 +319,13 @@ fn removal_rederives_every_fact_before_git_runs() {
 
     // New work after the review.
     fs::write(path.join("notes.md"), "written after the review\n").unwrap();
-    let refused = remove_with(&fixture, &record, 30, OpenFileState::Idle).unwrap_err();
+    let refused = kept(remove_with(&fixture, &record, 30, OpenFileState::Idle));
     assert!(refused.contains("uncommitted or untracked"), "{refused}");
     assert!(path.join("notes.md").is_file());
     fs::remove_file(path.join("notes.md")).unwrap();
 
     // In use at the last moment.
-    let refused = remove_with(&fixture, &record, 30, OpenFileState::InUse).unwrap_err();
+    let refused = kept(remove_with(&fixture, &record, 30, OpenFileState::InUse));
     assert!(refused.contains("files open"), "{refused}");
     assert!(path.join("target/debug/app").is_file());
 
@@ -314,7 +333,7 @@ fn removal_rederives_every_fact_before_git_runs() {
     let moved = fixture.code.join("app-moved");
     fs::rename(&path, &moved).unwrap();
     fs::create_dir_all(&path).unwrap();
-    let refused = remove_with(&fixture, &record, 30, OpenFileState::Idle).unwrap_err();
+    let refused = kept(remove_with(&fixture, &record, 30, OpenFileState::Idle));
     assert!(refused.contains("replaced"), "{refused}");
     assert!(path.is_dir());
     assert!(moved.join("target/debug/app").is_file());
@@ -419,12 +438,7 @@ fn forgetting_gone_worktrees_prunes_only_their_records() {
 #[test]
 fn an_ignored_file_that_exists_only_here_is_named_and_never_cleaned_unasked() {
     let fixture = fixture();
-    fs::write(
-        fixture.repository.join(".gitignore"),
-        "target/\n.env*\nnotes/\n",
-    )
-    .unwrap();
-    git(&fixture.repository, &["commit", "-q", "-am", "ignore more"]);
+    fixture.ignoring("target/\n.env*\nnotes/\n");
     let path = fixture.worktree("app-wt", "feature/x");
     // A copy of what the main checkout has is no loss; an edited one is.
     fs::write(fixture.repository.join(".env"), "A=1\n").unwrap();
@@ -443,23 +457,105 @@ fn an_ignored_file_that_exists_only_here_is_named_and_never_cleaned_unasked() {
     assert_eq!(item.ignored_files, [".env", "notes/"]);
     assert!(!item.selected_by_default);
 
-    // A removal agreed to before they existed does not take them.
-    let activity = |_: &Path| Some(NOW - 30 * DAY_SECONDS);
-    let use_probe =
-        |paths: &[PathBuf], _: &dyn Fn() -> bool| vec![OpenFileState::Idle; paths.len()];
-    let observation = Observation {
-        now: NOW,
-        rules: rules(true),
-        use_probe: &use_probe,
-        activity: &activity,
-        working_directories: &Vec::new,
-    };
+    // A removal agreed to before they existed does not take them, and neither
+    // does one agreed to before another note joined them.
     let remove = |scan: &WorktreeScan| {
         let record = scan.records.values().next().unwrap();
-        removal::remove(&fixture.environment, record, &observation)
+        remove_with(&fixture, record, 30, OpenFileState::Idle)
     };
-    assert!(remove(&copied).unwrap_err().contains("Git ignores"));
+    assert!(kept(remove(&copied)).contains("Git ignores"));
+    fs::write(path.join("notes/tomorrow.md"), "only here, too").unwrap();
+    assert!(kept(remove(&edited)).contains("Git ignores"));
     assert!(path.join("notes/today.md").is_file());
-    remove(&edited).unwrap();
+    remove(&scan()).unwrap();
     assert!(!path.exists());
+}
+
+/// The name of a folder does not say who put a file in it.
+#[test]
+fn a_persons_file_in_a_build_folder_is_named_like_any_other() {
+    let fixture = fixture();
+    fixture.ignoring("target/\nbuild/\ndist/\nvendor/*\n!vendor/patches/\n*.local\n");
+    let path = fixture.worktree("app-wt", "feature/x");
+    let scan = || scan_with(&fixture, rules(true), Some(30), OpenFileState::Idle, vec![]);
+    for (file, text) in [
+        ("web/dist/index.html", "<p>built</p>"),
+        ("web/dist/assets/index-B1x.js", "built()"),
+        ("web/dist/README.md", "copied by the build"),
+        ("web/README.md", "copied by the build"),
+    ] {
+        fs::create_dir_all(path.join(file).parent().unwrap()).unwrap();
+        fs::write(path.join(file), text).unwrap();
+    }
+    git(&path, &["add", "web/README.md"]);
+    git(&path, &["commit", "-q", "-m", "docs"]);
+    let built = scan();
+    assert_eq!(only_item(&built).ignored_files, Vec::<String>::new());
+    assert!(only_item(&built).selected_by_default);
+
+    for file in [
+        "build/notes/today.md",
+        "web/dist/plan.md",
+        "target/keys.local",
+        "vendor/mine.txt",
+    ] {
+        fs::create_dir_all(path.join(file).parent().unwrap()).unwrap();
+        fs::write(path.join(file), "only here").unwrap();
+    }
+    let with_notes = scan();
+    let item = only_item(&with_notes);
+    assert_eq!(item.state, WorktreeState::Finished);
+    assert_eq!(
+        item.ignored_files,
+        [
+            "build/notes/today.md",
+            "target/keys.local",
+            "vendor/mine.txt",
+            "web/dist/plan.md"
+        ]
+    );
+    assert!(!item.selected_by_default);
+
+    // What was agreed to is that file as it was, in a build folder as well.
+    let record = with_notes.records.values().next().unwrap();
+    fs::write(path.join("web/dist/plan.md"), "only here, and longer").unwrap();
+    let refused = kept(remove_with(&fixture, record, 30, OpenFileState::Idle));
+    assert!(refused.contains("Git ignores"), "{refused}");
+    assert!(path.join("web/dist/plan.md").is_file());
+    let record = built.records.values().next().unwrap();
+    assert!(remove_with(&fixture, record, 30, OpenFileState::Idle).is_err());
+    assert!(path.join("build/notes/today.md").is_file());
+}
+
+/// A listing that was cut reads like a shorter one. The file that would have
+/// kept the worktree is in the part nobody saw.
+#[test]
+fn a_listing_git_could_not_hand_over_whole_keeps_the_worktree() {
+    /// `!! `, a name of this length and a NUL: 4,096 of them fill 1 MiB to the
+    /// byte, so the cut falls between two names.
+    const EVEN: usize = 252;
+    for length in [EVEN, EVEN - 1] {
+        let fixture = fixture();
+        fixture.ignoring("target/\n*.pyc\nzz-*\n");
+        let path = fixture.worktree("app-wt", "feature/x");
+        let scan = || scan_with(&fixture, rules(true), Some(30), OpenFileState::Idle, vec![]);
+        let before = scan();
+        assert!(only_item(&before).selected_by_default);
+
+        for number in 0..4_200 {
+            let name = format!("{number:0width$}.pyc", width = length - ".pyc".len());
+            fs::write(path.join(name), "").unwrap();
+        }
+        fs::write(path.join("zz-notes.md"), "only here").unwrap();
+
+        let item = scan();
+        let item = only_item(&item);
+        assert_eq!(item.state, WorktreeState::Refused, "{length}");
+        assert!(!item.selected_by_default);
+        assert!(item.reason.as_deref().unwrap().contains("more files"));
+        let record = before.records.values().next().unwrap();
+        let refused = kept(remove_with(&fixture, record, 30, OpenFileState::Idle));
+        assert!(refused.contains("more files"), "{refused}");
+        assert!(path.join("zz-notes.md").is_file());
+    }
 }

@@ -352,6 +352,156 @@ fn caps_and_the_read_budget_bound_the_inventory() {
         && session.title.is_none()));
 }
 
+/// Names of what a listing leaves out, in the words a person reads.
+fn missing(home: &Home) -> Vec<String> {
+    home.discover().missing
+}
+
+#[test]
+fn sessions_that_are_not_listed_are_named() {
+    let home = Home::populated();
+    // The fixture's two links lead out of the tool's folder.
+    #[cfg(unix)]
+    assert_eq!(
+        missing(&home),
+        ["Claude Code: 2 links to files elsewhere not followed."]
+    );
+    let limits = InventoryLimits {
+        max_sessions_per_tool: 1,
+        ..InventoryLimits::default()
+    };
+    let capped = discover(&home.roots, &limits, &SessionCancel::new());
+    assert!(capped
+        .missing
+        .iter()
+        .any(|reason| reason == "Claude Code: 2 older sessions were not read (limit 1)."));
+
+    // Titles that were not read are no missing session.
+    let starved = InventoryLimits {
+        read_budget: 0,
+        ..InventoryLimits::default()
+    };
+    let starved = discover(&home.roots, &starved, &SessionCancel::new());
+    assert_eq!(starved.missing, missing(&home));
+}
+
+/// Worktrees of one project are often given one session folder this way.
+#[cfg(unix)]
+#[test]
+fn a_link_to_a_listed_neighbour_leaves_nothing_out() {
+    use std::os::unix::fs::symlink;
+    let home = Home::empty();
+    let projects = &home.roots.claude_projects;
+    let own = projects.join("-work-app");
+    write(
+        &own.join(format!("{CLAUDE_ID}.jsonl")),
+        claude_session(CLAUDE_ID, "/work/app", "hello", "").as_bytes(),
+    );
+    symlink("-work-app", projects.join("-work-app-tree")).unwrap();
+    symlink(&own, projects.join("-work-app-other")).unwrap();
+    symlink(
+        format!("../-work-app/{CLAUDE_ID}.jsonl"),
+        own.join("same.jsonl"),
+    )
+    .unwrap();
+    assert_eq!(missing(&home), Vec::<String>::new());
+    assert_eq!(home.discover().sessions.len(), 1);
+
+    // Deeper than a listing goes, so nothing else would show it.
+    std::fs::create_dir_all(own.join("nested")).unwrap();
+    symlink("-work-app/nested", projects.join("-work-nested")).unwrap();
+    assert_eq!(
+        missing(&home),
+        ["Claude Code: 1 link to files elsewhere not followed."]
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_folder_that_cannot_be_read_is_named_and_not_an_empty_one() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = Home::populated();
+    let set = |path: &Path, mode| {
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+    };
+    let closed = home.roots.claude_projects.join("-closed");
+    std::fs::create_dir_all(&closed).unwrap();
+    let day = home.roots.codex_home.join("sessions/2026/11/21");
+    for path in [&closed, &day] {
+        set(path, 0o000);
+    }
+    let discovery = home.discover();
+    for path in [&closed, &day] {
+        set(path, 0o755);
+    }
+    for tool in ["Claude Code", "Codex"] {
+        let reason = format!("{tool}: 1 file or folder could not be read.");
+        assert!(discovery.missing.contains(&reason), "{reason}");
+    }
+    assert!(discovery.truncated);
+}
+
+fn whole(home: &Home, limits: InventoryLimits) -> bool {
+    discover(&home.roots, &limits, &SessionCancel::new())
+        .sessions
+        .into_iter()
+        .find(|session| session.session_id == CLAUDE_ID)
+        .expect("the fixture session")
+        .whole
+}
+
+#[test]
+fn a_session_is_whole_only_when_every_side_file_is_listed() {
+    let home = Home::populated();
+    assert!(whole(&home, InventoryLimits::default()));
+    let limits = InventoryLimits {
+        max_companion_files: 1,
+        ..InventoryLimits::default()
+    };
+    assert!(!whole(&home, limits));
+    let discovery = discover(&home.roots, &limits, &SessionCancel::new());
+    assert!(discovery
+        .reasons
+        .iter()
+        .any(|reason| reason.contains("no copy of it would be whole")));
+    assert!(discovery.truncated);
+
+    // Deeper than a bundle goes.
+    let side = home
+        .roots
+        .claude_projects
+        .join(Home::claude_folder(&home.present))
+        .join(CLAUDE_ID);
+    write(&side.join("a/b/c/last.txt"), b"fits");
+    assert!(whole(&home, InventoryLimits::default()));
+    std::fs::create_dir_all(side.join("a/b/c/d")).unwrap();
+    assert!(whole(&home, InventoryLimits::default()));
+    write(&side.join("a/b/c/d/deep.txt"), b"does not");
+    assert!(!whole(&home, InventoryLimits::default()));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_among_the_side_files_leaves_a_session_partial() {
+    let home = Home::populated();
+    let folder = home
+        .roots
+        .claude_projects
+        .join(Home::claude_folder(&home.present));
+    let link = folder.join(CLAUDE_ID).join("link.txt");
+    std::os::unix::fs::symlink(home.root.join("outside.jsonl"), &link).unwrap();
+    assert!(!whole(&home, InventoryLimits::default()));
+    std::fs::remove_file(&link).unwrap();
+    assert!(whole(&home, InventoryLimits::default()));
+
+    // The side folder itself can be a link.
+    let side = folder.join(CLAUDE_ID);
+    let moved = home.root.join("moved");
+    std::fs::rename(&side, &moved).unwrap();
+    std::os::unix::fs::symlink(&moved, &side).unwrap();
+    assert!(!whole(&home, InventoryLimits::default()));
+}
+
 #[test]
 fn a_stopped_inventory_reads_nothing_more() {
     let home = Home::populated();
@@ -569,6 +719,58 @@ fn secret_findings_are_counts_and_refuse_without_permission() {
         .expect("allowed findings write the bundle");
     assert_eq!(report.secrets.count(SecretKind::AnthropicKey), 1);
     assert!(allowed.is_file());
+}
+
+/// Export and import go by one rule, so a bundle that was written opens.
+#[test]
+fn an_export_refuses_what_an_import_would_refuse() {
+    let home = Home::empty();
+    let folder = home.roots.claude_projects.join("-work-app");
+    for id in ["legacy-1", "memory", "agent-a1b2"] {
+        write(
+            &folder.join(format!("{id}.jsonl")),
+            claude_session(id, "/work/app", "hello", "").as_bytes(),
+        );
+    }
+    let out = tempfile::tempdir().unwrap();
+    for id in ["legacy-1", "memory"] {
+        let sessions = export_of(&[home.session(AgentSessionTool::Claude, id)]);
+        let path = out.path().join(format!("{id}.neati-sessions"));
+        let error = write_bundle(&sessions, &path, false, "1", &SessionCancel::new())
+            .expect_err("a name an import refuses");
+        assert!(error.contains(id) && error.contains("could not be imported again"));
+        assert!(scan_for_export(&sessions, &SessionCancel::new()).is_err());
+    }
+    assert_eq!(std::fs::read_dir(out.path()).unwrap().count(), 0);
+
+    // Older versions wrote a subagent's transcript beside the sessions.
+    let sessions = export_of(&[home.session(AgentSessionTool::Claude, "agent-a1b2")]);
+    let path = out.path().join("agent.neati-sessions");
+    write_bundle(&sessions, &path, false, "1", &SessionCancel::new()).unwrap();
+    let bundle = read_bundle(&path, &SessionCancel::new()).unwrap();
+    let target = Home::empty();
+    let cancel = SessionCancel::new();
+    let report = import_bundle(&bundle, &target.roots, &[], &folder_state, &cancel).unwrap();
+    assert_eq!(report.written, 1);
+}
+
+#[test]
+fn a_bundle_that_lists_more_than_an_import_reads_is_not_saved() {
+    let home = Home::empty();
+    let folder = home.roots.claude_projects.join("-work-app");
+    write(
+        &folder.join(format!("{CLAUDE_ID}.jsonl")),
+        claude_session(CLAUDE_ID, "/work/app", "hello", "").as_bytes(),
+    );
+    let mut sessions = export_of(&[home.session(AgentSessionTool::Claude, CLAUDE_ID)]);
+    // The recorded folder is the one field without a length of its own.
+    sessions[0].original_cwd = Some(format!("/{}", "a".repeat(33 * 1024 * 1024)));
+    let out = tempfile::tempdir().unwrap();
+    let path = out.path().join("s.neati-sessions");
+    let error = write_bundle(&sessions, &path, false, "1", &SessionCancel::new())
+        .expect_err("a manifest an import would not read");
+    assert!(error.contains("Export fewer"), "{error}");
+    assert_eq!(std::fs::read_dir(out.path()).unwrap().count(), 0);
 }
 
 /// Writes a zip with the given entries, for hostile bundles.
@@ -838,6 +1040,58 @@ fn a_remap_moves_claude_sessions_and_rewrites_only_cwd_fields() {
     assert_eq!(inventory.projects[0].folder, ProjectFolderState::Present);
 }
 
+/// Two projects, one inside the other, each with a new folder of its own.
+#[test]
+fn moved_folders_mean_the_same_in_any_order() {
+    const OTHER_ID: &str = "0b5c7e2a-3333-4c3e-9a1b-2c3d4e5f6a7b";
+    let source = Home::empty();
+    for (id, cwd) in [(CLAUDE_ID, "/old"), (OTHER_ID, "/old/app")] {
+        let folder = super::remap::claude_project_folder(cwd).unwrap();
+        let path = source.roots.claude_projects.join(folder);
+        write(
+            &path.join(format!("{id}.jsonl")),
+            claude_session(id, cwd, "hello", "").as_bytes(),
+        );
+    }
+    let out = tempfile::tempdir().unwrap();
+    let bundle_path = out.path().join("s.neati-sessions");
+    let cancel = SessionCancel::new();
+    let sessions = export_of(&source.discover().sessions);
+    write_bundle(&sessions, &bundle_path, false, "1", &cancel).unwrap();
+    let bundle = read_bundle(&bundle_path, &cancel).unwrap();
+
+    for inner_first in [false, true] {
+        let target = Home::empty();
+        let [new, other] = ["new", "other"].map(|name| {
+            let folder = target.root.join(name);
+            std::fs::create_dir_all(&folder).unwrap();
+            folder.to_str().unwrap().to_string()
+        });
+        let mut remaps = vec![
+            SessionRemap {
+                from: "/old".into(),
+                to: new.clone(),
+            },
+            SessionRemap {
+                from: "/old/app".into(),
+                to: other.clone(),
+            },
+        ];
+        if inner_first {
+            remaps.reverse();
+        }
+        import_bundle(&bundle, &target.roots, &remaps, &folder_state, &cancel).unwrap();
+        let moved = target.session(AgentSessionTool::Claude, OTHER_ID);
+        assert_eq!(moved.cwd.as_deref(), Some(other.as_str()));
+        assert_eq!(
+            moved.claude_folder,
+            super::remap::claude_project_folder(&other)
+        );
+        let outer = target.session(AgentSessionTool::Claude, CLAUDE_ID);
+        assert_eq!(outer.cwd.as_deref(), Some(new.as_str()));
+    }
+}
+
 #[test]
 fn a_stopped_export_leaves_no_file() {
     let home = Home::populated();
@@ -893,7 +1147,16 @@ fn a_bundle_brings_only_sessions_named_as_claude_names_them() {
         super::bundle::validate_manifest(&manifest)
     };
     assert_eq!(validate(CLAUDE_ID), Ok(()));
-    for id in ["memory", "", "deadbeef-0000-4000-8000", "../memory"] {
+    // A subagent's old transcript is one file and brings no folder.
+    for id in [
+        "memory",
+        "",
+        "deadbeef-0000-4000-8000",
+        "../memory",
+        "agent-a1b2",
+        "agent-",
+        "agent-../memory",
+    ] {
         assert!(validate(id).is_err(), "{id} was accepted");
     }
 }

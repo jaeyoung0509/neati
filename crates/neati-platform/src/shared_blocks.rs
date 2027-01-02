@@ -7,7 +7,9 @@
 //! The order is what makes it safe: the clone is made first and is from then
 //! on a fixed snapshot, that snapshot is compared with the file byte by byte,
 //! and only then do the two change places in one step. The file that was there
-//! before is removed last, after proof that nobody wrote to it meanwhile.
+//! before is removed last, after proof that nobody wrote to it meanwhile. The
+//! way back needs the same proof for the clone: a program may have saved to it
+//! while it had the file's name. Without that proof both files stay.
 
 use std::ffi::{CString, OsStr};
 use std::fs::File;
@@ -16,7 +18,7 @@ use std::os::fd::{AsRawFd, FromRawFd};
 use std::os::macos::fs::MetadataExt as _;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{FileExt, MetadataExt, OpenOptionsExt};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::open_files::{OpenFileProbe, OpenFileState};
 
@@ -33,7 +35,7 @@ pub struct FileState {
 }
 
 /// Why a file stayed as it was.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Kept {
     /// It is gone, or not the file that was looked at.
     Changed,
@@ -45,6 +47,9 @@ pub enum Kept {
     Special,
     /// The disk or its permissions did not allow it.
     Refused,
+    /// It was saved or opened while its copy changed places with it. Both
+    /// versions stay, and the one without the file's name is here.
+    Beside(PathBuf),
 }
 
 /// The state of a plain file, or `None` for anything [`share`] would refuse.
@@ -121,39 +126,62 @@ pub fn share(
     }
     take_on(&new, &old)?;
     new.sync_all().map_err(|_| Kept::Refused)?;
-    unchanged(&old, target_state)?;
+    let made = new.metadata().map_err(|_| Kept::Refused)?;
+    let made = sharable(&made).ok_or(Kept::Refused)?;
     // An open descriptor of our own would look like somebody else's.
     drop((old, new));
-    if open_files.observe(target) != OpenFileState::Idle {
-        return Err(Kept::Open);
-    }
+    at_rest(&folder, target, target_state, open_files)?;
 
     swap(&folder, &clone.name, name).map_err(|_| Kept::Refused)?;
+    // From here on either file may hold something that is nowhere else, so
+    // what has the clone's name is removed only after proof.
+    clone.keep.set(true);
     // The old file now has the clone's name. A program that opened it just
     // before the swap would go on writing to a file about to disappear.
     let beside = target.with_file_name(&clone.name);
-    let still = open_in(&folder, &clone.name, libc::O_RDONLY)
-        .map_err(|_| Kept::Changed)
-        .and_then(|old| unchanged(&old, target_state));
-    let verdict = still.and_then(|()| match open_files.observe(&beside) {
-        OpenFileState::Idle => open_in(&folder, &clone.name, libc::O_RDONLY)
-            .map_err(|_| Kept::Changed)
-            .and_then(|old| unchanged(&old, target_state)),
-        _ => Err(Kept::Open),
-    });
-    if let Err(kept) = verdict {
-        if swap(&folder, &clone.name, name).is_err() {
-            // Both files stay. Removing either could lose what was written.
-            clone.leave();
+    let Err(kept) = at_rest(&folder, &beside, target_state, open_files) else {
+        clone.keep.set(false);
+        return Ok(());
+    };
+    // The old file takes its name back, unless somebody saved there since.
+    let is_clone_at = |name: &OsStr| still(&folder, name, made).is_ok();
+    if is_clone_at(name) && swap(&folder, &clone.name, name).is_ok() {
+        if at_rest(&folder, &beside, made, open_files).is_ok() {
+            clone.keep.set(false);
+            return Err(kept);
         }
-        return Err(kept);
+        // Somebody saved at the very moment of the swap. That is the newest
+        // version, so it has the file's name.
+        if !is_clone_at(&clone.name) {
+            let _ = swap(&folder, &clone.name, name);
+        }
     }
-    // Dropping the clone's guard removes what now has its name: the old file.
-    Ok(())
+    Err(Kept::Beside(target.with_file_name(clone.stay_beside(name))))
 }
 
-/// A clone under a name of its own in the target's folder, removed when
-/// dropped.
+/// Proves that the file at `path` is `state` and that no program has it open.
+fn at_rest(
+    folder: &File,
+    path: &Path,
+    state: FileState,
+    open_files: &dyn OpenFileProbe,
+) -> Result<(), Kept> {
+    let name = path.file_name().ok_or(Kept::Changed)?;
+    still(folder, name, state)?;
+    match open_files.observe(path) {
+        // Asking takes a moment, and a program can write and close in it.
+        OpenFileState::Idle => still(folder, name, state),
+        OpenFileState::InUse | OpenFileState::Unknown => Err(Kept::Open),
+    }
+}
+
+fn still(folder: &File, name: &OsStr, state: FileState) -> Result<(), Kept> {
+    let file = open_in(folder, name, libc::O_RDONLY).map_err(|_| Kept::Changed)?;
+    unchanged(&file, state)
+}
+
+/// A clone under a name of its own in the target's folder. What has that name
+/// is removed when this is dropped, unless it must stay.
 struct Clone<'a> {
     folder: &'a File,
     name: std::ffi::OsString,
@@ -178,8 +206,25 @@ impl<'a> Clone<'a> {
         })
     }
 
-    fn leave(&self) {
-        self.keep.set(true);
+    /// Gives the file that has to stay a name its owner can find next to
+    /// `like`, and returns the name it has now.
+    fn stay_beside(&self, like: &OsStr) -> std::ffi::OsString {
+        let like = Path::new(like);
+        for attempt in 1..=9 {
+            let mut name = like.file_stem().unwrap_or_default().to_os_string();
+            name.push(match attempt {
+                1 => " (kept by neati)".to_string(),
+                _ => format!(" (kept by neati {attempt})"),
+            });
+            if let Some(extension) = like.extension() {
+                name.push(".");
+                name.push(extension);
+            }
+            if rename(self.folder, &self.name, &name, libc::RENAME_EXCL).is_ok() {
+                return name;
+            }
+        }
+        self.name.clone()
     }
 }
 
@@ -211,12 +256,16 @@ fn open_in(folder: &File, name: &OsStr, mode: libc::c_int) -> io::Result<File> {
     Ok(unsafe { File::from_raw_fd(opened) })
 }
 
+/// Two files of one folder change names in one step.
 fn swap(folder: &File, one: &OsStr, other: &OsStr) -> io::Result<()> {
-    let (one, other) = (c_name(one)?, c_name(other)?);
+    rename(folder, one, other, libc::RENAME_SWAP)
+}
+
+fn rename(folder: &File, from: &OsStr, to: &OsStr, how: libc::c_uint) -> io::Result<()> {
+    let (from, to) = (c_name(from)?, c_name(to)?);
     let at = folder.as_raw_fd();
     // SAFETY: the folder is open and both names end with a zero byte.
-    let done =
-        unsafe { libc::renameatx_np(at, one.as_ptr(), at, other.as_ptr(), libc::RENAME_SWAP) };
+    let done = unsafe { libc::renameatx_np(at, from.as_ptr(), at, to.as_ptr(), how) };
     if done == 0 {
         Ok(())
     } else {

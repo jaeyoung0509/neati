@@ -277,7 +277,7 @@ as `neati`. Without Homebrew, use
 ```bash
 neati status          # free space, memory, last cleanup
 neati clean           # preview what one-button Clean would remove
-neati clean --yes     # permanently remove that set
+neati clean --yes     # permanently remove what is ready now
 neati projects --folder ~/code
 neati projects add ~/code   # remember it (quit neati first)
 neati large-files           # read-only; remove them in the app

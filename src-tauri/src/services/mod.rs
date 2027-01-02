@@ -27,6 +27,7 @@ pub mod one_button_clean;
 mod plan_store;
 pub mod ports;
 pub mod progress;
+mod project_scans;
 mod scan_service;
 mod scan_store;
 mod settings_service;

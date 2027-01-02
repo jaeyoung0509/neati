@@ -24,8 +24,8 @@ use neati_platform::PlatformEnvironment;
 
 use crate::agent_sessions::bundle::{self, ExportSession};
 use crate::agent_sessions::inventory::{
-    discover, native_folder_state, project_inventory, DiscoveredSession, InventoryLimits,
-    SessionCare,
+    discover, native_folder_state, project_inventory, DiscoveredSession, Discovery,
+    InventoryLimits, SessionCare,
 };
 use crate::agent_sessions::kept::KeptCopies;
 use crate::agent_sessions::retention::{retention, RetentionSources};
@@ -36,13 +36,14 @@ use crate::models::{
 };
 use crate::services::ports::PortFuture;
 
-use ports::{BundleReview, ExportSelection, SessionLibrary, SessionSelection};
+use ports::{BundleReview, ExportConsent, ExportSelection, SessionLibrary, SessionSelection};
 
 type FolderState = Arc<dyn Fn(&str) -> ProjectFolderState + Send + Sync>;
 
 pub struct AgentSessionLibrary {
     environment: Arc<PlatformEnvironment>,
     limits: InventoryLimits,
+    export_limits: InventoryLimits,
     version: String,
     folder_state: FolderState,
     retention_sources: Option<RetentionSources>,
@@ -53,6 +54,7 @@ impl AgentSessionLibrary {
         Self {
             environment,
             limits: InventoryLimits::default(),
+            export_limits: InventoryLimits::for_copies(),
             version: env!("CARGO_PKG_VERSION").to_string(),
             folder_state: Arc::new(native_folder_state),
             retention_sources: None,
@@ -68,6 +70,7 @@ impl AgentSessionLibrary {
     /// The same library with other read limits (tests, fixtures).
     pub fn with_limits(mut self, limits: InventoryLimits) -> Self {
         self.limits = limits;
+        self.export_limits = limits;
         self
     }
 
@@ -132,6 +135,49 @@ pub fn resolve_selection(
         }
     }
     Ok(chosen.into_values().collect())
+}
+
+/// Why a bundle would not hold all of `session`, when it would not.
+fn unfit(session: &DiscoveredSession) -> Option<String> {
+    if !session.whole {
+        return Some(format!(
+            "{} has files neati could not list, so a copy would not be whole.",
+            session.key
+        ));
+    }
+    bundle::unfit_name(session.tool, &session.session_id)
+}
+
+/// The sessions to export, and what "every session" leaves behind. A session
+/// the person named is never left out quietly: it refuses the export.
+fn exportable(
+    discovery: &Discovery,
+    selection: &SessionSelection,
+) -> Result<(Vec<DiscoveredSession>, Vec<String>), String> {
+    let chosen = resolve_selection(&discovery.sessions, selection)?;
+    match selection {
+        SessionSelection::Only(_) => match chosen.iter().find_map(unfit) {
+            Some(reason) => Err(format!("{reason} Nothing was written.")),
+            None => Ok((chosen, Vec::new())),
+        },
+        SessionSelection::All => {
+            let mut left_out = discovery.missing.clone();
+            let mut fit = Vec::with_capacity(chosen.len());
+            for session in chosen {
+                match unfit(&session) {
+                    Some(reason) => left_out.push(reason),
+                    None => fit.push(session),
+                }
+            }
+            if fit.is_empty() {
+                return Err(format!(
+                    "No session can be exported. {}",
+                    left_out.join(" ")
+                ));
+            }
+            Ok((fit, left_out))
+        }
+    }
 }
 
 fn export_sessions(sessions: Vec<DiscoveredSession>) -> Vec<ExportSession> {
@@ -238,21 +284,22 @@ impl SessionLibrary for AgentSessionLibrary {
     ) -> PortFuture<'_, Result<ExportSelection, String>> {
         Box::pin(async move {
             let roots = self.roots()?;
-            let limits = self.limits;
+            let limits = self.export_limits;
             blocking(
                 move || {
                     let discovery = discover(&roots, &limits, &cancel);
                     if discovery.cancelled {
                         return Err("The session operation was stopped.".to_string());
                     }
-                    let chosen =
-                        export_sessions(resolve_selection(&discovery.sessions, &selection)?);
+                    let (chosen, left_out) = exportable(&discovery, &selection)?;
+                    let chosen = export_sessions(chosen);
                     let scan = bundle::scan_for_export(&chosen, &cancel)?;
                     Ok(ExportSelection {
                         sessions: Arc::new(chosen),
                         files: scan.files,
                         bytes: scan.bytes,
                         findings: scan.secrets.findings(),
+                        left_out,
                     })
                 },
                 "agent session export preparation",
@@ -265,17 +312,20 @@ impl SessionLibrary for AgentSessionLibrary {
         &self,
         selection: ExportSelection,
         destination: PathBuf,
-        allow_secrets: bool,
+        consent: ExportConsent,
         cancel: SessionCancel,
     ) -> PortFuture<'_, Result<SessionExportOutcome, String>> {
         Box::pin(async move {
+            if !selection.left_out.is_empty() && !consent.partial {
+                return Err("The bundle would not hold every session.".to_string());
+            }
             let version = self.version.clone();
             blocking(
                 move || {
                     let report = bundle::write_bundle(
                         &selection.sessions,
                         &destination,
-                        allow_secrets,
+                        consent.secrets,
                         &version,
                         &cancel,
                     )?;

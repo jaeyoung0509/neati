@@ -449,7 +449,7 @@ fn repository_program(
         "--get-regexp",
         REPOSITORY_PROGRAM_KEYS,
     ]);
-    let output = neati_platform::subprocess::run_with_timeout(command, CONFIG_PROBE_TIMEOUT)
+    let output = neati_platform::subprocess::run_for_whole_output(command, CONFIG_PROBE_TIMEOUT)
         .map_err(|error| error.to_string())?;
     match output.status.code() {
         Some(0) => {}

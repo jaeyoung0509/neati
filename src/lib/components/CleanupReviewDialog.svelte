@@ -6,12 +6,14 @@
   import { platformContextStore } from '../stores/platformContext.svelte';
   import ConfirmDialog from './ConfirmDialog.svelte';
 
-  let { plan, items = [], projects = [], disabled = false, onCancel, onConfirm, returnFocusTarget }: {
+  let { plan, items = [], projects = [], projectsLeftOut = null, disabled = false, onCancel, onConfirm, returnFocusTarget }: {
     /** Null when the confirmation covers project folders only. */
     plan: PlanPreview | null;
     items?: readonly ScanItem[];
     /** Project build output the same confirmation deletes (#547). */
-    projects?: DeveloperArtifact[];
+    projects?: readonly DeveloperArtifact[];
+    /** Why the chosen project folders are not among them. */
+    projectsLeftOut?: string | null;
     disabled?: boolean;
     onCancel: () => void;
     onConfirm: () => void;
@@ -48,6 +50,9 @@
   restoreFocusOnClose={() => !isConfirmed}
   {onCancel} onConfirm={handleConfirm}
 >
+  {#if projectsLeftOut}
+    <p class="text-muted-foreground">Your project folders are not part of this. {projectsLeftOut}</p>
+  {/if}
   {#if summary.unestimated > 0}
     <p class="text-muted-foreground">{countLabel(summary.unestimated, 'item has', 'items have')} no size yet. Its own tool decides what to remove, so it is not in the total.</p>
   {/if}

@@ -44,7 +44,13 @@ of being deleted.
   clone first, compare that fixed snapshot byte by byte, copy and verify the
   metadata, check that the file is not open, swap in one step, then check the
   old file again under its new name. A write or an open file at any point puts
-  the old file back. If the second swap fails, both files stay.
+  the old file back.
+- The way back can lose something too: a program may have saved under the
+  file's name while the clone had it. The clone is removed only when it is
+  provably untouched and not open. Otherwise both versions stay, the one that
+  changed last keeps the name, and the result names the other one
+  ("… (kept by neati)"). From the first swap on, nothing is removed without
+  that proof, also when a check breaks off.
 - Never act on a hash alone. A hash only finds candidates.
 - Refused: a file with several names, one with any flag except hidden or
   no-dump (compressed, locked, versioned, only in the cloud), one on another

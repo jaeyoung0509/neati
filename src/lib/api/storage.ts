@@ -56,9 +56,14 @@ export interface StorageManagementApi {
     onEvent: (event: DeveloperArtifactScanEvent) => void
   ): Promise<DeveloperArtifactScanResult>;
   cancelDeveloperArtifactScan(scanId: string): Promise<void>;
+  /**
+   * Holds the folders as a one-shot plan. `chosenByRules` is for Clean, where
+   * the person's rules chose them: each rule is asked again before a removal.
+   */
   prepareDeveloperArtifactCleanup(
     scanId: string,
-    selectedItemIds: string[]
+    selectedItemIds: string[],
+    chosenByRules: boolean
   ): Promise<RemovalPlanPreview>;
   getInstalledApps(): Promise<InstalledAppInventory>;
   getAppLeftovers(): Promise<AppLeftoverInventory>;
@@ -129,8 +134,8 @@ const nativeStorageApi: StorageManagementApi = {
     await unwrap(commands.cancelDeveloperArtifactScan(scanId));
   },
 
-  async prepareDeveloperArtifactCleanup(scanId, selectedItemIds) {
-    return await unwrap(commands.prepareDeveloperArtifactCleanup(scanId, selectedItemIds));
+  async prepareDeveloperArtifactCleanup(scanId, selectedItemIds, chosenByRules) {
+    return await unwrap(commands.prepareDeveloperArtifactCleanup(scanId, selectedItemIds, chosenByRules));
   },
 
   async getInstalledApps() {

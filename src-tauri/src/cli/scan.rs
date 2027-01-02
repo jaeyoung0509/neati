@@ -362,6 +362,7 @@ fn inclusion_reason(inclusion: crate::models::CleanInclusion) -> &'static str {
         Inclusion::Included => "Included by your cleanup rules.",
         Inclusion::NotOffered => "Always reviewed in the app.",
         Inclusion::NotVerified => "Its size or generated-only ownership was not fully verified.",
+        Inclusion::HoldsOtherFiles => "It also holds files that no build wrote.",
         Inclusion::RuleOff => "Dependency folders of inactive projects are off in Settings.",
         Inclusion::NoLockfile => "No lockfile beside it, so a reinstall might not reproduce it.",
         Inclusion::RecentlyActive => "The project was worked on within your rule's period.",

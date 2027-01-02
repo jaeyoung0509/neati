@@ -48,8 +48,7 @@
       error = settingsStore.error ?? 'The profile could not be saved.';
       settingsStore.error = null;
     } else {
-      // The list of accounts changed, so the last snapshot no longer answers for it.
-      void usageStore.refresh(true);
+      void usageStore.refreshAfterChange();
     }
     return saved;
   }

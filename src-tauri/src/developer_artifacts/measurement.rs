@@ -314,6 +314,7 @@ pub(super) fn record_from_measurement(
         reviewable: false,
         project_last_activity: None,
         clean_inclusion: crate::models::CleanInclusion::NotOffered,
+        other_files: Some(Vec::new()),
     };
     Some(DeveloperArtifactRecord {
         artifact,
@@ -326,6 +327,7 @@ pub(super) fn record_from_measurement(
         artifact_relative: candidate.artifact_relative,
         marker_identities,
         stale_units: Vec::new(),
+        by_hand: by_hand::ByHand::default(),
     })
 }
 

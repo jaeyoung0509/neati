@@ -81,6 +81,25 @@ pub(super) fn build_output_use_refusal(
     }
 }
 
+/// What cleanup rules chose is removed only while they still take it (#504).
+pub(super) fn rules_refusal(
+    target: &RemovalTarget,
+    rules: Option<&crate::developer_artifacts::preselection::Recheck<'_>>,
+) -> Result<(), String> {
+    match (&target.scope, rules) {
+        (
+            RemovalScope::DeveloperArtifact {
+                kind, project_root, ..
+            },
+            Some(rules),
+        ) => match rules.refusal(*kind, &target.path, project_root) {
+            Some(reason) => Err(reason.into()),
+            None => Ok(()),
+        },
+        _ => Ok(()),
+    }
+}
+
 pub(super) fn validate_target_with_probe<'a>(
     environment: &PlatformEnvironment,
     target: &'a RemovalTarget,
@@ -128,6 +147,7 @@ pub(super) fn validate_target_with_probe<'a>(
             framework_fingerprint,
             framework_snapshot,
             stale_units,
+            by_hand,
         } => {
             // A trim names its exact units and nothing else does (#537).
             let trims = *kind == crate::models::DeveloperArtifactKind::CargoStaleUnits;
@@ -139,6 +159,15 @@ pub(super) fn validate_target_with_probe<'a>(
                 return Err(
                     "Skipped because the reviewed build units do not match the plan.".into(),
                 );
+            }
+            if crate::developer_artifacts::preselection::is_build_output(*kind) {
+                let now = crate::developer_artifacts::by_hand::in_output(&target.path, *kind);
+                if !now.is_within(by_hand) {
+                    return Err(
+                        "Skipped because it now also holds files that no build wrote. Scan again to see them."
+                            .into(),
+                    );
+                }
             }
             if crate::developer_artifacts::framework_generated_kind(*kind).is_some() {
                 let snapshot = framework_snapshot

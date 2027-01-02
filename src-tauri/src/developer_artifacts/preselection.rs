@@ -8,7 +8,7 @@
 //! a reinstall reproduces it. Framework output, global stores and Terraform
 //! state stay reviewable.
 use super::activity::{has_working_process, project_last_activity, running_working_directories};
-use super::DeveloperArtifactRecord;
+use super::{by_hand, DeveloperArtifactRecord};
 use crate::models::{
     ArtifactOwnershipEvidence, CleanInclusion, CleanupRules, DeveloperArtifactKind,
     DeveloperArtifactStatus,
@@ -57,7 +57,7 @@ pub fn is_build_output(kind: DeveloperArtifactKind) -> bool {
 /// A `Cargo.toml` beside a folder called `target` says what the folder should
 /// be, not what is in it. Without a trace of the tool inside, a person may
 /// have put files there by hand, so it stays for review.
-fn holds_build_output(kind: DeveloperArtifactKind, folder: &Path) -> bool {
+pub(super) fn holds_build_output(kind: DeveloperArtifactKind, folder: &Path) -> bool {
     use DeveloperArtifactKind as Kind;
     let traces: &[&str] = match kind {
         Kind::CargoTarget => &["CACHEDIR.TAG", ".rustc_info.json"],
@@ -173,8 +173,8 @@ pub fn native_activity(
     move |root: &Path| project_last_activity(environment, root)
 }
 
-/// The decision before the use check: `Ok` with the idle period that applied,
-/// or the reason the artifact stays for review.
+/// The decision before the use check: `Ok`, or the reason the artifact stays
+/// for review.
 fn rule_verdict(
     record: &mut DeveloperArtifactRecord,
     selection: &Selection<'_>,
@@ -182,22 +182,7 @@ fn rule_verdict(
     working: &mut Option<Vec<PathBuf>>,
 ) -> Result<(), CleanInclusion> {
     let kind = record.artifact.kind;
-    if kind == DeveloperArtifactKind::CargoStaleUnits {
-        // A trim of superseded units (#537) has its own rule and no project
-        // activity condition: it exists for projects that are worked on.
-        if record.artifact.status != DeveloperArtifactStatus::Complete
-            || record.artifact.ownership != ArtifactOwnershipEvidence::VerifiedGenerated
-        {
-            return Err(CleanInclusion::NotVerified);
-        }
-        return if selection.rules.stale_build_units.enabled {
-            Ok(())
-        } else {
-            Err(CleanInclusion::TrimRuleOff)
-        };
-    }
-    let dependency = is_dependency_store(kind);
-    if !is_build_output(kind) && !dependency {
+    if !checks_use_before_removal(kind) {
         return Err(CleanInclusion::NotOffered);
     }
     if record.artifact.status != DeveloperArtifactStatus::Complete
@@ -205,39 +190,142 @@ fn rule_verdict(
     {
         return Err(CleanInclusion::NotVerified);
     }
-    if !holds_build_output(kind, &record.path) {
+    let verdict = rules_take(
+        kind,
+        &record.path,
+        &record.project_root,
+        &selection.rules,
+        selection.now,
+        &mut |root| {
+            *activity
+                .entry(root.to_path_buf())
+                .or_insert_with(|| (selection.activity)(root))
+        },
+        &mut |root| {
+            let working = working.get_or_insert_with(|| (selection.working_directories)());
+            has_working_process(root, working)
+        },
+    );
+    if let Some(last) = activity.get(&record.project_root) {
+        record.artifact.project_last_activity = *last;
+    }
+    verdict?;
+    if record.by_hand.is_nothing() {
+        Ok(())
+    } else {
+        Err(CleanInclusion::HoldsOtherFiles)
+    }
+}
+
+/// How long the project around a folder of `kind` must have been left alone.
+fn idle_days(kind: DeveloperArtifactKind, rules: &CleanupRules) -> u16 {
+    if is_dependency_store(kind) {
+        rules.dependency_stores.idle_days
+    } else if is_build_output(kind) {
+        rules.build_output_min_idle_days
+    } else {
+        // A trim of superseded units (#537) exists for projects that are
+        // worked on.
+        0
+    }
+}
+
+/// Whether the person's rules take a folder of `kind` in the project at
+/// `root`: when it is found, and again right before it is removed.
+fn rules_take(
+    kind: DeveloperArtifactKind,
+    folder: &Path,
+    root: &Path,
+    rules: &CleanupRules,
+    now: u64,
+    last_activity: &mut dyn FnMut(&Path) -> Option<u64>,
+    is_worked_in: &mut dyn FnMut(&Path) -> bool,
+) -> Result<(), CleanInclusion> {
+    if kind == DeveloperArtifactKind::CargoStaleUnits && !rules.stale_build_units.enabled {
+        return Err(CleanInclusion::TrimRuleOff);
+    }
+    if !holds_build_output(kind, folder) {
         return Err(CleanInclusion::NotVerified);
     }
-    let idle_days = if dependency {
-        if !selection.rules.dependency_stores.enabled {
+    if is_dependency_store(kind) {
+        if !rules.dependency_stores.enabled {
             return Err(CleanInclusion::RuleOff);
         }
-        if !has_lockfile(&record.project_root, kind) {
+        if !has_lockfile(root, kind) {
             return Err(CleanInclusion::NoLockfile);
         }
-        selection.rules.dependency_stores.idle_days
-    } else {
-        selection.rules.build_output_min_idle_days
-    };
+    }
+    let idle_days = idle_days(kind, rules);
     if idle_days == 0 {
         return Ok(());
     }
-    let working = working.get_or_insert_with(|| (selection.working_directories)());
-    if has_working_process(&record.project_root, working) {
+    if is_worked_in(root) {
         return Err(CleanInclusion::RecentlyActive);
     }
-    let last = *activity
-        .entry(record.project_root.clone())
-        .or_insert_with(|| (selection.activity)(&record.project_root));
-    record.artifact.project_last_activity = last;
-    let Some(last) = last else {
-        return Err(CleanInclusion::ActivityUnknown);
-    };
-    let idle_for = selection.now.saturating_sub(last);
-    if idle_for < u64::from(idle_days) * DAY_SECONDS {
+    let last = last_activity(root).ok_or(CleanInclusion::ActivityUnknown)?;
+    if now.saturating_sub(last) < u64::from(idle_days) * DAY_SECONDS {
         return Err(CleanInclusion::RecentlyActive);
     }
     Ok(())
+}
+
+/// The rules asked again while what they chose is being removed. Nobody
+/// reviewed those folders one by one, so a lockfile that is gone or a project
+/// that is worked on again has to keep one.
+pub(crate) struct Recheck<'a> {
+    selection: &'a Selection<'a>,
+    activity: HashMap<PathBuf, Option<u64>>,
+}
+
+impl<'a> Recheck<'a> {
+    /// Reads when each project was last worked on. Removing a folder looks like
+    /// work in the project around it, so this comes before the first removal.
+    pub(crate) fn before_removal<'t>(
+        selection: &'a Selection<'a>,
+        targets: impl Iterator<Item = (DeveloperArtifactKind, &'t Path)>,
+    ) -> Self {
+        let mut activity = HashMap::new();
+        for (kind, root) in targets {
+            if idle_days(kind, &selection.rules) > 0 {
+                activity
+                    .entry(root.to_path_buf())
+                    .or_insert_with(|| (selection.activity)(root));
+            }
+        }
+        Self {
+            selection,
+            activity,
+        }
+    }
+
+    /// Why the rules no longer take a folder, or `None` while they do.
+    pub(crate) fn refusal(
+        &self,
+        kind: DeveloperArtifactKind,
+        folder: &Path,
+        root: &Path,
+    ) -> Option<&'static str> {
+        rules_take(
+            kind,
+            folder,
+            root,
+            &self.selection.rules,
+            self.selection.now,
+            &mut |root| self.activity.get(root).copied().flatten(),
+            &mut |root| has_working_process(root, &(self.selection.working_directories)()),
+        )
+        .err()
+        .map(|reason| match reason {
+            CleanInclusion::NoLockfile => {
+                "Skipped because its lockfile is gone, so a reinstall might not bring it back."
+            }
+            CleanInclusion::RecentlyActive => "Skipped because the project was worked on again.",
+            CleanInclusion::ActivityUnknown => {
+                "Skipped because neati could not tell when the project was last worked on."
+            }
+            _ => "Skipped because your cleanup rules no longer include it.",
+        })
+    }
 }
 
 /// Decides every artifact's inclusion. Candidates that pass the person's rules
@@ -261,6 +349,10 @@ pub fn apply(
             continue;
         };
         record.artifact.selected_by_default = false;
+        if is_build_output(record.artifact.kind) {
+            record.by_hand = by_hand::in_output(&record.path, record.artifact.kind);
+            record.artifact.other_files = record.by_hand.names().map(<[String]>::to_vec);
+        }
         match rule_verdict(record, selection, &mut activity, &mut working) {
             Ok(()) => candidates.push((id, record.path.clone())),
             Err(reason) => record.artifact.clean_inclusion = reason,

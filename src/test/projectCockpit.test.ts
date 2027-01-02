@@ -262,8 +262,8 @@ describe('Project Cockpit', () => {
           action_url: null,
           accounts: [],
           windows: [
-            { label: '5h limit', used_percent: 45, resets_at: 2_000_000_000 },
-            { label: 'Weekly', used_percent: 21, resets_at: 2_000_100_000 },
+            { label: '5h limit', scope: { kind: 'account' }, used_percent: 45, resets_at: 2_000_000_000 },
+            { label: 'Weekly', scope: { kind: 'account' }, used_percent: 21, resets_at: 2_000_100_000 },
           ],
           summary: {
             lifetime_tokens: 7_700_000_000,

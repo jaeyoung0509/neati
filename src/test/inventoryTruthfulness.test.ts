@@ -437,11 +437,12 @@ describe('Inventory Truthfulness (#196)', () => {
     it('renders lower bound prefix ≥ in removalResult summary card when size_is_lower_bound is true', () => {
       const trashResult: RemovalResult = {
         removed_count: 2,
+        partial_count: 0,
         failed_count: 0,
         skipped_count: 0,
         removed_allocated_size: 120_000_000,
         items: [
-          { item_id: 'app-1', success: true, message: 'Moved to Trash' },
+          { item_id: 'app-1', status: 'success', message: 'Permanently removed' },
         ],
         size_is_lower_bound: true,
       };

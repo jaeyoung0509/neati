@@ -32,6 +32,19 @@ Part of the [engineering guide](../../AGENTS.md). Read before changing scanning,
   remaining entries. Removed bytes are not a measured free-space delta.
 - Trash vocabulary remains for the explicit home-Trash emptying action. Cleanup
   has no Trash mode, port or catalog value (#620); do not add one back.
+- An answer that allows a removal, stops a process or says that nothing is there
+  is read whole (#642). `subprocess::run_for_whole_output` refuses one that was
+  cut at the cap or broke off. `run_with_timeout` is for a version, a change and
+  other output nobody decides on.
+- Each unit of a run ends in exactly one `CleanStatus` (#642): gone, partly
+  removed, left alone or not removed. Counts come from that list only, and a unit
+  with anything left never counts as removed. `RemovalError` says which of them
+  it is; never tell them apart by their text.
+- When one unit lies inside another, the outer one is removed and the two count
+  once. A plan finds them through `units_inside_broader` (#642), which reads
+  each location and the folders above it once instead of every pair. That
+  reading settles counting only: each target is still checked live right before
+  its removal.
 
 ## Cleanup safety invariants
 

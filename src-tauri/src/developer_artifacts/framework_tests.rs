@@ -171,7 +171,7 @@ fn custom_dynamic_outputs_stay_observed_and_nested_projects_stay_discoverable() 
     target.identity = custom.identity.clone();
     target.scope = crate::removal_manager::RemovalScope::DeveloperArtifact {
         workspace_root: custom.workspace_path.clone(),
-        workspace_identity: custom.workspace_identity.clone(),
+        workspace_identity: Box::new(custom.workspace_identity.clone()),
         project_root: custom.project_root.clone(),
         project_identity: Box::new(custom.project_identity.clone()),
         artifact_relative: custom.artifact_relative.clone(),
@@ -180,6 +180,7 @@ fn custom_dynamic_outputs_stay_observed_and_nested_projects_stay_discoverable() 
         framework_fingerprint: Some("forged".into()),
         framework_snapshot: None,
         stale_units: Vec::new(),
+        by_hand: Default::default(),
     };
     let backend = Arc::new(neati_platform::MockRemovalBackend::new());
     let execution = RemovalExecutor::new(backend.clone()).execute(&env, forged_plan);
@@ -313,7 +314,7 @@ impl neati_platform::RemovalBackend for FixtureTrash {
         &self,
         path: &Path,
         _: neati_core::domain::identity::FileIdentity,
-    ) -> Result<(), String> {
+    ) -> Result<(), neati_platform::RemovalError> {
         assert!(path
             .parent()
             .unwrap()
@@ -321,7 +322,8 @@ impl neati_platform::RemovalBackend for FixtureTrash {
             .unwrap()
             .to_string_lossy()
             .starts_with(".neati-reviewed-"));
-        fs::rename(path, self.directory.join(path.file_name().unwrap())).map_err(|e| e.to_string())
+        fs::rename(path, self.directory.join(path.file_name().unwrap()))
+            .map_err(|error| neati_platform::RemovalError::Failed(error.to_string()))
     }
 }
 

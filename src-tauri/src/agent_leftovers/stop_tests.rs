@@ -97,6 +97,43 @@ fn stops_the_shown_processes_and_no_other() {
 }
 
 #[test]
+fn another_job_of_the_same_shell_goes_on() {
+    let mut shell = process(9, 1);
+    shell.name = "zsh".to_string();
+    let mut command = leftover(10);
+    command.parent = Some(9);
+    let other = process(11, 9);
+    let running = vec![shell, command, process(12, 10), other];
+    let unit = shown(&running);
+    let table = FakeTable::new(running);
+    assert_eq!(stop_unit(&unit, &table), Ok(StopOutcome::Stopped));
+    assert_eq!(table.signalled(), [10, 12]);
+    let left: Vec<u32> = table
+        .observe()
+        .unwrap()
+        .iter()
+        .map(|item| item.pid)
+        .collect();
+    assert_eq!(left, [9, 11]);
+}
+
+#[test]
+fn another_job_that_started_in_the_shell_after_the_question_goes_on() {
+    let mut shell = process(9, 1);
+    shell.name = "zsh".to_string();
+    let mut command = leftover(10);
+    command.parent = Some(9);
+    let unit = shown(&[shell.clone(), command.clone()]);
+    let table = FakeTable::new(vec![shell, command, process(11, 9)]);
+    // The shell was shown as part of it and stays for the other job.
+    assert_eq!(
+        stop_unit(&unit, &table),
+        Ok(StopOutcome::StillRunning { remaining: 1 })
+    );
+    assert_eq!(table.signalled(), [10]);
+}
+
+#[test]
 fn a_child_that_appeared_after_the_question_is_not_signalled() {
     let unit = shown(&[leftover(10)]);
     let table = FakeTable::new(vec![leftover(10), process(11, 10)]);

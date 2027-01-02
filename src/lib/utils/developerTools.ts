@@ -10,7 +10,8 @@ export function toolchainFacts(toolchain: RustToolchain): string {
     case 'default': return 'Your default';
     case 'project': return `${toolchain.used_by.name} asks for it`;
     case 'linked': return 'Belongs to another program';
-    case 'unknown': return 'Too many projects to check';
+    case 'unknown': return 'Not every project could be checked';
+    case 'no_folders': return 'Save a project folder, so neati can check who needs it';
     case 'free': return 'No project in your saved folders asks for it';
   }
 }

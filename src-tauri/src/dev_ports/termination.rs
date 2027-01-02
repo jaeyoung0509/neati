@@ -82,14 +82,15 @@ impl DevPortSystem for RealDevPortSystem {
             let mut cmd = std::process::Command::new("/usr/sbin/lsof");
             cmd.args(["-nP", "-a", "-iTCP", "-sTCP:LISTEN", "-F0pcuLn"]);
 
-            let output = neati_platform::subprocess::run_with_timeout(cmd, Duration::from_secs(2))
-                .map_err(|e| {
-                    crate::diagnostics::log_error(
-                        "dev_ports",
-                        "Listener inspection timed out or failed",
-                    );
-                    format!("Listener inspection timed out or failed: {e}")
-                })?;
+            let output =
+                neati_platform::subprocess::run_for_whole_output(cmd, Duration::from_secs(2))
+                    .map_err(|e| {
+                        crate::diagnostics::log_error(
+                            "dev_ports",
+                            "Listener inspection timed out or failed",
+                        );
+                        format!("Listener inspection timed out or failed: {e}")
+                    })?;
 
             if !output.status.success() && output.stdout.is_empty() {
                 return Ok(Vec::new());

@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use serde::Serialize;
 
-use crate::models::{AiUsageSnapshot, ProviderId, UsageSupport, UsageWindow};
+use crate::models::{AiProviderUsage, AiUsageSnapshot, ProviderId, UsageSupport, UsageWindow};
 use crate::services::account_launch::OpenAccounts;
 use crate::services::insights::InsightQueries;
 use crate::services::ports::{Activity, ActivityPort};
@@ -73,9 +73,7 @@ fn lines(snapshot: &AiUsageSnapshot) -> Vec<String> {
     let shown: Vec<_> = snapshot
         .providers
         .iter()
-        .filter(|provider| {
-            provider.installed || provider.connected || !provider.accounts.is_empty()
-        })
+        .filter(|provider| is_listed(provider))
         .collect();
     if shown.is_empty() {
         return vec![
@@ -104,6 +102,11 @@ fn lines(snapshot: &AiUsageSnapshot) -> Vec<String> {
     lines
 }
 
+/// A tool that is there, or that has an account of its own to show.
+pub(super) fn is_listed(provider: &AiProviderUsage) -> bool {
+    provider.installed || provider.connected || !provider.accounts.is_empty()
+}
+
 /// The measured windows, or why there are none.
 fn push_windows(lines: &mut Vec<String>, windows: &[UsageWindow], status_message: &str) {
     if windows.is_empty() && !status_message.is_empty() {
@@ -126,14 +129,17 @@ pub(super) fn support_label(support: &UsageSupport) -> &'static str {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
+pub(super) mod fixtures {
     use crate::ai_providers::support::base_provider;
-    use crate::models::{AiAccountUsage, ProviderId, UsageCollectionStatus};
+    use crate::models::{
+        AiAccountUsage, AiUsageSnapshot, LimitScope, ProviderId, UsageCollectionStatus, UsageWindow,
+    };
 
-    fn snapshot() -> AiUsageSnapshot {
+    /// Claude Code with its default account and two more, one signed out.
+    pub(in crate::cli) fn three_accounts() -> AiUsageSnapshot {
         let window = |used_percent| UsageWindow {
             label: "5h".into(),
+            scope: LimitScope::Account,
             used_percent,
             resets_at: None,
         };
@@ -167,10 +173,27 @@ mod tests {
         }
     }
 
+    /// The same, when the default account answered too late.
+    pub(in crate::cli) fn late_default_account() -> AiUsageSnapshot {
+        let mut snapshot = three_accounts();
+        let claude = &mut snapshot.providers[0];
+        claude.connected = false;
+        claude.collection_status = Some(UsageCollectionStatus::Timeout);
+        claude.status_message = "Collection timed out.".into();
+        claude.windows.clear();
+        snapshot
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fixtures::{late_default_account, three_accounts};
+    use super::*;
+
     #[test]
     fn the_text_lists_every_account_under_its_label() {
         assert_eq!(
-            lines(&snapshot()),
+            lines(&three_accounts()),
             [
                 "Claude Code · live",
                 "  5h                  36.0% used",
@@ -183,14 +206,28 @@ mod tests {
     }
 
     #[test]
+    fn a_late_default_account_says_so_and_keeps_the_others() {
+        assert_eq!(
+            lines(&late_default_account())[..4],
+            [
+                "Claude Code · live",
+                "  Collection timed out.",
+                "Claude Code · Work",
+                "  5h                  81.0% used",
+            ]
+        );
+    }
+
+    #[test]
     fn json_keeps_the_provider_fields_and_adds_accounts() {
         let report = serde_json::to_value(AiReport {
-            snapshot: snapshot(),
+            snapshot: three_accounts(),
         })
         .unwrap();
         let claude = &report["providers"][0];
         assert_eq!(claude["id"], "claude");
         assert_eq!(claude["windows"][0]["used_percent"], 36.0);
+        assert_eq!(claude["windows"][0]["scope"]["kind"], "account");
         assert_eq!(claude["accounts"][0]["label"], "Work");
         assert_eq!(claude["accounts"][1]["collection_status"], "signed_out");
         assert_eq!(claude["accounts"][1]["windows"], serde_json::json!([]));

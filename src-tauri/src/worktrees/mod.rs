@@ -32,6 +32,7 @@ use crate::models::{
 use crate::safety::{Blacklist, SymlinkGuard};
 use neati_platform::open_files::OpenFileState;
 use neati_platform::path_algebra;
+use neati_platform::subprocess::{self, SubprocessError};
 use neati_platform::PlatformEnvironment;
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -124,25 +125,61 @@ pub fn parse_porcelain(output: &[u8]) -> Vec<ListedWorktree> {
     entries
 }
 
-/// Runs a fixed `git` subcommand through the hardened constructor, with
-/// optional locks off so an inspection never rewrites the index.
-pub(crate) fn run_git(
+/// A fixed `git` subcommand from the hardened constructor, with optional locks
+/// off so an inspection never rewrites the index.
+fn git(
     environment: &PlatformEnvironment,
     root: &Path,
     args: &[&std::ffi::OsStr],
-    timeout: Duration,
-) -> Result<Vec<u8>, String> {
+) -> Result<std::process::Command, String> {
     let mut command =
         crate::git::git_command(root, environment).map_err(|refusal| refusal.message())?;
     command.env("GIT_OPTIONAL_LOCKS", "0").args(args);
-    let output = neati_platform::subprocess::run_with_timeout(command, timeout)
-        .map_err(|error| crate::privacy::paths::mask_paths_in_text(&error.to_string()))?;
+    Ok(command)
+}
+
+/// What Git wrote, when it succeeded.
+fn answer(output: Result<std::process::Output, SubprocessError>) -> Result<Vec<u8>, String> {
+    let output = output.map_err(|error| match error {
+        SubprocessError::Incomplete(_) => {
+            "Git listed more files than neati can check, so it stays.".to_string()
+        }
+        error => crate::privacy::paths::mask_paths_in_text(&error.to_string()),
+    })?;
     if !output.status.success() {
         let message = String::from_utf8_lossy(&output.stderr);
         let first = message.lines().next().unwrap_or("git failed").trim();
         return Err(crate::privacy::paths::mask_paths_in_text(first));
     }
     Ok(output.stdout)
+}
+
+/// Asks Git something. Only the whole answer counts: the part a cut listing
+/// leaves out could name the file that keeps a worktree.
+fn ask_git(
+    environment: &PlatformEnvironment,
+    root: &Path,
+    args: &[&std::ffi::OsStr],
+    timeout: Duration,
+) -> Result<Vec<u8>, String> {
+    answer(subprocess::run_for_whole_output(
+        git(environment, root, args)?,
+        timeout,
+    ))
+}
+
+/// Lets Git change something; what it says about it is not read.
+fn run_git(
+    environment: &PlatformEnvironment,
+    root: &Path,
+    args: &[&std::ffi::OsStr],
+    timeout: Duration,
+) -> Result<(), String> {
+    answer(subprocess::run_with_timeout(
+        git(environment, root, args)?,
+        timeout,
+    ))
+    .map(drop)
 }
 
 fn os(text: &str) -> &std::ffi::OsStr {
@@ -154,7 +191,7 @@ pub fn list_worktrees(
     environment: &PlatformEnvironment,
     repository: &Path,
 ) -> Result<Vec<ListedWorktree>, String> {
-    let output = run_git(
+    let output = ask_git(
         environment,
         repository,
         &[os("worktree"), os("list"), os("--porcelain"), os("-z")],
@@ -294,6 +331,8 @@ pub struct WorktreeRecord {
     pub repository: PathBuf,
     pub path: PathBuf,
     pub identity: Option<ReviewedFileIdentity>,
+    /// What the person was told would be lost, and how it looked then.
+    pub(crate) only_here: ignored::OnlyHere,
 }
 
 /// A scan's private result: the projection the interface sees plus the
@@ -334,7 +373,7 @@ fn is_out_of_bounds(environment: &PlatformEnvironment, path: &Path) -> bool {
 pub(crate) struct Observed {
     pub last_activity: Option<u64>,
     /// Ignored files that exist only in this checkout.
-    pub ignored_files: Vec<String>,
+    pub only_here: ignored::OnlyHere,
 }
 
 /// Every fact except current use. `Ok` means the worktree is a candidate for
@@ -364,7 +403,7 @@ pub(crate) fn pre_use_verdict(
     if fs::symlink_metadata(path.join(".gitmodules")).is_ok() {
         return Err((WorktreeState::HasSubmodules, None));
     }
-    let status = run_git(
+    let status = ask_git(
         environment,
         path,
         &[
@@ -382,7 +421,7 @@ pub(crate) fn pre_use_verdict(
     let ignored::Status::Ignored(ignored) = ignored::parse(&status) else {
         return Err((WorktreeState::HasChanges, None));
     };
-    observed.ignored_files = ignored::only_here(repository, path, ignored);
+    observed.only_here = ignored::only_here(repository, path, &ignored);
     let compared = match crate::git::git_directory(path, environment) {
         crate::git::GitDirectory::Resolved { git_dir, .. } => {
             crate::git::index_flags::every_file_is_compared(&git_dir, path)
@@ -404,7 +443,7 @@ pub(crate) fn pre_use_verdict(
                 WorktreeState::Refused,
                 Some("Git did not report a commit for it.".to_string()),
             ))?;
-        let containing = run_git(
+        let containing = ask_git(
             environment,
             repository,
             &[
@@ -520,7 +559,7 @@ pub fn scan(
                 &mut observed,
             );
             item.last_activity = observed.last_activity;
-            item.ignored_files = observed.ignored_files;
+            item.ignored_files = observed.only_here.keys().cloned().collect();
             match verdict {
                 Ok(()) => candidates.push(records.len()),
                 Err((state, reason)) => {
@@ -548,6 +587,7 @@ pub fn scan(
                 item,
                 repository: repository.clone(),
                 path: entry.path.clone(),
+                only_here: observed.only_here,
             });
         }
     }

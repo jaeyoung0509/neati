@@ -1,14 +1,16 @@
 //! rustup's toolchains: which are there, and what asks for each.
 
+use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
 use std::time::Duration;
 
-use neati_platform::subprocess::run_with_timeout;
+use neati_platform::subprocess::run_for_whole_output;
 use neati_platform::PlatformEnvironment;
 
 const TIMEOUT: Duration = Duration::from_secs(2 * 60);
+const LARGEST_TOOLCHAIN_FILE: u64 = 64 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Toolchain {
@@ -47,7 +49,7 @@ impl NativeRustup {
             .env_remove("RUSTUP_TOOLCHAIN")
             .env("NO_COLOR", "1")
             .stdin(std::process::Stdio::null());
-        let output = run_with_timeout(command, TIMEOUT)
+        let output = run_for_whole_output(command, TIMEOUT)
             .map_err(|_| "rustup did not finish. Try again later.".to_string())?;
         if output.status.success() {
             return Ok(Some(String::from_utf8_lossy(&output.stdout).into_owned()));
@@ -138,8 +140,47 @@ pub fn is_owned(toolchain: &Toolchain) -> bool {
         && std::fs::symlink_metadata(path).is_ok_and(|found| found.is_dir())
 }
 
-/// The toolchain a project's own file asks for.
-pub fn asked_for_in(project: &Path) -> Option<String> {
+/// What a folder's own toolchain file asks for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Asks {
+    /// There is none, or it leaves the choice to rustup.
+    Nothing,
+    For(String),
+    /// There is one, and neati cannot tell what it asks for.
+    Unclear,
+}
+
+pub fn asked_for_in(project: &Path) -> Asks {
+    // `rust-toolchain` wins, and may be one plain line.
+    for name in ["rust-toolchain", "rust-toolchain.toml"] {
+        match toolchain_file(&project.join(name)) {
+            Ok(Some(text)) => return asks_for(&text),
+            Ok(None) => {}
+            Err(_) => return Asks::Unclear,
+        }
+    }
+    Asks::Nothing
+}
+
+/// `None` when there is no such file. rustup follows a link, so this does too.
+fn toolchain_file(path: &Path) -> io::Result<Option<String>> {
+    let found = match std::fs::metadata(path) {
+        // A link that leads nowhere can lead to a disk that is not connected.
+        Err(error) if error.kind() == io::ErrorKind::NotFound && !path.is_symlink() => {
+            return Ok(None)
+        }
+        found => found?,
+    };
+    if found.is_dir() {
+        return Ok(None);
+    }
+    if !found.is_file() || found.len() > LARGEST_TOOLCHAIN_FILE {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    std::fs::read_to_string(path).map(Some)
+}
+
+fn asks_for(text: &str) -> Asks {
     #[derive(serde::Deserialize)]
     struct File {
         toolchain: Table,
@@ -148,20 +189,19 @@ pub fn asked_for_in(project: &Path) -> Option<String> {
     struct Table {
         channel: Option<String>,
     }
-    let read = |name: &str| {
-        let path = project.join(name);
-        let found = std::fs::symlink_metadata(&path).ok()?;
-        (found.is_file() && found.len() < 64 * 1024)
-            .then(|| std::fs::read_to_string(path).ok())
-            .flatten()
+    let text = text.trim();
+    let channel = match toml::from_str::<File>(text) {
+        Ok(file) => file.toolchain.channel.unwrap_or_default(),
+        Err(_) => text.to_string(),
     };
-    // `rust-toolchain` wins, and may be one plain line.
-    let text = read("rust-toolchain").or_else(|| read("rust-toolchain.toml"))?;
-    let channel = match toml::from_str::<File>(&text) {
-        Ok(file) => file.toolchain.channel?,
-        Err(_) => text.trim().to_string(),
-    };
-    is_toolchain(&channel).then_some(channel)
+    if channel.is_empty() {
+        // Empty, or it names only components or a folder of its own.
+        Asks::Nothing
+    } else if is_toolchain(&channel) {
+        Asks::For(channel)
+    } else {
+        Asks::Unclear
+    }
 }
 
 /// `1.89.0` asks for `1.89.0-aarch64-apple-darwin`, and not for `1.89.0-sbf`.
@@ -211,21 +251,57 @@ mod tests {
     #[test]
     fn a_project_says_what_it_asks_for_in_both_formats() {
         let project = tempfile::tempdir().unwrap();
-        assert_eq!(asked_for_in(project.path()), None);
+        let plain = project.path().join("rust-toolchain");
         let toml = project.path().join("rust-toolchain.toml");
+        let asks = || asked_for_in(project.path());
+        assert_eq!(asks(), Asks::Nothing);
         std::fs::write(&toml, "[toolchain]\nchannel = \"1.95.0\"\n").unwrap();
-        assert_eq!(asked_for_in(project.path()).as_deref(), Some("1.95.0"));
-        std::fs::write(
-            project.path().join("rust-toolchain"),
-            "nightly-2026-01-01\n",
-        )
-        .unwrap();
-        assert_eq!(
-            asked_for_in(project.path()).as_deref(),
-            Some("nightly-2026-01-01")
+        assert_eq!(asks(), Asks::For("1.95.0".into()));
+        std::fs::write(&toml, "[toolchain]\ncomponents = [\"rustfmt\"]\n").unwrap();
+        assert_eq!(asks(), Asks::Nothing);
+        std::fs::write(&plain, "nightly-2026-01-01\n").unwrap();
+        assert_eq!(asks(), Asks::For("nightly-2026-01-01".into()));
+        std::fs::write(&plain, " \n").unwrap();
+        assert_eq!(asks(), Asks::Nothing);
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_understood_is_not_the_same_as_none() {
+        let project = tempfile::tempdir().unwrap();
+        let toml = project.path().join("rust-toolchain.toml");
+        for text in [
+            "--help",
+            "[toolchain\nchannel = \"1.95.0\"",
+            "[toolchain]\nchannel = \"a b\"",
+        ] {
+            std::fs::write(&toml, text).unwrap();
+            assert_eq!(asked_for_in(project.path()), Asks::Unclear, "{text}");
+        }
+        let large = format!(
+            "[toolchain]\nchannel = \"1.95.0\"\n# {}",
+            "x".repeat(usize::try_from(LARGEST_TOOLCHAIN_FILE).unwrap())
         );
-        std::fs::write(project.path().join("rust-toolchain"), "--help").unwrap();
-        assert_eq!(asked_for_in(project.path()), None);
+        std::fs::write(&toml, large).unwrap();
+        assert_eq!(asked_for_in(project.path()), Asks::Unclear);
+        std::fs::write(&toml, b"[toolchain]\nchannel = \"1.95.0\" # \xff").unwrap();
+        assert_eq!(asked_for_in(project.path()), Asks::Unclear);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_file_is_read_the_way_rustup_reads_it() {
+        use std::os::unix::fs::{symlink, PermissionsExt};
+        let root = tempfile::tempdir().unwrap();
+        let shared = root.path().join("shared.toml");
+        let project = root.path().join("app");
+        let link = project.join("rust-toolchain.toml");
+        std::fs::create_dir_all(&project).unwrap();
+        symlink(&shared, &link).unwrap();
+        assert_eq!(asked_for_in(&project), Asks::Unclear, "it leads nowhere");
+        std::fs::write(&shared, "[toolchain]\nchannel = \"1.95.0\"").unwrap();
+        assert_eq!(asked_for_in(&project), Asks::For("1.95.0".into()));
+        std::fs::set_permissions(&shared, std::fs::Permissions::from_mode(0o000)).unwrap();
+        assert_eq!(asked_for_in(&project), Asks::Unclear, "it is locked");
     }
 
     #[cfg(unix)]

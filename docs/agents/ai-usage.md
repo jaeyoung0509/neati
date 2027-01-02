@@ -25,6 +25,23 @@ Part of the [engineering guide](../../AGENTS.md). Read before touching a provide
   `AiProviderUsage.accounts`. One account's failure is its own typed status,
   its label comes from the person or the folder name, never from the account,
   and a profile change drops the cached usage. Other tools report none.
+- Every limit says what it stops (`UsageWindow.scope`, #642): the account, one
+  model or credits. An account is stopped while a limit of its plan is spent and
+  it does not go on with credits. It is back when **all** of those have reset, so
+  the latest time counts, and one without a time promises nothing. A model's own
+  limit stops that model only. Across accounts the earliest return counts. Less
+  than all is never rounded to 100%, and a spent limit whose reset has passed is
+  no reading any more.
+- `src/lib/utils/usageAccounts.ts` is the one place for that rule. Home, Usage and
+  the Quick Panel show the same account the same way because
+  `src/test/usageAccounts.test.ts` checks each case on all three. Add a case
+  there, not a condition in a view.
+- "Not installed" means the program was not found. Any other failure is a typed
+  status of its own (`map_error_to_usage`), and an account is listed by its own
+  state, also when the default one is missing (#642).
+- An account that was removed leaves the screen at once. A change of tools or
+  accounts during a collection is asked again when that one ends, and an answer
+  to the old question is not shown (#642).
 - Opening an account (#590) starts the tool with the one variable that names the
   confirmed folder, in Terminal through a private script that removes itself, or
   in place for `neati ai open`. neati copies no credential and does not change

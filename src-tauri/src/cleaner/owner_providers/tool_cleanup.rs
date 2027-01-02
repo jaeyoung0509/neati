@@ -460,10 +460,12 @@ impl NativeToolCommandRunner {
                 return Err("Owner scope or runtime changed after the final use check; no command was launched".into());
             }
         }
-        let output = neati_platform::subprocess::run_with_timeout(
-            command,
-            Duration::from_secs(if dry_run { 30 } else { 120 }),
-        )
+        let output = if dry_run {
+            // The preview decides what the real run may take.
+            neati_platform::subprocess::run_for_whole_output(command, Duration::from_secs(30))
+        } else {
+            neati_platform::subprocess::run_with_timeout(command, Duration::from_secs(120))
+        }
         .map_err(|error| ToolCommandError::CommandFailed(error.to_string()))?;
         if !output.status.success() || (dry_run && !output.stderr.is_empty()) {
             return Err(ToolCommandError::CommandFailed(

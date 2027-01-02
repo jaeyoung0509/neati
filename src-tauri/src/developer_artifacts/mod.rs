@@ -1,4 +1,5 @@
 mod activity;
+pub mod by_hand;
 pub mod cargo_units;
 #[cfg(test)]
 mod framework_tests;
@@ -80,6 +81,8 @@ pub struct DeveloperArtifactRecord {
     /// The exact superseded units a `CargoStaleUnits` record stands for
     /// (#537); empty for every other kind.
     pub stale_units: Vec<cargo_units::StaleUnit>,
+    /// What a build output holds that no build wrote.
+    pub by_hand: by_hand::ByHand,
 }
 
 #[derive(Debug, Clone)]

@@ -4,7 +4,7 @@
 use super::*;
 use crate::ai_providers::InMemoryCredentialStore;
 use crate::models::{
-    AiProfileTool, AiToolProfile, NeatiSettings, UsageCollectionStatus, UsageWindow,
+    AiProfileTool, AiToolProfile, LimitScope, NeatiSettings, UsageCollectionStatus, UsageWindow,
 };
 use neati_platform::{PathFlavor, PlatformEnvironment};
 use std::path::Path;
@@ -24,6 +24,7 @@ fn live(id: ProviderId, used_percent: f64) -> AiProviderUsage {
     usage.installed = true;
     usage.windows = vec![UsageWindow {
         label: "5h".into(),
+        scope: LimitScope::Account,
         used_percent,
         resets_at: None,
     }];
@@ -207,8 +208,38 @@ fn a_failed_default_account_does_not_hide_the_extra_ones() {
         ..FolderAdapter::default()
     });
     let (snapshot, _) = collect(adapter, &request, None);
-    assert!(!snapshot.providers[0].connected);
-    assert!(snapshot.providers[0].accounts[0].connected);
+    let claude = &snapshot.providers[0];
+    assert!(!claude.connected);
+    assert!(matches!(
+        claude.collection_status,
+        Some(UsageCollectionStatus::Timeout)
+    ));
+    // A tool that answered too late is still there.
+    assert!(claude.installed);
+    assert!(claude.accounts[0].connected);
+    assert_eq!(claude.accounts[0].windows[0].used_percent, 42.0);
+}
+
+#[test]
+fn only_a_tool_that_was_not_found_is_not_installed() {
+    let installed = |id: ProviderId, error: ProviderError| {
+        let descriptor = ProviderRegistry::find(id).unwrap().to_descriptor();
+        map_error_to_usage(&descriptor, error).installed
+    };
+    for error in [
+        ProviderError::Timeout,
+        ProviderError::InvalidResponse("no limits".into()),
+        ProviderError::CliFailed("exited with status 1".into()),
+        ProviderError::AuthenticationFailed("Run `claude auth login`".into()),
+    ] {
+        assert!(installed(ProviderId::Claude, error.clone()), "{error}");
+    }
+    assert!(!installed(
+        ProviderId::Claude,
+        ProviderError::CliNotInstalled("claude".into())
+    ));
+    // A service that is asked over the network installs nothing.
+    assert!(!installed(ProviderId::XaiApi, ProviderError::Timeout));
 }
 
 #[test]

@@ -6,7 +6,7 @@ use neati_core::domain::cleanup::{
     reviewed_cache::{self, ReviewedCacheKind, ReviewedCachePort},
     OwnerProviderAuthorization, OwnerProviderExecution, OwnerUnitMeasurer, RunningProcessProbe,
 };
-use neati_platform::{PlatformEnvironment, RemovalBackend};
+use neati_platform::{PlatformEnvironment, RemovalBackend, RemovalError};
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -391,13 +391,58 @@ impl ReviewedCachePort for NativePort<'_> {
         &self,
         kind: ReviewedCacheKind,
         unit: &OwnerProviderUnit,
-    ) -> Result<(), String> {
-        let candidates = self.candidates(kind)?;
-        let candidate = candidates
-            .iter()
+    ) -> Result<(), RemovalError> {
+        let (candidate, guard) = self.recheck(kind, unit).map_err(RemovalError::Kept)?;
+        self.provider
+            .removal
+            .remove_checked(&unit.path, unit.identity.entity(), &|_| {
+                let current = self.observe(&candidate);
+                if current.state != OwnerUnitState::Ready
+                    || current.allocated_bytes != unit.expected_bytes
+                {
+                    return Err("Owner unit changed during removal inspection".into());
+                }
+                if kind == ReviewedCacheKind::UpdaterStaging {
+                    let referenced = updater_reference(
+                        unit.path.parent().ok_or("Missing updater parent")?,
+                        self.environment,
+                    )?;
+                    if referenced
+                        .as_deref()
+                        .is_some_and(|name| unit.path.file_name().is_some_and(|leaf| leaf == name))
+                    {
+                        return Err("Updater now references this archive".into());
+                    }
+                }
+                ToctouGuard::verify(&unit.path, &unit.identity).map_err(|e| e.to_string())?;
+                if !matches!(self.provider.process.running(&guard), Some(names) if names.is_empty())
+                {
+                    return Err(
+                        "Owner or handle use became active or unknown during removal inspection"
+                            .into(),
+                    );
+                }
+                Ok(())
+            })
+    }
+    fn is_absent(&self, path: &Path) -> bool {
+        fs::symlink_metadata(path).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+    }
+}
+
+impl NativePort<'_> {
+    /// Everything that made the unit removable, asked again. Only looks.
+    fn recheck(
+        &self,
+        kind: ReviewedCacheKind,
+        unit: &OwnerProviderUnit,
+    ) -> Result<(Candidate, RunningProcessPolicy), String> {
+        let candidate = self
+            .candidates(kind)?
+            .into_iter()
             .find(|c| c.path == unit.path)
             .ok_or("Unit is outside the registered owner scope")?;
-        let current = self.observe(candidate);
+        let current = self.observe(&candidate);
         if current.state != OwnerUnitState::Ready || current.allocated_bytes != unit.expected_bytes
         {
             return Err("Unit is no longer eligible; scan again".into());
@@ -467,40 +512,7 @@ impl ReviewedCachePort for NativePort<'_> {
             }
             ToctouGuard::verify(&unit.path, &unit.identity).map_err(|e| e.to_string())?;
         }
-        self.provider
-            .removal
-            .remove_checked(&unit.path, unit.identity.entity(), &|_| {
-                let current = self.observe(candidate);
-                if current.state != OwnerUnitState::Ready
-                    || current.allocated_bytes != unit.expected_bytes
-                {
-                    return Err("Owner unit changed during removal inspection".into());
-                }
-                if kind == ReviewedCacheKind::UpdaterStaging {
-                    let referenced = updater_reference(
-                        unit.path.parent().ok_or("Missing updater parent")?,
-                        self.environment,
-                    )?;
-                    if referenced
-                        .as_deref()
-                        .is_some_and(|name| unit.path.file_name().is_some_and(|leaf| leaf == name))
-                    {
-                        return Err("Updater now references this archive".into());
-                    }
-                }
-                ToctouGuard::verify(&unit.path, &unit.identity).map_err(|e| e.to_string())?;
-                if !matches!(self.provider.process.running(&guard), Some(names) if names.is_empty())
-                {
-                    return Err(
-                        "Owner or handle use became active or unknown during removal inspection"
-                            .into(),
-                    );
-                }
-                Ok(())
-            })
-    }
-    fn is_absent(&self, path: &Path) -> bool {
-        fs::symlink_metadata(path).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+        Ok((candidate, guard))
     }
 }
 
@@ -677,9 +689,10 @@ mod tests {
             &self,
             path: &Path,
             _: neati_core::domain::identity::FileIdentity,
-        ) -> Result<(), String> {
-            fs::create_dir_all(&self.0).map_err(|e| e.to_string())?;
-            fs::rename(path, self.0.join("moved")).map_err(|e| e.to_string())
+        ) -> Result<(), RemovalError> {
+            fs::create_dir_all(&self.0).unwrap();
+            fs::rename(path, self.0.join("moved"))
+                .map_err(|error| RemovalError::Failed(error.to_string()))
         }
     }
     pub(super) fn fixture(
@@ -1048,8 +1061,8 @@ mod tests {
                 &self,
                 _: &Path,
                 _: neati_core::domain::identity::FileIdentity,
-            ) -> Result<(), String> {
-                Err("Permission denied by fixture".into())
+            ) -> Result<(), RemovalError> {
+                Err(RemovalError::Failed("Permission denied by fixture".into()))
             }
         }
         provider.removal = Arc::new(Denied);

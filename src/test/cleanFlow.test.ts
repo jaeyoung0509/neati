@@ -9,17 +9,28 @@ import * as tauri from '../lib/utils/tauri';
 const plan = (ids: string[]) =>
   ({ requires_confirmation: false, targets: ids.map((item_id) => ({ item_id })) }) as never;
 const project = (id: string) => ({ id }) as never;
+/** What the backend agreed to remove, as the store hands it on. */
+const held = (items: readonly { id: string }[], scanId = 'projects-1') =>
+  ({ scanId, items, plan: { id: `plan-${scanId}` } }) as never;
 
 /** What a person approves is what a Clean removes, no more and no less (#547). */
 describe('one Clean, from the button to its result', () => {
   let selectedProjects: never[];
+  let outdated: boolean;
+  const prepareProjects = vi.fn();
+  const renewProjects = vi.fn();
   const cleanProjects = vi.fn();
+  const refreshProjects = vi.fn();
   const executePlan = vi.fn();
   const preparePlan = vi.fn();
 
   beforeEach(() => {
     selectedProjects = [project('p1')];
-    cleanProjects.mockReset().mockResolvedValue({ items: [], removed_count: 0, failed_count: 0, skipped_count: 0, removed_allocated_size: 0 });
+    outdated = false;
+    prepareProjects.mockReset().mockImplementation(async () => (selectedProjects.length > 0 ? held(selectedProjects) : null));
+    renewProjects.mockReset().mockImplementation(async (prepared: unknown) => prepared);
+    refreshProjects.mockReset().mockResolvedValue(undefined);
+    cleanProjects.mockReset().mockResolvedValue({ items: [], removed_count: 0, partial_count: 0, failed_count: 0, skipped_count: 0, removed_allocated_size: 0 });
     executePlan.mockReset().mockResolvedValue({ items: [] });
     preparePlan.mockReset().mockResolvedValue(plan(['c1']));
     scanStore.lastScan = { scan_id: 'scan-1', categories: [] } as never;
@@ -27,20 +38,25 @@ describe('one Clean, from the button to its result', () => {
     vi.spyOn(scanStore, 'prepareCleanup').mockImplementation(preparePlan);
     vi.spyOn(scanStore, 'executePreparedPlan').mockImplementation(executePlan);
     vi.spyOn(projectCleanupStore, 'selectedItems', 'get').mockImplementation(() => selectedProjects);
-    vi.spyOn(projectCleanupStore, 'clean').mockImplementation(cleanProjects);
+    vi.spyOn(projectCleanupStore, 'isOutdated', 'get').mockImplementation(() => outdated);
+    vi.spyOn(projectCleanupStore, 'refresh').mockImplementation(refreshProjects);
+    vi.spyOn(projectCleanupStore, 'prepare').mockImplementation(prepareProjects);
+    vi.spyOn(projectCleanupStore, 'renew').mockImplementation(renewProjects);
+    vi.spyOn(projectCleanupStore, 'execute').mockImplementation(cleanProjects);
     vi.spyOn(memoryStore, 'refreshDisk').mockResolvedValue();
     vi.spyOn(CleanFlow.prototype, 'selectedItems', 'get').mockReturnValue([{ id: 'c1' }] as never);
   });
   afterEach(() => {
     vi.restoreAllMocks();
     scanStore.lastScan = null;
+    projectCleanupStore.error = null;
     cleanReportStore.clear();
   });
 
   it('names caches and projects first on Home, and deletes nothing before the answer', async () => {
     const flow = new CleanFlow('everything');
     await flow.start();
-    expect(flow.review?.projects.map((item) => item.id)).toEqual(['p1']);
+    expect(flow.review?.projects?.items.map((item) => item.id)).toEqual(['p1']);
     expect(executePlan).not.toHaveBeenCalled();
     expect(cleanProjects).not.toHaveBeenCalled();
     flow.cancelReview();
@@ -63,10 +79,52 @@ describe('one Clean, from the button to its result', () => {
 
   it('removes the projects the review named, not the ones selected since', async () => {
     const flow = new CleanFlow('everything');
+    const named = held(selectedProjects);
     await flow.start();
     selectedProjects = [project('p1'), project('later')];
     expect(await flow.confirmReview()).toBe(true);
-    expect(cleanProjects).toHaveBeenCalledExactlyOnceWith(['p1']);
+    expect(cleanProjects).toHaveBeenCalledExactlyOnceWith(named);
+  });
+
+  it('looks at the project folders again before it asks about an old list', async () => {
+    outdated = true;
+    refreshProjects.mockImplementation(async () => { selectedProjects = [project('found-now')]; });
+    const flow = new CleanFlow('everything');
+    await flow.start();
+    expect(refreshProjects).toHaveBeenCalledOnce();
+    expect(flow.review?.projects?.items.map((item) => item.id)).toEqual(['found-now']);
+  });
+
+  it('looks once more when Projects has replaced the list, and asks about what it finds', async () => {
+    prepareProjects.mockResolvedValueOnce(null);
+    const flow = new CleanFlow('everything');
+    await flow.start();
+    expect(refreshProjects).toHaveBeenCalledOnce();
+    expect(flow.review?.projects?.scanId).toBe('projects-1');
+    expect(flow.review?.projectsLeftOut).toBeNull();
+  });
+
+  it('asks about the caches alone, and says why, when the project folders cannot be held', async () => {
+    prepareProjects.mockResolvedValue(null);
+    projectCleanupStore.error = 'This folder is locked.';
+    const flow = new CleanFlow('everything');
+    await flow.start();
+    expect(flow.review?.projects).toBeNull();
+    expect(flow.review?.projectsLeftOut).toBe('This folder is locked.');
+    expect(await flow.confirmReview()).toBe(true);
+    expect(cleanProjects).not.toHaveBeenCalled();
+  });
+
+  it('deletes nothing at all when an approved project list can no longer run', async () => {
+    renewProjects.mockResolvedValue(null);
+    const flow = new CleanFlow('everything');
+    await flow.start();
+    projectCleanupStore.error = 'The list is too old.';
+    expect(await flow.confirmReview()).toBe(false);
+    expect(executePlan).not.toHaveBeenCalled();
+    expect(cleanProjects).not.toHaveBeenCalled();
+    expect(flow.refusal).toBe('Nothing was deleted. The list is too old.');
+    expect(cleanReportStore.current).toBeNull();
   });
 
   it('refuses a review that a newer scan has retired', async () => {

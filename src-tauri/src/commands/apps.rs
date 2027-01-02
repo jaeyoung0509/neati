@@ -6,7 +6,7 @@ use tauri::State;
 use super::state::DesktopState;
 use crate::blocking::run_blocking;
 use crate::models::{
-    AppUpdate, AppUpdateReport, ClaudeVersion, RustToolchain, StartupInventory, StartupItem,
+    AppUpdateReport, AppUpgrade, ClaudeVersion, RustToolchain, StartupInventory, StartupItem,
     ToolReport, UnneededTools,
 };
 use crate::services::{app_updates, startup_items};
@@ -26,7 +26,7 @@ pub async fn upgrade_app(
     update_id: String,
     version: String,
     state: State<'_, DesktopState>,
-) -> Result<AppUpdate, String> {
+) -> Result<AppUpgrade, String> {
     let updates = state.app_updates.clone();
     run_blocking(
         move || updates.upgrade(&update_id, &version),

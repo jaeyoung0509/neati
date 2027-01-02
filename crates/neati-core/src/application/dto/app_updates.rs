@@ -14,6 +14,15 @@ pub struct AppUpdate {
     pub step: UpdateStep,
 }
 
+/// What became of an app Homebrew was asked to update.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+pub struct AppUpgrade {
+    /// The app as it is now.
+    pub app: AppUpdate,
+    /// Why it does not have the offered version; none when it has.
+    pub problem: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 pub struct AppUpdateReport {
     pub apps: Vec<AppUpdate>,

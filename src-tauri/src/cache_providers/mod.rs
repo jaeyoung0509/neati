@@ -149,7 +149,8 @@ impl ProviderCommandRunner for NativeProviderCommandRunner {
         if let Err(error) = configure_provider_command(provider, environment, &mut command) {
             return ProviderCommandResult::Failed(error);
         }
-        match neati_platform::subprocess::run_with_timeout_cancellable(
+        // The answer is a path: one that broke off could name its parent folder.
+        match neati_platform::subprocess::run_for_whole_output_cancellable(
             command,
             PROVIDER_TIMEOUT,
             &|| cancellation.is_cancelled(),

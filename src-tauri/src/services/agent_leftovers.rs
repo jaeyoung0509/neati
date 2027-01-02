@@ -84,7 +84,7 @@ impl AgentLeftovers {
             .then(|| uuid::Uuid::new_v4().to_string());
         let shown = Leftover {
             id: id.clone(),
-            pid: unit.top.pid,
+            pid: unit.pid(),
             started_as: unit.started_as,
             name: unit.name.clone(),
             runs: unit.runs.clone(),
@@ -198,7 +198,7 @@ impl LeftoverProcesses for AgentLeftovers {
                     Ok(units
                         .iter()
                         .map(|unit| StopReport {
-                            pid: unit.top.pid,
+                            pid: unit.pid(),
                             result: stop_unit(unit, table.as_ref()),
                         })
                         .collect())

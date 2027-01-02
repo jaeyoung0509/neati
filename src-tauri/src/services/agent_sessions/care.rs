@@ -2,7 +2,8 @@
 //!
 //! Both work on sessions the inventory finds now, never on a path. Keeping
 //! writes only into neati's own folder. Deleting takes one session at a time,
-//! after [`ApprovedSession`] checked twice that nothing uses it.
+//! after [`ApprovedSession`] checked twice that nothing uses it, and what the
+//! question says about a copy was proven by reading that copy.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -67,7 +68,7 @@ fn chosen(
     references: Vec<String>,
     cancel: &SessionCancel,
 ) -> Result<Vec<DiscoveredSession>, String> {
-    let discovery = discover(roots, &InventoryLimits::default(), cancel);
+    let discovery = discover(roots, &InventoryLimits::for_copies(), cancel);
     if discovery.cancelled {
         return Err("The session operation was stopped.".to_string());
     }
@@ -138,10 +139,20 @@ impl DeleteSession for SessionCareService {
             let now = (self.clock)();
             blocking(
                 move || {
-                    let session = chosen(&roots, vec![key], &SessionCancel::new())?
+                    let cancel = SessionCancel::new();
+                    let session = chosen(&roots, vec![key], &cancel)?
                         .pop()
                         .ok_or_else(|| "That conversation is not listed any more.".to_string())?;
-                    let kept = copies.and_then(|copies| copies.states()(&session));
+                    let mut approved = ApprovedSession::approve(session, &adapters.at(now))?;
+                    let copy = match copies {
+                        Some(copies) => copies.proven(approved.session(), &cancel)?,
+                        None => None,
+                    };
+                    let kept = copy.as_ref().map(|(state, _)| *state);
+                    if let Some((_, bundle)) = copy {
+                        approved = approved.with_copy(bundle)?;
+                    }
+                    let session = approved.session();
                     let preview = SessionDeletePreview {
                         id: uuid::Uuid::nil(),
                         key: session.key.clone(),
@@ -154,10 +165,7 @@ impl DeleteSession for SessionCareService {
                         bytes: session.size_bytes(),
                         kept,
                     };
-                    Ok((
-                        ApprovedSession::approve(session, &adapters.at(now))?,
-                        preview,
-                    ))
+                    Ok((approved, preview))
                 },
                 "agent session deletion check",
             )

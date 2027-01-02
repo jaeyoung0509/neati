@@ -103,7 +103,7 @@ impl NativeBrewCommandRunner {
         let mut command = Command::new(executable);
         command.arg("--version");
         neati_platform::subprocess::configure_background_command(&mut command);
-        let output = Self::run_cancellable(command, Duration::from_secs(5), cancellation)?;
+        let output = Self::ask_cancellable(command, Duration::from_secs(5), cancellation)?;
         if !output.status.success() {
             return Err("Homebrew version probe failed".into());
         }
@@ -123,7 +123,7 @@ impl NativeBrewCommandRunner {
         let mut command = Command::new(executable);
         command.arg("--prefix");
         neati_platform::subprocess::configure_background_command(&mut command);
-        let output = Self::run_cancellable(command, Duration::from_secs(5), cancellation)?;
+        let output = Self::ask_cancellable(command, Duration::from_secs(5), cancellation)?;
         if !output.status.success() {
             return Err("Homebrew prefix probe failed".into());
         }
@@ -142,12 +142,14 @@ impl NativeBrewCommandRunner {
             .map_err(|error| format!("Homebrew command failed to run: {error}"))
     }
 
-    fn run_cancellable(
+    /// Asks Homebrew something. What a cut answer leaves out would be removed
+    /// without having been shown.
+    fn ask_cancellable(
         command: Command,
         timeout: Duration,
         cancellation: &dyn crate::models::CancellationProbe,
     ) -> Result<std::process::Output, String> {
-        neati_platform::subprocess::run_with_timeout_cancellable(command, timeout, &|| {
+        neati_platform::subprocess::run_for_whole_output_cancellable(command, timeout, &|| {
             cancellation.is_cancelled()
         })
         .map_err(|error| format!("Homebrew command failed to run: {error}"))
@@ -186,7 +188,7 @@ impl BrewCommandRunner for NativeBrewCommandRunner {
             Self::version(&executable, cancellation)
         })?;
         let output = timed_phase(spans, source_id, "dry_run_preview", || {
-            Self::run_cancellable(
+            Self::ask_cancellable(
                 Self::command(&executable, true),
                 PREVIEW_TIMEOUT,
                 cancellation,
@@ -726,7 +728,7 @@ mod tests {
             requested: std::sync::OnceLock::new(),
         };
         let result =
-            NativeBrewCommandRunner::run_cancellable(command, Duration::from_secs(15), &stop);
+            NativeBrewCommandRunner::ask_cancellable(command, Duration::from_secs(15), &stop);
         assert!(result.unwrap_err().contains("was cancelled"));
         assert!(
             stop.requested.get().expect("Stop was observed").elapsed() < Duration::from_secs(1)

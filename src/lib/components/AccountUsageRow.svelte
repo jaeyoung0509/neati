@@ -1,7 +1,6 @@
 <script lang="ts">
   import type { AiProviderUsage, UsageWindow } from '../models/types';
-  import { formatTimeUntil } from '../utils/format';
-  import { accountName, isSpent, mainWindows, spentModels, usedPercent, windowName, type UsageAccount } from '../utils/usageAccounts';
+  import { accountName, isSpent, mainWindows, spentModels, spentWindowWords, usedPercent, wholePercent, windowName, type UsageAccount } from '../utils/usageAccounts';
   import { tauriAiAccountCommand, tauriOpenAiAccount } from '../utils/tauri';
   import { describeError } from '../utils/errors';
   import AccountLimits from './AccountLimits.svelte';
@@ -41,8 +40,8 @@
   });
 
   function reading(window: UsageWindow): string {
-    const used = usedPercent(window);
-    return used === null ? '—' : isSpent(window) ? 'Spent' : `${Math.round(used)}%`;
+    const used = wholePercent(window);
+    return used === null ? '—' : isSpent(window) ? spentWindowWords(account, window) : `${used}%`;
   }
 </script>
 
@@ -71,7 +70,7 @@
           <span class="mb-1.5 flex justify-between gap-2 text-caption text-muted-foreground">
             <span class="truncate">{windowName(window)}</span>
             <span class="tabular-nums {isSpent(window) ? 'text-warning' : 'text-foreground'}">
-              {#if isSpent(window) && window.resets_at}back in {formatTimeUntil(window.resets_at)}{:else}<AnimatedValue value={reading(window)} />{/if}
+              {#if isSpent(window)}{reading(window)}{:else}<AnimatedValue value={reading(window)} />{/if}
             </span>
           </span>
           <TickGauge value={usedPercent(window)} tone={isSpent(window) ? 'warning' : 'default'} />

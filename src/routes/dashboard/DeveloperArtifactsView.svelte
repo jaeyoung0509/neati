@@ -16,7 +16,7 @@
   import { ArtifactReviewStore } from '../../lib/stores/artifactReview.svelte';
   import { platformContextStore } from '../../lib/stores/platformContext.svelte';
   import { ProjectFoldersStore } from '../../lib/stores/projectFolders.svelte';
-  import { developerArtifactKindLabel } from '../../lib/utils/developerArtifactKinds';
+  import { developerArtifactKindLabel, removalConsequence } from '../../lib/utils/developerArtifactKinds';
   import { countLabel, formatBytes } from '../../lib/utils/format';
   import { planSizeLabel } from '../../lib/utils/removalPlan';
   import InlineNotice from '../../lib/components/InlineNotice.svelte';
@@ -52,6 +52,14 @@
       !review.isScanning &&
       !review.result &&
       folders.refusals.length === 0
+  );
+  /** Only a scan can say that a folder holds nothing. */
+  let empty = $derived(
+    folders.workspaces.length > 0 && folders.selectedIds.length === 0
+      ? { title: 'No folder chosen', description: 'Tick the folders to look through.' }
+      : review.result && folders.selectedIds.every((id) => review.scannedIds.includes(id))
+        ? { title: 'Nothing to rebuild here', description: 'No build output or dependencies found in these folders.' }
+        : { title: 'Not scanned yet', description: 'Rust, Node, Python, Java, PHP, Ruby, .NET, C++, Swift, Dart, Elixir, Terraform and Go projects are recognized.' }
   );
   let totalBytes = $derived(review.items.reduce((sum, item) => sum + item.allocated_bytes, 0));
   let title = $derived(
@@ -109,17 +117,17 @@
   {#if review.plan}
     <ConfirmDialog
       title={`Delete ${countLabel(review.plan.item_count, 'folder')}?`}
-      detail={`This frees ${planSizeLabel(review.plan)}. Deleting is permanent, but your code and settings stay, and your tools can build these again.`}
+      detail={`This frees ${planSizeLabel(review.plan)}. ${removalConsequence(review.plannedItems)}`}
       items={review.plannedItems.map((item) => ({
         id: item.id, name: item.project_name, detail: `${developerArtifactKindLabel(item.kind)} · ${item.path}`,
         size: `${item.status === 'measurement_incomplete' ? '≥ ' : ''}${formatBytes(item.allocated_bytes)}`, logo: developerArtifactKindLabel(item.kind),
       }))}
       itemsLabel="Folders this deletes"
-      consents={review.planIsPartial ? [{ id: 'partial', label: 'Delete them even if they are larger than shown' }] : []}
+      consents={review.consents}
       tone="destructive" confirmLabel="Delete" busy={review.isExecuting} busyLabel="Deleting…" error={review.error}
       expiresAt={review.plan.expires_at} onExpiryAction={() => { review.dismissPlan(); void folders.scan(); }}
       onCancel={() => review.dismissPlan()}
-      onConfirm={() => { review.partialConfirmed = review.planIsPartial; void review.execute(); }}
+      onConfirm={() => { review.consented = true; void review.execute(); }}
     />
   {/if}
 
@@ -127,7 +135,7 @@
     {#if sortedItems.length > 0}
       <section>
         <div class="flex flex-wrap items-center justify-between gap-3 pb-1.5 text-meta text-muted-foreground">
-          <span>{countLabel(review.items.length, 'folder')} · {review.measuredCount} measured{review.uninspected.length > 0 ? ` · ${review.uninspected.length} not checked` : ''}{review.result?.cancelled ? ' · scan stopped early' : ''}{review.result?.truncated ? ' · more than one scan can list' : ''}</span>
+          <span>{countLabel(review.items.length, 'folder')}{review.measuredCount < review.discoveredCount ? ` · ${review.measuredCount} of ${review.discoveredCount} measured` : ''}{review.uninspected.length > 0 ? ` · ${review.uninspected.length} not checked` : ''}{review.result?.cancelled ? ' · scan stopped early' : ''}{review.result?.truncated ? ' · more than one scan can list' : ''}</span>
           <span class="flex items-center gap-1">
             <Button variant="ghost" size="xs" onclick={() => review.selectAll()} disabled={review.busy}>Select rebuildable</Button>
             <Button variant="ghost" size="xs" onclick={() => review.deselectAll()} disabled={review.busy}>Clear</Button>
@@ -159,7 +167,7 @@
     {:else if review.isScanning}
       <LoadingState message={review.activity || 'Looking through your projects…'} word="scanning" detail="Build output and dependencies appear here as each project is measured." />
     {:else}
-      <EmptyState title={review.result ? 'Nothing to rebuild here' : 'Not scanned yet'} description={review.result ? 'No build output or dependencies found in these folders.' : 'Rust, Node, Python, Java, PHP, Ruby, .NET, C++, Swift, Dart, Elixir, Terraform and Go projects are recognized.'} />
+      <EmptyState title={empty.title} description={empty.description} />
     {/if}
 
     <details class="text-meta text-muted-foreground">

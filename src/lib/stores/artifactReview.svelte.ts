@@ -6,13 +6,15 @@ import type {
   RemovalPlanPreview,
   RemovalResult,
 } from '../models/types';
-import { developerArtifactKindLabel } from '../utils/developerArtifactKinds';
+import { developerArtifactKindLabel, removalConsents } from '../utils/developerArtifactKinds';
 import {
+  isInFolder,
   nonOverlappingArtifactIds,
   remainingArtifactScopes,
   toggleArtifactSelection,
 } from '../utils/developerArtifactSelection';
 import { describeError } from '../utils/errors';
+import { takenIds } from '../utils/removalOutcome';
 import {
   refusalForPreview,
   tauriCancelDeveloperArtifactScan,
@@ -25,7 +27,8 @@ import { projectCleanupStore } from './projectCleanup.svelte';
 const nativePort = {
   scan: tauriStartDeveloperArtifactScan,
   cancel: tauriCancelDeveloperArtifactScan,
-  prepare: tauriPrepareDeveloperArtifactCleanup,
+  /** The person judged each folder here, so no rule is asked again. */
+  prepare: (scanId: string, ids: string[]) => tauriPrepareDeveloperArtifactCleanup(scanId, ids, false),
   execute: tauriExecuteRemovalPlan,
   refusal: refusalForPreview,
   /** Clean's own project scan is out of date after a removal here. */
@@ -37,21 +40,35 @@ export type ArtifactReviewPort = typeof nativePort;
 /**
  * One visit to Projects: the scan, the person's selection, the one-shot plan
  * and its result (#556). The backend decides what may be selected
- * (`reviewable`) and what starts selected (`selected_by_default`).
+ * (`reviewable`) and what starts selected (`selected_by_default`). A folder
+ * the person took off the list takes everything found in it along: it is
+ * neither shown nor deleted, whatever was ticked before.
  */
 export class ArtifactReviewStore {
-  items = $state<DeveloperArtifact[]>([]);
   result = $state<DeveloperArtifactScanResult | null>(null);
-  uninspected = $state<DeveloperArtifactUninspected[]>([]);
+  /** The folders the last scan looked through. */
+  scannedIds = $state<string[]>([]);
+  private found = $state<DeveloperArtifact[]>([]);
+  private notChecked = $state<DeveloperArtifactUninspected[]>([]);
+  private ticked = $state<string[]>([]);
+  /** The folders in view; null until somebody chooses among them. */
+  private folders = $state<readonly string[] | null>(null);
+
+  readonly items = $derived(this.found.filter((item) => this.isInView(item.path)));
+  readonly uninspected = $derived(this.notChecked.filter((entry) => this.isInView(entry.path)));
   discoveredCount = $state(0);
   measuredCount = $state(0);
   skippedEntries = $state(0);
 
-  selectedIds = $state<string[]>([]);
+  readonly selectedIds = $derived.by(() => {
+    const shown = new Set(this.items.map((item) => item.id));
+    return this.ticked.filter((id) => shown.has(id));
+  });
   plan = $state<RemovalPlanPreview | null>(null);
   /** What the plan was made from; the confirmation names exactly these. */
   plannedItems = $state<DeveloperArtifact[]>([]);
-  partialConfirmed = $state(false);
+  /** The person agreed to everything in `consents`. */
+  consented = $state(false);
   removal = $state<RemovalResult | null>(null);
   /** The removal also took out listed parents or children of what it removed. */
   relatedScopesChanged = $state(false);
@@ -71,7 +88,8 @@ export class ArtifactReviewStore {
   readonly selectedBytes = $derived(
     this.items.reduce((total, item) => (this.selectedIdSet.has(item.id) ? total + item.allocated_bytes : total), 0)
   );
-  readonly planIsPartial = $derived(this.plannedItems.some((item) => item.status === 'measurement_incomplete'));
+  /** What the plan takes along that its list does not show. */
+  readonly consents = $derived(removalConsents(this.plannedItems));
 
   constructor(
     seed: DeveloperArtifactScanResult | null = null,
@@ -80,10 +98,23 @@ export class ArtifactReviewStore {
     if (seed) this.show(seed);
   }
 
+  private isInView(path: string): boolean {
+    return this.folders === null || this.folders.some((folder) => isInFolder(path, folder));
+  }
+
+  /**
+   * Shows only what lies in `folders` from now on. Ticks in a folder that
+   * leaves count again if it comes back; a plan that names it does not.
+   */
+  limitTo(folders: readonly string[]) {
+    this.folders = folders;
+    if (this.plannedItems.some((item) => !this.isInView(item.path))) this.dismissPlan();
+  }
+
   private show(result: DeveloperArtifactScanResult) {
     this.result = result;
-    this.items = result.items;
-    this.uninspected = result.uninspected ?? [];
+    this.found = result.items;
+    this.notChecked = result.uninspected ?? [];
     this.discoveredCount = result.discovered_count;
     this.measuredCount = result.measured_count;
     this.skippedEntries = result.skipped_entries;
@@ -92,7 +123,7 @@ export class ArtifactReviewStore {
   /** Shows a finished scan and selects what the backend preselected (#494). */
   private finish(result: DeveloperArtifactScanResult) {
     this.show(result);
-    this.selectedIds = nonOverlappingArtifactIds(
+    this.ticked = nonOverlappingArtifactIds(
       result.items.filter((item) => item.selected_by_default && item.reviewable)
     );
   }
@@ -100,12 +131,13 @@ export class ArtifactReviewStore {
   /** Forgets the scan, its selection and any plan made from it. */
   clear() {
     this.result = null;
-    this.items = [];
-    this.uninspected = [];
+    this.scannedIds = [];
+    this.found = [];
+    this.notChecked = [];
     this.discoveredCount = 0;
     this.measuredCount = 0;
     this.skippedEntries = 0;
-    this.selectedIds = [];
+    this.ticked = [];
     this.resetReview();
   }
 
@@ -118,7 +150,7 @@ export class ArtifactReviewStore {
   dismissPlan() {
     this.plan = null;
     this.plannedItems = [];
-    this.partialConfirmed = false;
+    this.consented = false;
   }
 
   async scan(workspaceIds: string[]): Promise<void> {
@@ -130,6 +162,7 @@ export class ArtifactReviewStore {
     this.isScanning = true;
     this.error = null;
     this.clear();
+    this.scannedIds = [...workspaceIds];
     this.activity = '';
     this.activeScanId = null;
     try {
@@ -162,8 +195,8 @@ export class ArtifactReviewStore {
         this.activity = `Measuring ${event.project_name} · ${developerArtifactKindLabel(event.kind)}`;
         break;
       case 'artifact_found':
-        if (!this.items.some((item) => item.id === event.artifact.id)) {
-          this.items = [...this.items, event.artifact];
+        if (!this.found.some((item) => item.id === event.artifact.id)) {
+          this.found = [...this.found, event.artifact];
         }
         break;
       case 'progress':
@@ -172,9 +205,9 @@ export class ArtifactReviewStore {
         this.skippedEntries = event.skipped_entries;
         break;
       case 'uninspected':
-        if (!this.uninspected.some((entry) => entry.path === event.path)) {
+        if (!this.notChecked.some((entry) => entry.path === event.path)) {
           const { path, name, reason, retryable } = event;
-          this.uninspected = [...this.uninspected, { path, name, reason, retryable }];
+          this.notChecked = [...this.notChecked, { path, name, reason, retryable }];
         }
         break;
       case 'finished':
@@ -199,14 +232,14 @@ export class ArtifactReviewStore {
 
   toggle(item: DeveloperArtifact) {
     if (!item.reviewable || this.busy) return;
-    this.selectedIds = toggleArtifactSelection(this.selectedIds, item, this.items);
+    this.ticked = toggleArtifactSelection(this.ticked, item, this.found);
     this.resetReview();
   }
 
   /** Everything fully measured; a partial size is only ever chosen one by one. */
   selectAll() {
     if (this.busy) return;
-    this.selectedIds = nonOverlappingArtifactIds(
+    this.ticked = nonOverlappingArtifactIds(
       this.items.filter((item) => item.status === 'complete' && item.reviewable)
     );
     this.resetReview();
@@ -214,7 +247,7 @@ export class ArtifactReviewStore {
 
   deselectAll() {
     if (this.busy) return;
-    this.selectedIds = [];
+    this.ticked = [];
     this.resetReview();
   }
 
@@ -226,6 +259,8 @@ export class ArtifactReviewStore {
     const planned = this.items.filter((item) => this.selectedIdSet.has(item.id));
     try {
       const plan = await this.port.prepare(this.result.scan_id, planned.map((item) => item.id));
+      // A folder that left the list meanwhile takes the plan with it.
+      if (planned.some((item) => !this.isInView(item.path))) return;
       this.plannedItems = planned;
       this.plan = plan;
     } catch (cause) {
@@ -242,8 +277,8 @@ export class ArtifactReviewStore {
       this.error = refusal;
       return;
     }
-    if (this.planIsPartial && !this.partialConfirmed) {
-      this.error = 'Confirm the partial-measurement warning before permanently deleting these artifacts.';
+    if (this.consents.length > 0 && !this.consented) {
+      this.error = 'Agree to what these folders take along before they are deleted.';
       return;
     }
     this.isExecuting = true;
@@ -252,12 +287,10 @@ export class ArtifactReviewStore {
       const result = await this.port.execute(this.plan.id);
       this.removal = result;
       this.port.removed();
-      const removed = new Set(result.items.filter((item) => item.success).map((item) => item.item_id));
-      const remaining = remainingArtifactScopes(this.items, removed);
-      this.relatedScopesChanged = this.items.length - remaining.length > removed.size;
-      this.items = remaining;
-      const remainingIds = new Set(remaining.map((item) => item.id));
-      this.selectedIds = this.selectedIds.filter((id) => remainingIds.has(id));
+      const removed = takenIds(result);
+      const remaining = remainingArtifactScopes(this.found, removed);
+      this.relatedScopesChanged = this.found.length - remaining.length > removed.size;
+      this.found = remaining;
       this.dismissPlan();
     } catch (cause) {
       this.error = describeError(cause);

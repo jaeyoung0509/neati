@@ -12,6 +12,7 @@ import {
   bundleSummary,
   findingLines,
   folderStateLabel,
+  movedFolder,
   sessionIssueLabel,
   sessionLabel,
 } from '../lib/utils/agentSessions';
@@ -39,6 +40,20 @@ function reset() {
 }
 
 afterEach(reset);
+
+describe('folders of an imported session', () => {
+  it('goes along with the nearest folder somebody chose, whatever the order', () => {
+    const chosen = { '/old/app': '/new/app', '/old/': '/moved' };
+    const reversed = Object.fromEntries(Object.entries(chosen).reverse());
+    for (const remaps of [chosen, reversed]) {
+      expect(movedFolder('/old/app', remaps)).toEqual({ to: '/new/app', along: null });
+      expect(movedFolder('/old/app/api', remaps)).toEqual({ to: '/new/app/api', along: '/old/app' });
+      expect(movedFolder('/old/site', remaps)).toEqual({ to: '/moved/site', along: '/old' });
+      expect(movedFolder('/older', remaps)).toBeNull();
+    }
+    expect(movedFolder('/old/app', {})).toBeNull();
+  });
+});
 
 describe('Sessions navigation (#508)', () => {
   it('is a Beta tab beside Worktrees, not a sidebar entry', () => {

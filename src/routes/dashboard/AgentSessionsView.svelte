@@ -13,6 +13,7 @@
     findingLines,
     folderStateLabel,
     keepSummary,
+    movedFolder,
     sessionIssueLabel,
     leavesLine,
     retentionLine,
@@ -327,11 +328,13 @@
           <ul class="inset-surface divide-y divide-border rounded-xl">
             {#each missingProjects as project (project.original_cwd)}
               {@const chosen = sessions.remaps[project.original_cwd]}
+              {@const moved = movedFolder(project.original_cwd, sessions.remaps)}
               <li class="flex items-center gap-3 px-3.5 py-2.5">
                 <div class="min-w-0 flex-1">
                   <p class="truncate text-meta text-muted-foreground" title={project.original_cwd}>{project.original_cwd}</p>
-                  {#if chosen}
-                    <p class="truncate text-meta text-foreground" title={chosen}>→ {chosen}</p>
+                  {#if moved}
+                    <p class="truncate text-meta text-foreground" title={moved.to}>→ {moved.to}</p>
+                    {#if moved.along}<p class="truncate text-caption text-muted-foreground" title={moved.along}>Goes along with {moved.along}</p>{/if}
                   {/if}
                 </div>
                 <Button variant="secondary" size="sm" disabled={sessions.importStep === 'importing'} onclick={() => void sessions.chooseRemap(project.original_cwd)}>

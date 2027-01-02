@@ -2,12 +2,13 @@
 //! nothing needs any more.
 
 use std::path::PathBuf;
+use std::process::{Command, Output};
 use std::sync::Arc;
 use std::time::Duration;
 
 use neati_core::domain::app_updates::cask::is_plain_token;
-use neati_platform::subprocess::run_with_timeout;
-use neati_platform::PlatformEnvironment;
+use neati_platform::subprocess::{run_for_whole_output, run_with_timeout};
+use neati_platform::{PlatformEnvironment, SubprocessError};
 use serde::Deserialize;
 
 use crate::app_updates::homebrew::{executable, prefix, quiet_command, stopped};
@@ -50,7 +51,23 @@ impl NativeFormulae {
         Self { environment }
     }
 
-    fn run(&self, arguments: &[&str], timeout: Duration) -> Result<String, String> {
+    /// A question. Its answer decides what changes, so all of it must be here.
+    fn ask(&self, arguments: &[&str]) -> Result<String, String> {
+        self.run(arguments, |command| {
+            run_for_whole_output(command, ASK_TIMEOUT)
+        })
+    }
+
+    fn change(&self, arguments: &[&str], timeout: Duration) -> Result<(), String> {
+        self.run(arguments, |command| run_with_timeout(command, timeout))
+            .map(drop)
+    }
+
+    fn run(
+        &self,
+        arguments: &[&str],
+        start: impl FnOnce(Command) -> Result<Output, SubprocessError>,
+    ) -> Result<String, String> {
         let brew = executable(&self.environment).ok_or(NOT_FOUND)?;
         let mut command = quiet_command(&brew);
         command
@@ -60,8 +77,8 @@ impl NativeFormulae {
             // Replacing a tool removes its old version and nothing else.
             .env("HOMEBREW_NO_AUTOREMOVE", "1")
             .env("HOMEBREW_CLEANUP_PERIODIC_FULL_DAYS", "36500");
-        let output = run_with_timeout(command, timeout)
-            .map_err(|_| "Homebrew did not finish. Try again later.".to_string())?;
+        let output =
+            start(command).map_err(|_| "Homebrew did not finish. Try again later.".to_string())?;
         let said = String::from_utf8_lossy(&output.stdout).into_owned();
         if output.status.success() {
             Ok(said)
@@ -85,11 +102,11 @@ impl Formulae for NativeFormulae {
     }
 
     fn refresh(&self) -> bool {
-        self.run(&["update"], REFRESH_TIMEOUT).is_ok()
+        self.change(&["update"], REFRESH_TIMEOUT).is_ok()
     }
 
     fn outdated(&self) -> Result<Vec<Outdated>, String> {
-        parse_outdated(&self.run(&["outdated", "--formula", "--json=v2"], ASK_TIMEOUT)?)
+        parse_outdated(&self.ask(&["outdated", "--formula", "--json=v2"])?)
             .ok_or_else(|| "Homebrew answered in a way neati does not know.".to_string())
     }
 
@@ -124,7 +141,7 @@ impl Formulae for NativeFormulae {
     }
 
     fn unneeded(&self) -> Result<Vec<String>, String> {
-        parse_unneeded(&self.run(&["autoremove", "--dry-run"], ASK_TIMEOUT)?)
+        parse_unneeded(&self.ask(&["autoremove", "--dry-run"])?)
             .ok_or_else(|| "Homebrew answered in a way neati does not know.".to_string())
     }
 
@@ -132,12 +149,11 @@ impl Formulae for NativeFormulae {
         if !is_formula(name) {
             return Err("Homebrew has no such tool.".to_string());
         }
-        self.run(&["upgrade", "--formula", name], UPGRADE_TIMEOUT)
-            .map(drop)
+        self.change(&["upgrade", "--formula", name], UPGRADE_TIMEOUT)
     }
 
     fn remove_unneeded(&self) -> Result<(), String> {
-        self.run(&["autoremove"], ASK_TIMEOUT).map(drop)
+        self.change(&["autoremove"], ASK_TIMEOUT)
     }
 }
 

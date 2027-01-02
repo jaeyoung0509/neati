@@ -191,7 +191,7 @@ impl WorktreeService {
                     *current
                         .lock()
                         .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
-                    removed
+                    removed.map_err(|error| error.to_string())
                 })
             },
             "Worktree removal panicked",
@@ -296,10 +296,11 @@ impl WorktreeService {
                                         result.reclaimed_bytes.saturating_add(bytes);
                                     result.removed.push(record.item.id.clone());
                                 }
-                                Err(message) => result.failed.push(WorktreeRemovalFailure {
+                                Err(error) => result.failed.push(WorktreeRemovalFailure {
                                     id: record.item.id.clone(),
                                     name: record.item.name.clone(),
-                                    message,
+                                    status: crate::models::CleanStatus::from(&error),
+                                    message: error.to_string(),
                                 }),
                             }
                         }

@@ -80,3 +80,12 @@ export function ttlRemaining(expiresAt: number, nowMs: number = Date.now()): num
 export function countLabel(count: number, one: string, many = `${one}s`): string {
   return `${count} ${count === 1 ? one : many}`;
 }
+
+/** `Chrome, Slack and Spotify`. */
+export const listNames = (names: readonly string[]): string =>
+  names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+
+/** `Chrome, Slack and 3 more`. */
+export function shortNames(names: readonly string[], limit = 3): string {
+  return names.length <= limit ? listNames(names) : listNames([...names.slice(0, limit - 1), `${names.length - limit + 1} more`]);
+}

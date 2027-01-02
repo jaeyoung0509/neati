@@ -1,5 +1,6 @@
 import type { OneButtonActivity, OneButtonOutcome } from '../models/types';
-import { countLabel, formatBytes } from './format';
+import { formatBytes } from './format';
+import { takenLabel } from './removalOutcome';
 
 /** One line for what the one-button use case is doing right now. */
 export function describeOneButtonActivity(activity: OneButtonActivity): string {
@@ -21,24 +22,25 @@ export function describeOneButtonActivity(activity: OneButtonActivity): string {
 export interface OneButtonResult {
   headline: string;
   detail: string;
-  /** Each reason once, with the items it kept. */
+  /** Each reason once, with the items that are still there for it, whole or in part. */
   kept: { reason: string; names: string[] }[];
   keptCount: number;
 }
 
 export function oneButtonResult(outcome: OneButtonOutcome): OneButtonResult {
   const kept: OneButtonResult['kept'] = [];
-  for (const { message, name } of outcome.failed) {
+  for (const { message, name } of outcome.left) {
     const known = kept.find((group) => group.reason === message);
     if (known) known.names.push(name);
     else kept.push({ reason: message, names: [name] });
   }
+  const taken = takenLabel(outcome.removed, outcome.left.filter((unit) => unit.status === 'partial').length);
+  const keptCount = outcome.left.length;
+  if (!taken) return { headline: 'Nothing was removed', detail: keptCount > 0 ? '' : 'It was already gone', kept, keptCount };
   return {
-    headline: outcome.removed > 0 ? `${formatBytes(outcome.reclaimed_bytes)} cleaned up` : 'Nothing was removed',
-    detail: outcome.removed > 0
-      ? `${countLabel(outcome.removed, 'item')} deleted permanently`
-      : outcome.skipped > 0 ? `${countLabel(outcome.skipped, 'item was', 'items were')} already gone` : '',
+    headline: outcome.reclaimed_bytes > 0 ? `${formatBytes(outcome.reclaimed_bytes)} cleaned up` : 'Cleanup finished',
+    detail: `${taken} deleted permanently`,
     kept,
-    keptCount: outcome.failed.length,
+    keptCount,
   };
 }

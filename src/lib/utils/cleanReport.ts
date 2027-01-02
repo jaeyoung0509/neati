@@ -1,8 +1,8 @@
 import type { Category, CleanItemResult, CleanResult, DeveloperArtifact, ScanItem } from '../models/types';
 import { diskFreeChange, groupByReason, wasAlreadyGone, type ProjectCleanOutcome } from './cleanResult';
 import { developerArtifactKindLabel } from './developerArtifactKinds';
-import { countLabel, formatBytes } from './format';
-import { removalOutcome } from './removalOutcome';
+import { countLabel, formatBytes, listNames } from './format';
+import { removalOutcome, takenIds, takenLabel } from './removalOutcome';
 
 /**
  * Whose cache a target was. A result carries no tool, and the scan after a
@@ -92,18 +92,10 @@ export interface CleanReportView {
   announcement: string;
 }
 
-const list = (parts: readonly string[]): string =>
-  parts.length < 2 ? (parts[0] ?? '') : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
-
-/** `Chrome, Slack and 3 more`. */
-export function shortNames(names: readonly string[], limit = 3): string {
-  return names.length <= limit ? list(names) : list([...names.slice(0, limit - 1), `${names.length - limit + 1} more`]);
-}
-
 const isGone = (item: CleanItemResult) => wasAlreadyGone(item);
-const isKept = (item: CleanItemResult) => !isGone(item) && !(item.success && item.status === 'success');
+const isKept = (item: CleanItemResult) => !isGone(item) && item.status !== 'success';
 /** A partly cleaned target removed something too, so it counts in both places. */
-const isRemoved = (item: CleanItemResult) => item.bytes_reclaimed > 0 || (item.success && item.status === 'success');
+const isRemoved = (item: CleanItemResult) => item.bytes_reclaimed > 0 || item.status === 'success';
 
 function cacheGroups(report: CleanReport): (RemovedGroup & { phrase: string })[] {
   const groups = new Map<string, RemovedGroup & { phrase: string }>();
@@ -130,7 +122,7 @@ function mostly(groups: readonly { phrase: string; bytes: number; names: CleanSo
   if (groups.length === 1) return groups[0].names.length > 0 ? `From ${groups[0].phrase}.` : '';
   const large = groups.filter((group) => group.bytes >= total * 0.1).slice(0, 3);
   const share = large.reduce((sum, group) => sum + group.bytes, 0);
-  if (share > total / 2) return `Mostly ${list(large.map((group) => group.phrase))}.`;
+  if (share > total / 2) return `Mostly ${listNames(large.map((group) => group.phrase))}.`;
   return `The largest was ${groups[0].phrase}.`;
 }
 
@@ -144,13 +136,14 @@ export function cleanReportView(report: CleanReport): CleanReportView {
   const groups = cacheGroups(report);
 
   const removed: RemovedGroup[] = groups.map(({ label, names, bytes, atLeast, items }) => ({ label, names, bytes, atLeast, items }));
-  if (removal && removal.removed_count > 0) {
+  const takenProjects = removal ? takenIds(removal) : new Set<string>();
+  if (removal && takenProjects.size > 0) {
     removed.push({
       label: 'Project build output',
       names: [],
       bytes: projectBytes,
       atLeast: !!removal.size_is_lower_bound,
-      items: removal.items.filter((item) => item.success)
+      items: removal.items.filter((item) => takenProjects.has(item.item_id))
         .map((item) => ({ id: item.item_id, name: report.projectNames.get(item.item_id) ?? 'Project folder', bytes: null, note: null })),
     });
     removed.sort((a, b) => b.bytes - a.bytes);
@@ -170,14 +163,14 @@ export function cleanReportView(report: CleanReport): CleanReportView {
   };
   if (removal) {
     for (const { message } of removalOutcome(removal, 'project folder', 'project folders').reasons) {
-      const same = removal.items.filter((item) => !item.success && (item.message.trim() || 'No reason was reported.') === message);
+      const same = removal.items.filter((item) => item.status !== 'success' && (item.message.trim() || 'No reason was reported.') === message);
       keep(message, same.map((item) => report.projectNames.get(item.item_id) ?? 'Project folder'));
     }
   }
   if (report.projects?.error) {
     keep(report.projects.error, [...report.projectNames.values()]);
   }
-  const keptProjects = removal ? removal.failed_count + removal.skipped_count
+  const keptProjects = removal ? removal.partial_count + removal.failed_count + removal.skipped_count
     : report.projects?.error ? Math.max(1, report.projectNames.size) : 0;
   const keptCount = keptItems.length + keptProjects;
   const goneCount = items.filter(isGone).length;
@@ -189,7 +182,7 @@ export function cleanReportView(report: CleanReport): CleanReportView {
     sentence = cacheBytes > 0 && projectBytes > 0
       ? `${formatBytes(cacheBytes)} of caches and ${projectAmount} of project build output.`
       : projectBytes > 0
-        ? `Build output from ${countLabel(removal?.removed_count ?? 0, 'project folder')}.`
+        ? `Build output from ${takenLabel(removal?.removed_count ?? 0, removal?.partial_count ?? 0, 'project folder')}.`
         : mostly(groups, cacheBytes);
   } else if (removed.length > 0) {
     headline = 'Cleanup finished';

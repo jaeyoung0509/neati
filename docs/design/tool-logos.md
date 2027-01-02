@@ -42,7 +42,7 @@ mark there.
 
 | Source | Version | Licence |
 | --- | --- | --- |
-| [simple-icons](https://github.com/simple-icons/simple-icons) | 16.42.0 | CC0-1.0, except where its data file notes a `license` for a mark. Some marks of the first file have such terms of their maker, none of the second |
+| [simple-icons](https://github.com/simple-icons/simple-icons) | 16.42.0 | CC0-1.0, except where its data file notes a `license` for a mark. Some marks of the first file have such [terms of their maker](#marks-with-terms-of-their-maker), none of the second |
 | [@lobehub/icons-static-svg](https://github.com/lobehub/lobe-icons) | 1.107.0 | MIT |
 | [devicon](https://github.com/devicons/devicon) | 2.17.0 | MIT |
 | neati's own line drawings (`neati-…`) for places that belong to no one app | | |
@@ -88,6 +88,70 @@ SOFTWARE.
 The licences cover the artwork files. The marks themselves are trademarks of
 their owners. neati uses them only to name the tool they belong to, beside its
 name, and claims no affiliation or endorsement.
+
+### Marks with terms of their maker
+
+simple-icons notes a licence of the maker for 44 marks of the first file. For 17
+of them it is MIT, Apache-2.0, BSD-3-Clause, CC0-1.0 or Unlicense. The other 27
+ask for credit or more and are listed here. Each keeps the licence in its row,
+also in the form neati ships, and neati's own licence does not cover it.
+
+The name leads to the page of its maker, as read in January 2027. Where that page
+and the data file of simple-icons differ, the page counts and the row names both.
+"Not stated" means that neither says who made the logo; the copyright line of the
+page follows where it has one.
+
+All 27 are changed drawings. simple-icons turns a logo into one path in one colour
+and scales it to a 24×24 view box in its own proportions. neati keeps that, and
+uses the text colour on a dark page where the mark would vanish.
+
+| Mark | Made by | Licence | Changed |
+| --- | --- | --- | --- |
+| [Android](https://developer.android.com/distribute/marketing-tools/brand-guidelines) | Google | [CC BY 3.0][by-3] | one colour, 24×24 |
+| [Angular](https://angular.dev/press-kit) | not stated; page © Google | [CC BY 4.0][by-4] | one colour, 24×24; text colour on a dark page |
+| [CocoaPods](https://github.com/CocoaPods/shared_resources#license) | Andy Myers and the CocoaPods Dev team | [CC BY-NC 4.0][by-nc-4] | one colour, 24×24 |
+| [fish shell](https://github.com/fish-shell/fish-shell/blob/master/doc_src/license.rst) | not stated; fish © Axel Liljencrantz and the fish-shell contributors | [GPL-2.0-only][gpl-2], noted by simple-icons for the logo and by its maker for the shell | one colour, 24×24 |
+| [Flatpak](https://flatpak.org/press) | not stated; page © Flatpak Team | [CC BY 3.0][by-3] | one colour, 24×24 |
+| [Forgejo](https://codeberg.org/forgejo/meta/src/branch/readme/branding/README.md#logo) | Caesar Schinas | [CC BY-SA 4.0][by-sa-4] | 24×24, from the maker's one-colour file |
+| [Git](https://git-scm.com/community/logos) | Jason Long | [CC BY 3.0][by-3] | one colour, 24×24 |
+| [GNU Emacs](https://github.com/emacs-mirror/emacs/blob/master/etc/images/icons/README) | Nicolas Petton; © Free Software Foundation | [GPL-3.0-or-later][gpl-3]; simple-icons notes GPL-2.0-or-later | one colour, 24×24 |
+| [Godot Engine](https://github.com/godotengine/godot/blob/master/misc/logo/LICENSE.txt) | Andrea Calabró | [CC BY 4.0][by-4] | one colour, 24×24 |
+| [GTK](https://commons.wikimedia.org/wiki/File:GTK_logo.svg) | Andreas Nilsson | [CC BY-SA 3.0][by-sa-3] | one colour, 24×24 |
+| [Jenkins](https://www.jenkins.io/artwork/) | Frontside, for the [Jenkins project](https://jenkins.io/) | [CC BY-SA 3.0][by-sa-3] | one colour, 24×24 |
+| [Neovim](https://neovim.io) | Jason Long | [CC BY 3.0][by-3]; simple-icons notes CC BY-SA 3.0 | one colour, 24×24 |
+| [NixOS](https://github.com/NixOS/branding#logo-attribution) | Simon Frankau, Tim Cuthbertson and Daniel Baker, for the NixOS project | [CC BY 4.0][by-4] | 24×24, from the maker's one-colour file |
+| [OpenTelemetry](https://github.com/cncf/artwork/tree/main/projects/opentelemetry) | not stated | [CC BY 4.0][by-4], noted by simple-icons; its maker's page names only the [trademark guidelines](https://www.linuxfoundation.org/trademark-usage/) | one colour, 24×24; text colour on a dark page |
+| [PHP](https://www.php.net/download-logos.php) | Colin Viebrock | [CC BY-SA 4.0][by-sa-4] | one colour, 24×24 |
+| [R](https://www.r-project.org/logo/) | © 2016 The R Foundation | [CC BY-SA 4.0][by-sa-4] | one colour, 24×24 |
+| [Ruby](https://www.ruby-lang.org/en/about/logo/) | © 2006 Yukihiro Matsumoto | [CC BY-SA 2.5][by-sa-2] | one colour, 24×24 |
+| [Rust](https://github.com/rust-lang/rust-artwork/tree/main/logo) | not stated; owned by the [Rust Foundation](https://rustfoundation.org/policy/rust-trademark-policy/) | [CC BY 4.0][by-4]; simple-icons notes CC BY-SA 4.0 | one colour, 24×24; text colour on a dark page |
+| [Sass](https://sass-lang.com/styleguide/brand/) | not stated; page © the Sass team | [CC BY-NC-SA 3.0][by-nc-sa-3] | 24×24, in the one colour its maker gives |
+| [Snapcraft](https://design.ubuntu.com/resources) | not stated | [CC BY-SA 3.0][by-sa-3], noted by simple-icons; its maker's page names no licence | one colour, 24×24 |
+| [Solidity](https://docs.soliditylang.org/en/v0.8.6/brand-guide.html) | not stated; page © Ethereum | [CC BY 4.0][by-4] | one colour, 24×24; text colour on a dark page |
+| [Tauri](https://github.com/tauri-apps/tauri#licenses) | Alve Larsson, Daniel Thompson-Yvetot and Guillaume Chau | [CC BY-NC-ND 4.0][by-nc-nd-4]; the version is noted by simple-icons alone | one colour, 24×24 |
+| [Vivaldi](https://vivaldi.com/press/) | Vivaldi Technologies | [CC BY 4.0][by-4] | one colour, 24×24 |
+| [Vue.js](https://github.com/vuejs/art#readme) | Evan You | [CC BY-NC-SA 4.0][by-nc-sa-4], with more conditions on its page | one colour, 24×24 |
+| [Webpack](https://webpack.js.org/branding) | not stated; page © OpenJS Foundation and webpack contributors | no open licence; [trademark policy](https://trademark-policy.openjsf.org) of the OpenJS Foundation | one colour, 24×24 |
+| [Yarn](https://github.com/yarnpkg/assets) | not stated | [CC BY 4.0][by-4] | one colour, 24×24 |
+| [Zig](https://github.com/ziglang/logo) | not stated | [CC BY-SA 4.0][by-sa-4] | one colour, 24×24 |
+
+Google asks for this line: The Android robot is reproduced or modified from work
+created and shared by Google and used according to terms described in the
+[Creative Commons 3.0 Attribution License][by-3].
+
+When one of these marks leaves the file, take its row out too.
+
+[by-3]: https://creativecommons.org/licenses/by/3.0/
+[by-4]: https://creativecommons.org/licenses/by/4.0/
+[by-sa-2]: https://creativecommons.org/licenses/by-sa/2.5/
+[by-sa-3]: https://creativecommons.org/licenses/by-sa/3.0/
+[by-sa-4]: https://creativecommons.org/licenses/by-sa/4.0/
+[by-nc-4]: https://creativecommons.org/licenses/by-nc/4.0/
+[by-nc-sa-3]: https://creativecommons.org/licenses/by-nc-sa/3.0/
+[by-nc-sa-4]: https://creativecommons.org/licenses/by-nc-sa/4.0/
+[by-nc-nd-4]: https://creativecommons.org/licenses/by-nc-nd/4.0/
+[gpl-2]: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
+[gpl-3]: https://www.gnu.org/licenses/gpl-3.0.html
 
 ## Readable names
 

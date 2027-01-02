@@ -595,29 +595,59 @@ fn a_persons_file_in_a_build_folder_is_named_like_any_other() {
 #[test]
 fn installed_packages_are_no_loss_and_a_clone_among_them_is() {
     let fixture = fixture();
-    fixture.ignoring("target/\n.venv/\nvendor/\n");
+    fixture.ignoring("target/\n.venv/\nvendor/\ndeps/\nnode_modules/\n");
+    fs::write(fixture.repository.join("mix.exs"), "").unwrap();
+    git(&fixture.repository, &["add", "mix.exs"]);
+    // With one package of this folder in Git, it lists the others one by one.
+    let patched = fixture.repository.join("docs/node_modules/patched");
+    fs::create_dir_all(&patched).unwrap();
+    fs::write(patched.join("index.js"), "patched()").unwrap();
+    git(&fixture.repository, &["add", "-f", "docs/node_modules"]);
+    git(&fixture.repository, &["commit", "-q", "-m", "a patch"]);
     let path = fixture.worktree("app-wt", "feature/x");
     for (file, text) in [
         (".venv/pyvenv.cfg", "command = python -m venv here"),
         (".venv/lib/python3.12/site-packages/flask/app.py", "pass"),
         ("vendor/autoload.php", "<?php"),
         ("vendor/acme/lib/README.md", "installed"),
+        ("web/node_modules/@acme/lib/index.js", "installed()"),
+        ("docs/node_modules/@acme/lib/index.js", "installed()"),
+        ("docs/node_modules/react/index.js", "installed()"),
     ] {
         fs::create_dir_all(path.join(file).parent().unwrap()).unwrap();
         fs::write(path.join(file), text).unwrap();
     }
+    // Mix clones by itself what a project takes from Git, onto no branch.
+    let icons = path.join("deps/heroicons");
+    fs::create_dir_all(&icons).unwrap();
+    git(&icons, &["init", "-q"]);
+    let origin = fixture.repository.to_str().unwrap();
+    git(&icons, &["fetch", "-q", origin, "HEAD"]);
+    git(&icons, &["checkout", "-q", "FETCH_HEAD"]);
     let scan = || scan_with(&fixture, rules(true), Some(30), OpenFileState::Idle, vec![]);
     let installed = scan();
     assert_eq!(only_item(&installed).ignored_files, Vec::<String>::new());
     assert!(only_item(&installed).selected_by_default);
 
-    // `pip install -e git+…` clones what somebody works on into the environment.
-    let clone = path.join(".venv/src/flask");
-    fs::create_dir_all(&clone).unwrap();
-    git(&clone, &["init", "-q"]);
-    let with_clone = scan();
-    assert_eq!(only_item(&with_clone).ignored_files, [".venv/src/flask/"]);
-    assert!(!only_item(&with_clone).selected_by_default);
+    // `pip install -e git+…` and `composer install --prefer-source` clone what
+    // somebody works on, and nothing stops a person from doing it by hand.
+    let clones = [
+        ".venv/src/flask/",
+        "docs/node_modules/@acme/own/",
+        "docs/node_modules/left-pad/",
+        "vendor/acme/own/",
+        "web/node_modules/@acme/own/",
+    ];
+    for clone in clones {
+        fs::create_dir_all(path.join(clone)).unwrap();
+        git(&path.join(clone), &["init", "-q"]);
+    }
+    let with_clones = scan();
+    assert_eq!(only_item(&with_clones).ignored_files, clones);
+    assert!(!only_item(&with_clones).selected_by_default);
+    let record = installed.records.values().next().unwrap();
+    let refused = kept(remove_with(&fixture, record, 30, OpenFileState::Idle));
+    assert!(refused.contains("Git ignores"), "{refused}");
 }
 
 /// A listing that was cut reads like a shorter one. The file that would have

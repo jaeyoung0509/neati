@@ -154,7 +154,7 @@ fn custom_dynamic_outputs_stay_observed_and_nested_projects_stay_discoverable() 
         &forged,
         std::slice::from_ref(&custom.artifact.id)
     )
-    .is_err());
+    .is_ok_and(|plan| plan.targets.is_empty()));
     let authored = inventory
         .records
         .values()
@@ -467,7 +467,7 @@ fn deployment_offline_unknown_and_nested_repository_parents_stay_protected() {
             &forged,
             std::slice::from_ref(&parent.artifact.id)
         )
-        .is_err());
+        .map_or(true, |plan| plan.targets.is_empty()));
         assert_eq!(fs::read(&state).unwrap(), b"protected state");
     }
     for entry in [

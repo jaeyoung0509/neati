@@ -587,7 +587,8 @@ pub struct VerifiedBundle {
 impl VerifiedBundle {
     /// Gives a session without a project folder the one its own records name.
     /// Large exports and copies made by neati 0.3.175 and earlier can lack it.
-    pub fn fill_folders(&mut self) -> Result<(), String> {
+    /// Most name it at once; only a first record of many megabytes needs more.
+    pub fn fill_folders(&mut self, cancel: &SessionCancel) -> Result<(), String> {
         if self
             .manifest
             .sessions
@@ -597,19 +598,31 @@ impl VerifiedBundle {
             return Ok(());
         }
         let mut archive = self.reopen()?;
-        let window = InventoryLimits::for_copies().extended_head_bytes;
+        let limits = InventoryLimits::for_copies();
         for session in &mut self.manifest.sessions {
             let (None, Some(main)) = (&session.original_cwd, session.main_file()) else {
                 continue;
             };
             let name = entry_name(session.tool, &main.path);
+            let mut entry = open_entry(&mut archive, &name, main.size)?;
             let mut head = Vec::new();
-            open_entry(&mut archive, &name, main.size)?
-                .take(window)
-                .read_to_end(&mut head)
-                .map_err(|_| "A file in the bundle could not be read.".to_string())?;
-            let facts = read_head(session.tool, &head, head.len() as u64 >= main.size);
-            session.original_cwd = facts.cwd.filter(|cwd| usable_folder(cwd));
+            let mut window = limits.head_bytes;
+            let folder = loop {
+                if cancel.is_cancelled() {
+                    return Err(cancelled());
+                }
+                (&mut entry)
+                    .take(window.saturating_sub(head.len() as u64))
+                    .read_to_end(&mut head)
+                    .map_err(|_| "A file in the bundle could not be read.".to_string())?;
+                let all = head.len() as u64 >= main.size;
+                let folder = read_head(session.tool, &head, all).cwd;
+                if folder.is_some() || all || window >= limits.extended_head_bytes {
+                    break folder;
+                }
+                window = (window * 8).min(limits.extended_head_bytes);
+            };
+            session.original_cwd = folder.filter(|folder| usable_folder(folder));
         }
         Ok(())
     }

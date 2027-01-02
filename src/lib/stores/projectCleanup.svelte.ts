@@ -19,8 +19,9 @@ import {
   remainingArtifactScopes,
 } from '../utils/developerArtifactSelection';
 import { developerArtifactKindLabel } from '../utils/developerArtifactKinds';
-import { takenIds } from '../utils/removalOutcome';
-import { withoutLeftOut } from '../utils/removalPlan';
+import { cleanInclusionDetail } from '../utils/cleanupRules';
+import { outdatedIds } from '../utils/removalOutcome';
+import { leftOutNote, withoutLeftOut } from '../utils/removalPlan';
 import { settingsStore } from './settings.svelte';
 
 export type ProjectCleanupPhase = 'idle' | 'scanning' | 'ready' | 'cleaning' | 'error';
@@ -28,7 +29,12 @@ export type ProjectCleanupPhase = 'idle' | 'scanning' | 'ready' | 'cleaning' | '
 /** The folders a person is asked about, held by the backend as one plan (#547). */
 export interface PreparedProjects {
   readonly scanId: string;
-  /** What the plan removes. `plan.left_out` says what it leaves alone, and why. */
+  /** Everything that was asked for, also what the plan leaves out. */
+  readonly chosen: readonly DeveloperArtifact[];
+  /**
+   * What the plan removes, nothing when every folder stays. `plan.left_out`
+   * says what it leaves alone, and why.
+   */
   readonly items: readonly DeveloperArtifact[];
   readonly plan: RemovalPlanPreview;
 }
@@ -90,6 +96,13 @@ export class ProjectCleanupStore {
 
   get hasSavedFolders(): boolean {
     return (settingsStore.settings.project_folders ?? []).length > 0;
+  }
+
+  /** Why the newest list does not offer a folder that an earlier one did; null when it does. */
+  whyNotOffered(path: string): string | null {
+    if (this.items.some((item) => artifactPathsOverlap(item.path, path))) return null;
+    const found = this.result?.items.find((item) => item.path === path);
+    return found ? cleanInclusionDetail(found.clean_inclusion) : 'neati did not find it this time.';
   }
 
   /** Whether the list is too old, or known to be wrong, to ask about it. */
@@ -172,26 +185,39 @@ export class ProjectCleanupStore {
 
   /**
    * Holds what is selected now, before anyone is asked about it, without a
-   * folder that changed since the check. Null when nothing is selected or the
-   * backend refuses; `error` says why.
+   * folder that changed since the check. Null when nothing is selected, or when
+   * the backend refused the whole question; `error` says why it did.
    */
   async prepare(): Promise<PreparedProjects | null> {
-    const items = this.selectedItems;
-    if (!this.result || items.length === 0) return null;
+    const chosen = this.selectedItems;
+    if (!this.result || chosen.length === 0) return null;
     this.error = null;
-    return this.hold(this.result.scan_id, items);
+    const prepared = await this.hold(this.result.scan_id, chosen);
+    return prepared && { ...prepared, chosen };
   }
 
-  /** The same folders with time left to remove them, or null when refused. */
+  /**
+   * The approved folders with time left to remove them, or null when refused.
+   * One that was left out of the question never joins again. Folders that are
+   * gone by now are done; of the others one must still be removable.
+   */
   async renew(prepared: PreparedProjects): Promise<PreparedProjects | null> {
     if (prepared.plan.expires_at - Date.now() / 1000 > LEAST_PLAN_SECONDS) return prepared;
-    return this.hold(prepared.scanId, prepared.items);
+    const renewed = await this.hold(prepared.scanId, prepared.items);
+    if (renewed && renewed.items.length === 0 && renewed.plan.left_out.some((item) => !item.already_gone)) {
+      this.error = leftOutNote(prepared.items, renewed.plan);
+      return null;
+    }
+    return renewed && { ...renewed, chosen: prepared.chosen };
   }
 
-  private async hold(scanId: string, items: readonly DeveloperArtifact[]): Promise<PreparedProjects | null> {
+  private async hold(scanId: string, items: readonly DeveloperArtifact[]): Promise<Omit<PreparedProjects, 'chosen'> | null> {
     try {
       const plan = await tauriPrepareDeveloperArtifactCleanup(scanId, items.map((item) => item.id), true);
-      return { scanId, items: withoutLeftOut(items, plan), plan };
+      const going = withoutLeftOut(items, plan);
+      // A list that is wrong about every folder is not asked about again.
+      if (going.length === 0) this.needsRefresh = true;
+      return { scanId, items: going, plan };
     } catch (cause) {
       this.error = describeError(cause);
       this.needsRefresh = true;
@@ -222,8 +248,8 @@ export class ProjectCleanupStore {
       const prepared = await this.renew(approved);
       if (!prepared) return null;
       const removal = await tauriExecuteRemovalPlan(prepared.plan.id);
-      const removed = takenIds(removal);
-      this.forget(prepared.items.filter((item) => removed.has(item.id)));
+      const outdated = outdatedIds(removal);
+      this.forget(prepared.chosen.filter((item) => outdated.has(item.id)));
       return removal;
     } catch (cause) {
       this.error = describeError(cause);

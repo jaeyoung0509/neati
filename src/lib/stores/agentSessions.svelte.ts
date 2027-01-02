@@ -91,6 +91,14 @@ export class AgentSessionsStore {
     return this.inventory?.kept_copies.filter((copy) => !copy.original_present) ?? [];
   }
 
+  /**
+   * A question is open, or what it needs is being read. One at a time: the
+   * next one would open over it, with another answer under the cursor.
+   */
+  private get asksAlready(): boolean {
+    return this.exportStep !== 'idle' || this.importStep !== 'idle' || this.asking !== null || this.deletion !== null || this.deleting;
+  }
+
   /** Session keys the current inventory still lists. */
   private known(): Set<string> {
     return new Set(this.sessions.map((entry) => entry.key));
@@ -172,12 +180,9 @@ export class AgentSessionsStore {
     await this.reviewBundle(() => tauriOpenKeptSession(copy.id), copy);
   }
 
-  /**
-   * Asks the backend to check one session, then asks the person. One at a
-   * time: a second answer would put another session under the cursor.
-   */
+  /** Asks the backend to check one session, then asks the person. */
   async askDelete(key: string): Promise<void> {
-    if (this.asking !== null || this.deletion || this.deleting) return;
+    if (this.asksAlready) return;
     this.asking = key;
     this.careError = null;
     this.deleted = null;
@@ -217,7 +222,7 @@ export class AgentSessionsStore {
 
   /** Counts likely secrets in the selection before anything is written. */
   async prepareExport(): Promise<void> {
-    if (this.selected.length === 0 || this.exportStep !== 'idle') return;
+    if (this.selected.length === 0 || this.asksAlready) return;
     this.exportStep = 'preparing';
     this.exportError = null;
     this.exportResult = null;
@@ -272,7 +277,7 @@ export class AgentSessionsStore {
     open: () => Promise<SessionBundlePreview | null>,
     restoring: KeptSession | null = null,
   ): Promise<void> {
-    if (this.importStep !== 'idle') return;
+    if (this.asksAlready) return;
     this.importStep = 'opening';
     this.restoring = restoring;
     this.importError = null;

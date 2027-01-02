@@ -60,12 +60,12 @@ Owner direction, December 30, 2026.
   every folder below the saved ones read, however deep and hidden ones too, and
   every toolchain file understood. rustup goes by the real folder and those
   above it, so a linked folder is looked into where it is, and a file above a
-  saved folder counts. A folder that cannot be read, a saved or linked folder
-  that is not there (a disk can be disconnected), a link out to a folder around
-  a saved one, too many folders or an unclear file makes it `Unknown`; no saved
-  folder at all makes it `NoFolders`. Both stay. Only folders a tool writes
-  (`.git`, `node_modules`, a marked cache, a Python environment, an app) are
-  passed over.
+  saved folder counts. A folder that cannot be read, a saved folder that is not
+  there, a link that ends on another disk that is not there (through other links
+  too), a link out to a folder around a saved one, too many folders or an unclear
+  file makes it `Unknown`; no saved folder at all makes it `NoFolders`. Both stay.
+  Only folders a tool writes (`.git`, `node_modules`, a marked cache, a Python
+  environment, an app) are passed over.
 - neati never deletes a file of Homebrew's or rustup's itself. Tests use fakes;
   none may run a real `brew upgrade`, `brew autoremove` or `rustup` change.
 

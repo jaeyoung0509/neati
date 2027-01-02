@@ -163,10 +163,11 @@ pub(super) fn validate_target_with_probe<'a>(
             if crate::developer_artifacts::preselection::is_build_output(*kind) {
                 let now = crate::developer_artifacts::by_hand::in_output(&target.path, *kind);
                 if !now.is_within(by_hand) {
-                    return Err(
-                        "Skipped because it now also holds files that no build wrote. Scan again to see them."
-                            .into(),
-                    );
+                    return Err(match now.names() {
+                        Some(_) => "Skipped because it now also holds files that no build wrote. Scan again to see them.",
+                        None => "Skipped because neati can no longer look through all of it, and it may hold files that no build wrote.",
+                    }
+                    .into());
                 }
             }
             if crate::developer_artifacts::framework_generated_kind(*kind).is_some() {
@@ -216,7 +217,7 @@ pub(super) fn validate_target_with_probe<'a>(
         current == target.identity
     };
     if !unchanged {
-        return Err("Skipped because the filesystem item changed after review.".to_string());
+        return Err("Skipped because of a change since the scan.".to_string());
     }
 
     match &target.scope {
@@ -349,7 +350,7 @@ fn validate_developer_artifact_scope(
     }
     validate_no_symlink_components(target.path.as_path(), workspace_root, environment)?;
     if !same_directory_identity(workspace_root, workspace_identity) {
-        return Err("Skipped because the workspace changed after review.".to_string());
+        return Err("Skipped because the project changed since the scan.".to_string());
     }
     if !same_directory_identity(project_root, project_identity) {
         return Err("Skipped because the project folder was replaced after the scan.".to_string());

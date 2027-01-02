@@ -22,6 +22,22 @@ interface Review {
   projectsLeftOut: string | null;
 }
 
+/**
+ * Which of the project folders that were ticked when Clean was pressed stay,
+ * and why. One that the newest list no longer offers stays for the reason the
+ * first look at it gave, or else for the one the list states.
+ */
+function foldersThatStay(ticked: readonly DeveloperArtifact[], first: PreparedProjects | null, last: PreparedProjects | null): string | null {
+  const dropped = ticked.flatMap((item) => {
+    const message = projectCleanupStore.whyNotOffered(item.path);
+    if (message === null) return [];
+    const id = first?.chosen.find((candidate) => candidate.path === item.path)?.id;
+    const said = first?.plan.left_out.find((entry) => entry.item_id === id);
+    return [{ status: 'skipped' as const, message, ...said, item_id: item.id }];
+  });
+  return leftOutNote([...ticked, ...(last?.chosen ?? [])], { left_out: [...dropped, ...(last?.plan.left_out ?? [])] });
+}
+
 const everyScannedItem = (): ScanItem[] =>
   scanStore.lastScan?.categories.flatMap((category) => category.items) ?? [];
 
@@ -98,13 +114,15 @@ export class CleanFlow {
     this.isPreparing = true;
     this.refusal = null;
     try {
-      const projects = await this.prepareProjects();
-      const projectsLeftOut = this.projectsLeftOut(projects);
+      const { projects, leftOut } = await this.prepareProjects();
       const items = this.selectedItems;
       if (items.length === 0) {
-        if (projects) this.review = { scanId: null, plan: null, projects, projectsLeftOut };
+        if (projects) this.review = { scanId: null, plan: null, projects, projectsLeftOut: leftOut };
+        // Somebody pressed Clean, so say why nothing comes of it.
+        else this.refusal = leftOut;
         return;
       }
+      const projectsLeftOut = projects || !leftOut ? leftOut : `Your project folders are not part of this. ${leftOut}`;
       const scanId = scanStore.lastScan?.scan_id;
       if (!scanId || !scanStore.canClean) return;
       const plan = await scanStore.prepareCleanup(items);
@@ -121,23 +139,22 @@ export class CleanFlow {
    * Holds the chosen project folders from a list recent enough to act on.
    * Projects may have looked at other folders since, or somebody worked in
    * one, so what is refused is worth one new look: nobody has been asked yet,
-   * and the question names what it finds.
+   * and the question names what it finds. `leftOut` says which of them stay.
    */
-  private async prepareProjects(): Promise<PreparedProjects | null> {
-    if (this.scope !== 'everything') return null;
+  private async prepareProjects(): Promise<{ projects: PreparedProjects | null; leftOut: string | null }> {
+    if (this.scope !== 'everything') return { projects: null, leftOut: null };
+    const ticked = projectCleanupStore.selectedItems;
     if (projectCleanupStore.isOutdated) await projectCleanupStore.refresh();
-    const prepared = await projectCleanupStore.prepare();
-    if (prepared && prepared.plan.left_out.length === 0) return prepared;
-    if (projectCleanupStore.selectedItems.length === 0) return prepared;
-    await projectCleanupStore.refresh();
-    return projectCleanupStore.prepare();
-  }
-
-  private projectsLeftOut(prepared: PreparedProjects | null): string | null {
-    if (this.scope !== 'everything') return null;
-    if (prepared) return leftOutNote(projectCleanupStore.selectedItems, prepared.plan);
-    const { error } = projectCleanupStore;
-    return error && `Your project folders are not part of this. ${error}`;
+    const first = await projectCleanupStore.prepare();
+    let last = first;
+    if (projectCleanupStore.selectedItems.length > 0 && first?.plan.left_out.length !== 0) {
+      await projectCleanupStore.refresh();
+      last = await projectCleanupStore.prepare();
+    }
+    return {
+      projects: last && last.items.length > 0 ? last : null,
+      leftOut: projectCleanupStore.error ?? foldersThatStay(ticked, first, last),
+    };
   }
 
   /** Looks around again. Why the last run did not start is no news then. */
@@ -171,24 +188,26 @@ export class CleanFlow {
         this.refusal = `Nothing was deleted. ${projectCleanupStore.error ?? 'The project folders changed.'}`;
         return false;
       }
-      const projects = approved?.items ?? [];
       const planned = new Set(plan?.targets.map((target) => target.item_id));
       const items = this.items.filter((item) => planned.has(item.id));
       // The scan after the clean replaces these, and with them whose cache it was.
-      const frozen = { sources: cleanSources(items), projectNames: projectNames(projects) };
+      const sources = cleanSources(items);
+      const report = (caches: CleanResult | null, projects: ProjectCleanOutcome | null) => cleanReportStore.show({
+        caches, projects, sources,
+        // A result also says what the question had left out.
+        projectNames: projectNames((projects?.removal ? approved?.chosen : approved?.items) ?? []),
+      });
       let caches: CleanResult | null = null;
       if (plan) {
         this.piles = cachePiles(items);
         caches = await scanStore.executePreparedPlan(plan, confirmed);
         if (!caches) {
           // The person approved both parts, so say what did not happen too.
-          if (projects.length > 0) {
-            cleanReportStore.show({ ...frozen, caches, projects: { removal: null, error: 'Project build output was kept, because cleaning caches did not finish.' } });
-          }
+          if (approved) report(null, { removal: null, error: 'Project build output was kept, because cleaning caches did not finish.' });
           return false;
         }
       }
-      cleanReportStore.show({ ...frozen, caches, projects: await this.cleanProjects(prepared) });
+      report(caches, await this.cleanProjects(prepared));
       void memoryStore.refreshDisk();
       return true;
     } finally {

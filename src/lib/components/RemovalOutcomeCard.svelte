@@ -39,7 +39,7 @@
     <p class="min-w-0 flex-1">
       <StatusMark tone={outcome.leftCount > 0 ? 'warning' : 'success'} />{outcome.headline}
     </p>
-    <span class="shrink-0 text-meta tabular-nums text-muted-foreground">{result.size_is_lower_bound ? '≥ ' : ''}{formatBytes(result.removed_allocated_size)} removed{sizeNote ? ` · ${sizeNote}` : ''}</span>
+    {#if outcome.tookSomething}<span class="shrink-0 text-meta tabular-nums text-muted-foreground">{result.size_is_lower_bound ? '≥ ' : ''}{formatBytes(result.removed_allocated_size)} removed{sizeNote ? ` · ${sizeNote}` : ''}</span>{/if}
   </div>
   {@render children?.()}
   {#if outcome.reasons.length > 0}

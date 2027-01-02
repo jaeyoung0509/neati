@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
 import type { RemovalResult } from '../lib/models/types';
 import RemovalOutcomeCard from '../lib/components/RemovalOutcomeCard.svelte';
-import { removalOutcome, takenIds, takenLabel } from '../lib/utils/removalOutcome';
+import { outdatedIds, removalOutcome, takenIds, takenLabel } from '../lib/utils/removalOutcome';
 
 const kept = 'Skipped because a running process has files open in this folder.';
 
@@ -85,5 +85,21 @@ describe('reviewed removal outcome (#528)', () => {
 
   it('reports a clean run without a kept clause', () => {
     expect(removalOutcome(result(1, []), 'item', 'items').headline).toBe('Permanently removed 1 item');
+  });
+
+  it('says of what was gone before that it is gone, not that it was kept', () => {
+    const gone = (id: string) => ({ item_id: id, status: 'skipped' as const, message: 'It was already gone.', already_gone: true });
+    const some = result(2, [kept]);
+    some.items.push(gone('g1'));
+    expect(removalOutcome(some, 'folder', 'folders')).toMatchObject({
+      headline: 'Permanently removed 2 folders · 1 kept · 1 already gone', leftCount: 1, reasons: [{ message: kept, count: 1 }],
+    });
+    expect([...takenIds(some)]).toEqual(['ok-0', 'ok-1']);
+    expect([...outdatedIds(some)], 'a list must not offer it again').toEqual(['ok-0', 'ok-1', 'g1']);
+
+    const only = { ...result(0, []), items: [gone('g1'), gone('g2')] };
+    const { body } = render(RemovalOutcomeCard, { props: { result: only, singular: 'folder', plural: 'folders' } });
+    expect(body).toContain('2 folders already gone');
+    expect(body).not.toMatch(/kept|removed|Why/);
   });
 });

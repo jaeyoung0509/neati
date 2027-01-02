@@ -8,6 +8,7 @@
 
 use super::{preselection, rules};
 use crate::models::DeveloperArtifactKind as Kind;
+use neati_platform::file_ops::read_regular;
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -16,6 +17,8 @@ use std::path::{Path, PathBuf};
 const MOST_ENTRIES: usize = 20_000;
 /// A longer list is not one anybody reads.
 const MOST_NAMED: usize = 20;
+/// What Git logged of a clone. In a longer one somebody works.
+const MOST_LOGGED_BYTES: u64 = 64 * 1024;
 
 /// What a build folder holds that no build wrote.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -111,6 +114,24 @@ pub(crate) fn in_output(folder: &Path, kind: Kind) -> ByHand {
     look_through(folder, Some(kind))
 }
 
+/// What `entry`, a path below a checkout that a tool made, holds by hand.
+/// Packages come back, and only a clone among them is somebody's work. With a
+/// part of `node_modules` in Git, each of the others is an entry of its own.
+pub(crate) fn among_packages(checkout: &Path, entry: &str) -> ByHand {
+    let entry = entry.trim_end_matches('/');
+    let folder = checkout.join(entry);
+    let is_scope = |name: &str| name.starts_with('@');
+    match entry.rsplit('/').next() {
+        // A link goes alone. What it leads to stays.
+        _ if folder.is_symlink() => ByHand::default(),
+        _ if is_repository(&folder) => ByHand::Named(vec![String::new()]),
+        Some(name) if name == "node_modules" || is_scope(name) => {
+            clones(&folder, is_scope, |_| false)
+        }
+        _ => ByHand::default(),
+    }
+}
+
 /// The same for one of the [`BUILD_FOLDERS`] of a checkout. Which tool wrote it
 /// shows in the folder, or in the project around it.
 pub(crate) fn in_build_folder(folder: &Path) -> ByHand {
@@ -162,9 +183,89 @@ fn writer_in(folder: &Path, kind: Option<Kind>) -> Option<Kind> {
     }
 }
 
+/// Folders a package can lie below the one for packages: `react`, `acme/lib`
+/// or `github.com/acme/lib`. Go has longer names, such as
+/// `gitlab.com/group/team/lib`.
+const PACKAGE_LEVELS: usize = 3;
+
+/// The clones among the packages in `folder`. An installer unpacks a package
+/// or clones it for somebody who works on it, and then its commits may be
+/// nowhere else. `holds_packages` says which folders are no package yet, and
+/// `comes_back` which clones the installer makes again.
+fn clones(
+    folder: &Path,
+    holds_packages: impl Fn(&str) -> bool,
+    comes_back: impl Fn(&Path) -> bool,
+) -> ByHand {
+    let mut left = MOST_ENTRIES;
+    let mut found = Vec::new();
+    let mut open = vec![(folder.to_path_buf(), String::new(), 1)];
+    while let Some((folder, under, level)) = open.pop() {
+        let Ok(entries) = entries(&folder, &mut left) else {
+            return ByHand::Unclear;
+        };
+        for entry in entries.into_iter().filter(|entry| entry.is_folder) {
+            let under = format!("{under}{}/", entry.name);
+            if is_repository(&entry.path) {
+                if !comes_back(&entry.path) {
+                    found.push(under);
+                }
+            } else if holds_packages(&entry.name)
+                && (level < PACKAGE_LEVELS || !holds_a_file(&entry.path))
+            {
+                open.push((entry.path, under, level + 1));
+            }
+        }
+    }
+    found.sort();
+    ByHand::Named(found)
+}
+
+fn is_repository(folder: &Path) -> bool {
+    fs::symlink_metadata(folder.join(".git")).is_ok()
+}
+
+/// Whether `folder` has a file of its own, as a package does and a part of a
+/// package's path does not. Finder leaves one of its own anywhere.
+fn holds_a_file(folder: &Path) -> bool {
+    fs::read_dir(folder).is_ok_and(|entries| {
+        entries.flatten().any(|entry| {
+            let name = entry.file_name();
+            let is_finders = name.to_str().is_some_and(|it| MADE_BY_TOOLS.contains(&it));
+            !is_finders && entry.file_type().is_ok_and(|it| it.is_file())
+        })
+    })
+}
+
+/// Whether Mix made this clone and nobody committed in it. Mix clones what a
+/// project takes from Git, checks out the locked revision on no branch, and
+/// does both again. A change without a commit counts as little there as it does
+/// in any other installed package.
+fn is_mixs_own(clone: &Path) -> bool {
+    let read = |name: &str| {
+        let bytes = read_regular(&clone.join(".git").join(name), MOST_LOGGED_BYTES).ok()?;
+        String::from_utf8(bytes).ok()
+    };
+    let (Some(head), Some(log)) = (read("HEAD"), read("logs/HEAD")) else {
+        return false;
+    };
+    let only_checked_out = |line: &str| {
+        line.split_once('\t')
+            .is_some_and(|(_, what)| what.starts_with("checkout:"))
+    };
+    !head.starts_with("ref:") && !log.is_empty() && log.lines().all(only_checked_out)
+}
+
 fn look_through(folder: &Path, kind: Option<Kind>) -> ByHand {
     let mut left = MOST_ENTRIES;
     let mut found = Vec::new();
+    if matches!(kind, Some(Kind::ComposerVendor | Kind::ElixirDeps)) {
+        let comes_back = |clone: &Path| kind == Some(Kind::ElixirDeps) && is_mixs_own(clone);
+        match clones(folder, |_| true, comes_back) {
+            ByHand::Named(names) => found = names,
+            ByHand::Unclear => return ByHand::Unclear,
+        }
+    }
     // Each folder with its path below the first one and the tool that writes
     // there: what Gradle calls `docs` is a person's folder anywhere else.
     let mut open = vec![(folder.to_path_buf(), String::new(), kind)];
@@ -194,7 +295,7 @@ fn look_through(folder: &Path, kind: Option<Kind>) -> ByHand {
                     continue;
                 }
                 let under = format!("{under}{name}/");
-                if fs::symlink_metadata(entry.path.join(".git")).is_ok() {
+                if is_repository(&entry.path) {
                     // Its commits may be nowhere else.
                     found.push(under);
                 } else {
@@ -1028,6 +1129,178 @@ mod tests {
         assert_eq!(in_build_folder(&venv), ByHand::default());
         write(&venv, &["src/flask/.git/HEAD", "src/flask/app.py"]);
         assert_eq!(in_build_folder(&venv), named(&["src/flask/"]));
+    }
+
+    #[test]
+    fn a_clone_among_installed_packages_is_named() {
+        let temp = tempfile::tempdir().unwrap();
+        for (project, packages, clone) in [
+            (
+                "php",
+                &["vendor/autoload.php", "vendor/acme/lib/src/Lib.php"][..],
+                "vendor/acme/own/",
+            ),
+            (
+                "go",
+                &["vendor/modules.txt", "vendor/github.com/acme/lib/lib.go"],
+                "vendor/github.com/acme/own/",
+            ),
+            (
+                "go in subgroups",
+                &[
+                    "vendor/modules.txt",
+                    "vendor/gitlab.com/acme/api/.DS_Store",
+                    "vendor/gitlab.com/acme/api/team/lib/lib.go",
+                    // Inside a package nobody works.
+                    "vendor/github.com/acme/lib/lib.go",
+                    "vendor/github.com/acme/lib/testdata/repo/.git/HEAD",
+                ],
+                "vendor/gitlab.com/acme/api/team/own/",
+            ),
+            (
+                "ios",
+                &["Pods/Manifest.lock", "Pods/Lib/README.md"],
+                "Pods/Own/",
+            ),
+            (
+                "elixir",
+                &["mix.exs", "mix.lock", "deps/phoenix/README.md"],
+                "deps/own/",
+            ),
+        ] {
+            let project = temp.path().join(project);
+            write(&project, packages);
+            let (folder, own) = clone.split_once('/').unwrap();
+            let folder = project.join(folder);
+            assert_eq!(in_build_folder(&folder), ByHand::default(), "{clone}");
+            write(
+                &project,
+                &[&format!("{clone}.git"), &format!("{clone}a.md")],
+            );
+            assert_eq!(in_build_folder(&folder), named(&[own]), "{clone}");
+        }
+    }
+
+    /// What Mix clones comes back, until somebody commits in it or takes it
+    /// over with a branch.
+    #[test]
+    fn a_clone_that_mix_made_is_an_installed_package() {
+        let temp = tempfile::tempdir().unwrap();
+        let (git, deps) = ("deps/heroicons/.git", temp.path().join("deps"));
+        write(
+            temp.path(),
+            &["mix.exs", "mix.lock", "deps/phoenix/mix.exs"],
+        );
+        let state = |head: &str, log: Option<&[&str]>| {
+            let logs = temp.path().join(git).join("logs");
+            fs::create_dir_all(&logs).unwrap();
+            fs::write(temp.path().join(git).join("HEAD"), head).unwrap();
+            let _ = fs::remove_file(logs.join("HEAD"));
+            if let Some(log) = log {
+                let lines = log
+                    .iter()
+                    .map(|what| format!("0 1 me <me> 1 +0000\t{what}\n"));
+                fs::write(logs.join("HEAD"), lines.collect::<String>()).unwrap();
+            }
+            in_build_folder(&deps)
+        };
+        let made = "checkout: moving from main to 88ab3a0";
+        let updated = "checkout: moving from 88ab3a0 to 0435d4c";
+        assert_eq!(state("88ab3a0\n", Some(&[made])), ByHand::default());
+        assert_eq!(
+            state("0435d4c\n", Some(&[made, updated])),
+            ByHand::default()
+        );
+        // A package it comes with is not looked into either.
+        write(temp.path(), &["deps/heroicons/vendor/own/.git"]);
+        assert_eq!(state("88ab3a0\n", Some(&[made])), ByHand::default());
+
+        let own = named(&["heroicons/"]);
+        assert_eq!(state("ref: refs/heads/fix\n", Some(&[made])), own);
+        assert_eq!(state("1f0c5de\n", Some(&[made, "commit: mine"])), own);
+        assert_eq!(
+            state("88ab3a0\n", Some(&[made, "commit: mine", updated])),
+            own
+        );
+        assert_eq!(state("88ab3a0\n", Some(&["clone: from origin", made])), own);
+        // Nobody can tell.
+        assert_eq!(state("88ab3a0\n", Some(&[])), own);
+        assert_eq!(state("88ab3a0\n", None), own);
+        // Composer asks before it gives up a clone, and so does neati.
+        let php = temp.path().join("php");
+        fs::create_dir_all(php.join("vendor")).unwrap();
+        fs::rename(deps.join("heroicons"), php.join("vendor/lib")).unwrap();
+        fs::write(php.join("vendor/autoload.php"), "").unwrap();
+        fs::write(
+            php.join("vendor/lib/.git/logs/HEAD"),
+            format!("0 1 me <me> 1 +0000\t{made}\n"),
+        )
+        .unwrap();
+        assert_eq!(in_build_folder(&php.join("vendor")), named(&["lib/"]));
+    }
+
+    #[test]
+    fn a_clone_in_node_modules_is_named() {
+        let temp = tempfile::tempdir().unwrap();
+        write(
+            temp.path(),
+            &[
+                "web/node_modules/react/index.js",
+                "web/node_modules/@acme/lib/index.js",
+                // Inside a package nobody works.
+                "web/node_modules/react/fixtures/repo/.git/HEAD",
+            ],
+        );
+        let found = || among_packages(temp.path(), "web/node_modules/");
+        assert_eq!(found(), ByHand::default());
+        write(
+            temp.path(),
+            &[
+                "web/node_modules/@acme/own/.git/HEAD",
+                "web/node_modules/left-pad/.git/HEAD",
+            ],
+        );
+        assert_eq!(found(), named(&["@acme/own/", "left-pad/"]));
+        // Git lists them one by one when it has a part of the folder itself.
+        for (entry, own) in [
+            ("web/node_modules/left-pad/", &[""][..]),
+            ("web/node_modules/@acme/", &["own/"]),
+            ("web/node_modules/@acme/own/", &[""]),
+            ("web/node_modules/@acme/lib/", &[]),
+            ("web/node_modules/react/", &[]),
+            ("web/node_modules/react/index.js", &[]),
+            // Nothing else a tool made is looked into.
+            ("web/", &[]),
+        ] {
+            assert_eq!(among_packages(temp.path(), entry), named(own), "{entry}");
+        }
+        assert_eq!(
+            among_packages(temp.path(), "gone/node_modules/"),
+            ByHand::Unclear
+        );
+    }
+
+    /// Git lists a link without the `/` of a folder, and removes only the link.
+    #[cfg(unix)]
+    #[test]
+    fn what_a_link_leads_to_does_not_go_with_it() {
+        let temp = tempfile::tempdir().unwrap();
+        write(
+            temp.path(),
+            &["main/node_modules/own/.git", "main/own/.git"],
+        );
+        fs::create_dir_all(temp.path().join("wt/web/node_modules")).unwrap();
+        for (target, link) in [
+            ("main/node_modules", "wt/node_modules"),
+            ("main/own", "wt/web/node_modules/own"),
+        ] {
+            let target = temp.path().join(target);
+            std::os::unix::fs::symlink(target, temp.path().join(link)).unwrap();
+        }
+        let checkout = temp.path().join("wt");
+        for entry in ["node_modules", "web/node_modules/own", "web/node_modules/"] {
+            assert_eq!(among_packages(&checkout, entry), ByHand::default());
+        }
     }
 
     #[test]

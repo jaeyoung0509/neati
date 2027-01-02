@@ -109,7 +109,7 @@ impl RemovalExecutor {
             self.execute_trim(environment, target, rules, &mut result);
         }
         for item in left_out {
-            result.record(item.item_id, item.status, item.message);
+            result.add(item);
         }
         result
     }
@@ -129,6 +129,10 @@ impl RemovalExecutor {
         let RemovalScope::DeveloperArtifact { stale_units, .. } = &target.scope else {
             return;
         };
+        if target.is_gone() {
+            result.add(RemovalItemResult::gone(target.item_id.clone()));
+            return;
+        }
         let refused = validate_target_with_probe(environment, target, &probe_ownership)
             .err()
             .or_else(|| rules_refusal(target, rules).err())
@@ -172,6 +176,8 @@ impl RemovalExecutor {
                 }
             }
         }
+        // A unit that stopped midway took something along that nobody measured.
+        result.size_is_lower_bound |= stayed == CleanStatus::Partial;
         let kept_count: usize = kept.values().sum();
         let reasons = kept
             .iter()
@@ -186,9 +192,10 @@ impl RemovalExecutor {
             );
             return;
         }
-        result.size_is_lower_bound |= target.size_is_lower_bound || stayed == CleanStatus::Partial;
+        result.size_is_lower_bound |= target.size_is_lower_bound;
         result.removed_allocated_size = result.removed_allocated_size.saturating_add(removed_bytes);
-        let done = format!("Permanently removed {removed} superseded build units");
+        let units = if removed == 1 { "unit" } else { "units" };
+        let done = format!("Permanently removed {removed} superseded build {units}");
         if kept_count == 0 {
             result.record(target.item_id.clone(), CleanStatus::Success, done);
         } else {
@@ -307,6 +314,10 @@ impl RemovalExecutor {
                     CleanStatus::Skipped,
                     "Skipped because the reviewed app bundle was not permanently removed.",
                 );
+                continue;
+            }
+            if target.is_gone() {
+                result.add(RemovalItemResult::gone(target.item_id));
                 continue;
             }
             match validate_target_with_probe(environment, &target, ownership_probe) {

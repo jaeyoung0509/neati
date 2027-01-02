@@ -10,7 +10,7 @@
 
 use std::collections::BTreeSet;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use neati_core::domain::startup::is_on_removable_place;
 
@@ -19,6 +19,9 @@ use crate::developer_artifacts::by_hand::is_made_by_a_tool;
 
 /// Folders looked into before the saved ones count as too large to check.
 pub const MOST_FOLDERS: usize = 50_000;
+
+/// Links that lead on to another link, one after the other.
+const MOST_LINKS: usize = 40;
 
 /// More folders only a tool writes, and nobody builds Rust in.
 const TOOL_FOLDERS: &[&str] = &[
@@ -89,9 +92,14 @@ struct Search {
 }
 
 impl Search {
-    /// Adds a real folder, unless it is in one that is looked through anyway.
+    /// It is one of the folders that are looked through, or in one.
+    fn is_covered(&self, folder: &Path) -> bool {
+        self.starts.iter().any(|start| folder.starts_with(start))
+    }
+
+    /// Adds a real folder, unless it is looked through anyway.
     fn start(&mut self, folder: PathBuf) {
-        if self.starts.iter().any(|other| folder.starts_with(other)) {
+        if self.is_covered(&folder) {
             return;
         }
         for above in folder.ancestors().skip(1) {
@@ -125,9 +133,12 @@ impl Search {
     }
 
     fn follow(&mut self, link: &Path) {
+        if is_written_by_a_tool(link) {
+            return;
+        }
         match std::fs::canonicalize(link) {
             Ok(real) => {
-                if !real.is_dir() || is_written_by_a_tool(link) || is_written_by_a_tool(&real) {
+                if !real.is_dir() || is_written_by_a_tool(&real) || self.is_covered(&real) {
                     return;
                 }
                 // It leads out to a folder around a saved one, such as the
@@ -141,14 +152,44 @@ impl Search {
             }
             // A link to nothing leads to no project, but a disk can come back.
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                let target = std::fs::read_link(link).unwrap_or_default();
-                if is_on_removable_place(&target) {
+                if end_of(link).is_none_or(|place| is_on_removable_place(&place)) {
                     self.asked.complete = false;
                 }
             }
             Err(_) => self.asked.complete = false,
         }
     }
+}
+
+/// Where a link ends although nothing is there. It can lead to another link,
+/// or through a linked folder on the way.
+fn end_of(link: &Path) -> Option<PathBuf> {
+    let mut reached = PathBuf::new();
+    let mut ahead = link.to_path_buf();
+    for _ in 0..MOST_LINKS {
+        let mut turn = None;
+        let mut parts = ahead.components();
+        while let Some(part) = parts.next() {
+            match part {
+                Component::CurDir => continue,
+                Component::ParentDir => {
+                    reached.pop();
+                    continue;
+                }
+                part => reached.push(part),
+            }
+            if let Ok(target) = std::fs::read_link(&reached) {
+                reached.pop();
+                turn = Some(target.join(parts.as_path()));
+                break;
+            }
+        }
+        match turn {
+            Some(next) => ahead = next,
+            None => return Some(reached),
+        }
+    }
+    None
 }
 
 fn is_written_by_a_tool(folder: &Path) -> bool {
@@ -270,12 +311,15 @@ mod tests {
         }
         // A way round, a file, and nothing at all.
         symlink("../../app", code.join("app/docs/round")).unwrap();
+        symlink(&code, code.join("app/docs/all")).unwrap();
+        symlink(&code, shop.join("apps")).unwrap();
         fs::write(shop.join("note.md"), "x").unwrap();
         symlink(shop.join("note.md"), code.join("note.md")).unwrap();
         symlink(home.join("gone"), code.join("gone")).unwrap();
         // A tool's folder that somebody moved elsewhere.
         asks_for(&home.join("big/modules/napi"), "1.70.0");
         symlink(home.join("big/modules"), code.join("app/node_modules")).unwrap();
+        symlink("/Volumes/neati-no-such-disk", code.join("node_modules")).unwrap();
 
         let asked = asked_for_below(std::slice::from_ref(&code), MOST_FOLDERS);
         let mut found = asked.toolchains;
@@ -300,10 +344,20 @@ mod tests {
     #[test]
     fn a_link_that_cannot_be_followed_leaves_the_answer_open() {
         use std::os::unix::fs::symlink;
-        for target in ["/Volumes/neati-no-such-disk/client", "../.."] {
+        for target in [
+            "/Volumes/neati-no-such-disk/client",
+            // Through other links, as a whole or for a part of the way.
+            "../../work",
+            "../../work/client",
+            "../../disk/../disk/client",
+            // To the folder that holds the saved one.
+            "../..",
+        ] {
             let (_home, home) = home();
             let code = home.join("code");
             fs::create_dir_all(code.join("app")).unwrap();
+            symlink("/Volumes/neati-no-such-disk", home.join("disk")).unwrap();
+            symlink("disk", home.join("work")).unwrap();
             assert!(asked_for_below(std::slice::from_ref(&code), MOST_FOLDERS).complete);
             symlink(target, code.join("app/link")).unwrap();
             assert!(!asked_for_below(&[code], MOST_FOLDERS).complete, "{target}");

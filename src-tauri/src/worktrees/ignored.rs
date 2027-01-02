@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 /// A copy larger than this is not compared; it counts as only here.
 const MAX_COMPARED_BYTES: u64 = 1024 * 1024;
 /// Files of one named folder that count towards its print.
-const MOST_PRINTED: usize = 20_000;
+const MOST_PRINTED: usize = 200_000;
 
 /// What would be lost with a worktree, by its path in the checkout. A folder
 /// ends in `/`. The number changes with the names, sizes and times in it.
@@ -46,7 +46,16 @@ pub(super) fn only_here(repository: &Path, worktree: &Path, ignored: &[String]) 
     let mut lost = Vec::new();
     let mut build_folders = BTreeSet::new();
     let mut sources = HashMap::new();
-    for entry in ignored.iter().filter(|it| !by_hand::is_made_by_a_tool(it)) {
+    for entry in ignored {
+        if by_hand::is_made_by_a_tool(entry) {
+            match by_hand::among_packages(worktree, entry) {
+                ByHand::Named(clones) => {
+                    lost.extend(clones.into_iter().map(|clone| format!("{entry}{clone}")));
+                }
+                ByHand::Unclear => lost.push(entry.clone()),
+            }
+            continue;
+        }
         // A folder of sources can have a build folder's name. What Git ignores
         // in one was singled out, so it speaks for itself.
         let build_folder = by_hand::build_folders(entry).find(|folder| {

@@ -33,7 +33,12 @@ Part of the [engineering guide](../../AGENTS.md). Read before touching a provide
   on while one of them has room. Across accounts the earliest return counts. Less
   than all is never rounded to 100%, and a spent limit whose reset has passed is
   no reading any more.
-- Nothing is said of every account unless every one was read.
+- Nothing is said of every account unless every one was read. One in use whose
+  limit has just reset, or whose tool states none, was not, and neither was one
+  that was just added or whose tool was just turned on. While a limit was not
+  read, the best account has the most room "neati knows of"; a tool that states no
+  limit has none to compare. Home asks no tool, so it speaks only of readings that
+  are at most five minutes old (`usageStore.current`).
 - Limits reset while a screen is open and no tool answers, so what shows them
   takes the clock (`now`) of its page.
 - `src/lib/utils/usageAccounts.ts` is the one place for that rule. Home, Usage and
@@ -42,7 +47,8 @@ Part of the [engineering guide](../../AGENTS.md). Read before touching a provide
   there, not a condition in a view.
 - "Not installed" means the program was not found. Any other failure is a typed
   status of its own (`map_error_to_usage`), and an account is listed by its own
-  state, also when the default one is missing (#642).
+  state, also when the default one is missing (#642). An answer without a limit
+  in it was not read either, and the command line lists such a tool as `not read`.
 - An account that was removed leaves the screen at once. A change of tools or
   accounts during a collection is asked again when that one ends, and an answer
   to the old question is not shown (#642).

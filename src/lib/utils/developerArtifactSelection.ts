@@ -35,7 +35,7 @@ export function nonOverlappingArtifactIds(items: DeveloperArtifact[]): string[] 
   return selected.map(item => item.id);
 }
 
-export function remainingArtifactScopes(items: DeveloperArtifact[], movedIds: Set<string>): DeveloperArtifact[] {
+export function remainingArtifactScopes(items: DeveloperArtifact[], movedIds: ReadonlySet<string>): DeveloperArtifact[] {
   const movedPaths = items.filter(item => movedIds.has(item.id)).map(item => item.path);
   return items.filter(item => !movedPaths.some(path => artifactPathsOverlap(item.path, path)));
 }

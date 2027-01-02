@@ -236,8 +236,9 @@ fn review(
     mut bundle: bundle::VerifiedBundle,
     roots: &SessionRoots,
     folder_state: &dyn Fn(&str) -> ProjectFolderState,
+    cancel: &SessionCancel,
 ) -> Result<BundleReview, String> {
-    bundle.fill_folders()?;
+    bundle.fill_folders(cancel)?;
     let planned = bundle::plan_import(&bundle, roots, &[], folder_state)?;
     let entries = planned
         .iter()
@@ -388,7 +389,10 @@ impl SessionLibrary for AgentSessionLibrary {
             let roots = self.roots()?;
             let folder_state = self.folder_state.clone();
             blocking(
-                move || review(bundle::read_bundle(&path, &cancel)?, &roots, &*folder_state),
+                move || {
+                    let bundle = bundle::read_bundle(&path, &cancel)?;
+                    review(bundle, &roots, &*folder_state, &cancel)
+                },
                 "agent session bundle check",
             )
             .await

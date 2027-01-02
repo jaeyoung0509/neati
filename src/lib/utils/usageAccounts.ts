@@ -227,15 +227,18 @@ function room(standing: AccountStanding): number {
 
 /**
  * Which account to use next, and when a spent one is back. `waiting` says that
- * some tools have yet to answer; nothing is said of every account before.
+ * some tools have yet to answer. Before they have, and while one in use has no
+ * current reading (its limit has just reset, or its tool states none), nothing
+ * is said of every account.
  */
 export function usageHeadline(providers: readonly AiProviderUsage[], now = Date.now(), waiting = false): { title: string; detail: string } {
-  const accounts = providers.flatMap(accountsOf);
-  const known = accounts.flatMap((account) => {
-    const standing = accountStanding(account, now);
-    return standing.kind === 'unknown' ? [] : [{ account, standing }];
-  });
-  const readable = waiting || accounts.some((account) => account.unread) ? 'account neati could read' : 'account';
+  const standings = providers.flatMap(accountsOf).map((account) => ({ account, standing: accountStanding(account, now) }));
+  const known = standings.flatMap(({ account, standing }) => (standing.kind === 'unknown' ? [] : [{ account, standing }]));
+  const unknown = standings.flatMap(({ account, standing }) =>
+    account.unread || (account.connected && standing.kind === 'unknown') ? [account] : []);
+  const readable = waiting || unknown.length > 0 ? 'account neati could read' : 'account';
+  // A tool that states no limit has no room to compare. A limit nobody read may have more than all others.
+  const mayHaveMore = waiting || unknown.some((account) => account.unread || account.windows.length > 0);
   if (known.length === 0) {
     return { title: 'What is left on your AI accounts', detail: 'Limits from the tools you are signed in to.' };
   }
@@ -250,7 +253,7 @@ export function usageHeadline(providers: readonly AiProviderUsage[], now = Date.
   const { standing } = best;
   const model = standing.kind === 'open' ? windowModel(standing.limit) : null;
   const title = standing.kind === 'spent' ? (alone ? `${name} has run out` : `Every ${readable} has run out`)
-    : !alone ? `${name} has the most room`
+    : !alone ? `${name} has the most room${mayHaveMore ? ' neati knows of' : ''}`
     : standing.kind === 'open' ? `${name} has ${percentLeft(standing.left)} left${model ? ` for ${model}` : ''}`
     : standing.left === null ? `${name} works on credits`
     : `${name} has ${percentLeft(standing.left)} of its credits left`;

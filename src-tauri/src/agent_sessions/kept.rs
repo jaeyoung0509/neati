@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 use crate::models::{AgentSessionTool, KeptCopyState, KeptSession};
 
 use super::bundle::{self, Manifest, ManifestFile};
-use super::inventory::DiscoveredSession;
+use super::inventory::{lasting_name, places, DiscoveredSession};
 use super::{SessionCancel, SessionRoots};
 
 pub const FOLDER: &str = "kept-sessions";
@@ -88,7 +88,7 @@ fn file_name(session: &DiscoveredSession, modified: u64, number: usize) -> Strin
     )
 }
 
-/// The files a copy lists, by path, when they are the files `session` has now,
+/// The files a copy lists, by name, when they are the files `session` has now,
 /// each with its size. A session that could not be listed whole never matches.
 fn same_files<'a>(
     manifest: &'a Manifest,
@@ -100,16 +100,25 @@ fn same_files<'a>(
     let listed: BTreeMap<&str, &ManifestFile> = copied
         .files
         .iter()
-        .map(|file| (file.path.as_str(), file))
+        .map(|file| (lasting_name(session.tool, &file.path), file))
         .collect();
     let same = session.whole
         && listed.len() == session.files.len()
         && session.files.iter().all(|file| {
             listed
-                .get(file.relative.as_str())
+                .get(lasting_name(session.tool, &file.relative))
                 .is_some_and(|copy| copy.size == file.size)
         });
     same.then_some(listed)
+}
+
+impl Entry {
+    /// Whether this is a copy of `session`. Codex moves a session that is
+    /// archived, and one of Claude Code goes along with its project. The id
+    /// stays.
+    fn is_of(&self, session: &DiscoveredSession) -> bool {
+        self.tool == session.tool && self.session_id == session.session_id
+    }
 }
 
 /// Whether a copy should still hold `session` as it is now, by names, sizes
@@ -142,13 +151,27 @@ fn holds(
         return Ok(false);
     };
     for file in &session.files {
-        let copy = listed[file.relative.as_str()];
+        let copy = listed[lasting_name(session.tool, &file.relative)];
         let (size, sha256) = bundle::content_of(file, cancel)?;
         if size != copy.size || sha256 != copy.sha256 {
             return Ok(false);
         }
     }
     Ok(true)
+}
+
+/// Whether the copy at `path` holds `session` exactly as it is now. Reads both
+/// in full. `None` stands for a copy that is not whole.
+fn is_exactly(
+    path: &Path,
+    session: &DiscoveredSession,
+    cancel: &SessionCancel,
+) -> Result<Option<bool>, String> {
+    match bundle::read_bundle(path, cancel) {
+        Ok(copy) => holds(&copy.manifest, session, cancel).map(Some),
+        Err(error) if cancel.is_cancelled() => Err(error),
+        Err(_) => Ok(None),
+    }
 }
 
 impl KeptCopies {
@@ -202,7 +225,7 @@ impl KeptCopies {
         let copies = self.present();
         move |session| {
             let mut state = None;
-            for entry in copies.iter().filter(|entry| entry.key == session.key) {
+            for entry in copies.iter().filter(|entry| entry.is_of(session)) {
                 let manifest = self
                     .bundle_path(&entry.file)
                     .and_then(|path| bundle::read_manifest(&path).ok());
@@ -230,7 +253,7 @@ impl KeptCopies {
         let mut own: Vec<Entry> = self
             .present()
             .into_iter()
-            .filter(|entry| entry.key == session.key)
+            .filter(|entry| entry.is_of(session))
             .collect();
         own.sort_by_key(|entry| std::cmp::Reverse(entry.kept_at));
         let mut older = None;
@@ -241,15 +264,12 @@ impl KeptCopies {
             if older.is_some() && !may_be_current {
                 continue;
             }
-            match bundle::read_bundle(&path, cancel) {
-                Ok(copy) if holds(&copy.manifest, session, cancel)? => {
-                    return Ok(Some((KeptCopyState::Current, path)))
-                }
-                Ok(_) => {
+            match is_exactly(&path, session, cancel)? {
+                Some(true) => return Ok(Some((KeptCopyState::Current, path))),
+                Some(false) => {
                     older.get_or_insert(path);
                 }
-                Err(error) if cancel.is_cancelled() => return Err(error),
-                Err(_) => {}
+                None => {}
             }
         }
         Ok(older.map(|path| (KeptCopyState::Older, path)))
@@ -263,22 +283,37 @@ impl KeptCopies {
         modified: u64,
         cancel: &SessionCancel,
     ) -> Result<Place, String> {
+        // One from before the session moved has another name.
+        let mut compared = BTreeSet::new();
+        for Entry { file, .. } in self
+            .present()
+            .into_iter()
+            .filter(|entry| entry.is_of(session) && entry.modified == modified)
+        {
+            match is_exactly(&self.folder.join(&file), session, cancel)? {
+                Some(true) => return Ok(Place::Holds(file)),
+                Some(false) => {
+                    compared.insert(file);
+                }
+                None => {}
+            }
+        }
         let mut new = None;
         for number in 1..=MAX_AT_ONE_MOMENT {
             let file = file_name(session, modified, number);
+            if compared.contains(&file) {
+                continue;
+            }
             let Some(path) = self.bundle_path(&file) else {
                 new.get_or_insert(file);
                 break;
             };
-            match bundle::read_bundle(&path, cancel) {
-                Ok(copy) if holds(&copy.manifest, session, cancel)? => {
-                    return Ok(Place::Holds(file))
-                }
+            match is_exactly(&path, session, cancel)? {
+                Some(true) => return Ok(Place::Holds(file)),
                 // An earlier state of the side files. It stays.
-                Ok(_) => {}
-                Err(error) if cancel.is_cancelled() => return Err(error),
+                Some(false) => {}
                 // Not whole: a new copy takes its place.
-                Err(_) => {
+                None => {
                     new.get_or_insert(file);
                 }
             }
@@ -288,8 +323,9 @@ impl KeptCopies {
     }
 
     /// Whether the session a copy was made of is gone from the tool's folder.
-    /// Only its own missing file says so: a list leaves out sessions that are
-    /// there, and a folder that cannot be read is not an empty one.
+    /// Only its own missing file says so, in every place the tool may have moved
+    /// it to: a list leaves out sessions that are there, and a folder that
+    /// cannot be read is not an empty one.
     fn original_is_gone(&self, entry: &Entry, roots: &SessionRoots) -> bool {
         let manifest = self
             .bundle_path(&entry.file)
@@ -300,19 +336,25 @@ impl KeptCopies {
         else {
             return false;
         };
-        let original = roots.tool_root(entry.tool).join(&file.path);
-        std::fs::symlink_metadata(original)
-            .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
+        let root = roots.tool_root(entry.tool);
+        places(entry.tool, &file.path).iter().all(|place| {
+            std::fs::symlink_metadata(root.join(place))
+                .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
+        })
     }
 
-    /// Every copy, newest first. `sessions` are those a list found.
+    /// Every copy, newest first. `sessions` are those a list found; one of them
+    /// can be the original, in another project's folder by now.
     pub fn list(&self, sessions: &[DiscoveredSession], roots: &SessionRoots) -> Vec<KeptSession> {
-        let listed: BTreeSet<&str> = sessions.iter().map(|one| one.key.as_str()).collect();
+        let listed: BTreeSet<(AgentSessionTool, &str)> = sessions
+            .iter()
+            .map(|one| (one.tool, one.session_id.as_str()))
+            .collect();
         let mut copies: Vec<KeptSession> = self
             .present()
             .into_iter()
             .map(|entry| KeptSession {
-                original_present: listed.contains(entry.key.as_str())
+                original_present: listed.contains(&(entry.tool, entry.session_id.as_str()))
                     || !self.original_is_gone(&entry, roots),
                 id: entry.file,
                 tool: entry.tool,

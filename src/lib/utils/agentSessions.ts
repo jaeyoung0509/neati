@@ -140,6 +140,14 @@ export function importQuestion(
   };
 }
 
+/** Which other project's folder sessions go into, if they do. */
+export function otherFolderNote(sessions: readonly Pick<SessionBundlePreview['sessions'][number], 'other_folder'>[]): string | null {
+  const others = sessions.flatMap((entry) => entry.other_folder ?? []);
+  if (others.length === 0) return null;
+  const who = others.length > 1 ? `${others.length} sessions go` : sessions.length > 1 ? 'One session goes' : 'It goes';
+  return `${who} into another project’s folder than the one ${others.length > 1 ? 'they record' : 'it records'}: ${[...new Set(others)].join(', ')}`;
+}
+
 export function importSummary(
   outcome: SessionImportOutcome,
   restored: Pick<KeptSession, 'tool' | 'title'> | null,

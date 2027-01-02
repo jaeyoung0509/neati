@@ -157,8 +157,9 @@ fn fresh_authored_content_at_planning_and_final_boundary_never_reaches_trash() {
             root_identity,
             "descendant changes leave the root identity unchanged"
         );
+        let again = RemovalPlanner::from_developer_artifacts(&environment, &inventory, &ids);
         assert!(
-            RemovalPlanner::from_developer_artifacts(&environment, &inventory, &ids).is_err(),
+            again.unwrap().targets.is_empty(),
             "{mutation} must revoke planning authority"
         );
         let backend = Arc::new(neati_platform::MockRemovalBackend::new());
@@ -177,29 +178,46 @@ fn fresh_authored_content_at_planning_and_final_boundary_never_reaches_trash() {
     }
 }
 
-/// Somebody works in one project while the others are cleaned.
-#[test]
-fn a_folder_that_changed_since_the_scan_stays_and_the_others_still_go() {
-    let (_temp, environment, inventory) = workspace_fixture(|root| {
-        for name in ["worked-on", "finished"] {
+/// A workspace with one Cargo project for each name, scanned.
+fn cargo_projects(
+    names: &[&str],
+) -> (
+    tempfile::TempDir,
+    PlatformEnvironment,
+    DeveloperArtifactInventory,
+) {
+    workspace_fixture(|root| {
+        for name in names {
             std::fs::create_dir_all(root.join(name).join("target/assets")).unwrap();
             std::fs::write(root.join(name).join("Cargo.toml"), "[package]\n").unwrap();
             std::fs::write(root.join(name).join("target/assets/output.bin"), b"built").unwrap();
         }
-    });
-    let record = |name: &str| {
-        inventory
-            .records
-            .values()
-            .find(|record| record.project_root.ends_with(name))
-            .unwrap()
-    };
-    let (worked_on, finished) = (record("worked-on"), record("finished"));
+    })
+}
+
+fn project<'a>(
+    inventory: &'a DeveloperArtifactInventory,
+    name: &str,
+) -> &'a DeveloperArtifactRecord {
+    inventory
+        .records
+        .values()
+        .find(|record| record.project_root.ends_with(name))
+        .unwrap()
+}
+
+/// Somebody works in one project while the others are cleaned.
+#[test]
+fn a_folder_that_changed_since_the_scan_stays_and_the_others_still_go() {
+    let (_temp, environment, inventory) = cargo_projects(&["worked-on", "finished", "noted"]);
+    let record = |name: &str| project(&inventory, name);
+    let (worked_on, finished, noted) = (record("worked-on"), record("finished"), record("noted"));
     std::fs::write(
         worked_on.project_root.join("Cargo.toml"),
         "[package]\nname = 'new'\n",
     )
     .unwrap();
+    std::fs::write(noted.path.join("plan.md"), "only here").unwrap();
     let id = |record: &DeveloperArtifactRecord| record.artifact.id.clone();
 
     let both = [id(worked_on), id(finished)];
@@ -217,13 +235,71 @@ fn a_folder_that_changed_since_the_scan_stays_and_the_others_still_go() {
     assert_eq!((result.removed_count, result.skipped_count), (1, 1));
     assert_eq!(result.items[1], preview.left_out[0]);
 
-    // Alone it is a refusal with that reason, not a plan for nothing.
-    let refused =
-        RemovalPlanner::from_developer_artifacts(&environment, &inventory, &[id(worked_on)]);
-    assert_eq!(refused.unwrap_err(), preview.left_out[0].message);
+    // Without any that can go, each of them still says why it stays.
+    let stay = [id(worked_on), id(noted)];
+    let plan = RemovalPlanner::from_developer_artifacts(&environment, &inventory, &stay).unwrap();
+    assert!(plan.targets.is_empty());
+    let result = idle_executor(backend.clone()).execute(&environment, plan);
+    assert_eq!((result.removed_count, result.skipped_count), (0, 2));
+    assert!(result.items[0].message.contains("Cargo.toml"));
+    assert!(result.items[1].message.contains("no build wrote"));
+    assert_eq!(backend.removed().len(), 1);
     // What no scan could have offered still refuses the whole plan.
     let unknown = [id(finished), "forged".to_string()];
     assert!(RemovalPlanner::from_developer_artifacts(&environment, &inventory, &unknown).is_err());
+}
+
+/// `cargo clean` ran meanwhile. That is what was asked for, so the folder was
+/// neither removed by neati nor kept.
+#[test]
+fn a_folder_that_is_gone_is_neither_removed_nor_kept() {
+    let (_temp, environment, inventory) =
+        cargo_projects(&["gone", "going", "finished", "unplugged"]);
+    let record = |name: &str| project(&inventory, name);
+    let ids = ["gone", "going", "finished", "unplugged"].map(|it| record(it).artifact.id.clone());
+    std::fs::remove_dir_all(&record("gone").path).unwrap();
+    // The project is missing with it, as on a disk that is not connected.
+    std::fs::remove_dir_all(&record("unplugged").project_root).unwrap();
+
+    let plan = RemovalPlanner::from_developer_artifacts(&environment, &inventory, &ids).unwrap();
+    assert_eq!(plan.targets.len(), 2);
+    assert_eq!(plan.left_out[0], RemovalItemResult::gone(ids[0].clone()));
+    assert_eq!(plan.left_out[1].item_id, ids[3]);
+    assert!(!plan.left_out[1].already_gone);
+
+    std::fs::remove_dir_all(&record("going").path).unwrap();
+    let backend = Arc::new(neati_platform::MockRemovalBackend::new());
+    let result = idle_executor(backend.clone()).execute(&environment, plan);
+    assert_eq!(backend.removed(), vec![record("finished").path.clone()]);
+    assert_eq!((result.removed_count, result.skipped_count), (1, 1));
+    assert_eq!((result.failed_count, result.partial_count), (0, 0));
+    let gone: Vec<&str> = result
+        .items
+        .iter()
+        .filter(|item| item.already_gone)
+        .map(|item| item.item_id.as_str())
+        .collect();
+    assert_eq!(gone, [&ids[1], &ids[0]]);
+}
+
+/// "It holds files no build wrote" is a claim about what was seen.
+#[cfg(unix)]
+#[test]
+fn a_folder_nobody_can_look_through_any_more_stays_for_that_reason() {
+    use std::os::unix::fs::PermissionsExt;
+    let (_temp, environment, inventory) = cargo_projects(&["closed"]);
+    let record = project(&inventory, "closed");
+    let access = |mode| {
+        std::fs::set_permissions(&record.path, std::fs::Permissions::from_mode(mode)).unwrap();
+    };
+    access(0o000);
+    let ids = [record.artifact.id.clone()];
+    let plan = RemovalPlanner::from_developer_artifacts(&environment, &inventory, &ids);
+    access(0o755);
+    let plan = plan.unwrap();
+    assert!(plan.targets.is_empty());
+    let message = &plan.left_out[0].message;
+    assert!(message.contains("no longer look through"), "{message}");
 }
 
 #[test]
@@ -395,9 +471,8 @@ fn framework_observations_cannot_be_forged_into_plans_or_final_move_authority() 
     record.identity = identity_from_path(&framework).unwrap();
     record.artifact_relative = PathBuf::from(".next");
     let selected_id = record.artifact.id.clone();
-    assert!(
-        RemovalPlanner::from_developer_artifacts(&environment, &inventory, &[selected_id]).is_err()
-    );
+    let forged = RemovalPlanner::from_developer_artifacts(&environment, &inventory, &[selected_id]);
+    assert!(forged.unwrap().targets.is_empty());
     let target = &mut plan.targets[0];
     target.path = framework.clone();
     target.identity = identity_from_path(&framework).unwrap();
@@ -1240,7 +1315,7 @@ fn a_reviewed_target_that_changed_after_review_is_refused_before_the_move() {
     assert_eq!(result.skipped_count, 1);
     assert_eq!(result.removed_count, 0);
     assert!(
-        result.items[0].message.contains("changed after review"),
+        result.items[0].message.contains("change since the scan"),
         "unexpected message: {}",
         result.items[0].message
     );

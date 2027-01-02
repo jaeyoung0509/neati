@@ -113,11 +113,16 @@ Part of the [engineering guide](../../AGENTS.md). Read before changing scanning,
   layout is found that neati gets wrong in either direction.
 - A unit that is already gone is done, not failed (#574): the planner leaves it
   out with `NotFound` and plans the rest, and execution counts it as neither
-  failed nor skipped. `safety::is_already_absent` alone decides absence. A
+  failed nor skipped. A reviewed removal names it as already gone (#642).
+  `safety::is_already_absent` alone decides absence of a cache. A
   per-entry policy promises nothing about folders, so one that keeps a file is
   not an error; a folder authorized as a whole that remains still is.
 - Add a regression test for every safety boundary change. Tests must use
   temporary fixtures and must never clean real user directories.
+- A made-up `HOME` is no fixture for the real binary. macOS keeps a cache folder
+  of this person outside it (`getconf DARWIN_USER_CACHE_DIR`), so `neati clean
+  --yes` there deletes real caches. Try Clean by hand only with `--projects-only`
+  or with `--only project:…` references.
 - A signature's `description` is one plain line of at most 110 characters that a
   person who never heard of the tool can follow (#593). Maintainer detail goes in
   a `# Contract:` comment beside it. A registry test enforces both.

@@ -60,6 +60,9 @@ function providerShell(id: ProviderId, name: string, authLabel: string): AiProvi
   };
 }
 
+/** Settings from an older version still say `grok`. */
+const currentId = (id: ProviderId | string): ProviderId => (id === 'grok' ? 'grok-build' : id as ProviderId);
+
 export function projectProviderSlots(
   providers: readonly AiProviderUsage[],
   isLoading: boolean,
@@ -68,7 +71,7 @@ export function projectProviderSlots(
 ): AiProviderUsage[] {
   return providerIds
     .map((id) => {
-      const canonicalId: ProviderId = (id as string) === 'grok' ? 'grok-build' : (id as ProviderId);
+      const canonicalId = currentId(id);
       const provider = providers.find((candidate) => candidate.id === canonicalId || (candidate.id as string) === id);
       if (provider || !isLoading) return provider;
       const desc = descriptors.find((d) => d.id === canonicalId);
@@ -144,6 +147,22 @@ export class UsageStore {
   isProviderUsageStale(id: ProviderId, now = Date.now()): boolean {
     const receivedAt = this.providerReceivedAt[id] ?? (this.snapshot?.fetched_at ?? 0) * 1000;
     return now - receivedAt > USAGE_DISPLAY_MAX_AGE_MS;
+  }
+
+  /**
+   * The readings that may still be stated, and whether they are all there are:
+   * every chosen tool has answered lately, for the accounts in Settings.
+   */
+  current(now = Date.now()): { providers: AiProviderUsage[]; complete: boolean } {
+    const isRecent = ({ id }: AiProviderUsage) => !this.isProviderUsageStale(id, now);
+    const { providers: chosen, profiles } = currentQuestion();
+    const answers = this.snapshot?.providers.filter(isRecent) ?? [];
+    const hasAnswered = (id: ProviderId) =>
+      answers.some((answer) => answer.id === id) && isSame(this.askedProfiles[id] ?? profiles, profiles);
+    return {
+      providers: this.providers.filter(isRecent),
+      complete: this.loadPhase === 'ready' && chosen.map(currentId).every(hasAnswered),
+    };
   }
 
   async refresh(force = false) {
@@ -237,7 +256,7 @@ export class UsageStore {
     try {
       const snapshot = await tauriGetAiUsage(force, (provider) => {
         if (!isCurrent() || !question.providers.includes(provider.id)) return;
-        const canonicalId: ProviderId = (provider.id as string) === 'grok' ? 'grok-build' : (provider.id as ProviderId);
+        const canonicalId = currentId(provider.id);
         // A completed provider must not inherit the old aggregate timestamp
         // while another provider is still being collected.
         this.providerReceivedAt[canonicalId] = Date.now();

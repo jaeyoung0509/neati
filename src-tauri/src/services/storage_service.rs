@@ -684,16 +684,27 @@ impl StorageService {
         let environment = self.environment.clone();
         let selected_item_ids = selected_item_ids.to_vec();
         let operation_gate = self.operation_gate.clone();
+        let state = self.state.clone();
         let permit = self.budgets.acquire_storage_read().await?;
         crate::blocking::run_blocking(
             move || {
                 let _permit = permit;
                 operation_gate.run_read(|| {
-                    RemovalPlanner::from_developer_artifacts(
+                    let plan = RemovalPlanner::from_developer_artifacts(
                         &environment,
                         &inventory,
                         &selected_item_ids,
-                    )
+                    )?;
+                    // No scan offers a folder again that is gone.
+                    let gone: Vec<PathBuf> = plan
+                        .left_out
+                        .iter()
+                        .filter(|item| item.already_gone)
+                        .filter_map(|item| inventory.records.get(&item.item_id))
+                        .map(|record| record.path.clone())
+                        .collect();
+                    state.project_scans.forget(&gone);
+                    Ok(plan)
                 })
             },
             "Developer artifact planning worker panicked",
@@ -944,7 +955,7 @@ fn execute_removal_plan_in_gate(
         let removed: Vec<PathBuf> = result
             .items
             .iter()
-            .filter(|item| item.status.took_something())
+            .filter(|item| item.status.took_something() || item.already_gone)
             .filter_map(|item| folders.get(&item.item_id).cloned())
             .collect();
         state.project_scans.forget(&removed);
@@ -1209,6 +1220,51 @@ mod tests {
             .await
             .is_err());
         drop(projects.root);
+    }
+
+    /// What happened to each folder is told, also when none of them goes.
+    #[cfg(target_os = "macos")]
+    #[tokio::test]
+    async fn a_run_that_removes_nothing_says_why_for_each_folder() {
+        let projects = Projects::new();
+        let service = &projects.service;
+        let home = std::fs::canonicalize(projects.root.path()).unwrap();
+        let restored = service.restore_developer_workspaces().await.unwrap();
+        let folders: Vec<String> = restored.workspaces.iter().map(|it| it.id.clone()).collect();
+        let found = projects.scan(&folders).await;
+        assert_eq!(found.items.len(), 2);
+        let ids: Vec<String> = found.items.iter().map(|item| item.id.clone()).collect();
+        let id_in = |folder: &str| {
+            let inside = home.join(folder).display().to_string();
+            let item = found.items.iter().find(|it| it.path.starts_with(&inside));
+            item.unwrap().id.clone()
+        };
+
+        std::fs::write(home.join("work/app/target/plan.md"), "only here").unwrap();
+        std::fs::remove_dir_all(home.join("play/app/target")).unwrap();
+        let plan = service
+            .prepare_chosen_artifact_removal(&found.scan_id, &ids)
+            .await
+            .unwrap();
+        assert_eq!(plan.item_count, 0);
+        let result = service.execute_removal_plan(plan.id).await.unwrap();
+        assert_eq!((result.removed_count, result.skipped_count), (0, 1));
+        assert_eq!(result.removed_allocated_size, 0);
+        let said = |folder: &str| {
+            let id = id_in(folder);
+            result.items.iter().find(|item| item.item_id == id).unwrap()
+        };
+        let stays = said("work");
+        assert_eq!(stays.status, crate::models::CleanStatus::Skipped);
+        assert!(stays.message.contains("no build wrote"), "{stays:?}");
+        assert!(!stays.already_gone);
+        assert!(said("play").already_gone);
+        assert!(projects.removed.removed().is_empty());
+
+        // The next preview does not offer the one that is gone.
+        let current = service.current_developer_artifacts().unwrap();
+        assert_eq!(current.items.len(), 1);
+        assert_eq!(current.items[0].id, id_in("work"));
     }
 
     #[cfg(target_os = "macos")]

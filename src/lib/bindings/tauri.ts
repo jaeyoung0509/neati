@@ -3433,7 +3433,10 @@ export type KeptSession_Deserialize = {
 	last_activity_at: number,
 	kept_at: number,
 	bytes: number,
-	/**  The tool still has the session itself. Only a missing file says no. */
+	/**
+	 *  The tool still has the session, here or where it moved it. Only a
+	 *  missing file says no.
+	 */
 	original_present: boolean,
 };
 
@@ -3447,7 +3450,10 @@ export type KeptSession_Serialize = {
 	last_activity_at: number,
 	kept_at: number,
 	bytes: number,
-	/**  The tool still has the session itself. Only a missing file says no. */
+	/**
+	 *  The tool still has the session, here or where it moved it. Only a
+	 *  missing file says no.
+	 */
 	original_present: boolean,
 };
 
@@ -4473,10 +4479,22 @@ export type ReleaseMode = "graceful" | "force";
 
 export type ReleaseOutcome = "released" | "still_listening" | "ownership_changed";
 
-export type RemovalItemResult = {
+export type RemovalItemResult = RemovalItemResult_Serialize | RemovalItemResult_Deserialize;
+
+export type RemovalItemResult_Deserialize = {
 	item_id: string,
 	status: CleanStatus,
 	message: string,
+	/**  It went away before its turn came. Nothing was kept and nothing failed. */
+	already_gone?: boolean,
+};
+
+export type RemovalItemResult_Serialize = {
+	item_id: string,
+	status: CleanStatus,
+	message: string,
+	/**  It went away before its turn came. Nothing was kept and nothing failed. */
+	already_gone?: boolean,
 };
 
 export type RemovalPlanPreview = RemovalPlanPreview_Serialize | RemovalPlanPreview_Deserialize;
@@ -4489,10 +4507,11 @@ export type RemovalPlanPreview_Deserialize = {
 	expires_at: number,
 	size_is_lower_bound?: boolean,
 	/**
-	 *  Chosen items the plan leaves alone because they changed since the scan.
-	 *  The counts and sizes above do not include them.
+	 *  Chosen items the plan leaves alone: they changed since the scan or are
+	 *  gone. The counts and sizes above do not include them, so a plan can be
+	 *  for nothing at all.
 	 */
-	left_out?: RemovalItemResult[],
+	left_out?: RemovalItemResult_Deserialize[],
 };
 
 export type RemovalPlanPreview_Serialize = {
@@ -4503,16 +4522,23 @@ export type RemovalPlanPreview_Serialize = {
 	expires_at: number,
 	size_is_lower_bound: boolean,
 	/**
-	 *  Chosen items the plan leaves alone because they changed since the scan.
-	 *  The counts and sizes above do not include them.
+	 *  Chosen items the plan leaves alone: they changed since the scan or are
+	 *  gone. The counts and sizes above do not include them, so a plan can be
+	 *  for nothing at all.
 	 */
-	left_out: RemovalItemResult[],
+	left_out: RemovalItemResult_Serialize[],
 };
 
-/**  What a reviewed removal did. Every item counts once, by its own status. */
+/**
+ *  What a reviewed removal did. Every item counts once, by its own status,
+ *  and one that was already gone does not count.
+ */
 export type RemovalResult = RemovalResult_Serialize | RemovalResult_Deserialize;
 
-/**  What a reviewed removal did. Every item counts once, by its own status. */
+/**
+ *  What a reviewed removal did. Every item counts once, by its own status,
+ *  and one that was already gone does not count.
+ */
 export type RemovalResult_Deserialize = {
 	removed_count: number,
 	/**  Some of it is gone, and the rest is still there. */
@@ -4522,11 +4548,14 @@ export type RemovalResult_Deserialize = {
 	/**  It was left alone: in use, changed, or no longer what was approved. */
 	skipped_count: number,
 	removed_allocated_size: number,
-	items: RemovalItemResult[],
+	items: RemovalItemResult_Deserialize[],
 	size_is_lower_bound?: boolean,
 };
 
-/**  What a reviewed removal did. Every item counts once, by its own status. */
+/**
+ *  What a reviewed removal did. Every item counts once, by its own status,
+ *  and one that was already gone does not count.
+ */
 export type RemovalResult_Serialize = {
 	removed_count: number,
 	/**  Some of it is gone, and the rest is still there. */
@@ -4536,7 +4565,7 @@ export type RemovalResult_Serialize = {
 	/**  It was left alone: in use, changed, or no longer what was approved. */
 	skipped_count: number,
 	removed_allocated_size: number,
-	items: RemovalItemResult[],
+	items: RemovalItemResult_Serialize[],
 	size_is_lower_bound: boolean,
 };
 

@@ -9,7 +9,8 @@ use std::sync::Arc;
 
 use crate::models::{
     CleanEvent, CleanFailureReason, CleanItemResult, CleanStatus, CleanupProgressSink,
-    DeveloperArtifactScanEvent, ScanEvent, ScanProgressSink, ScanRequest, ScanResult,
+    DeveloperArtifactScanEvent, RemovalResult, ScanEvent, ScanProgressSink, ScanRequest,
+    ScanResult,
 };
 use crate::services::ports::{Activity, ActivityPort, PortFuture};
 use crate::services::progress::DeveloperArtifactScanSink;
@@ -204,19 +205,24 @@ impl ProjectCleanup for ServiceProjectCleanup {
                 .prepare_chosen_artifact_removal(&scan_id, &ids)
                 .await?;
             let removed = self.storage.execute_removal_plan(plan.id).await?;
-            Ok(RemovalReport {
-                reclaimed_bytes: removed.removed_allocated_size,
-                units: removed
-                    .items
-                    .into_iter()
-                    .map(|item| UnitReport {
-                        backend_id: item.item_id,
-                        status: item.status,
-                        message: item.message,
-                    })
-                    .collect(),
-            })
+            Ok(projects_report(removed))
         })
+    }
+}
+
+fn projects_report(removed: RemovalResult) -> RemovalReport {
+    RemovalReport {
+        reclaimed_bytes: removed.removed_allocated_size,
+        units: removed
+            .items
+            .into_iter()
+            .filter(|item| !item.already_gone)
+            .map(|item| UnitReport {
+                backend_id: item.item_id,
+                status: item.status,
+                message: item.message,
+            })
+            .collect(),
     }
 }
 
@@ -313,6 +319,7 @@ impl super::ports::WorktreeCleanup for ServiceWorktreeCleanup {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::models::RemovalItemResult;
 
     fn ended(status: CleanStatus, failure_reason: Option<CleanFailureReason>) -> CleanItemResult {
         CleanItemResult {
@@ -340,5 +347,21 @@ mod tests {
         ] {
             assert!(!was_already_gone(&ended(status, reason)), "{status:?}");
         }
+    }
+
+    #[test]
+    fn a_project_folder_that_was_gone_is_left_out_of_the_report() {
+        let mut removed = RemovalResult::default();
+        removed.record("stays".to_string(), CleanStatus::Skipped, "Why it stays.");
+        removed.add(RemovalItemResult::gone("gone".to_string()));
+        let report = projects_report(removed);
+        assert_eq!(
+            report.units,
+            [UnitReport {
+                backend_id: "stays".to_string(),
+                status: CleanStatus::Skipped,
+                message: "Why it stays.".to_string(),
+            }]
+        );
     }
 }

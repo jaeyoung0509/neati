@@ -565,6 +565,30 @@ fn usage_shows_every_account_even_when_the_default_one_answered_too_late() {
 }
 
 #[test]
+fn usage_says_spent_only_while_it_is() {
+    let (mut app, now) = listing(preview());
+    app.update(letter('2'), now);
+    let reading = |used_percent: f64, resets_at: Option<u64>| {
+        let mut snapshot = late_default_account();
+        let window = &mut snapshot.providers[0].accounts[0].windows[0];
+        window.used_percent = used_percent;
+        window.resets_at = resets_at;
+        Message::Usage(Ok(snapshot))
+    };
+    let later = neati_platform::unix_timestamp() + 7_200;
+    for (used, resets_at, shown) in [
+        (99.6, None, "99% used"),
+        (100.0, Some(later), "100% used"),
+        (100.0, Some(1), "has reset"),
+    ] {
+        app.update(reading(used, resets_at), now);
+        let text = screen(&mut app, 80, 30);
+        assert!(text.contains(shown), "{shown} is missing in\n{text}");
+        assert_eq!(text.contains("100% used"), shown == "100% used", "{text}");
+    }
+}
+
+#[test]
 fn a_korean_keyboard_gets_a_hint_instead_of_silence() {
     let (mut app, now) = listing(preview());
     app.update(letter('ㅂ'), now);

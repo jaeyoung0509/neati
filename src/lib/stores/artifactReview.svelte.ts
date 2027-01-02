@@ -14,7 +14,7 @@ import {
   toggleArtifactSelection,
 } from '../utils/developerArtifactSelection';
 import { describeError } from '../utils/errors';
-import { takenIds } from '../utils/removalOutcome';
+import { goneIds, outdatedIds } from '../utils/removalOutcome';
 import { leftOutNote, withoutLeftOut } from '../utils/removalPlan';
 import {
   refusalForPreview,
@@ -32,7 +32,7 @@ const nativePort = {
   prepare: (scanId: string, ids: string[]) => tauriPrepareDeveloperArtifactCleanup(scanId, ids, false),
   execute: tauriExecuteRemovalPlan,
   refusal: refusalForPreview,
-  /** Clean's own project scan is out of date after a removal here. */
+  /** Clean's own project scan is out of date once a folder here is gone. */
   removed: () => projectCleanupStore.invalidate(),
 };
 
@@ -68,13 +68,21 @@ export class ArtifactReviewStore {
   plan = $state<RemovalPlanPreview | null>(null);
   /** What the plan removes; the confirmation names exactly these. */
   plannedItems = $state<DeveloperArtifact[]>([]);
-  /** Which chosen folders the plan leaves alone, and why. */
+  /** Which chosen folders there is no question about, and why. */
   leftOut = $state<string | null>(null);
   /** The person agreed to everything in `consents`. */
   consented = $state(false);
   removal = $state<RemovalResult | null>(null);
   /** The removal also took out listed parents or children of what it removed. */
   relatedScopesChanged = $state(false);
+  /** What left the list may still be there, whole or in part: only a scan can tell. */
+  private listIsShort = $state(false);
+  /** Whether everything the scan found in the folders in view has left the list. */
+  readonly emptied = $derived.by((): 'gone' | 'unclear' | null => {
+    const found = this.result?.items.some((item) => this.isInView(item.path)) ?? false;
+    if (!found || this.items.length > 0) return null;
+    return this.listIsShort ? 'unclear' : 'gone';
+  });
 
   isScanning = $state(false);
   // Stop is acknowledged at once; the scan ends when the backend confirms.
@@ -141,6 +149,7 @@ export class ArtifactReviewStore {
     this.measuredCount = 0;
     this.skippedEntries = 0;
     this.ticked = [];
+    this.listIsShort = false;
     this.resetReview();
   }
 
@@ -265,14 +274,30 @@ export class ArtifactReviewStore {
       const plan = await this.port.prepare(this.result.scan_id, planned.map((item) => item.id));
       // A folder that left the list meanwhile takes the plan with it.
       if (planned.some((item) => !this.isInView(item.path))) return;
-      this.plannedItems = withoutLeftOut(planned, plan);
+      this.forget(goneIds(plan.left_out));
       this.leftOut = leftOutNote(planned, plan);
+      // With nothing to remove there is nothing to ask.
+      if (plan.item_count === 0) return;
+      this.plannedItems = withoutLeftOut(planned, plan);
       this.plan = plan;
     } catch (cause) {
       this.error = describeError(cause);
     } finally {
       this.isPreparing = false;
     }
+  }
+
+  /** Takes folders off the list, and with each what is listed in or around it. */
+  private forget(ids: ReadonlySet<string>): boolean {
+    if (ids.size === 0) return false;
+    this.port.removed();
+    const remaining = remainingArtifactScopes(this.found, ids);
+    // A folder that was gone already left the list when the person was asked.
+    const named = this.found.filter((item) => ids.has(item.id)).length;
+    const others = this.found.length - remaining.length > named;
+    this.found = remaining;
+    this.listIsShort ||= others;
+    return others;
   }
 
   async execute(): Promise<void> {
@@ -291,11 +316,8 @@ export class ArtifactReviewStore {
     try {
       const result = await this.port.execute(this.plan.id);
       this.removal = result;
-      this.port.removed();
-      const removed = takenIds(result);
-      const remaining = remainingArtifactScopes(this.found, removed);
-      this.relatedScopesChanged = this.found.length - remaining.length > removed.size;
-      this.found = remaining;
+      this.relatedScopesChanged = this.forget(outdatedIds(result));
+      this.listIsShort ||= result.partial_count > 0;
       this.dismissPlan();
     } catch (cause) {
       this.error = describeError(cause);

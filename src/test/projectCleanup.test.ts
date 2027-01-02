@@ -127,7 +127,77 @@ describe('one-button Clean with project build output (#494)', () => {
       vi.spyOn(mockStorageApi, 'prepareDeveloperArtifactCleanup').mockResolvedValue(plan);
       const prepared = await store.prepare();
       expect(prepared?.items.map((item) => item.id)).toEqual([first.id]);
+      expect(prepared?.chosen.map((item) => item.id)).toEqual([first.id, second.id]);
       expect(prepared?.plan).toEqual(plan);
+    });
+  });
+
+  it('says why a newer look does not offer a folder any more', async () => {
+    stubPreviewSettings(['/Users/mock/Myproject']);
+    await withProjectFolders(['/Users/mock/Myproject'], async () => {
+      const store = new ProjectCleanupStore(() => null);
+      await store.refresh();
+      const { path } = store.selectedItems[0];
+      expect(store.whyNotOffered(path)).toBeNull();
+      store.toggle(store.items[0].id, false);
+      expect(store.whyNotOffered(path), 'unticked is still offered').toBeNull();
+      const scan = mockStorageApi.startDeveloperArtifactScan;
+      const change = vi.spyOn(mockStorageApi, 'startDeveloperArtifactScan').mockImplementation(async (...args) => {
+        const result = await scan(...args);
+        const items = result.items.map((item) => (item.path === path ? { ...item, selected_by_default: false, clean_inclusion: 'in_use' as const } : item));
+        return { ...result, items };
+      });
+      await store.refresh();
+      expect(store.whyNotOffered(path)).toBe('A running process has files open in it.');
+      change.mockImplementation(async (...args) => ({ ...(await scan(...args)), items: [] }));
+      await store.refresh();
+      expect(store.whyNotOffered(path)).toBe('neati did not find it this time.');
+    });
+  });
+
+  it('removes nothing, and names every folder that stays, when none of them can go', async () => {
+    stubPreviewSettings(['/Users/mock/Myproject']);
+    await withProjectFolders(['/Users/mock/Myproject'], async () => {
+      const store = new ProjectCleanupStore(() => null);
+      await store.refresh();
+      const { first, second } = await withASecondFolder(store);
+      const stay = {
+        id: 'plan', item_count: 0, logical_size: 0, allocated_size: 0, expires_at: 0, size_is_lower_bound: false,
+        left_out: [
+          { item_id: first.id, status: 'skipped' as const, message: 'It changed.' },
+          { item_id: second.id, status: 'skipped' as const, message: 'It holds notes.' },
+        ],
+      };
+      vi.spyOn(mockStorageApi, 'prepareDeveloperArtifactCleanup').mockResolvedValue(stay);
+      const prepared = (await store.prepare())!;
+      expect(prepared.items).toEqual([]);
+      expect(prepared.plan).toEqual(stay);
+      expect(store.error, 'whoever asks says why').toBeNull();
+      expect(store.isOutdated).toBe(true);
+      // Once somebody agreed to both, and the plan had to be made again.
+      expect(await store.renew({ ...prepared, items: prepared.chosen })).toBeNull();
+      expect(store.error).toBe(`${first.project_name} stays. It changed. ${second.project_name} stays. It holds notes.`);
+    });
+  });
+
+  it('goes on when what was approved went away in the meantime', async () => {
+    stubPreviewSettings(['/Users/mock/Myproject']);
+    await withProjectFolders(['/Users/mock/Myproject'], async () => {
+      const store = new ProjectCleanupStore(() => null);
+      await store.refresh();
+      const prepared = (await store.prepare())!;
+      const gone = prepared.items.map((item) => ({ item_id: item.id, status: 'skipped' as const, message: 'It was already gone.', already_gone: true }));
+      vi.useFakeTimers({ now: (prepared.plan.expires_at + 1) * 1000, toFake: ['Date'] });
+      vi.spyOn(mockStorageApi, 'prepareDeveloperArtifactCleanup').mockResolvedValue({ ...prepared.plan, item_count: 0, left_out: gone });
+      const renewed = await store.renew(prepared);
+      expect(renewed?.items).toEqual([]);
+      expect(renewed?.chosen, 'the report still names them').toEqual(prepared.chosen);
+      vi.spyOn(mockStorageApi, 'executeRemovalPlan').mockResolvedValue({
+        removed_count: 0, partial_count: 0, failed_count: 0, skipped_count: 0, removed_allocated_size: 0, size_is_lower_bound: false, items: gone,
+      });
+      await store.execute(prepared);
+      expect(store.error).toBeNull();
+      expect(store.items, 'what is gone is not offered again').toEqual([]);
     });
   });
 

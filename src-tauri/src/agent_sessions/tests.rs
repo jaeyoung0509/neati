@@ -1155,9 +1155,14 @@ fn a_bundle_without_a_project_folder_takes_it_from_the_session() {
         .roots
         .claude_projects
         .join(Home::claude_folder(&source.missing));
+    // A long first record names no folder yet.
+    let long = format!(
+        "{{\"type\":\"mode\",\"note\":\"{}\"}}\n",
+        "x".repeat(300_000)
+    );
     write(
         &claude.join(format!("{CLAUDE_ID}.jsonl")),
-        claude_session(CLAUDE_ID, &old, "hello", "").as_bytes(),
+        (long + &claude_session(CLAUDE_ID, &old, "hello", "")).as_bytes(),
     );
     // This one never says where it was, but something beside it does.
     write(
@@ -1184,7 +1189,10 @@ fn a_bundle_without_a_project_folder_takes_it_from_the_session() {
     let cancel = SessionCancel::new();
     write_bundle(&sessions, &path, false, "0.3.175", &cancel).unwrap();
     let mut bundle = read_bundle(&path, &cancel).unwrap();
-    bundle.fill_folders().unwrap();
+    let stopped = SessionCancel::new();
+    stopped.cancel();
+    assert!(bundle.fill_folders(&stopped).is_err());
+    bundle.fill_folders(&cancel).unwrap();
     let folder_of = |id: &str| {
         let mut sessions = bundle.manifest.sessions.iter();
         let session = sessions.find(|session| session.session_id == id);
@@ -1239,6 +1247,81 @@ fn a_copy_keeps_the_name_it_was_listed_with() {
         Some("Fix the flaky parser test")
     );
     assert_eq!(listed[0].cwd.as_deref(), home.present.to_str());
+}
+
+/// Codex moves a session that is archived, and back. Its name stays.
+#[test]
+fn a_session_that_codex_moved_still_has_its_copy_and_is_not_gone() {
+    use super::kept::{Kept, KeptCopies};
+    use crate::models::KeptCopyState::Current;
+    let name = format!("rollout-2026-11-21T10-00-00-{CODEX_ID}.jsonl");
+    let day = format!("sessions/2026/11/21/{name}");
+    let archive = format!("archived_sessions/{name}");
+    for (kept_at, moved_to) in [(&day, &archive), (&archive, &day)] {
+        let home = Home::populated();
+        let file = |relative: &str| home.roots.codex_home.join(relative);
+        let find = || home.session(AgentSessionTool::Codex, CODEX_ID);
+        std::fs::create_dir_all(file("archived_sessions")).unwrap();
+        std::fs::rename(file(&day), file(kept_at)).unwrap();
+        let copies = KeptCopies::new(home.root.join("neati").join("kept"));
+        let cancel = SessionCancel::new();
+        copies.keep(&find(), 1, "1", &cancel).unwrap();
+        let present =
+            |sessions: &[DiscoveredSession]| copies.list(sessions, &home.roots)[0].original_present;
+
+        std::fs::rename(file(kept_at), file(moved_to)).unwrap();
+        assert!(present(&home.discover().sessions), "{moved_to}");
+        assert!(present(&[]), "a list can leave it out: {moved_to}");
+        assert_eq!(copies.states()(&find()), Some(Current), "{moved_to}");
+        let proven = copies.proven(&find(), &cancel).unwrap();
+        assert_eq!(proven.map(|(state, _)| state), Some(Current), "{moved_to}");
+        let again = copies.keep(&find(), 2, "1", &cancel).unwrap();
+        assert_eq!(again, Kept::AlreadyCurrent, "{moved_to}");
+        assert_eq!(copies.list(&[], &home.roots).len(), 1, "{moved_to}");
+
+        std::fs::remove_file(file(moved_to)).unwrap();
+        assert!(!present(&home.discover().sessions), "{moved_to}");
+    }
+}
+
+/// A project that moved took its sessions along.
+#[test]
+fn a_session_in_another_projects_folder_still_has_its_copy_and_is_not_gone() {
+    use super::kept::{Kept, KeptCopies};
+    use crate::models::KeptCopyState::{Current, Older};
+    let home = Home::populated();
+    let copies = KeptCopies::new(home.root.join("neati").join("kept"));
+    let cancel = SessionCancel::new();
+    let find = || home.session(AgentSessionTool::Claude, CLAUDE_ID);
+    let proven = || {
+        copies
+            .proven(&find(), &cancel)
+            .unwrap()
+            .map(|(state, _)| state)
+    };
+    assert!(find().files.len() > 1, "its side files move along");
+    copies.keep(&find(), 1, "1", &cancel).unwrap();
+    let old = home
+        .roots
+        .claude_projects
+        .join(Home::claude_folder(&home.present));
+    let new = home.roots.claude_projects.join("-somewhere-else");
+    std::fs::rename(&old, &new).unwrap();
+    let original_present =
+        || copies.list(&home.discover().sessions, &home.roots)[0].original_present;
+    assert!(original_present());
+    assert_eq!(proven(), Some(Current));
+    let again = copies.keep(&find(), 2, "1", &cancel).unwrap();
+    assert_eq!(again, Kept::AlreadyCurrent);
+    assert_eq!(copies.list(&[], &home.roots).len(), 1);
+
+    let file = new.join(format!("{CLAUDE_ID}.jsonl"));
+    let more = [std::fs::read(&file).unwrap(), b"{}\n".to_vec()].concat();
+    std::fs::write(&file, more).unwrap();
+    assert_eq!(copies.states()(&find()), Some(Older));
+    assert_eq!(proven(), Some(Older));
+    std::fs::remove_file(&file).unwrap();
+    assert!(!original_present());
 }
 
 #[test]

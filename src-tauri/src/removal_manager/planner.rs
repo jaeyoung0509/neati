@@ -116,6 +116,7 @@ impl RemovalPlanner {
         }
         let mut targets = Vec::with_capacity(selected_ids.len());
         let mut left_out = Vec::new();
+        let mut chosen: Vec<&Path> = Vec::with_capacity(selected_ids.len());
         let mut seen = HashSet::with_capacity(selected_ids.len());
         for id in selected_ids {
             if !seen.insert(id) {
@@ -169,32 +170,22 @@ impl RemovalPlanner {
                     continue;
                 }
             }
-            let target = match artifact_target(environment, record) {
-                Ok(target) => target,
-                // Somebody works in this project. The other folders are still
-                // what was chosen, so only this one stays.
-                Err(message) => {
-                    left_out.push(RemovalItemResult {
-                        item_id: id.clone(),
-                        status: CleanStatus::Skipped,
-                        message,
-                    });
-                    continue;
-                }
-            };
-            if targets.iter().any(|prior: &RemovalTarget| {
-                prior.path.starts_with(&target.path) || target.path.starts_with(&prior.path)
-            }) {
+            if chosen
+                .iter()
+                .any(|prior| prior.starts_with(&record.path) || record.path.starts_with(prior))
+            {
                 return Err("A whole artifact and its child overlap. Select one removal scope per directory.".into());
             }
-            targets.push(target);
+            chosen.push(&record.path);
+            match artifact_target(environment, record) {
+                Ok(target) => targets.push(target),
+                // Somebody works in this project. The other folders are still
+                // what was chosen, so only this one stays.
+                Err(stays) => left_out.push(stays),
+            }
         }
-        if targets.is_empty() {
-            return Err(left_out.into_iter().next().map_or_else(
-                || "Select at least one developer artifact to permanently delete.".to_string(),
-                |first| first.message,
-            ));
-        }
+        // With every folder left out the plan removes nothing, and its result
+        // still says why for each of them.
         Ok(RemovalPlan {
             id: Uuid::new_v4(),
             created_at: unix_timestamp(),
@@ -206,9 +197,31 @@ impl RemovalPlanner {
     }
 }
 
-/// One chosen folder as it is now. Preparation re-derives ownership and scope
-/// rather than trusting a discovery verdict or a complete byte measurement.
+/// One chosen folder as it is now, or why the plan leaves it out.
 fn artifact_target(
+    environment: &PlatformEnvironment,
+    record: &DeveloperArtifactRecord,
+) -> Result<RemovalTarget, RemovalItemResult> {
+    let item_id = record.artifact.id.clone();
+    if went_away(&record.path, &record.project_root) {
+        return Err(RemovalItemResult::gone(item_id));
+    }
+    described_target(environment, record)
+        .and_then(|target| {
+            validate_target(environment, &target)?;
+            Ok(target)
+        })
+        .map_err(|message| RemovalItemResult {
+            item_id,
+            status: CleanStatus::Skipped,
+            message,
+            already_gone: false,
+        })
+}
+
+/// Preparation re-derives ownership and scope rather than trusting a discovery
+/// verdict or a complete byte measurement.
+fn described_target(
     environment: &PlatformEnvironment,
     record: &DeveloperArtifactRecord,
 ) -> Result<RemovalTarget, String> {
@@ -232,7 +245,7 @@ fn artifact_target(
         })
         .transpose()?
         .map(Box::new);
-    let target = RemovalTarget {
+    Ok(RemovalTarget {
         item_id: record.artifact.id.clone(),
         path: record.path.clone(),
         identity: record.identity.clone(),
@@ -253,7 +266,5 @@ fn artifact_target(
             stale_units: record.stale_units.clone(),
             by_hand: record.by_hand.clone(),
         },
-    };
-    validate_target(environment, &target)?;
-    Ok(target)
+    })
 }

@@ -206,6 +206,23 @@ describe('AI usage auto-refresh while visible', () => {
     expect(store.isProviderUsageStale('codex')).toBe(true);
   });
 
+  it('hands on only what was read a moment ago to a page that asks no tool', async () => {
+    const store = new UsageStore();
+    expect(store.current()).toEqual({ providers: [], complete: false });
+    await store.refresh();
+    expect(store.current().providers.map(({ id }) => id)).toEqual(AUTO_REFRESH_IDS);
+    expect(store.current().complete).toBe(true);
+    settingsStore.settings.ai_accounts_quota_providers = ['codex'];
+    expect(store.current().providers.map(({ id }) => id), 'a tool that was turned off').toEqual(['codex']);
+    expect(store.current().complete).toBe(true);
+    settingsStore.settings.ai_accounts_quota_providers = ['codex', 'cursor'];
+    expect(store.current().providers.map(({ id }) => id), 'nobody asked the new one yet').toEqual(['codex']);
+    expect(store.current().complete).toBe(false);
+    settingsStore.settings.ai_accounts_quota_providers = ['codex'];
+    vi.setSystemTime(1000_000 + 300_001);
+    expect(store.current()).toEqual({ providers: [], complete: false });
+  });
+
   it('retains only received provider freshness if aggregate collection fails', async () => {
     const store = new UsageStore();
     store.snapshot = autoSnapshot(500);
@@ -278,6 +295,20 @@ describe('accounts changed while usage is being read', () => {
     const pending = store.refresh(true);
     return { store, asked, pending };
   }
+
+  it('has not read every account until a new one answered', async () => {
+    const { store, asked, pending } = await readingAgain();
+    expect(store.current().complete, 'the last answers still stand').toBe(true);
+    settingsStore.settings.ai_tool_profiles = [work, client, profile('.claude-home', 'Home')];
+    expect(store.current().complete).toBe(false);
+    const changed = store.refreshAfterChange();
+    asked[1].complete(answer('Work', 'Client'));
+    await vi.waitFor(() => expect(asked).toHaveLength(3));
+    expect(store.current().complete, 'that collection began before it').toBe(false);
+    asked[2].complete(answer('Work', 'Client', 'Home'));
+    await Promise.all([pending, changed]);
+    expect(store.current().complete).toBe(true);
+  });
 
   it('takes a removed account off at once, and the running answer does not bring it back', async () => {
     const { store, asked, pending } = await readingAgain();

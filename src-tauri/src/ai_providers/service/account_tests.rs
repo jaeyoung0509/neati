@@ -221,7 +221,7 @@ fn a_failed_default_account_does_not_hide_the_extra_ones() {
 }
 
 #[test]
-fn only_a_tool_that_was_not_found_is_not_installed() {
+fn only_what_was_not_found_or_has_no_key_is_not_here() {
     let installed = |id: ProviderId, error: ProviderError| {
         let descriptor = ProviderRegistry::find(id).unwrap().to_descriptor();
         map_error_to_usage(&descriptor, error).installed
@@ -232,14 +232,18 @@ fn only_a_tool_that_was_not_found_is_not_installed() {
         ProviderError::CliFailed("exited with status 1".into()),
         ProviderError::AuthenticationFailed("Run `claude auth login`".into()),
     ] {
-        assert!(installed(ProviderId::Claude, error.clone()), "{error}");
+        for id in [ProviderId::Claude, ProviderId::Codex, ProviderId::XaiApi] {
+            assert!(installed(id, error.clone()), "{id:?}: {error}");
+        }
     }
     assert!(!installed(
-        ProviderId::Claude,
-        ProviderError::CliNotInstalled("claude".into())
+        ProviderId::Codex,
+        ProviderError::CliNotInstalled("codex".into())
     ));
-    // A service that is asked over the network installs nothing.
-    assert!(!installed(ProviderId::XaiApi, ProviderError::Timeout));
+    assert!(!installed(
+        ProviderId::XaiApi,
+        ProviderError::CredentialMissing
+    ));
 }
 
 #[test]

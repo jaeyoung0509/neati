@@ -42,6 +42,27 @@ pub struct RemovalTarget {
     pub scope: RemovalScope,
 }
 
+impl RemovalTarget {
+    fn is_gone(&self) -> bool {
+        match &self.scope {
+            RemovalScope::DeveloperArtifact { project_root, .. } => {
+                went_away(&self.path, project_root)
+            }
+            RemovalScope::LargeFile { approved_parent } => went_away(&self.path, approved_parent),
+            // What goes with an app depends on how its own removal ended.
+            RemovalScope::AppBundle | RemovalScope::AppRelated => false,
+        }
+    }
+}
+
+/// Whether `path` went away while the folder `around` it is still there. With
+/// that one missing too, its disk may only be disconnected.
+fn went_away(path: &Path, around: &Path) -> bool {
+    around.is_dir()
+        && std::fs::symlink_metadata(path)
+            .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
+}
+
 #[derive(Debug, Clone)]
 pub enum RemovalScope {
     LargeFile {
@@ -77,8 +98,8 @@ pub struct RemovalPlan {
     /// The cleanup rules that chose the targets, when no person reviewed them
     /// one by one. They are asked again right before each removal.
     pub chosen_by: Option<crate::models::CleanupRules>,
-    /// Chosen items that changed since the scan, each with why it stays. The
-    /// result names them like any other item.
+    /// Chosen items that changed since the scan or are gone, each with what
+    /// that means for it. The result names them like any other item.
     pub left_out: Vec<RemovalItemResult>,
 }
 

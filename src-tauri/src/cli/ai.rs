@@ -100,9 +100,24 @@ fn lines(snapshot: &AiUsageSnapshot) -> Vec<String> {
     lines
 }
 
-/// A tool that is there, or that has an account of its own to show.
+/// A tool that is there, or that has an account of its own to show. One that
+/// could not be read is listed too, so that its failure is seen.
 pub(super) fn is_listed(provider: &AiProviderUsage) -> bool {
-    provider.installed || provider.connected || !provider.accounts.is_empty()
+    provider.installed
+        || provider.connected
+        || !provider.accounts.is_empty()
+        || state_label(provider) == NOT_READ
+}
+
+/// Less than all of a limit never reads as all of it: `most` is the last
+/// number before 100 that is printed.
+pub(super) fn used_percent(window: &UsageWindow, most: f64) -> f64 {
+    let used = window.used_percent.clamp(0.0, 100.0);
+    if used < 100.0 {
+        used.min(most)
+    } else {
+        used
+    }
 }
 
 /// The measured windows, or why there are none.
@@ -113,10 +128,13 @@ fn push_windows(lines: &mut Vec<String>, windows: &[UsageWindow], status_message
     for window in windows {
         lines.push(format!(
             "  {:<18} {:>5.1}% used",
-            window.label, window.used_percent
+            window.label,
+            used_percent(window, 99.9)
         ));
     }
 }
+
+const NOT_READ: &str = "not read";
 
 /// Where a tool's numbers come from, or why there are none this time.
 pub(super) fn state_label(provider: &AiProviderUsage) -> &'static str {
@@ -124,8 +142,9 @@ pub(super) fn state_label(provider: &AiProviderUsage) -> &'static str {
     match (&provider.collection_status, &provider.support) {
         (Some(SignedOut), _) => "signed out",
         (Some(NotInstalled), _) => "not installed",
-        (Some(UnsupportedAccount), _) => "no limits",
-        (Some(Unavailable | Timeout | ProtocolError), _) => "not read",
+        // Billed by use: there is no plan whose limits could be shown.
+        (Some(UnsupportedAccount), _) => "no plan limits",
+        (Some(Unavailable | Timeout | ProtocolError), _) => NOT_READ,
         (Some(Fresh) | None, UsageSupport::Live) => "live",
         (Some(Fresh) | None, UsageSupport::Local) => "local logs",
         (Some(Fresh) | None, UsageSupport::Manual) => "manual",
@@ -223,6 +242,35 @@ mod tests {
                 "  5h                  81.0% used",
             ]
         );
+    }
+
+    #[test]
+    fn a_tool_that_could_not_be_read_is_listed_and_one_that_is_not_here_is_not() {
+        let mut snapshot = late_default_account();
+        let claude = &mut snapshot.providers[0];
+        claude.accounts.clear();
+        claude.installed = false;
+        assert_eq!(
+            lines(&snapshot),
+            ["Claude Code · not read", "  Collection timed out."]
+        );
+        for status in [
+            UsageCollectionStatus::NotInstalled,
+            UsageCollectionStatus::SignedOut,
+        ] {
+            snapshot.providers[0].collection_status = Some(status);
+            assert!(lines(&snapshot)[0].starts_with("No supported AI tool"));
+        }
+    }
+
+    #[test]
+    fn a_nearly_spent_limit_does_not_read_as_spent() {
+        let mut snapshot = three_accounts();
+        for (used, printed) in [(99.97, " 99.9% used"), (100.0, "100.0% used")] {
+            snapshot.providers[0].windows[0].used_percent = used;
+            let line = &lines(&snapshot)[1];
+            assert!(line.ends_with(printed), "{line}");
+        }
     }
 
     #[test]

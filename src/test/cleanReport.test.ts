@@ -173,6 +173,21 @@ describe('what a clean kept (#574, #628)', () => {
     expect(all).toContain('1 item was already gone.');
   });
 
+  it('reads project folders that were already gone the same way', () => {
+    const missing = { item_id: 'g', status: 'skipped' as const, message: 'It was already gone.', already_gone: true };
+    const some = removal(['It changed.']);
+    some.items.push(missing);
+    const names = new Map([['p1', 'web'], ['k0', 'api'], ['g', 'old']]);
+    expect(cleanReportView(report({ caches: run([gone('b')]), projects: { removal: some, error: null }, projectNames: names })))
+      .toMatchObject({ keptCount: 1, kept: [{ reason: 'It changed.', names: ['api'] }], goneCount: 2 });
+    // A run of project folders alone says so too.
+    const only = removal([], { removed_count: 0, removed_allocated_size: 0, items: [missing] });
+    expect(cleanReportView(report({ projects: { removal: only, error: null }, projectNames: names })))
+      .toMatchObject({ headline: 'Already gone', removed: [], keptCount: 0, goneCount: 1 });
+    const stayed = removal(['It changed.'], { removed_count: 0, removed_allocated_size: 0, items: [{ item_id: 'k0', status: 'skipped', message: 'It changed.' }] });
+    expect(cleanReportView(report({ projects: { removal: stayed, error: null }, projectNames: names })).headline).toBe('Nothing was removed');
+  });
+
   it('says that files stayed inside a finished target, with the backend note beside it', () => {
     const note = '4 protected, recent or already gone entries were left alone';
     const { shown, all } = page(report({ caches: run([item('a', { error_message: note })]) }));

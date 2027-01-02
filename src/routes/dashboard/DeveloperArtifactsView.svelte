@@ -1,7 +1,7 @@
 <script lang="ts">
   import ConfirmDialog from '../../lib/components/ConfirmDialog.svelte';
   import Select from '../../lib/components/Select.svelte';
-  import { onMount, untrack } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import type { DeveloperArtifactScanResult } from '../../lib/models/types';
   import Button from '../../lib/components/Button.svelte';
   import EmptyState from '../../lib/components/EmptyState.svelte';
@@ -39,11 +39,20 @@
   const folders = new ProjectFoldersStore(review);
   let sortBy = $state<SortKey>('size');
   let revealError = $state<string | null>(null);
+  let answers = $state<HTMLElement>();
 
   onMount(() => {
     void platformContextStore.load();
     void folders.restore();
   });
+
+  /** The button floats over a long list; why it asked nothing stands above it. */
+  async function ask() {
+    await review.prepare();
+    if (review.plan) return;
+    await tick();
+    answers?.scrollIntoView({ block: 'center' });
+  }
 
   /** Nothing saved, scanned or running: ask for the one folder that matters. */
   let askForFirst = $derived(
@@ -60,9 +69,13 @@
       : review.result && folders.selectedIds.every((id) => review.scannedIds.includes(id))
         ? review.result.cancelled
           ? { title: 'The scan stopped early', description: 'Nothing was found before that. Scan again to look through the rest.' }
-          : review.uninspected.length > 0
-            ? { title: 'Nothing found where neati could look', description: 'The folders above were not checked.' }
-            : { title: 'Nothing to rebuild here', description: 'No build output or dependencies found in these folders.' }
+          : review.emptied
+            ? review.emptied === 'gone'
+              ? { title: 'Nothing left here', description: 'Everything neati found in these folders is gone.' }
+              : { title: 'Scan again to see what is left', description: 'Folders changed while others were deleted.' }
+            : review.uninspected.length > 0
+              ? { title: 'Nothing found where neati could look', description: 'The folders above were not checked.' }
+              : { title: 'Nothing to rebuild here', description: 'No build output or dependencies found in these folders.' }
         : { title: 'Not scanned yet', description: 'Rust, Node, Python, Java, PHP, Ruby, .NET, C++, Swift, Dart, Elixir, Terraform and Go projects are recognized.' }
   );
   let totalBytes = $derived(review.items.reduce((sum, item) => sum + item.allocated_bytes, 0));
@@ -95,8 +108,11 @@
 
   <ProjectFoldersPanel {folders} {review} {askForFirst} />
 
-  {#if review.error}
-    <InlineNotice variant="destructive" message={review.error} />
+  {#if review.error || (review.leftOut && !review.plan)}
+    <div class="space-y-3" bind:this={answers}>
+      {#if review.error}<InlineNotice variant="destructive" message={review.error} />{/if}
+      {#if review.leftOut && !review.plan}<InlineNotice message={review.leftOut} />{/if}
+    </div>
   {/if}
 
   {#if revealError}
@@ -181,7 +197,7 @@
     {#if review.selectedIds.length > 0 && !review.plan}
       <FloatBar label="Selected project folders">
         <p class="min-w-0 flex-1 tabular-nums">{formatBytes(review.selectedBytes)} selected<span class="block text-meta text-muted-foreground">{countLabel(review.selectedIds.length, 'folder')} · Deleted permanently</span></p>
-        <Button size="lg" onclick={() => review.prepare()} disabled={review.busy}>
+        <Button size="lg" onclick={() => void ask()} disabled={review.busy}>
           <LoadingActionContent busy={review.isPreparing} busyLabel="Reviewing…" word="working">Review</LoadingActionContent>
         </Button>
       </FloatBar>

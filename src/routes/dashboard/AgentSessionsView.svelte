@@ -16,6 +16,7 @@
     importSummary,
     keepSummary,
     movedFolder,
+    otherFolderNote,
     sessionIssueLabel,
     leavesLine,
     retentionLine,
@@ -52,13 +53,21 @@
   let inventory = $derived(sessions.inventory);
   let projects = $derived(inventory?.projects ?? []);
   let reading = $derived(sessions.reading);
-  let busy = $derived(sessions.exportStep === 'preparing' || sessions.exportStep === 'writing' || sessions.importStep === 'importing' || sessions.keeping || sessions.deleting || sessions.asking !== null);
+  let working = $derived(sessions.exportStep === 'preparing' || sessions.exportStep === 'writing' || sessions.importStep === 'importing' || sessions.keeping || sessions.deleting || sessions.asking !== null);
+  // A bundle that is being chosen or checked asks a question next.
+  let busy = $derived(working || sessions.importStep !== 'idle');
+  /** What is read in full before the next question. It can take a while. */
+  let checking = $derived(
+    sessions.exportStep === 'preparing' ? 'Checking the selected sessions for likely secrets…'
+      : sessions.importStep !== 'opening' ? null
+      : sessions.restoring ? 'Checking the copy…' : 'Opening and checking the bundle…',
+  );
   let selectedCount = $derived(sessions.selected.length);
   let anyTool = $derived(inventory?.tools.some((tool) => tool.present) ?? false);
   let findings = $derived(sessions.exportPreview?.findings ?? []);
   let missingProjects = $derived(sessions.bundle?.projects.filter((project) => project.folder === 'missing') ?? []);
   let presentProjects = $derived(sessions.bundle?.projects.filter((project) => project.folder !== 'missing') ?? []);
-  let otherFolders = $derived([...new Set(sessions.bundle?.sessions.flatMap((entry) => entry.other_folder ?? []) ?? [])]);
+  let elsewhere = $derived(otherFolderNote(sessions.bundle?.sessions ?? []));
 
   let total = $derived(projects.reduce((sum, project) => sum + project.sessions.length, 0));
   let presentTools = $derived(inventory?.tools.filter((tool) => tool.present) ?? []);
@@ -87,7 +96,7 @@
 </script>
 
 <div class="space-y-6">
-  <CrewHead {title} detail={soon.length > 0 ? `${retention} A copy stays.` : retention} crew={['twig']} working={busy || (reading && !inventory)}>
+  <CrewHead {title} detail={soon.length > 0 ? `${retention} A copy stays.` : retention} crew={['twig']} working={working || (reading && !inventory)}>
     {#snippet actions()}
       {#if soon.length > 0}
         <Button size="lg" disabled={busy} onclick={() => void sessions.keep(soon.map((entry) => entry.key))}>
@@ -96,9 +105,7 @@
       {/if}
     {/snippet}
     {#snippet tools()}
-      <Button variant="ghost" size="sm" disabled={sessions.importStep !== 'idle' || busy} onclick={() => void sessions.openBundle()}>
-        <LoadingActionContent busy={sessions.importStep === 'opening'} busyLabel="Verifying…">Import bundle…</LoadingActionContent>
-      </Button>
+      <Button variant="ghost" size="sm" disabled={busy} onclick={() => void sessions.openBundle()}>Import bundle…</Button>
       <RefreshButton busy={reading} busyLabel="Reading…" onclick={() => void sessions.load()} ariaLabel="Read sessions again" />
     {/snippet}
   </CrewHead>
@@ -126,9 +133,9 @@
     <InlineNotice variant="success" message={`“${sessions.deleted}” is deleted.`} onDismiss={() => (sessions.deleted = null)} />
   {/if}
 
-  {#if sessions.exportStep === 'preparing'}
+  {#if checking}
     <div class="flex items-center gap-3 text-meta text-muted-foreground" role="status">
-      <span>Checking the selected sessions for likely secrets…</span>
+      <span>{checking}</span>
       <Button variant="ghost" size="xs" onclick={() => void sessions.stop()}>
         Stop
       </Button>
@@ -239,7 +246,7 @@
     <section aria-labelledby="kept-title">
       <header class="border-b border-border pb-2.5">
         <h2 id="kept-title" class="text-title">Only in neati</h2>
-        <p class="text-meta text-muted-foreground">The tool deleted the original. Restoring puts it back where the tool looks for it.</p>
+        <p class="text-meta text-muted-foreground">The original is gone. Restoring puts it back where the tool looks for it.</p>
       </header>
       <ul class="rows">
         {#each sessions.onlyHere as copy (copy.id)}
@@ -250,7 +257,7 @@
               <p class="truncate text-meta text-muted-foreground" title={copy.cwd}>{formatTimeAgo(copy.last_activity_at)}{copy.cwd ? ` · ${copy.cwd}` : ''}</p>
             </div>
             <ByteValue bytes={copy.bytes} class="shrink-0 text-right text-muted-foreground" />
-            <span class="row-tools"><Button variant="ghost" size="sm" disabled={busy || sessions.importStep !== 'idle'} onclick={() => void sessions.restore(copy)}>Restore…</Button></span>
+            <span class="row-tools"><Button variant="ghost" size="sm" disabled={busy} onclick={() => void sessions.restore(copy)}>Restore…</Button></span>
           </li>
         {/each}
       </ul>
@@ -317,8 +324,8 @@
           </ul>
         </div>
       {/if}
-      {#if otherFolders.length > 0}
-        <InlineNotice plain variant="warning" message={`Some sessions go into another project’s folder than the one they record: ${otherFolders.join(', ')}`} />
+      {#if elsewhere}
+        <InlineNotice plain variant="warning" message={elsewhere} />
       {/if}
       {#if missingProjects.length > 0}
         <div class="space-y-2">

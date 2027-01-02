@@ -23,7 +23,7 @@
   let selectedProject = $derived(page === 'workspaces' ? agentActivityStore.selectedProject : null);
   let loading = $derived(page === 'usage' ? usageStore.isLoading : agentActivityStore.isLoading);
   let now = $state(Date.now());
-  let headline = $derived(usageHeadline(usageStore.providers, now, usageStore.loadPhase !== 'ready'));
+  let headline = $derived(usageHeadline(usageStore.providers, now, !usageStore.current(now).complete));
 
   // A limit resets while the page is open, also when no tool answers any more.
   onMount(() => observeWhileVisible(() => { now = Date.now(); }, 30_000));

@@ -59,10 +59,18 @@ Part of the [engineering guide](../../AGENTS.md). Read before changing sessions,
   (`KeptCopies::states`). Keeping and the delete question read the copy and the
   session and compare checksums (`KeptCopies::proven`). A copy that cannot be
   read counts as none, and a session that is not listed whole gets no copy.
-- "The tool deleted the original" needs its own missing file as proof. A list
-  leaves out sessions that are there.
+- Only a missing file says that an original is gone. A list leaves out sessions
+  that are there. Codex moves a session it archives, so its file is looked for in
+  both places (`inventory::places`).
+- A copy belongs to a session by the tool and the session's id, never by the path:
+  an archived session, or one in another project's folder, is still the one it was
+  made of. Files are compared by the part of their path that stays
+  (`inventory::lasting_name`), and keeping asks every copy of the session before
+  it writes another one.
 - Restoring asks about the one session it brings back. The warning about files
-  from somebody else belongs to an import.
+  from somebody else belongs to an import. The view asks one question at a time,
+  also while a bundle is still being checked, and whatever is read in full before
+  a question can be stopped.
 - The copy a delete question names is frozen with the files. When it changed or
   is gone, nothing is deleted.
 - Delete takes one named session at a time, after a confirmation that says it is

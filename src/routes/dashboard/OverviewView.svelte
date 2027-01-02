@@ -121,6 +121,8 @@
   });
 
   interface Line { who: CrewName; route: string; text: string; amount?: string; working?: boolean }
+  // Home asks no tool, so it says only what was read a moment ago.
+  let usage = $derived(usageStore.current(now));
   let lines = $derived.by((): Line[] => {
     const finished = worktreeStore.finished.length;
     const cacheText = cleanupState === 'scanning' || cleanupState === 'refreshing' ? 'Looking for old caches…'
@@ -138,7 +140,7 @@
       { who: 'dusty', route: 'storage', text: cacheText, amount: cachesKnown && cacheBytes > 0 ? formatBytes(cacheBytes) : undefined, working: scanStore.isScanning },
       { who: 'bricks', route: 'developer-artifacts', text: projectText, amount: projectBytes > 0 ? formatBytes(projectBytes) : undefined, working: projectCleanupStore.phase === 'scanning' },
       { who: 'twig', route: 'worktrees', text: treeText, amount: finished > 0 ? formatBytes(worktreeStore.finished.reduce((sum, item) => sum + item.allocated_bytes, 0)) : undefined, working: worktreeStore.phase === 'scanning' },
-      { who: 'tally', route: 'projects', text: usageHeadline(usageStore.snapshot?.providers ?? [], now, usageStore.loadPhase !== 'ready').title },
+      { who: 'tally', route: 'projects', text: usageHeadline(usage.providers, now, !usage.complete).title },
     ];
   });
   $effect(() => {

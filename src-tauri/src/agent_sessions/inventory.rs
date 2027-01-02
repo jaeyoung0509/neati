@@ -169,6 +169,38 @@ pub fn session_key(tool: AgentSessionTool, relative: &str) -> String {
     crate::hash::sha256_hex(format!("{}\0{relative}", tool.slug()).as_bytes())[..16].to_string()
 }
 
+/// Where `tool` may keep the session file it has at `relative`. Codex moves one
+/// that is archived to `archived_sessions`, and back to the folder of the day
+/// in its name.
+pub(super) fn places(tool: AgentSessionTool, relative: &str) -> Vec<String> {
+    let mut places = vec![relative.to_string()];
+    if tool == AgentSessionTool::Codex {
+        let name = lasting_name(tool, relative);
+        places.push(format!("archived_sessions/{name}"));
+        let day = name
+            .strip_prefix("rollout-")
+            .and_then(|rest| rest.get(..10))
+            .filter(|day| {
+                day.bytes()
+                    .all(|byte| byte.is_ascii_digit() || byte == b'-')
+            });
+        if let Some(day) = day {
+            places.push(format!("sessions/{}/{name}", day.replace('-', "/")));
+        }
+    }
+    places
+}
+
+/// The part of a session file's path that stays when it moves. Claude Code has
+/// a folder per project around it, and Codex one per day.
+pub(super) fn lasting_name(tool: AgentSessionTool, relative: &str) -> &str {
+    let name = match tool {
+        AgentSessionTool::Claude => relative.split_once('/'),
+        AgentSessionTool::Codex => relative.rsplit_once('/'),
+    };
+    name.map_or(relative, |(_, name)| name)
+}
+
 struct Budget {
     remaining: u64,
     exhausted: usize,

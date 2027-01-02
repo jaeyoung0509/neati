@@ -208,7 +208,21 @@ describe('which of several accounts to use', () => {
     const spent = { title: 'Every account neati could read has run out', detail: 'Work is back in 1d.' };
     expect(usageHeadline([codex(100), late], NOW)).toEqual(spent);
     expect(usageHeadline([codex(100)], NOW, true)).toEqual(spent);
-    expect(usageHeadline([codex(40), late], NOW).detail).toBe('No account neati could read has run out.');
+    // The other one may have all its room, so this one is not simply the best.
+    const most = { title: 'Codex Main has the most room neati knows of', detail: 'No account neati could read has run out.' };
+    expect(usageHeadline([codex(40), late], NOW)).toEqual(most);
+    expect(usageHeadline([codex(40)], NOW, true)).toEqual(most);
+    expect(usageHeadline([codex(40)], NOW).title).toBe('Codex Main has the most room');
+    // One whose limit has just reset may have all its room back, and one
+    // without any limit never runs out.
+    const back = tool([weekly(100, NOW / 1000 - 60)], { id: 'claude', name: 'Claude Code' });
+    const open = tool([], { id: 'openrouter', name: 'OpenRouter' });
+    for (const other of [back, open]) expect(usageHeadline([codex(100), other], NOW)).toEqual(spent);
+    expect(usageHeadline([codex(40), back], NOW)).toEqual(most);
+    // Only a limit can be compared, and that one has none.
+    expect(usageHeadline([codex(40), open], NOW)).toEqual({ ...most, title: 'Codex Main has the most room' });
+    const work = { ...codex(100), accounts: [account('Work', [weekly(100, after(DAY))]), account('Client', [weekly(100, NOW / 1000 - 60)])] };
+    expect(usageHeadline([work], NOW)).toEqual(spent);
     // One that is signed out or not here at all has nothing to run out of.
     for (const collection_status of ['signed_out', 'not_installed', 'unsupported_account'] as const) {
       expect(usageHeadline([codex(100), { ...late, collection_status }], NOW).title).toBe('Every account has run out');

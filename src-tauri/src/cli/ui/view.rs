@@ -16,7 +16,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{List, ListItem, Paragraph, Wrap};
 use ratatui::Frame;
 
-use crate::cli::ai::{is_listed, state_label};
+use crate::cli::ai::{is_listed, state_label, used_percent};
 use crate::cli::clean::plural;
 use crate::cli::output::display_path;
 use crate::cli::system::{ago, pressure_label};
@@ -799,8 +799,12 @@ fn limit_lines(
 
 fn window_line(window: &UsageWindow, now: u64, columns: usize) -> String {
     let label = column(&clean(&window.label), 16);
-    let used = window.used_percent.clamp(0.0, 100.0);
-    let mut line = format!("  {label} {:>4.0}% used", window.used_percent);
+    let used = used_percent(window, 99.0);
+    // A spent limit that has reset since says nothing about now.
+    if used >= 100.0 && window.resets_at.is_some_and(|at| at <= now) {
+        return format!("  {label}  has reset, press r to read it again");
+    }
+    let mut line = format!("  {label} {used:>4.0}% used");
     if columns >= 64 {
         line.push_str(&format!("  {}", bar(used.round() as usize, 100, 20)));
     }

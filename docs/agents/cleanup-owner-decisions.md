@@ -60,7 +60,12 @@ Part of the [engineering guide](../../AGENTS.md). Read with [Cleanup safety](cle
   unticked is not ticked again by a later check while the window is open. A
   folder taken off the saved list takes its finds along, the last one too. A
   folder that changed since the scan stays and is named with its reason
-  (`RemovalPlan.left_out`); the others still go. The question lists every file
+  (`RemovalPlan.left_out`); the others still go. When all of them stay, nobody is
+  asked and the page says why. Each folder that was ticked when Clean was pressed
+  is in the question or named with its reason, also when a newer look no longer
+  offers it. One that is gone is neither removed nor kept
+  (`RemovalItemResult.already_gone`), but only while its project is still there:
+  without it, a disk may just be disconnected. The question lists every file
   that no build wrote. `ProjectScans` keeps the last three scans, so
   a look at one folder does not take away the list another window is about to
   clean.
@@ -84,9 +89,14 @@ Part of the [engineering guide](../../AGENTS.md). Read with [Cleanup safety](cle
   worktree out of one-button Clean, and stop a removal agreed to before they
   existed or before they changed. The name of a folder proves nothing: a file no
   build wrote is named in `target` or `build` too (`developer_artifacts::by_hand`,
-  #642). The worktree rule defaults **off**;
-  with it off, finished worktrees are removed only through the Worktrees view's
-  explicit selection and confirmation. Worktrees whose folders are gone are
+  #642), and so is a clone among installed packages, whose commits may be nowhere
+  else. Only what Mix clones by itself, on no branch and without a commit of
+  anybody here, is a package like the others. Only a folder that is not there any
+  more was removed. Git refuses with exit code 128 before it deletes anything;
+  after every other failure it stopped midway (`RemovalError::Stopped`), and such a
+  checkout is never called unchanged. The worktree rule defaults **off**; with it
+  off, finished worktrees are removed only through the Worktrees view's explicit
+  selection and confirmation. Worktrees whose folders are gone are
   `Missing`; only the person's explicit "Forget N gone" action runs
   fixed-argument `git worktree prune` for the repositories that have them
   (#523), which removes Git's own records and keeps locked entries and branches.

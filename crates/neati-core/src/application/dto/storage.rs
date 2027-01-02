@@ -215,8 +215,9 @@ pub struct RemovalPlanPreview {
     pub expires_at: u64,
     #[serde(default)]
     pub size_is_lower_bound: bool,
-    /// Chosen items the plan leaves alone because they changed since the scan.
-    /// The counts and sizes above do not include them.
+    /// Chosen items the plan leaves alone: they changed since the scan or are
+    /// gone. The counts and sizes above do not include them, so a plan can be
+    /// for nothing at all.
     #[serde(default)]
     pub left_out: Vec<RemovalItemResult>,
 }
@@ -226,9 +227,25 @@ pub struct RemovalItemResult {
     pub item_id: String,
     pub status: CleanStatus,
     pub message: String,
+    /// It went away before its turn came. Nothing was kept and nothing failed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub already_gone: bool,
 }
 
-/// What a reviewed removal did. Every item counts once, by its own status.
+impl RemovalItemResult {
+    /// An item that was gone before neati got to it.
+    pub fn gone(item_id: String) -> Self {
+        Self {
+            item_id,
+            status: CleanStatus::Skipped,
+            message: "It was already gone.".into(),
+            already_gone: true,
+        }
+    }
+}
+
+/// What a reviewed removal did. Every item counts once, by its own status,
+/// and one that was already gone does not count.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, specta::Type)]
 pub struct RemovalResult {
     pub removed_count: usize,
@@ -247,21 +264,29 @@ pub struct RemovalResult {
 }
 
 impl RemovalResult {
-    /// Adds one item. The counts come only from here, so they cannot disagree
-    /// with the items.
+    /// Adds an item that was still there when its turn came.
     pub fn record(&mut self, item_id: String, status: CleanStatus, message: impl Into<String>) {
-        let count = match status {
-            CleanStatus::Success => &mut self.removed_count,
-            CleanStatus::Partial => &mut self.partial_count,
-            CleanStatus::Failed => &mut self.failed_count,
-            CleanStatus::Skipped => &mut self.skipped_count,
-        };
-        *count += 1;
-        self.items.push(RemovalItemResult {
+        self.add(RemovalItemResult {
             item_id,
             status,
             message: message.into(),
+            already_gone: false,
         });
+    }
+
+    /// Adds one item. The counts come only from here, so they cannot disagree
+    /// with the items.
+    pub fn add(&mut self, item: RemovalItemResult) {
+        if !item.already_gone {
+            let count = match item.status {
+                CleanStatus::Success => &mut self.removed_count,
+                CleanStatus::Partial => &mut self.partial_count,
+                CleanStatus::Failed => &mut self.failed_count,
+                CleanStatus::Skipped => &mut self.skipped_count,
+            };
+            *count += 1;
+        }
+        self.items.push(item);
     }
 }
 

@@ -2,7 +2,7 @@ import type { Category, CleanItemResult, CleanResult, DeveloperArtifact, ScanIte
 import { diskFreeChange, groupByReason, wasAlreadyGone, type ProjectCleanOutcome } from './cleanResult';
 import { developerArtifactKindLabel } from './developerArtifactKinds';
 import { countLabel, formatBytes, listNames } from './format';
-import { removalOutcome, takenIds, takenLabel } from './removalOutcome';
+import { goneIds, removalOutcome, takenIds, takenLabel } from './removalOutcome';
 
 /**
  * Whose cache a target was. A result carries no tool, and the scan after a
@@ -163,7 +163,8 @@ export function cleanReportView(report: CleanReport): CleanReportView {
   };
   if (removal) {
     for (const { message } of removalOutcome(removal, 'project folder', 'project folders').reasons) {
-      const same = removal.items.filter((item) => item.status !== 'success' && (item.message.trim() || 'No reason was reported.') === message);
+      const same = removal.items.filter((item) =>
+        item.status !== 'success' && !item.already_gone && (item.message.trim() || 'No reason was reported.') === message);
       keep(message, same.map((item) => report.projectNames.get(item.item_id) ?? 'Project folder'));
     }
   }
@@ -173,7 +174,7 @@ export function cleanReportView(report: CleanReport): CleanReportView {
   const keptProjects = removal ? removal.partial_count + removal.failed_count + removal.skipped_count
     : report.projects?.error ? Math.max(1, report.projectNames.size) : 0;
   const keptCount = keptItems.length + keptProjects;
-  const goneCount = items.filter(isGone).length;
+  const goneCount = items.filter(isGone).length + goneIds(removal?.items ?? []).size;
 
   let headline: string | null = null;
   let sentence = '';
@@ -187,7 +188,7 @@ export function cleanReportView(report: CleanReport): CleanReportView {
   } else if (removed.length > 0) {
     headline = 'Cleanup finished';
     sentence = 'neati could not measure how much was removed.';
-  } else if (!report.caches) {
+  } else if (!report.caches && !removal) {
     // Nothing ran to an end, so the page keeps its own headline over the reason.
     headline = null;
   } else if (keptCount === 0 && goneCount > 0) {

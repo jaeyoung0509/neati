@@ -10,6 +10,7 @@ ai.krisp.krispmac	Krisp
 ai.lody.desktop	Lody
 ai.manus.agents	Cue
 ai.marswave.colamd	ColaMD
+ai.mistral.lechat.desktop	Mistral Vibe
 ai.moeru.airi	airi
 ai.neywalabs.nativ.mac	Nativ
 ai.openclaw.mac	OpenClaw
@@ -453,7 +454,15 @@ com.edde746.plezy	Plezy
 com.eigent.app	Eigent
 com.ejbills.dockdoorpro	DockDoor Pro
 com.elasticvue.app	elasticvue
+com.electron.atvdesktopremote	ATV Remote
+com.electron.atvmacremote	ATV Remote
+com.electron.kontena-lens	Lens
+com.electron.mqttx	MQTTX
 com.electron.ollama	Ollama
+com.electron.realtimeboard	Miro
+com.electron.sdm	SDM
+com.electron.studio	WordPress Studio
+com.electron.triliumnext-notes	Trilium Notes
 com.electron.wispr-flow	Wispr Flow
 com.elegoo3d.elegoo-slicer	ElegooSlicer
 com.elegootechsupport.elegoo-slicer	ElegooSlicer
@@ -558,6 +567,7 @@ com.glouel.aerial-app	Aerial
 com.gog.galaxy	GOG Galaxy
 com.goodnotesapp.x	Goodnotes
 com.goodsnooze.macwhisper	MacWhisper
+com.google.android.mtpviewer	Android File Transfer
 com.google.android.studio	Android Studio
 com.google.antigravity	Antigravity
 com.google.antigravity-ide	Antigravity IDE
@@ -730,6 +740,7 @@ com.lowtechguys.rcmd	rcmd
 com.luckymarmot.paw	RapidAPI
 com.lujjjh.linearmouse	LinearMouse
 com.lukilabs.craft-agent	Craft Agents
+com.lukilabs.lukiapp	Craft
 com.lutzroeder.netron	Netron
 com.lwouis.alt-tab-macos	AltTab
 com.macclean.app	Mac Sai
@@ -840,6 +851,7 @@ com.neohtop.dev	NeoHtop
 com.neovide.neovide	Neovide
 com.nessielabs.nessie	Nessie
 com.netease.163music	NeteaseMusic
+com.netease.mumu.nemux	MuMuPlayer
 com.netease.uumac	UUBooster
 com.netease.uuremote	UU Remote
 com.newtek.ndi-tools	NDI Tools
@@ -1287,6 +1299,7 @@ com.yourcompany.amneziavpn	Amnezia VPN
 com.yourcompany.cemu	CEmu
 com.yourcompany.monero-wallet-gui	Monero
 com.yourcompany.soulseekqt	SoulseekQt
+com.yubico.yubioath	Yubico Authenticator
 com.yujitach.menumeters	MenuMeters
 com.yuki.devtoys	DevToys
 com.yuque.app	语雀
@@ -1370,6 +1383,7 @@ dmytro.vasin.drawpen	DrawPen
 download.mkvtoolnix.mkvtoolnix	MKVToolNix
 edu.ucsd.cs.mmccrack.bibdesk	BibDesk
 email.bloop.app	Bloop.email
+epp.package.committers	Eclipse
 epp.package.java	Eclipse Java
 epp.package.jee	Eclipse JEE
 es.gob.afirma	AutoFirma
@@ -1396,6 +1410,7 @@ in.sinew.enpass-desktop	Enpass
 inc.net.avec.desktop	Avec
 info.eurocomp.timing2	Timing
 info.eurocomp.timinghelper	Timing
+info.filesmanager.files	Nimble Commander
 info.marcel-dierkes.keepingyouawake	KeepingYouAwake
 info.puredata.pd.pd-gui	Pd
 io.agentsview.desktop	AgentsView
@@ -1486,6 +1501,7 @@ me.nabdev.iloader	iloader
 me.proton.lumo-app	Lumo
 me.proton.pass.electron	Proton Pass
 me.qii404.another-redis-desktop-manager	Another Redis Desktop Manager
+mega.mac	MEGAsync
 mo.com.sleeplessmind.kindavim	kindaVim
 mo.com.sleeplessmind.kindavim-launchatloginhelper	kindaVim
 n4ra379gbw.com.busymac.busycal3.alarm	BusyCal
@@ -1528,6 +1544,7 @@ net.openra.mod.ra	OpenRA - Dune
 net.pangolin.pangolin	Pangolin
 net.pcsx2.pcsx2	PCSX2
 net.phere.gitx	GitX
+net.pms.pms	Universal Media Server
 net.pornel.imageoptim	ImageOptim
 net.publicspace.abfa7	A Better Finder Attributes
 net.scosman.biscotti	Biscotti
@@ -1782,6 +1799,7 @@ uk.co.bzwrd.macperfmonitor	Mac Performance Monitor
 uk.co.menial.base	Base
 uk.co.screamingfrog.seo.spider	Screaming Frog SEO Spider
 uk.co.screamingfrog.seospider.ui.b	Screaming Frog SEO Spider
+uk.org.marginal.qlvideo	QuickLook Video
 uk.whatcable.whatcable	WhatCable
 us.electronic.macdroid	MacDroid
 us.zoom.xos	Zoom

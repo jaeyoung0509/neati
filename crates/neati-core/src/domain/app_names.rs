@@ -551,6 +551,7 @@ mod tests {
             ("com.todesktop.230313mzl4w4u92", "Grok Build", "Grok Build"),
             ("com.exafunction.windsurf", "Devin", "Devin"),
             ("md.obsidian", "Obsidian", "Obsidian"),
+            ("com.electron.realtimeboard", "Miro", "Miro"),
             (
                 "com.apple.Safari.SafeBrowsing",
                 "Safari (SafeBrowsing)",

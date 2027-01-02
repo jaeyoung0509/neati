@@ -95,8 +95,8 @@ describe('one-button Clean through the backend use case (#500)', () => {
   it('names the current step and the result honestly', () => {
     expect(describeOneButtonActivity({ type: 'removing', name: 'npm cache', index: 2, total: 5 }))
       .toBe('Removing npm cache · 3 of 5');
-    expect(describeOneButtonActivity({ type: 'measuring', project: 'app', kind: 'cargo target' }))
-      .toBe('Measuring app · cargo target…');
+    expect(describeOneButtonActivity({ type: 'measuring', project: 'app', kind: 'Rust build output' }))
+      .toBe('Measuring app · Rust build output…');
     expect(oneButtonResult({ reclaimed_bytes: 3 * 1024 * 1024, removed: 2, left: [] }))
       .toEqual({ headline: '3 MB cleaned up', detail: '2 items deleted permanently', kept: [], keptCount: 0 });
     // What was gone before the run is in no list.

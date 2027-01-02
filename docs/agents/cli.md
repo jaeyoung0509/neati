@@ -73,6 +73,10 @@ Part of the [engineering guide](../../AGENTS.md). Read before changing `src-taur
 - The `--json` contract is `neati.cli/1`, and its types belong to the CLI
   adapter, never to a use case. A breaking field change bumps the schema name
   and the skill in the same change.
+- People read the names the window uses, also for a kind of project folder
+  (`DeveloperArtifactKind::label`, "CMake build"; a test compares both lists). The
+  `kind` in `--json` keeps its own spelling (`c make build`), because scripts
+  compare it (#643).
 - `agent-event` is not a command for people. An agent's hook starts it (#613);
   it is left out of the help, prints nothing and always succeeds. See
   [agent aftermath](agent-aftermath.md).

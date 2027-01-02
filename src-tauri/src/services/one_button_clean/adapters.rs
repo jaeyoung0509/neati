@@ -17,7 +17,7 @@ use crate::services::progress::DeveloperArtifactScanSink;
 use crate::services::{CleanupService, SettingsAuthority, StorageService};
 
 use super::ports::{CacheCleanup, ProjectCleanup, ProjectInventory, RemovalReport, UnitReport};
-use super::selection::{category_label, kind_label};
+use super::selection::category_label;
 
 /// [`CacheCleanup`] over [`CleanupService`].
 pub struct ServiceCacheCleanup {
@@ -240,7 +240,7 @@ impl DeveloperArtifactScanSink for ProjectActivity {
                 project_name, kind, ..
             } => self.0.report(Activity::Measuring {
                 project: project_name,
-                kind: kind_label(&kind),
+                kind: kind.label().to_string(),
             }),
             _ => {}
         }

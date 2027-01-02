@@ -129,6 +129,63 @@ pub enum DeveloperArtifactKind {
     CargoStaleUnits,
 }
 
+impl DeveloperArtifactKind {
+    /// What a person reads, the same as in the window (`KIND_LABELS` in
+    /// `developerArtifactKinds.ts`).
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::CargoTarget => "Rust build output",
+            Self::NodeModules => "Node dependencies",
+            Self::SvelteKitOutput => "SvelteKit output",
+            Self::NextOutput => "Next.js output",
+            Self::SvelteKitTypes => "SvelteKit generated types",
+            Self::NextWebpackCache => "Next.js Webpack build cache",
+            Self::PythonVenv => "Python environment",
+            Self::GoModuleCache => "Go module cache",
+            Self::MavenTarget => "Maven target",
+            Self::SbtTarget => "sbt target",
+            Self::ClojureTarget => "Clojure target",
+            Self::GradleBuild => "Gradle build",
+            Self::GradleCache => "Gradle cache",
+            Self::ComposerVendor => "Composer vendor",
+            Self::RubyBundle => "Ruby bundle",
+            Self::DotnetBin => ".NET bin",
+            Self::DotnetObj => ".NET obj",
+            Self::CMakeBuild => "CMake build",
+            Self::SwiftBuild => "Swift build",
+            Self::FlutterTooling => "Flutter tooling",
+            Self::ElixirBuild => "Elixir build",
+            Self::ElixirDeps => "Elixir dependencies",
+            Self::ErlangBuild => "Erlang build",
+            Self::HaskellStackWork => "Stack work",
+            Self::HaskellDistNewstyle => "Cabal build",
+            Self::ZigCache => "Zig cache",
+            Self::TerraformCache => "Terraform cache",
+            Self::PythonBytecodeCache => "Python bytecode cache",
+            Self::PytestCache => "pytest cache",
+            Self::MypyCache => "mypy cache",
+            Self::RuffCache => "Ruff cache",
+            Self::ToxEnvironments => "tox environments",
+            Self::NoxEnvironments => "nox environments",
+            Self::TurboCache => "Turborepo cache",
+            Self::AngularCache => "Angular CLI cache",
+            Self::NxCache => "Nx cache",
+            Self::UnityLibrary => "Unity Library",
+            Self::UnityTemp => "Unity Temp",
+            Self::UnityObj => "Unity Obj",
+            Self::UnityLogs => "Unity logs",
+            Self::UnrealIntermediate => "Unreal Intermediate",
+            Self::UnrealDerivedDataCache => "Unreal derived data cache",
+            Self::GodotCache => "Godot import cache",
+            Self::ElmStuff => "Elm build cache",
+            Self::ClojureCpcache => "Clojure classpath cache",
+            Self::BloopCache => "Bloop build server",
+            Self::MetalsCache => "Metals index",
+            Self::CargoStaleUnits => "Old Rust build units",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "snake_case")]
 pub enum DeveloperArtifactStatus {
@@ -357,4 +414,27 @@ pub enum DeveloperArtifactScanEvent {
     Cancelled {
         scan_id: String,
     },
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The window and the command line name one folder alike.
+    #[test]
+    fn a_kind_is_called_what_the_window_calls_it() {
+        let window = include_str!("../../../src/lib/utils/developerArtifactKinds.ts");
+        let (_, table) = window.split_once("const KIND_LABELS").expect("the table");
+        let (table, _) = table.split_once("};").expect("its end");
+        let rows: Vec<_> = table
+            .lines()
+            .filter_map(|line| line.trim().strip_suffix("',")?.split_once(": '"))
+            .collect();
+        assert!(rows.len() > 40, "{rows:?}");
+        for (kind, name) in rows {
+            let kind: DeveloperArtifactKind =
+                serde_json::from_value(kind.into()).expect("a kind of both sides");
+            assert_eq!(kind.label(), name);
+        }
+    }
 }

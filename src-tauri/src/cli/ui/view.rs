@@ -463,11 +463,12 @@ fn unit_line(unit: &Candidate, columns: usize) -> String {
     if rest < 50 {
         return format!("{size}{}", column(&name, rest));
     }
-    const KIND: usize = 18;
+    // Wide enough for most names of a kind, such as "Old Rust build units".
+    const KIND: usize = 20;
     format!(
         "{size}{}  {}",
         column(&name, rest - KIND - 2),
-        column(&unit.kind, KIND)
+        column(unit.kind.label(), KIND)
     )
 }
 
@@ -496,7 +497,7 @@ fn detail_lines(listing: &Listing, look: &Look, columns: usize) -> Vec<Line<'sta
                 Line::raw(fit_middle(&look.path(&unit.path), columns)),
                 Line::styled(
                     fit(
-                        &format!("{} · {}", unit.kind, clean(&unit.reference)),
+                        &format!("{} · {}", unit.kind.label(), clean(&unit.reference)),
                         columns,
                     ),
                     QUIET,

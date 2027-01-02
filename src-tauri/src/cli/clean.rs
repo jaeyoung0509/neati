@@ -18,7 +18,7 @@ use crate::models::CleanStatus;
 use crate::services::one_button_clean::ports::{
     CleanOutcome, CleanPreview, CleanRequest, CleanUseCase, OneButtonError, UnitOutcome,
 };
-use crate::services::one_button_clean::selection::{Candidate, Source};
+use crate::services::one_button_clean::selection::{Candidate, Source, UnitKind};
 use crate::services::one_button_clean::words;
 
 use super::args::CleanOptions;
@@ -162,7 +162,7 @@ struct CandidateJson<'a> {
     reference: &'a str,
     source: &'static str,
     name: &'a str,
-    kind: &'a str,
+    kind: String,
     path: &'a str,
     bytes: u64,
 }
@@ -177,10 +177,22 @@ impl<'a> From<&'a Candidate> for CandidateJson<'a> {
                 Source::Worktree => "worktree",
             },
             name: &candidate.name,
-            kind: &candidate.kind,
+            kind: kind_json(candidate.kind),
             path: &candidate.path,
             bytes: candidate.bytes,
         }
+    }
+}
+
+/// The `kind` of `neati.cli/1`. Scripts compare it, so it keeps its spelling,
+/// `c make build`, while a person reads [`UnitKind::label`].
+pub(super) fn kind_json(kind: UnitKind) -> String {
+    match kind {
+        UnitKind::Build(build) => serde_json::to_value(build)
+            .ok()
+            .and_then(|value| value.as_str().map(|name| name.replace('_', " ")))
+            .unwrap_or_else(|| "build output".to_string()),
+        UnitKind::Cache(_) | UnitKind::Worktree => kind.label().to_string(),
     }
 }
 
@@ -332,6 +344,15 @@ fn shell_word(text: &str) -> String {
     }
 }
 
+fn unit_line(unit: &Candidate) -> String {
+    format!(
+        "  {:>9}  {} · {}",
+        format_bytes(unit.bytes),
+        clean(&unit.name),
+        unit.kind.label()
+    )
+}
+
 fn print_plan(preview: &CleanPreview, home: Option<&Path>) {
     if preview.chosen.is_empty() {
         say!("Nothing is ready to clean.");
@@ -344,12 +365,7 @@ fn print_plan(preview: &CleanPreview, home: Option<&Path>) {
         );
         say!("These are permanently removed; they are rebuilt or re-downloaded when needed.\n");
         for candidate in &preview.chosen {
-            say!(
-                "  {:>9}  {} · {}",
-                format_bytes(candidate.bytes),
-                clean(&candidate.name),
-                candidate.kind
-            );
+            say!("{}", unit_line(candidate));
             say!(
                 "             {}  [{}]",
                 display_path(&candidate.path, home),
@@ -416,6 +432,7 @@ pub(super) fn plural(count: u64, one: &'static str, many: &'static str) -> &'sta
 mod tests {
     use super::*;
     use crate::cli::args::{self, Command, Parsed};
+    use crate::models::{Category, DeveloperArtifactKind};
     use crate::services::one_button_clean::ports::ReviewSummary;
     use crate::services::one_button_clean::selection::{narrow, Held};
 
@@ -424,10 +441,64 @@ mod tests {
             reference: reference.to_string(),
             source,
             name: reference.to_string(),
-            kind: "kind".to_string(),
+            kind: UnitKind::Worktree,
             path: path.to_string(),
             bytes: 1,
             backend_id: reference.to_string(),
+        }
+    }
+
+    #[test]
+    fn a_person_reads_the_name_of_a_kind_and_a_script_its_old_value() {
+        for (kind, read, stated) in [
+            (
+                DeveloperArtifactKind::CMakeBuild,
+                "CMake build",
+                "c make build",
+            ),
+            (DeveloperArtifactKind::DotnetObj, ".NET obj", "dotnet obj"),
+            (
+                DeveloperArtifactKind::CargoTarget,
+                "Rust build output",
+                "cargo target",
+            ),
+            (
+                DeveloperArtifactKind::NodeModules,
+                "Node dependencies",
+                "node modules",
+            ),
+            (
+                DeveloperArtifactKind::CargoStaleUnits,
+                "Old Rust build units",
+                "cargo stale units",
+            ),
+        ]
+        .map(|(kind, read, stated)| (UnitKind::Build(kind), read, stated))
+        .into_iter()
+        .chain([
+            (
+                UnitKind::Cache(Category::Developer),
+                "Developer tools",
+                "Developer tools",
+            ),
+            (UnitKind::Worktree, "worktree", "worktree"),
+        ]) {
+            let unit = Candidate {
+                kind,
+                ..unit("app", Source::Project, "/Users/me/code/app/build")
+            };
+            assert_eq!(unit_line(&unit), format!("        1 B  app · {read}"));
+            assert_eq!(
+                serde_json::to_value(CandidateJson::from(&unit)).unwrap(),
+                serde_json::json!({
+                    "ref": "app",
+                    "source": "project",
+                    "name": "app",
+                    "kind": stated,
+                    "path": "/Users/me/code/app/build",
+                    "bytes": 1,
+                })
+            );
         }
     }
 

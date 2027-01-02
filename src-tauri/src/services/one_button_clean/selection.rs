@@ -12,13 +12,34 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 use unicode_normalization::UnicodeNormalization;
 
-use crate::models::{DeveloperArtifactScanResult, ScanResult, WorktreeInventory};
+use crate::models::{
+    Category, DeveloperArtifactKind, DeveloperArtifactScanResult, ScanResult, WorktreeInventory,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Source {
     Cache,
     Project,
     Worktree,
+}
+
+/// What a unit is: a cache of this category, or this build output.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UnitKind {
+    Cache(Category),
+    Build(DeveloperArtifactKind),
+    Worktree,
+}
+
+impl UnitKind {
+    /// What a person reads. `--json` states a value of its own (`cli::clean`).
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Cache(category) => category_label(category),
+            Self::Build(kind) => kind.label(),
+            Self::Worktree => "worktree",
+        }
+    }
 }
 
 /// One unit the run would remove.
@@ -29,8 +50,7 @@ pub struct Candidate {
     pub reference: String,
     pub source: Source,
     pub name: String,
-    /// The cache category or the build-output kind.
-    pub kind: String,
+    pub kind: UnitKind,
     pub path: String,
     pub bytes: u64,
     /// The identity the backend plan is built from.
@@ -48,7 +68,7 @@ pub fn cache_candidates(scan: &ScanResult, chosen_ids: &[String]) -> Vec<Candida
             reference: cache_reference(&item.id),
             source: Source::Cache,
             name: item.name.clone(),
-            kind: category_label(item.category).to_string(),
+            kind: UnitKind::Cache(item.category),
             path: item.path.clone(),
             bytes: item.cleanable_bytes(),
             backend_id: item.id.clone(),
@@ -84,7 +104,7 @@ pub fn project_candidates(result: &DeveloperArtifactScanResult) -> Vec<Candidate
             reference: artifact_reference(&item.path, item.kind),
             source: Source::Project,
             name: item.project_name.clone(),
-            kind: kind_label(&item.kind),
+            kind: UnitKind::Build(item.kind),
             path: item.path.clone(),
             bytes: item.allocated_bytes,
             backend_id: item.id.clone(),
@@ -103,7 +123,7 @@ pub fn worktree_candidates(inventory: &WorktreeInventory) -> Vec<Candidate> {
             reference: item.id.clone(),
             source: Source::Worktree,
             name: item.name.clone(),
-            kind: "worktree".to_string(),
+            kind: UnitKind::Worktree,
             path: item.path.clone(),
             bytes: item.allocated_bytes,
             backend_id: item.id.clone(),
@@ -264,14 +284,6 @@ pub fn category_label(category: crate::models::Category) -> &'static str {
     }
 }
 
-/// `cargo_target` → `cargo target`: the serialized kind, readable.
-pub fn kind_label(kind: &crate::models::DeveloperArtifactKind) -> String {
-    serde_json::to_value(kind)
-        .ok()
-        .and_then(|value| value.as_str().map(|name| name.replace('_', " ")))
-        .unwrap_or_else(|| "build output".to_string())
-}
-
 fn path_key(path: &str) -> String {
     let normalized = path.replace('\\', "/");
     let trimmed = normalized.trim_end_matches('/');
@@ -305,7 +317,7 @@ mod tests {
             reference: reference.to_string(),
             source: Source::Cache,
             name: reference.to_string(),
-            kind: "System".to_string(),
+            kind: UnitKind::Cache(Category::System),
             path: format!("/Users/me/Library/Caches/{reference}"),
             bytes: 1,
             backend_id: reference.to_string(),
@@ -436,7 +448,10 @@ mod tests {
             .collect();
         assert_eq!(paths, ["/code/app/target", "/code/lib/target"]);
         let target = &offered.chosen[0];
-        assert_eq!(target.kind, "cargo target");
+        assert_eq!(
+            target.kind,
+            UnitKind::Build(DeveloperArtifactKind::CargoTarget)
+        );
         assert_eq!(target.backend_id, "scan-local-/code/app/target");
         assert_eq!(target.reference, project_reference("/code/app/target"));
         assert_eq!(

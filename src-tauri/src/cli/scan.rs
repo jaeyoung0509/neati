@@ -15,10 +15,10 @@ use crate::services::one_button_clean::ports::{
     CleanPreview, CleanRequest, CleanUseCase, ProjectInventory,
 };
 use crate::services::one_button_clean::selection::{
-    artifact_reference, cache_reference, category_label, kind_label,
+    artifact_reference, cache_reference, category_label, UnitKind,
 };
 
-use super::clean::{plural, RefusalJson};
+use super::clean::{kind_json, plural, RefusalJson};
 use super::output::{display_path, print_json, Progress};
 
 pub struct Inventory<'a> {
@@ -111,7 +111,8 @@ impl Inventory<'_> {
                     ready: ready.contains(reference.as_str()),
                     reference,
                     project: item.project_name.clone(),
-                    kind: kind_label(&item.kind),
+                    kind: kind_json(UnitKind::Build(item.kind)),
+                    label: item.kind.label(),
                     path: item.path.clone(),
                     bytes: item.allocated_bytes,
                     clean_inclusion: item.clean_inclusion,
@@ -174,6 +175,9 @@ struct ProjectEntry {
     reference: String,
     project: String,
     kind: String,
+    /// What a person reads for `kind`.
+    #[serde(skip)]
+    label: &'static str,
     path: String,
     bytes: u64,
     /// In the one-button Clean set: what the person's cleanup rules include
@@ -325,7 +329,7 @@ fn print_projects(
             format_bytes(item.bytes),
             if item.ready { "ready" } else { "review" },
             clean(&item.project),
-            item.kind
+            item.label
         );
         say!(
             "                      {}  [{}]",
@@ -494,6 +498,39 @@ fn worktree_state_label(state: crate::models::WorktreeState) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What people read is not part of `neati.cli/1`.
+    #[test]
+    fn a_projects_json_holds_the_stated_kind_and_no_name_for_it() {
+        let kind = crate::models::DeveloperArtifactKind::CMakeBuild;
+        let entry = ProjectEntry {
+            reference: "project:aa".into(),
+            project: "app".into(),
+            kind: kind_json(UnitKind::Build(kind)),
+            label: kind.label(),
+            path: "/Users/me/code/app/build".into(),
+            bytes: 1,
+            ready: true,
+            clean_inclusion: crate::models::CleanInclusion::Included,
+            project_last_activity: None,
+            status: crate::models::DeveloperArtifactStatus::Complete,
+            rebuild_hint: None,
+        };
+        assert_eq!(entry.label, "CMake build");
+        assert_eq!(
+            serde_json::to_value(entry).unwrap(),
+            serde_json::json!({
+                "ref": "project:aa",
+                "project": "app",
+                "kind": "c make build",
+                "path": "/Users/me/code/app/build",
+                "bytes": 1,
+                "ready": true,
+                "clean_inclusion": "included",
+                "status": "complete",
+            })
+        );
+    }
 
     #[test]
     fn a_partial_scan_names_each_kind_of_gap_once_with_its_count() {

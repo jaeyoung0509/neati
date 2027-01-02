@@ -16,9 +16,9 @@ use ratatui::Terminal;
 
 use crate::cli::ai::fixtures::late_default_account;
 use crate::models::{
-    AiUsageSnapshot, CleanupHistoryEntry, DevelopmentListener, DiskMetrics, DockerStatus,
-    InstalledAppInventory, LargeFileScanRequest, LargeFileScanResult, MemoryMetrics,
-    MemoryPressure,
+    AiUsageSnapshot, Category, CleanupHistoryEntry, DeveloperArtifactKind, DevelopmentListener,
+    DiskMetrics, DockerStatus, InstalledAppInventory, LargeFileScanRequest, LargeFileScanResult,
+    MemoryMetrics, MemoryPressure,
 };
 use crate::services::insights::{InsightQueries, MachineStatus};
 use crate::services::one_button_clean::fixtures;
@@ -26,7 +26,7 @@ use crate::services::one_button_clean::ports::{
     CleanOutcome, CleanPreview, CleanRequest, CleanUseCase, OneButtonError, ProjectInventory,
     ReviewSummary,
 };
-use crate::services::one_button_clean::selection::{Candidate, Covered, Source};
+use crate::services::one_button_clean::selection::{Candidate, Covered, Source, UnitKind};
 use crate::services::ports::{Activity, ActivityPort, PortFuture};
 
 use super::crew;
@@ -43,11 +43,10 @@ fn unit(reference: &str, source: Source, name: &str, bytes: u64) -> Candidate {
         source,
         name: name.to_string(),
         kind: match source {
-            Source::Cache => "Developer tools",
-            Source::Project => "cargo target",
-            Source::Worktree => "worktree",
-        }
-        .to_string(),
+            Source::Cache => UnitKind::Cache(Category::Developer),
+            Source::Project => UnitKind::Build(DeveloperArtifactKind::CargoTarget),
+            Source::Worktree => UnitKind::Worktree,
+        },
         path: format!("/Users/me/{}/{name}", reference.replace(':', "/")),
         bytes,
         backend_id: format!("backend-{reference}"),
@@ -769,7 +768,7 @@ fn a_wide_name_keeps_the_next_column_in_place() {
         width(&line[..line.find(kind).expect("its kind")])
     };
     assert_eq!(
-        column_of("한글-프로젝트", "cargo target"),
+        column_of("한글-프로젝트", "Rust build output"),
         column_of("npm cache", "Developer tools")
     );
 }

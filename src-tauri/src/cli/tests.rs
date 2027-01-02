@@ -6,12 +6,12 @@
 
 use std::sync::{Arc, Mutex};
 
-use crate::models::CleanStatus;
+use crate::models::{Category, CleanStatus};
 use crate::services::one_button_clean::ports::{
     CleanOutcome, CleanPreview, CleanRequest, CleanUseCase, OneButtonError, ReviewSummary,
     UnitOutcome,
 };
-use crate::services::one_button_clean::selection::{Candidate, Source};
+use crate::services::one_button_clean::selection::{Candidate, Source, UnitKind};
 use crate::services::ports::{ActivityPort, PortFuture};
 
 use super::args::CleanOptions;
@@ -96,7 +96,7 @@ fn one_item_preview() -> CleanPreview {
             reference: "system.npm.cache".to_string(),
             source: Source::Cache,
             name: "npm cache".to_string(),
-            kind: "Developer tools".to_string(),
+            kind: UnitKind::Cache(Category::Developer),
             path: "/Users/me/.npm/_cacache".to_string(),
             bytes: 2048,
             backend_id: "system.npm.cache".to_string(),

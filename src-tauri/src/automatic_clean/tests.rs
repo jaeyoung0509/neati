@@ -1,11 +1,11 @@
 use super::schedule::{decide, next_due_at, MIN_IDLE_SECONDS};
 use super::*;
-use crate::models::{AutomaticCleanInterval, AutomaticCleanSettings, NeatiSettings};
+use crate::models::{AutomaticCleanInterval, AutomaticCleanSettings, Category, NeatiSettings};
 use crate::services::one_button_clean::fixtures;
 use crate::services::one_button_clean::ports::{
     CleanOutcome, CleanPreview, OneButtonError, ReviewSummary,
 };
-use crate::services::one_button_clean::selection::{Candidate, Source};
+use crate::services::one_button_clean::selection::{Candidate, Source, UnitKind};
 use crate::services::ports::{ActivityPort, PortFuture};
 use std::sync::atomic::AtomicU32;
 
@@ -164,7 +164,7 @@ fn candidate(bytes: u64) -> Candidate {
         reference: "cache-a".into(),
         source: Source::Cache,
         name: "Cache".into(),
-        kind: "Developer tools".into(),
+        kind: UnitKind::Cache(Category::Developer),
         path: "/Users/me/Library/Caches/a".into(),
         bytes,
         backend_id: "cache-a".into(),

@@ -10,7 +10,10 @@ import type {
   DeveloperWorkspaceSuggestion,
 } from '../models/types';
 
-/** One name per developer artifact kind, shared by every view that lists them. */
+/**
+ * One name per developer artifact kind, shared by every view that lists them. The command line
+ * says the same (`DeveloperArtifactKind::label` in Rust, and a test there compares both).
+ */
 const KIND_LABELS: Record<DeveloperArtifactKind, string> = {
   cargo_target: 'Rust build output',
   node_modules: 'Node dependencies',

@@ -104,7 +104,9 @@ console, and Windows support is paused (#445).
 | `leftovers stop [--only PID,…]` | Asks the person at the terminal about each one, then asks it to exit |
 
 `--json` prints one object with `"schema": "neati.cli/1"`. Progress goes to
-stderr, and only when stderr is a terminal and `--quiet` is absent.
+stderr, and only when stderr is a terminal and `--quiet` is absent. The `kind` of
+an item is a fixed value for scripts, such as `c make build`. Text output says what
+the app says: "CMake build".
 
 The one-button set follows the person's cleanup rules in Settings (#504):
 build output of recently worked-on projects can be kept, and dependency

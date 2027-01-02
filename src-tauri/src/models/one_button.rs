@@ -85,7 +85,7 @@ impl OneButtonPreview {
                         Source::Worktree => OneButtonSource::Worktree,
                     },
                     name: candidate.name.clone(),
-                    kind: candidate.kind.clone(),
+                    kind: candidate.kind.label().to_string(),
                     path: candidate.path.clone(),
                     bytes: candidate.bytes,
                 })
@@ -186,14 +186,14 @@ impl From<Activity> for OneButtonActivity {
 mod tests {
     use super::*;
     use crate::services::one_button_clean::ports::{ReviewSummary, UnitOutcome};
-    use crate::services::one_button_clean::selection::Candidate;
+    use crate::services::one_button_clean::selection::{Candidate, UnitKind};
 
     fn candidate(source: Source, bytes: u64) -> Candidate {
         Candidate {
             reference: format!("{source:?}"),
             source,
             name: "unit".to_string(),
-            kind: "kind".to_string(),
+            kind: UnitKind::Worktree,
             path: "/Users/me/unit".to_string(),
             bytes,
             backend_id: "backend-only".to_string(),

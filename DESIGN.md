@@ -283,10 +283,12 @@ line; the friend steps aside in a narrow window.
   says what happened, the reason, and one action. `role="alert"` only for
   `destructive`. Ink on the page with one coloured mark, never a tinted box.
 - **Badge**: plain text with a small dot of its tone.
-- **SliderBar**: a reading with a handle that sets something on the same scale is
-  one solid flat bar, filled up to now, with a round white handle (#640). Ticks
-  are only for readings nobody can move. It shows a new value while dragging and
-  saves on release.
+- **LimitGauge**: a reading and the limit for it on one solid flat bar (#640):
+  filled up to now, a round white handle for the limit, and the part past the
+  limit tinted amber. Only for a limit on a live reading, never for choosing an
+  amount or a time. It shows the new value while dragging, saves on release and
+  ignores a press where the limit cannot go. Ticks are for readings nobody can
+  move.
 - **TickGauge**: every gauge that only reads is a row of thin flat ticks, 5 px apart, filled up
   to the reading; amber when spent or tight, red only when critical. No track,
   gloss or gradient. An unknown value has no filled tick and no 0%.
@@ -600,13 +602,14 @@ Three questions from top to bottom: for how long, what about a closed lid, and
 for which apps. The headline answers what this Mac does now, and the state
 changes only after the backend confirms it.
 
-The timer is one `SliderBar` from Off to No end that empties as time passes, so
-a timer another window started reads the same. Short lengths are close together
-and long ones far apart (`awakeTimer.ts`). Drag it, press a common length under
-it, or give the clock time it should end; a time that has passed today means
-tomorrow. While the handle moves, the words say how long and until when. The
-display switch belongs to the timer and changes a running one without moving its
-end.
+The timer is a row of buttons, each a length from now, then the clock time it
+should end. It is not a bar: a length is chosen, not read, and a bar that fills
+on an uneven scale misstates the time left. Stop stands beside the heading only
+while it runs. A running one moves its end by 15 minutes at a press. A typed time
+starts with Start or Return, and says before that when it means tomorrow. The
+headline counts down, so nothing else repeats it, and no length is marked,
+because only the end is known. The display switch belongs to the timer and
+changes a running one without moving its end.
 
 Apps are a list with one switch each. What neati came with and what the person
 picked stand in the same list, under plain names (`awakeRuleName`), never as
@@ -617,9 +620,8 @@ names are for what is not an app, behind one quiet link with a small form.
 
 Working with the lid closed (#640) is one switch with its limits under it. The
 first row says what closing the lid does right now and what is working. The two
-limits stand side by side: `LimitGauge` names the reading, fills a `SliderBar` up
-to it and puts the limit as the handle on the same bar; the part where this Mac
-sleeps is tinted, and the words follow the handle while it moves. A reading nobody has is named, not shown as zero. The line below
+limits stand side by side as `LimitGauge`, and their words follow the handle
+while it moves. A reading nobody has is named, not shown as zero. The line below
 says how the last closed time went and why it ended, and the bag warning stays
 visible while the switch is on. Hoot sits on
 the closed laptop only while this Mac is really kept going.

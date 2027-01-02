@@ -83,7 +83,7 @@ describe('Working with the lid closed (#640)', () => {
     const { body } = render(LimitGauge, { props: { name: 'Heat', now: '60 °C now', label: 'Sleep at', value: 60, limit: 85, sleeps: 'above', scale: [20, 100], range: [60, 100], unit: ' °C', onchange: () => {} } });
     expect(body).toMatch(/class="fill[^"]*" style="left:0%;width:50%"/);
     expect(body).toMatch(/class="zone[^"]*" style="left:81\.25%;width:18\.75%"/);
-    expect(body).toContain('aria-valuetext="85 °C"');
+    expect(body).toContain('aria-valuetext="85 °C, 60 °C now"');
   });
 
   it('fills what is left above the battery limit, and everything once it is reached', () => {

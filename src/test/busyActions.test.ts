@@ -192,7 +192,7 @@ describe('Keep Awake busy states', () => {
     awakeStore.loadPhase = 'ready';
     awakeStore.pending = { kind: 'manual', durationSecs: 3600 };
     const body = render(AwakeView).body;
-    for (const label of ['Off', '30 min', '1 hour', '2 hours', '4 hours', '8 hours', 'No end']) {
+    for (const label of ['30 min', '1 hour', '2 hours', '4 hours', '8 hours', 'No end']) {
       expect(isDisabled(buttonTag(body, label)), label).toBe(true);
     }
     expect(buttonTag(body, '1 hour')).toContain('aria-busy="true"');

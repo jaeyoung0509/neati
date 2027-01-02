@@ -1,59 +1,25 @@
-/**
- * The scale of the Keep awake timer. Short times are close together and long
- * ones far apart, so 20 minutes is as easy to hit as 6 hours; the last stop has
- * no end.
- */
+/** Words and arithmetic for the Keep awake timer. */
 const MINUTE = 60;
 const HOUR = 60 * MINUTE;
 
-const STOPS: readonly number[] = [
-  0, 5 * MINUTE, 10 * MINUTE, 20 * MINUTE,
-  30 * MINUTE, 40 * MINUTE, 45 * MINUTE, 50 * MINUTE,
-  HOUR, 1.25 * HOUR, 1.5 * HOUR, 1.75 * HOUR,
-  2 * HOUR, 2.5 * HOUR, 3 * HOUR, 3.5 * HOUR,
-  4 * HOUR, 5 * HOUR, 6 * HOUR, 7 * HOUR,
-  8 * HOUR, 10 * HOUR, 12 * HOUR, 24 * HOUR,
+/** The lengths one press starts, counted from now; `null` has no end. */
+export const TIMER_LENGTHS: readonly { seconds: number | null; label: string }[] = [
+  { seconds: 30 * MINUTE, label: '30 min' },
+  { seconds: HOUR, label: '1 hour' },
+  { seconds: 2 * HOUR, label: '2 hours' },
+  { seconds: 4 * HOUR, label: '4 hours' },
+  { seconds: 8 * HOUR, label: '8 hours' },
+  { seconds: null, label: 'No end' },
 ];
 
-/** The stop behind the last length: awake until the person stops it. */
-export const NO_END = STOPS.length;
-
-/** The stops with a name under the scale, evenly spaced. */
-export const TIMER_MARKS: readonly { stop: number; label: string }[] = [
-  { stop: 0, label: 'Off' },
-  { stop: 4, label: '30 min' },
-  { stop: 8, label: '1 hour' },
-  { stop: 12, label: '2 hours' },
-  { stop: 16, label: '4 hours' },
-  { stop: 20, label: '8 hours' },
-  { stop: NO_END, label: 'No end' },
-];
-
-/** The length of a stop in seconds; 0 is off and `null` has no end. */
-export function timerLength(stop: number): number | null {
-  return stop >= NO_END ? null : STOPS[Math.max(0, Math.round(stop))];
-}
-
-/** Where a time left stands on the scale, between two stops if need be. */
-export function timerPosition(seconds: number | null): number {
-  if (seconds === null) return NO_END;
-  const next = STOPS.findIndex((length) => length >= seconds);
-  if (next < 0) return STOPS.length - 1;
-  if (next === 0) return 0;
-  return next - 1 + (seconds - STOPS[next - 1]) / (STOPS[next] - STOPS[next - 1]);
-}
+/** How far one press moves the end of a running timer. */
+export const TIMER_STEP_SECONDS = 15 * MINUTE;
 
 export function timerLengthLabel(seconds: number): string {
   const minutes = Math.round(seconds / MINUTE);
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
   return [hours > 0 ? `${hours} h` : '', rest > 0 || hours === 0 ? `${rest} min` : ''].filter(Boolean).join(' ');
-}
-
-/** "6:30 PM", or "6:30 AM tomorrow". */
-export function clockLabel(atMs: number, nowMs: number): string {
-  const clock = new Intl.DateTimeFormat('en', { hour: 'numeric', minute: '2-digit' }).format(atMs);
-  return new Date(atMs).getDate() === new Date(nowMs).getDate() ? clock : `${clock} tomorrow`;
 }
 
 /** The value of a time field, `HH:MM`. */
@@ -70,4 +36,10 @@ export function secondsUntilClock(value: string, nowMs: number): number | null {
   at.setHours(Number(match[1]), Number(match[2]), 0, 0);
   if (at.getTime() <= nowMs) at.setDate(at.getDate() + 1);
   return Math.ceil((at.getTime() - nowMs) / 1000);
+}
+
+/** What ending after this long means: "in 2 h 30 min", or "tomorrow, in 14 h". */
+export function timerEndHint(seconds: number, nowMs: number): string {
+  const tomorrow = new Date(nowMs + seconds * 1000).getDate() !== new Date(nowMs).getDate();
+  return `${tomorrow ? 'tomorrow, ' : ''}in ${timerLengthLabel(seconds)}`;
 }

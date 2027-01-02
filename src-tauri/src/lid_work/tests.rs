@@ -27,8 +27,15 @@ impl LidWorkSenses for Arc<Mutex<Machine>> {
     fn lid_closed(&self) -> Option<bool> {
         self.lock().unwrap().lid_closed
     }
-    fn source(&self) -> Option<LidWorkSource> {
-        self.lock().unwrap().source.clone()
+    fn source(&self, chosen: &LidWorkSettings) -> Option<LidWorkSource> {
+        self.lock()
+            .unwrap()
+            .source
+            .clone()
+            .filter(|source| match source {
+                LidWorkSource::App(name) => chosen.counts(name),
+                _ => true,
+            })
     }
     fn power(&self) -> (Option<bool>, Option<f32>) {
         (Some(false), Some(self.lock().unwrap().percent))
@@ -232,4 +239,33 @@ fn times_the_window_cannot_read_are_refused() {
         (&safe.into(), &safe.into())
     );
     assert!(serde_json::to_value(trip(safe + 1)).is_err());
+}
+
+#[test]
+fn only_the_chosen_apps_keep_a_closed_mac_going() {
+    let machine = Arc::new(Mutex::new(Machine::default()));
+    let settings = NeatiSettings {
+        lid_work: LidWorkSettings {
+            enabled: true,
+            apps: vec!["ChatGPT".to_owned()],
+            ..LidWorkSettings::default()
+        },
+        ..NeatiSettings::default()
+    };
+    let work = LidWork::new(
+        Box::new(machine.clone()),
+        Box::new(Arc::new(Switch::default())),
+        Arc::new(SettingsAuthority::new(settings)),
+    );
+    let at = |second| {
+        work.check(Now {
+            steady: second,
+            wall: second,
+        })
+    };
+    let state = at(0);
+    assert!(!state.ready, "Claude works, but was not chosen");
+    assert_eq!(state.stop, Some(LidWorkStop::NothingWorks));
+    machine.lock().unwrap().source = Some(LidWorkSource::App("ChatGPT".to_owned()));
+    assert!(at(5).ready);
 }

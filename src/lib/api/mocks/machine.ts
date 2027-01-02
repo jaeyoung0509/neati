@@ -58,11 +58,12 @@ export const machineMock = {
   async getLidWork(): Promise<LidWorkState> {
     const now = Math.floor(Date.now() / 1000);
     const { lid_work: limits } = await settingsMock.getSettings();
+    const works = !limits.apps?.length || limits.apps.includes('Claude');
     return {
       has_lid: true,
-      ready: limits.enabled ?? false,
-      source: { kind: 'app', name: 'Claude' },
-      stop: null,
+      ready: (limits.enabled ?? false) && works,
+      source: works ? { kind: 'app', name: 'Claude' } : null,
+      stop: works ? null : 'nothing_works',
       plugged_in: false,
       battery_percent: 76,
       online: true,

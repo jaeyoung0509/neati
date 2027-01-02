@@ -598,33 +598,35 @@ and release/termination keeps its verified flow.
 
 ### Keep Awake
 
-Three questions from top to bottom: for how long, what about a closed lid, and
-for which apps. The headline answers what this Mac does now, and the state
-changes only after the backend confirms it.
+Chosen by the owner from three drawings on January 2, 2027, because a page of
+buttons, bars and rows felt cluttered: one big number, then sentences. At rest
+the page holds nothing else, and a control is not added beside them.
 
-The timer is a row of buttons, each a length from now, then the clock time it
-should end. It is not a bar: a length is chosen, not read, and a bar that fills
-on an uneven scale misstates the time left. Stop stands beside the heading only
-while it runs. A running one moves its end by 15 minutes at a press. A typed time
-starts with Start or Return, and says before that when it means tomorrow. The
-headline counts down, so nothing else repeats it, and no length is marked,
-because only the end is known. The display switch belongs to the timer and
-changes a running one without moving its end.
+Hoot stands over the number: how long the timer will run, grey, or the time left
+once it runs, in ink. − and + beside it take small steps for short times and
+larger ones for long, and one button starts or stops. Pressing the number or the
+time under it opens the common lengths, a clock time to end at and the display
+switch. All of them change the same number, before and during a run. A clock time
+that has passed says "tomorrow". Without an end the number is ∞.
 
-Apps are a list with one switch each. What neati came with and what the person
-picked stand in the same list, under plain names (`awakeRuleName`), never as
-"rules". Picking an app adds it switched on, plugged in only. Its few options
-open under its own row and save at once; there is no dialog for an app. The line
-under a name says what it does now and only what differs from the usual. Process
-names are for what is not an app, behind one quiet link with a small form.
+Everything else is a `SettingSentence`, whose underlined words
+(`SentenceValue`) change it. What they open stands right under the sentence, one
+at a time, and is closed when the page opens.
 
-Working with the lid closed (#640) is one switch with its limits under it. The
-first row says what closing the lid does right now and what is working. The two
-limits stand side by side as `LimitGauge`, and their words follow the handle
-while it moves. A reading nobody has is named, not shown as zero. The line below
-says how the last closed time went and why it ended, and the bag warning stays
-visible while the switch is on. Hoot sits on
-the closed laptop only while this Mac is really kept going.
+- **With the lid closed** (#640) says whose work goes on and where it stops, with
+  one switch. Its first word opens the apps that count: any AI app, or only the
+  chosen ones. Its numbers open the two `LimitGauge`s side by side, the internet
+  switch and how the last closed time went. The line under it says what closing
+  the lid does right now, and the bag warning stays there while it is on. A
+  reading nobody has is named, not shown as zero.
+- **Stay awake while an app is open** opens the list, one switch per app. What
+  neati came with and what the person picked stand in it together, under plain
+  names (`awakeRuleName`), never as "rules". Picking an app adds it switched on,
+  plugged in only. Its few options open under its own row and save at once.
+  Process names are behind one quiet link with a small form.
+
+The state changes only after the backend confirms it. Hoot works only while this
+Mac is really kept going.
 
 ### Send and receive files
 

@@ -65,7 +65,9 @@ Part of the [engineering guide](../../AGENTS.md). Read before changing a window,
   reading it cannot get means sleep: battery (on battery only), chip
   temperature, internet, and whether anything works. Work is an AI app that
   holds a sleep assertion, a verified coding agent, or Keep Awake. Do not add
-  a source that is merely running.
+  a source that is merely running. `LidWorkSettings.apps` narrows the first two
+  to the chosen names (`AI_APPS`, `TERMINAL_AGENTS`); empty means all of them,
+  and an active Keep Awake session always counts.
 - The kernel keeps the lid switch after the program that set it ends, so only
   the guard sets it: neati's own executable started with `--hold-lid-sleep`
   (`neati_platform::lid_hold`). It puts the switch back when its pipe closes,

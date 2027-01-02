@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { AwakeRule, AwakeState } from '../lib/models/types';
 import { render } from 'svelte/server';
-import { awakeAppsSentence, awakeRuleLine, awakeRuleName, awakeSessionLabel, awakeSessionRemaining, toggleAwakeAgent } from '../lib/utils/awake';
+import { shortList, awakeRuleLine, awakeRuleName, awakeSessionLabel, awakeSessionRemaining, toggleAwakeAgent } from '../lib/utils/awake';
 import { awakeStore } from '../lib/stores/awake.svelte';
 import { platformCapabilitiesStore } from '../lib/stores/platformCapabilities.svelte';
 import { goldenCapabilitiesByPlatform } from '../lib/models/platformCapabilities';
@@ -147,10 +147,10 @@ describe('awake models and state handling', () => {
   it('calls the built-in rules by plain names and never shows a pattern', () => {
     expect(awakeRuleName(rule({ app_name: 'Warp + Codex/OMP (compound)' }))).toBe('Agents in Warp');
     expect(awakeRuleName(rule({ app_name: 'Nightly build' }))).toBe('Nightly build');
-    expect(awakeAppsSentence([rule({ enabled: false })])).toContain('Pick how long');
-    expect(awakeAppsSentence([rule({})])).toBe('Warp keeps it awake while it is open.');
-    expect(awakeAppsSentence([rule({}), rule({ app_name: 'Codex' })])).toBe('Warp and Codex keep it awake while they are open.');
-    expect(awakeAppsSentence([rule({}), rule({}), rule({})])).toBe('3 apps keep it awake while they are open.');
+    expect(shortList([])).toBe('');
+    expect(shortList(['Warp', 'Codex'])).toBe('Warp or Codex');
+    expect(shortList(['Warp', 'Codex', 'Claude'])).toBe('Warp, Codex or Claude');
+    expect(shortList(['Warp', 'Codex', 'Claude', 'Cursor'])).toBe('Warp, Codex or 2 more');
   });
 });
 

@@ -5,7 +5,7 @@ import LimitGauge from '../lib/components/LimitGauge.svelte';
 import type { LidTrip, LidWorkState } from '../lib/models/types';
 import { lidWorkStore } from '../lib/stores/lidWork.svelte';
 import { settingsStore } from '../lib/stores/settings.svelte';
-import { lidTripSummary, lidWorkAnswer, lidWorkSource } from '../lib/utils/lidWork';
+import { lidTripSummary, lidWorkAnswer, lidWorkSource, toggleLidWorker } from '../lib/utils/lidWork';
 
 const reading: LidWorkState = {
   has_lid: true,
@@ -27,37 +27,39 @@ describe('Working with the lid closed (#640)', () => {
     lidWorkStore.state = reading;
     lidWorkStore.error = null;
     settingsStore.hasLoaded = true;
-    settingsStore.settings = { ...settingsStore.settings, lid_work: { enabled: true, min_battery_percent: 30, max_chip_celsius: 85, needs_internet: true } };
+    settingsStore.settings = { ...settingsStore.settings, lid_work: { enabled: true, min_battery_percent: 30, max_chip_celsius: 85, needs_internet: true, apps: [] } };
   });
 
-  it('shows each limit beside what it is compared with', () => {
-    const { body } = render(LidWork);
+  const words = (body: string) => body.replace(/<!--.*?-->/g, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+
+  it('says in one sentence whose work goes on and where it stops', () => {
+    const body = words(render(LidWork).body);
+    expect(body).toContain('With the lid closed, go on while any AI app works, until the battery is at 30% or the chip reaches 85 °C.');
     expect(body).toContain('You can close it. ChatGPT is working and goes on.');
-    for (const words of ['64% now', 'Sleeps at 30%', '51 °C now', 'Sleeps at 85 °C', 'Connected now']) expect(body).toContain(words);
+    settingsStore.settings = { ...settingsStore.settings, lid_work: { enabled: true, apps: ['terminal', 'Claude'] } };
+    expect(words(render(LidWork).body)).toContain('go on while Claude or a terminal agent works');
   });
 
-  it('is one switch while off, and nothing on a Mac without a lid', () => {
+  it('claims nothing while off, and is nothing on a Mac without a lid', () => {
     settingsStore.settings = { ...settingsStore.settings, lid_work: { enabled: false } };
     const off = render(LidWork).body;
     expect(off).toContain('Keep working with the lid closed');
-    expect(off).not.toContain('Sleeps at');
+    expect(off).not.toContain('You can close it');
     lidWorkStore.state = { ...reading, has_lid: false };
     expect(render(LidWork).body).not.toContain('lid');
   });
 
-  it('names an unread value instead of showing a number', () => {
-    lidWorkStore.state = { ...reading, ready: false, stop: 'heat_unknown', chip_celsius: null, battery_percent: null };
-    const { body } = render(LidWork);
-    expect(body).toContain('No reading');
-    expect(body).toContain('Unknown');
-    expect(body).toContain('its temperature cannot be read');
+  it('counts everyone again once the last chosen app is taken away', () => {
+    expect(toggleLidWorker([], 'Claude')).toEqual(['Claude']);
+    expect(toggleLidWorker(['Claude', 'Codex'], 'Claude')).toEqual(['Codex']);
+    expect(toggleLidWorker(['Codex'], 'Codex')).toEqual([]);
   });
 
   it('asks the machine again after a limit is saved, and not after a failed save', async () => {
     const refresh = vi.spyOn(lidWorkStore, 'refresh').mockResolvedValue();
     const save = vi.spyOn(settingsStore, 'save').mockResolvedValue(true);
     await lidWorkStore.save({ max_chip_celsius: 75 });
-    expect(save).toHaveBeenCalledWith({ lid_work: { enabled: true, min_battery_percent: 30, max_chip_celsius: 75, needs_internet: true } });
+    expect(save).toHaveBeenCalledWith({ lid_work: { enabled: true, min_battery_percent: 30, max_chip_celsius: 75, needs_internet: true, apps: [] } });
     expect(refresh).toHaveBeenCalledTimes(1);
     save.mockResolvedValue(false);
     await lidWorkStore.save({ max_chip_celsius: 70 });

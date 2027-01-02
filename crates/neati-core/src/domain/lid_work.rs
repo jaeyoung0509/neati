@@ -23,7 +23,7 @@ const BATTERY_MARGIN: f32 = 3.0;
 const CELSIUS_MARGIN: f32 = 8.0;
 
 /// What the person chose.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(default)]
 pub struct LidWorkSettings {
     pub enabled: bool,
@@ -32,6 +32,9 @@ pub struct LidWorkSettings {
     /// The chip temperature at which the Mac sleeps.
     pub max_chip_celsius: u8,
     pub needs_internet: bool,
+    /// Whose work counts: names from [`AI_APPS`] and [`TERMINAL_AGENTS`].
+    /// Empty means everyone's.
+    pub apps: Vec<String>,
 }
 
 impl Default for LidWorkSettings {
@@ -41,6 +44,7 @@ impl Default for LidWorkSettings {
             min_battery_percent: 30,
             max_chip_celsius: 85,
             needs_internet: true,
+            apps: Vec::new(),
         }
     }
 }
@@ -53,7 +57,19 @@ impl LidWorkSettings {
         self.max_chip_celsius = self
             .max_chip_celsius
             .clamp(*CHIP_CELSIUS.start(), *CHIP_CELSIUS.end());
+        // In the order of the list, each once, and only what can be recognised.
+        self.apps = AI_APPS
+            .into_iter()
+            .chain([TERMINAL_AGENTS])
+            .filter(|name| self.apps.iter().any(|chosen| chosen == name))
+            .map(str::to_owned)
+            .collect();
         self
+    }
+
+    /// Whether the work of this app, or of [`TERMINAL_AGENTS`], counts.
+    pub fn counts(&self, name: &str) -> bool {
+        self.apps.is_empty() || self.apps.iter().any(|chosen| chosen == name)
     }
 }
 
@@ -194,26 +210,31 @@ fn within(last: Option<u64>, now: u64, grace: u64) -> bool {
     last.is_some_and(|last| now.saturating_sub(last) < grace)
 }
 
-/// The AI app a program belongs to, when it is one.
+/// The AI apps whose work is recognised.
 ///
-/// These apps ask macOS to stay awake while they work, which is the one thing
-/// every one of them says in the same way.
+/// They ask macOS to stay awake while they work, which is the one thing every
+/// one of them says in the same way.
+pub const AI_APPS: [&str; 8] = [
+    "Claude",
+    "ChatGPT",
+    "Codex",
+    "Cursor",
+    "Antigravity",
+    "Gemini",
+    "Windsurf",
+    "Conductor",
+];
+
+/// Coding agents that work in a terminal, as one choice beside the apps.
+pub const TERMINAL_AGENTS: &str = "terminal";
+
+/// The AI app a program belongs to, when it is one.
 pub fn ai_app_of(program: &str) -> Option<&'static str> {
-    const APPS: [&str; 8] = [
-        "Claude",
-        "ChatGPT",
-        "Codex",
-        "Cursor",
-        "Antigravity",
-        "Gemini",
-        "Windsurf",
-        "Conductor",
-    ];
     // The outermost bundle: a helper app inside belongs to the app around it.
     let bundle = program
         .split('/')
         .find_map(|part| part.strip_suffix(".app"))?;
-    APPS.into_iter().find(|app| *app == bundle)
+    AI_APPS.into_iter().find(|app| *app == bundle)
 }
 
 #[cfg(test)]
@@ -253,6 +274,21 @@ mod tests {
             (settings.min_battery_percent, settings.max_chip_celsius)
         };
         assert_eq!((wild(0), wild(255)), ((10, 60), (90, 100)));
+    }
+
+    #[test]
+    fn everyone_counts_until_someone_is_chosen() {
+        let chosen = |names: &[&str]| {
+            LidWorkSettings {
+                apps: names.iter().map(|name| (*name).to_owned()).collect(),
+                ..on()
+            }
+            .sanitize()
+        };
+        assert!(chosen(&[]).counts("Claude") && chosen(&[]).counts(TERMINAL_AGENTS));
+        let two = chosen(&["terminal", "Solitaire", "Claude", "Claude"]);
+        assert_eq!(two.apps, ["Claude", "terminal"]);
+        assert!(two.counts("Claude") && two.counts(TERMINAL_AGENTS) && !two.counts("ChatGPT"));
     }
 
     #[test]

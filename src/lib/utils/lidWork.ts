@@ -2,6 +2,20 @@ import type { LidTrip, LidWorkSource, LidWorkState, LidWorkStop } from '../model
 
 /** Words for working with the lid closed (#640). */
 
+/**
+ * Whose work can be recognised, by the names the backend knows
+ * (`AI_APPS` and `TERMINAL_AGENTS` in `neati_core::domain::lid_work`).
+ */
+export const LID_WORKERS: readonly { id: string; name: string; word: string; logo?: string }[] = [
+  ...['Claude', 'ChatGPT', 'Codex', 'Cursor', 'Antigravity', 'Gemini', 'Windsurf', 'Conductor'].map((name) => ({ id: name, name, word: name, logo: name })),
+  { id: 'terminal', name: 'Agents in a terminal', word: 'a terminal agent' },
+];
+
+/** Adds or removes one; without any, everyone's work counts again. */
+export function toggleLidWorker(chosen: readonly string[], id: string): string[] {
+  return chosen.includes(id) ? chosen.filter((other) => other !== id) : [...chosen, id];
+}
+
 export function lidWorkSource(source: LidWorkSource | null): string {
   if (!source) return 'Nothing is working';
   if (source.kind === 'app') return `${source.name} is working`;

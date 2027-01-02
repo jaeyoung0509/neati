@@ -3552,6 +3552,11 @@ export type LidWorkSettings = {
 	/**  The chip temperature at which the Mac sleeps. */
 	max_chip_celsius?: number,
 	needs_internet?: boolean,
+	/**
+	 *  Whose work counts: names from [`AI_APPS`] and [`TERMINAL_AGENTS`].
+	 *  Empty means everyone's.
+	 */
+	apps?: string[],
 };
 
 /**  What works right now, and so keeps the Mac going. */

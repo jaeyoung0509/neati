@@ -7,11 +7,9 @@
   import AwakeTimer from '../../lib/components/AwakeTimer.svelte';
   import InlineNotice from '../../lib/components/InlineNotice.svelte';
   import LidWork from '../../lib/components/LidWork.svelte';
-  import PageHeader from '../../lib/components/PageHeader.svelte';
   import { awaitingFirstAnswer } from '../../lib/utils/loadPhase';
   import { observeWhileVisible } from '../../lib/utils/visiblePolling';
-  import { awakeAppsSentence, awakeRuleName, awakeSessionLabel, awakeSessionRemaining } from '../../lib/utils/awake';
-  import { lidWorkSource } from '../../lib/utils/lidWork';
+  import { awakeRuleName, awakeSessionRemaining } from '../../lib/utils/awake';
 
   let now = $state(Date.now());
 
@@ -43,32 +41,17 @@
     if (remaining) return `Awake for ${remaining.replace(/ (remaining|left)$/, '')}`;
     return activeRule ? `Awake for ${awakeRuleName(activeRule)}` : 'Awake until you stop it';
   });
-
-  let subtitle = $derived.by(() => {
-    if (checking) return 'Reading what keeps this Mac awake.';
-    if (unread) return `${awakeStore.readError ?? 'The current session could not be read.'} neati tries again while this page is open.`;
-    const display = awakeState.behavior === 'keep_display_awake' ? 'Display stays awake.' : 'Display may sleep.';
-    if (awakeState.is_active) {
-      if (awakeState.trigger === 'manual') return `You started this. ${display}`;
-      if (activeRule) {
-        const until = (activeRule.agent_ids ?? []).length > 0 ? 'its agents are done' : 'you quit it';
-        return `It may sleep again once ${until}. ${display}`;
-      }
-      return awakeState.active_process_name ? `Because ${awakeSessionLabel(awakeState)} is running. ${display}` : display;
-    }
-    if (lidReady) return `${lidWorkSource(lidWorkStore.state?.source ?? null)}, and it goes on with the lid closed.`;
-    return awakeAppsSentence(rules);
-  });
-
-  const power = { ac: 'Plugged in', battery: 'On battery' } as Record<string, string>;
 </script>
 
 <div class="space-y-9">
-  <PageHeader {title} {subtitle} working={!checking && (awakeState.is_active || lidReady)}>
-    {#snippet actions()}
-      <span class="px-2 text-meta text-muted-foreground" aria-label="Current power source">{power[awakeState.power_source] ?? 'Power unknown'}</span>
-    {/snippet}
-  </PageHeader>
+  <header data-view-title class="pt-6">
+    <h1 class="sr-only">{title}</h1>
+    <AwakeTimer {now} working={!checking && (awakeState.is_active || lidReady)} />
+  </header>
+
+  {#if unread}
+    <InlineNotice variant="warning" title="Keep awake state unknown" message={`${awakeStore.readError ?? 'The current session could not be read.'} neati tries again while this page is open.`} />
+  {/if}
 
   {#if awakeState.last_error}
     <InlineNotice
@@ -107,8 +90,6 @@
       message={settingsStore.error}
     />
   {/if}
-
-  <AwakeTimer {now} />
 
   <LidWork />
 

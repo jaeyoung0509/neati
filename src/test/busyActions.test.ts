@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'svelte/server';
 import AiUsageCards from '../lib/components/AiUsageCards.svelte';
+import AwakeAppList from '../lib/components/AwakeAppList.svelte';
 import AwakeView from '../routes/dashboard/AwakeView.svelte';
 import { UsageStore } from '../lib/stores/usage.svelte';
 import { AwakeStore, awakeStore } from '../lib/stores/awake.svelte';
@@ -159,14 +160,14 @@ describe('Keep Awake busy states', () => {
     const body = render(AwakeView).body;
     expect(body).toContain('Reading what keeps this Mac awake.');
     expect(body).not.toContain('sleeps as usual');
-    // Durations wait for the current state before they can be pressed.
-    expect(isDisabled(buttonTag(body, '30 min'))).toBe(true);
+    // The timer waits for the current state before it can start.
+    expect(isDisabled(buttonTag(body, 'Start'))).toBe(true);
 
     awakeStore.loadPhase = 'ready';
     const ready = render(AwakeView).body;
     expect(ready).toContain('sleeps as usual');
     expect(ready).not.toContain('Reading what keeps this Mac awake.');
-    expect(isDisabled(buttonTag(ready, '30 min'))).toBe(false);
+    expect(isDisabled(buttonTag(ready, 'Start'))).toBe(false);
   });
 
   it('keeps a failed first read apart from a failed change', async () => {
@@ -188,32 +189,29 @@ describe('Keep Awake busy states', () => {
     expect(body).not.toContain('sleeps as usual');
   });
 
-  it('disables every duration and marks the one starting', () => {
+  it('waits with Start while a timer is being saved', () => {
     awakeStore.loadPhase = 'ready';
     awakeStore.pending = { kind: 'manual', durationSecs: 3600 };
-    const body = render(AwakeView).body;
-    for (const label of ['30 min', '1 hour', '2 hours', '4 hours', '8 hours', 'No end']) {
-      expect(isDisabled(buttonTag(body, label)), label).toBe(true);
-    }
-    expect(buttonTag(body, '1 hour')).toContain('aria-busy="true"');
-    expect(buttonTag(body, '30 min')).toContain('aria-busy="false"');
+    const start = buttonTag(render(AwakeView).body, 'Start');
+    expect(isDisabled(start)).toBe(true);
+    expect(start).toContain('aria-busy="true"');
   });
 
   it('locks rule switches until settings load and while a change saves', () => {
     awakeStore.loadPhase = 'ready';
     settingsStore.hasLoaded = false;
-    const unloaded = render(AwakeView).body;
+    const unloaded = render(AwakeAppList).body;
     const ruleSwitches = (body: string) => inputTags(body, /^Keep awake for /);
     expect(ruleSwitches(unloaded).length).toBeGreaterThan(0);
     expect(ruleSwitches(unloaded).every(isDisabled)).toBe(true);
 
     settingsStore.hasLoaded = true;
     awakeStore.pending = null;
-    const idle = render(AwakeView).body;
+    const idle = render(AwakeAppList).body;
     expect(ruleSwitches(idle).some(isDisabled)).toBe(false);
 
     awakeStore.pending = { kind: 'rule', ruleId: 'rule.codex', action: 'delete' };
-    const deleting = render(AwakeView).body;
+    const deleting = render(AwakeAppList).body;
     expect(ruleSwitches(deleting).every(isDisabled)).toBe(true);
   });
 

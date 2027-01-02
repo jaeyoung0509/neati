@@ -10,7 +10,7 @@ export class LidWorkStore {
   error = $state<string | null>(null);
 
   get limits(): Required<LidWorkSettings> {
-    return { enabled: false, min_battery_percent: 30, max_chip_celsius: 85, needs_internet: true, ...settingsStore.settings.lid_work };
+    return { enabled: false, min_battery_percent: 30, max_chip_celsius: 85, needs_internet: true, apps: [], ...settingsStore.settings.lid_work };
   }
 
   async refresh(): Promise<void> {

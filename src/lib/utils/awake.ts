@@ -47,8 +47,8 @@ export function awakeRuleName(rule: AwakeRule): string {
   return plainName(rule.application?.display_name?.trim() || rule.app_name);
 }
 
-function listed(words: readonly string[], joiner: 'and' | 'or'): string {
-  return words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} ${joiner} ${words.at(-1)}`;
+function listed(words: readonly string[]): string {
+  return words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} or ${words.at(-1)}`;
 }
 
 const WAITING: Readonly<Record<AwakeRuleStatus, string>> = {
@@ -70,18 +70,15 @@ export function awakeRuleLine(rule: AwakeRule, status: AwakeRuleStatus | undefin
   const now = !rule.enabled || !status ? '' : holding ? 'Keeping this Mac awake' : WAITING[status];
   return [
     now,
-    agents.length > 0 ? `only while ${listed(agents, 'or')} works` : '',
+    agents.length > 0 ? `only while ${listed(agents)} works` : '',
     rule.power_condition === 'always' ? 'on battery too' : '',
     rule.behavior === 'keep_display_awake' ? 'display stays on' : '',
   ].filter(Boolean).join(' · ').replace(/^./, (first) => first.toUpperCase());
 }
 
-/** What the apps that are turned on do, for the page's headline. */
-export function awakeAppsSentence(rules: readonly AwakeRule[]): string {
-  const names = rules.filter((rule) => rule.enabled).map(awakeRuleName);
-  if (names.length === 0) return 'Pick how long, or turn on the apps it should stay awake for.';
-  if (names.length === 1) return `${names[0]} keeps it awake while it is open.`;
-  return `${names.length === 2 ? listed(names, 'and') : `${names.length} apps`} keep it awake while they are open.`;
+/** "Claude", "Claude or Codex", "Claude, Codex or 2 more"; empty for none. */
+export function shortList(names: readonly string[]): string {
+  return listed(names.length > 3 ? [...names.slice(0, 2), `${names.length - 2} more`] : names);
 }
 
 export function typedAwakeRule(rule: AwakeRule): boolean {

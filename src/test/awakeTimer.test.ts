@@ -1,11 +1,26 @@
 import { describe, expect, it } from 'vitest';
-import { clockValue, secondsUntilClock, timerEndHint, timerLengthLabel } from '../lib/utils/awakeTimer';
+import { clockLabel, clockValue, secondsUntilClock, stepTimer, timerNumber } from '../lib/utils/awakeTimer';
 
 const at = (hours: number, minutes: number) => new Date(2027, 0, 2, hours, minutes, 0).getTime();
+const HOUR = 3600;
 
 describe('Keep awake timer (#640)', () => {
-  it('says lengths in plain words and ends as a field value', () => {
-    expect([2700, 7200, 9000].map(timerLengthLabel)).toEqual(['45 min', '2 h', '2 h 30 min']);
+  it('says the time as one number, a started minute counted whole', () => {
+    expect([null, 0, 30, 5400, 7141, 28800].map(timerNumber)).toEqual(['∞', '0:00', '0:01', '1:30', '2:00', '8:00']);
+  });
+
+  it('takes small steps for short times and larger ones for long, the same way back', () => {
+    const up = [900];
+    while (up.at(-1)! < 24 * HOUR) up.push(stepTimer(up.at(-1)!, 1));
+    expect(up.length).toBeLessThan(40);
+    for (let index = 1; index < up.length; index += 1) expect(stepTimer(up[index], -1)).toBe(up[index - 1]);
+    expect(stepTimer(900, -1)).toBe(900);
+    expect(stepTimer(24 * HOUR, 1)).toBe(24 * HOUR);
+  });
+
+  it('says when it ends, and that tomorrow is tomorrow', () => {
+    expect(clockLabel(at(18, 30), at(16, 0))).toMatch(/^6:30\sPM$/);
+    expect(clockLabel(at(30, 30), at(16, 0))).toMatch(/^6:30\sAM tomorrow$/);
     expect(clockValue(at(8, 5))).toBe('08:05');
   });
 
@@ -13,10 +28,5 @@ describe('Keep awake timer (#640)', () => {
     expect(secondsUntilClock('18:30', at(16, 0))).toBe(9000);
     expect(secondsUntilClock('16:00', at(16, 0))).toBe(86400);
     expect(secondsUntilClock('', at(16, 0))).toBeNull();
-  });
-
-  it('says before the start when a typed time means tomorrow', () => {
-    expect(timerEndHint(9000, at(16, 0))).toBe('in 2 h 30 min');
-    expect(timerEndHint(secondsUntilClock('06:00', at(16, 0))!, at(16, 0))).toBe('tomorrow, in 14 h');
   });
 });

@@ -3,12 +3,12 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use neati_core::domain::lid_work::ai_app_of;
+use neati_core::domain::lid_work::{ai_app_of, TERMINAL_AGENTS};
 use neati_platform::PlatformEnvironment;
 
 use super::{LidHold, LidSleep, LidWorkSenses};
 use crate::metrics::HeatSampler;
-use crate::models::{HeatReading, LidWorkSource, PowerSourceType};
+use crate::models::{HeatReading, LidWorkSettings, LidWorkSource, PowerSourceType};
 use crate::power::{BatteryProvider, KeepAwakeManager};
 
 pub struct NativeLidWorkSenses {
@@ -41,18 +41,21 @@ impl LidWorkSenses for NativeLidWorkSenses {
 
     /// The cheap questions come first: reading the process list is the last
     /// one, and only when nothing else answered.
-    fn source(&self) -> Option<LidWorkSource> {
+    fn source(&self, chosen: &LidWorkSettings) -> Option<LidWorkSource> {
         if let Some(app) = neati_platform::lid::programs_holding_sleep()
             .iter()
-            .find_map(|program| ai_app_of(program))
+            .filter_map(|program| ai_app_of(program))
+            .find(|app| chosen.counts(app))
         {
             return Some(LidWorkSource::App(app.to_owned()));
         }
+        // A timer, or an app the person picked for Keep awake, is their own word.
         if self.awake.is_active() {
             return Some(LidWorkSource::KeepAwake);
         }
-        crate::agent_activity::has_active_verified_session(&self.environment)
-            .then_some(LidWorkSource::Agent)
+        (chosen.counts(TERMINAL_AGENTS)
+            && crate::agent_activity::has_active_verified_session(&self.environment))
+        .then_some(LidWorkSource::Agent)
     }
 
     fn power(&self) -> (Option<bool>, Option<f32>) {

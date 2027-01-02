@@ -26,7 +26,8 @@ const ASLEEP_SECONDS: u64 = 60;
 /// What a check asks the machine. `None` is a reading that failed.
 pub trait LidWorkSenses: Send + Sync {
     fn lid_closed(&self) -> Option<bool>;
-    fn source(&self) -> Option<LidWorkSource>;
+    /// What works right now, of the apps the person lets count.
+    fn source(&self, chosen: &LidWorkSettings) -> Option<LidWorkSource>;
     /// Whether it is plugged in, and the charge in percent.
     fn power(&self) -> (Option<bool>, Option<f32>);
     fn online(&self) -> Option<bool>;
@@ -141,7 +142,7 @@ impl LidWork {
             run.last_check = None;
         }
         run.slept_closed = lid_closed && (run.slept_closed || slept_since.is_some());
-        let source = self.senses.source();
+        let source = self.senses.source(&limits);
         let (plugged_in, battery_percent) = self.senses.power();
         let heat = self.senses.heat();
         let reading = LidWorkReading {

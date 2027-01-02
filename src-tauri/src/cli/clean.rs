@@ -359,7 +359,7 @@ fn print_plan(preview: &CleanPreview, home: Option<&Path>) {
     }
     if preview.review.items > 0 {
         say!(
-            "\n{} more {} ({}) need review in the app and are not removed here.",
+            "\nNot removed here: {} more {} ({}) to review in the app.",
             preview.review.items,
             plural(preview.review.items, "item", "items"),
             format_bytes(preview.review.bytes)

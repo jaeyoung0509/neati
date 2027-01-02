@@ -243,7 +243,7 @@ fn print_caches(report: &ScanJson, gaps: &[ScanGap], all: bool, home: Option<&st
     );
     if report.reviewable_items > 0 {
         say!(
-            "{} more ({}) need review in the app.",
+            "{} more ({}) to review in the app.",
             report.reviewable_items,
             format_bytes(report.reviewable_bytes)
         );

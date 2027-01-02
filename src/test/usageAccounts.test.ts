@@ -105,7 +105,7 @@ const cases: { name: string; provider: AiProviderUsage; home: [string, string]; 
     provider: tool([session(38), weekly(53, after(2 * DAY)), fable(100, after(2 * DAY))]),
     home: ['Codex has 47% left', 'No account has run out.'],
     row: ['Fable spent', '38%', '53%'],
-    quick: { used: 53, scope: 'Fable spent', value: '53%', spent: false },
+    quick: { used: 53, scope: 'Fable spent ·', value: '53%', spent: false },
     text: 'Weekly · 53% used · Resets in 2d · Fable spent',
   },
   {

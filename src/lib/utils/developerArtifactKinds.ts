@@ -153,7 +153,7 @@ export function removalConsequence(items: readonly DeveloperArtifact[]): string 
     : 'Deleting is permanent, but your code and settings stay, and your tools can build these again.';
 }
 
-/** What a person agrees to before these folders are deleted, beyond the list. */
+/** What a person agrees to before these folders are deleted, beyond the list that names each of them. */
 export function removalConsents(items: readonly DeveloperArtifact[]): { id: string; label: string }[] {
   const consents = [];
   if (items.some((item) => item.status === 'measurement_incomplete')) {
@@ -162,7 +162,8 @@ export function removalConsents(items: readonly DeveloperArtifact[]): { id: stri
   const named = items.flatMap((item) => (item.other_files ?? []).map((name) => `${item.project_name}/${name}`));
   const unclear = items.filter((item) => item.other_files === null).map((item) => item.project_name);
   if (named.length > 0) {
-    consents.push({ id: 'other-files', label: `Also delete what no build wrote: ${shortNames(named)}` });
+    const what = named.length === 1 ? `${named[0]}, which no build wrote` : `the ${named.length} items no build wrote`;
+    consents.push({ id: 'other-files', label: `Also delete ${what}` });
   }
   if (unclear.length > 0) {
     consents.push({ id: 'unclear', label: `Delete files of yours too, if any are in ${shortNames(unclear)}` });

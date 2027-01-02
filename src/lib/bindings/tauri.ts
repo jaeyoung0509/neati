@@ -3433,7 +3433,7 @@ export type KeptSession_Deserialize = {
 	last_activity_at: number,
 	kept_at: number,
 	bytes: number,
-	/**  The tool still has the session itself. */
+	/**  The tool still has the session itself. Only a missing file says no. */
 	original_present: boolean,
 };
 
@@ -3447,7 +3447,7 @@ export type KeptSession_Serialize = {
 	last_activity_at: number,
 	kept_at: number,
 	bytes: number,
-	/**  The tool still has the session itself. */
+	/**  The tool still has the session itself. Only a missing file says no. */
 	original_present: boolean,
 };
 

@@ -64,9 +64,13 @@ describe('Project cleanup rules (#504)', () => {
     expect(otherFilesNote(folder('app', null))).toContain('may hold files of yours');
     expect(removalConsents([folder('app', [])])).toEqual([]);
     expect(removalConsents([folder('app', ['notes.md']), folder('site', null)]).map((consent) => consent.label)).toEqual([
-      'Also delete what no build wrote: app/notes.md',
+      'Also delete app/notes.md, which no build wrote',
       'Delete files of yours too, if any are in site',
     ]);
+    // The list above it names every one.
+    expect(removalConsents([folder('app', ['notes.md', 'keys/']), folder('site', ['a.txt'])])[0]?.label).toBe(
+      'Also delete the 3 items no build wrote',
+    );
     // The question never says that what it is about to take stays.
     expect(removalConsequence([folder('app', [])])).toContain('your code and settings stay');
     for (const holds of [['notes.md'], null]) {

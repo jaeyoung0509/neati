@@ -222,7 +222,8 @@ export function quickUsageReading(
     return { scope: model, value: window.resets_at == null ? 'spent' : `back in ${formatTimeUntil(window.resets_at, now)}`, spent: true };
   }
   const models = spentModels(provider, now);
-  return { scope: model ?? (models.length > 0 ? `${models.join(', ')} spent` : null), value: `${used}%`, spent: false };
+  // The dot keeps "Fable spent" from reading as how much of it was spent.
+  return { scope: model ?? (models.length > 0 ? `${models.join(', ')} spent ·` : null), value: `${used}%`, spent: false };
 }
 
 /** Every account of a tool, one line each (#579). */

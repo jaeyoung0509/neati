@@ -110,7 +110,7 @@
                     >
                       <TickGauge value={usageWindow.used_percent} height={10} tone={reading.spent ? 'warning' : 'default'} />
                     </span>
-                    <span class="flex w-[106px] shrink-0 items-baseline justify-end gap-1 text-meta tabular-nums {reading.spent ? 'text-warning' : ''}">
+                    <span class="flex w-[114px] shrink-0 items-baseline justify-end gap-1 text-meta tabular-nums {reading.spent ? 'text-warning' : ''}">
                       {#if reading.scope}<span class="min-w-0 truncate text-caption text-muted-foreground">{reading.scope}</span>{/if}<span class="shrink-0">{reading.value}</span>
                     </span>
                   {:else}

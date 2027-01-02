@@ -188,8 +188,8 @@
 
 <style>
   .confirm-row { display: flex; align-items: center; gap: 0.75rem; height: 48px; padding-inline: 0.875rem; }
-  .confirm-row + .confirm-row { box-shadow: inset 0 0.5px 0 hsl(var(--border)); }
-  /* Starts where the name above it starts, past its logo. */
+  .confirm-row + .confirm-row:not(.confirm-inside) { box-shadow: inset 0 0.5px 0 hsl(var(--border)); }
+  /* Starts where the name above it starts, past its logo, with no line between them. */
   .confirm-inside { padding-inline-start: calc(0.875rem + 22px + 0.75rem); }
   /* Sits on the top edge of the card, feet just over it. */
   :global(.confirm-crew) { position: absolute; bottom: calc(100% - 11px); left: 18px; pointer-events: none; }

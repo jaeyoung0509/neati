@@ -23,3 +23,4 @@ src/developer_tools/claude_code.rs::platform-gated module (line 133) # Needs POS
 src/services/claude_versions.rs::platform-gated module (line 130) # Removes a real file through the identity-bound POSIX remover from a temporary home with stated open-file answers; only macOS can remove a version (#635).
 src/services/file_share/mod.rs::platform-gated module (line 19) # receiving needs the macOS folder adapter; elsewhere no folder opens, so no inbox can start (#636)
 ../crates/neati-platform/src/file_share/inbox.rs::platform-gated module (line 403) # the same: these tests write through the macOS folder adapter (#636)
+../crates/neati-platform/src/lid.rs::platform-gated module (line 236) # reads the lid, the network route and the sleep assertions of this Mac, which only the macOS adapter has (#640)

@@ -323,9 +323,246 @@ fn string_matcher_covers_name_exe_and_cmd_with_case_insensitivity() {
 }
 
 #[test]
+fn a_rule_that_came_with_neati_matches_whole_names() {
+    let is = |process: &str, executable: &str, name: &str| {
+        KeepAwakeManager::program_is_named(process, None, Some(Path::new(executable)), name)
+    };
+    for (process, executable, name) in [
+        (
+            "Claude",
+            "/Applications/Claude.app/Contents/MacOS/Claude",
+            "claude",
+        ),
+        ("claude", "/opt/homebrew/bin/claude", "claude"),
+        (
+            "1.2.3",
+            "/Users/someone/.local/share/claude/versions/1.2.3",
+            "claude",
+        ),
+        // Warp's own program has another name.
+        (
+            "stable",
+            "/Applications/Warp.app/Contents/MacOS/stable",
+            "warp",
+        ),
+        (
+            "com.docker.backend",
+            "/Applications/Docker.app/Contents/MacOS/com.docker.backend",
+            "com.docker.backend",
+        ),
+        (
+            "iTerm2",
+            "/Applications/iTerm.app/Contents/MacOS/iTerm2",
+            "iterm2",
+        ),
+        (
+            "WindowsTerminal.exe",
+            r"C:\Program Files\WindowsApps\Terminal\WindowsTerminal.exe",
+            "terminal",
+        ),
+    ] {
+        assert!(is(process, executable, name), "{executable} is {name}");
+    }
+    for (process, executable, name) in [
+        // `omp` is in the middle of an Apple service that always runs.
+        (
+            "privatecloudcomputed",
+            "/usr/libexec/privatecloudcomputed",
+            "omp",
+        ),
+        // A worktree that Claude Code made holds a whole project.
+        (
+            "esbuild",
+            "/Users/someone/site/.claude/worktrees/fix/node_modules/esbuild/bin/esbuild",
+            "claude",
+        ),
+        (
+            "Cloudflare WARP",
+            "/Applications/Cloudflare WARP.app/Contents/MacOS/Cloudflare WARP",
+            "warp",
+        ),
+        // What an app leaves running is not the app.
+        (
+            "Claude Helper",
+            "/Applications/Claude.app/Contents/Frameworks/Claude Helper.app/Contents/MacOS/Claude Helper",
+            "claude",
+        ),
+        (
+            "terminal-host",
+            "/Applications/Editor.app/Contents/MacOS/terminal-host",
+            "terminal",
+        ),
+    ] {
+        assert!(!is(process, executable, name), "{executable} is not {name}");
+    }
+    // A link can have another name than the file behind it.
+    let file = "/opt/homebrew/Caskroom/codex/1.2.3/codex-aarch64-apple-darwin";
+    let started_as = |link: Option<&str>| {
+        KeepAwakeManager::program_is_named(
+            "codex-aarch64-apple-darwin",
+            link,
+            Some(Path::new(file)),
+            "codex",
+        )
+    };
+    assert!(started_as(Some("codex")));
+    assert!(!started_as(Some(file)));
+}
+
+#[test]
+fn a_script_is_named_by_what_node_or_bun_runs() {
+    let is = |command: &[&str], name: &str| {
+        let command: Vec<String> = command.iter().map(|word| word.to_string()).collect();
+        KeepAwakeManager::script_is_named(&command, name)
+    };
+    assert!(is(&["node", "/opt/homebrew/bin/codex"], "codex"));
+    assert!(is(
+        &["node", "--no-warnings", "/x/bin/codex.js", "exec"],
+        "codex"
+    ));
+    assert!(is(&["bun", "run", "opencode", "serve"], "opencode"));
+    assert!(is(
+        &["node", "/x/node_modules/@anthropic-ai/claude-code/cli.js"],
+        "claude"
+    ));
+    // Only a folder or an input of that name.
+    assert!(!is(&["node", "/Users/someone/claude/server.js"], "claude"));
+    assert!(!is(
+        &["node", "build.js", "/Users/someone/claude"],
+        "claude"
+    ));
+    assert!(!is(&["node"], "claude"));
+}
+
+/// A shell that waits until the pipe it comes with is closed.
+#[cfg(unix)]
+fn waiting_shell(words: &[&str]) -> std::process::Child {
+    std::process::Command::new("/bin/sh")
+        .args(["-c", "read line"])
+        .args(words)
+        .stdin(std::process::Stdio::piped())
+        .spawn()
+        .unwrap()
+}
+
+/// The same, but started by a shell that has ended: like a program that a
+/// terminal started, it is not one of neati's own.
+#[cfg(unix)]
+fn waiting_shell_of_somebody_else(words: &[&str]) -> std::process::ChildStdin {
+    let start = "exec 3<&0; /bin/sh -c 'read line' \"$@\" <&3 >/dev/null 2>&1 &";
+    let mut starter = std::process::Command::new("/bin/sh")
+        .args(["-c", start, "starter"])
+        .args(words)
+        .stdin(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let pipe = starter.stdin.take().unwrap();
+    assert!(starter.wait().unwrap().success());
+    pipe
+}
+
+/// The letters of a name are in many commands. What a person typed is meant to
+/// find such a command, what neati came with is not.
+#[cfg(unix)]
+#[test]
+fn a_built_in_rule_waits_for_its_program_and_not_for_its_letters() {
+    let mut shell = waiting_shell(&["a component"]);
+    let system = crate::process_list::read(crate::process_list::Detail::CommandLine);
+    let process = system.process(sysinfo::Pid::from_u32(shell.id()));
+    let means = |rule: &AwakeRule| {
+        KeepAwakeManager::process_is_meant(
+            process.unwrap(),
+            &KeepAwakeManager::names_in(&rule.executable_pattern),
+            rule.names_programs(),
+        )
+    };
+    let built_in = AwakeRule::built_in()
+        .into_iter()
+        .find(|rule| rule.executable_pattern == "omp")
+        .unwrap();
+    let typed = AwakeRule {
+        id: "rule.1".into(),
+        ..built_in.clone()
+    };
+    let answers = (means(&typed), means(&built_in));
+    drop(shell.stdin.take());
+    shell.wait().unwrap();
+    assert_eq!(answers, (true, false));
+}
+
+/// neati asks Codex for its limits with Codex's own program, and Chrome keeps
+/// one of Claude Code running. Neither is somebody at work.
+#[cfg(unix)]
+#[test]
+fn a_rule_overlooks_what_neati_started_and_what_only_waits() {
+    let word = |end: &str| format!("neati-test-{}-{end}", std::process::id());
+    let (own, other, chrome) = (word("own"), word("other"), word("chrome"));
+    let mut shell = waiting_shell(&[&own]);
+    let pipes = [
+        waiting_shell_of_somebody_else(&[&other]),
+        waiting_shell_of_somebody_else(&[&chrome, "--chrome-native-host"]),
+    ];
+    let manager = KeepAwakeManager::with_providers(
+        Arc::new(MockPowerSource::new(PowerSourceType::Ac)),
+        Arc::new(TestAssertionProvider::new(false)),
+    );
+    let looks_for = |name: &String| AwakeRule {
+        executable_pattern: name.clone(),
+        application: None,
+        enabled: true,
+        ..bound_test_rule(&format!("rule.{name}"))
+    };
+    manager
+        .set_rules([&own, &other, &chrome].map(looks_for).to_vec())
+        .expect("rules within limit");
+    let found = manager
+        .get_state()
+        .rule_evaluations
+        .iter()
+        .map(|evaluation| evaluation.status)
+        .collect::<Vec<_>>();
+    drop((pipes, shell.stdin.take()));
+    shell.wait().unwrap();
+    assert_eq!(
+        found,
+        [
+            AwakeRuleStatus::WaitingProcess,
+            AwakeRuleStatus::Active,
+            AwakeRuleStatus::WaitingProcess
+        ]
+    );
+}
+
+#[test]
+fn an_open_window_of_claude_is_not_claude_code() {
+    let runs = |process: &str, executable: &str| {
+        KeepAwakeManager::process_identity_matches_agent(
+            process,
+            Some(Path::new(executable)),
+            &[],
+            AwakeAgentId::Claude,
+        )
+    };
+    assert!(!runs(
+        "Claude",
+        "/Applications/Claude.app/Contents/MacOS/Claude"
+    ));
+    assert!(runs(
+        "claude",
+        "/Users/someone/Library/Application Support/Claude/claude-code/1.2.3/claude.app/Contents/MacOS/claude"
+    ));
+    assert!(runs(
+        "1.2.3",
+        "/Users/someone/.local/share/claude/versions/1.2.3"
+    ));
+    // Windows does not tell the two apart.
+    assert!(runs("Claude.exe", r"C:\Tools\Claude.exe"));
+}
+
+#[test]
 fn typed_agent_aliases_are_exact_and_include_omp() {
     let aliases = crate::agent_activity::adapters::executable_aliases("opencode");
-    assert_eq!(aliases, &["opencode", "omp"]);
+    assert_eq!(aliases, &["opencode", "omp", ".opencode"]);
     assert!(KeepAwakeManager::matches_executable_alias("omp", "omp"));
     // One running app with a name like this stopped every evaluation.
     assert!(!KeepAwakeManager::matches_executable_alias(
@@ -368,6 +605,24 @@ fn keep_awake_node_markers_do_not_match_plain_project_folders() {
         &hosted_claude,
         AwakeAgentId::Claude,
     ));
+
+    // A shell starts the link, and then the script has the name of the agent.
+    for (script, agent, runs) in [
+        ("/opt/homebrew/bin/codex", AwakeAgentId::Codex, true),
+        ("/Users/someone/.bun/bin/omp", AwakeAgentId::OpenCode, true),
+        ("/Users/someone/codex/build.js", AwakeAgentId::Codex, false),
+    ] {
+        assert_eq!(
+            KeepAwakeManager::process_identity_matches_agent(
+                "node",
+                Some(Path::new("/opt/homebrew/bin/node")),
+                &["node".to_string(), script.to_string()],
+                agent,
+            ),
+            runs,
+            "{script}"
+        );
+    }
 
     // A direct executable still matches through the executable namespace.
     assert!(KeepAwakeManager::process_identity_matches_agent(
@@ -527,6 +782,33 @@ fn typed_rules_distinguish_app_agent_and_power_waiting_states() {
     assert_eq!(
         unknown_manager.get_state().rule_evaluations[0].status,
         AwakeRuleStatus::WaitingPower
+    );
+}
+
+/// `/Applications/Safari.app` is such a link, and a process names its real file.
+#[cfg(unix)]
+#[test]
+fn an_app_behind_a_link_counts_as_the_app_it_points_to() {
+    let directory = tempfile::tempdir().unwrap();
+    let link = directory.path().join("Linked");
+    std::os::unix::fs::symlink(std::env::current_exe().unwrap(), &link).unwrap();
+    let manager = KeepAwakeManager::with_providers(
+        Arc::new(MockPowerSource::new(PowerSourceType::Ac)),
+        Arc::new(TestAssertionProvider::new(false)),
+    );
+    let rule = AwakeRule {
+        application: Some(ApplicationIdentity {
+            display_name: "Linked".into(),
+            executable_name: "Linked".into(),
+            path: link.to_string_lossy().into_owned(),
+        }),
+        enabled: true,
+        ..bound_test_rule("rule.linked")
+    };
+    manager.set_rules(vec![rule]).expect("rules within limit");
+    assert_eq!(
+        manager.get_state().rule_evaluations[0].status,
+        AwakeRuleStatus::Active
     );
 }
 

@@ -57,6 +57,7 @@ import type {
   DiagnosticsSnapshot,
   EnvironmentReport,
   BatteryMetrics,
+  LidWorkState,
   CpuMetrics,
   DashboardRoute,
   DiskGrowth,
@@ -291,6 +292,10 @@ export function tauriGetCpuMetrics(): Promise<CpuMetrics> {
   return api.getCpuMetrics();
 }
 
+export function tauriGetLidWork(): Promise<LidWorkState> {
+  return api.getLidWork();
+}
+
 export function tauriGetBatteryMetrics(): Promise<BatteryMetrics> {
   return api.getBatteryMetrics();
 }
@@ -315,6 +320,10 @@ export function tauriReleaseDevelopmentListener(
 
 export function tauriPickKeepAwakeApplication(): Promise<SelectedApplication | null> {
   return api.pickKeepAwakeApplication();
+}
+
+export function tauriListOpenApplications(): Promise<SelectedApplication[]> {
+  return api.listOpenApplications();
 }
 
 export function tauriGetDiskGrowth(): Promise<DiskGrowth | null> {

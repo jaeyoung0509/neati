@@ -30,7 +30,7 @@ versions. The history is in Git; do not bring parts of it back.
   states its answer as a headline ("41 GB free"), then the rows that explain it,
   then one floating action. Lists sit directly on the page and separate by a
   hairline; there are no grey cards around them.
-- **Four clay friends do the work**, and the app is organised by them. Each owns
+- **Five clay friends do the work**, and the app is organised by them. Each owns
   one section and one job, and its movement means that job:
 
   | Who | Section | Job | At work |
@@ -38,7 +38,8 @@ versions. The history is in Git; do not bring parts of it back.
   | Dusty | Caches | Caches, containers, models, temporary folders | Vacuums with both hands on the pipe |
   | Bricks | Apps & projects | Apps, build output, large files, sending files | Empties crates |
   | Twig | Worktrees | Finished worktrees, sessions, ports | Prunes and walks the line |
-  | Tally | Usage | AI usage, this Mac, disks, Keep Awake | Counts |
+  | Tally | Usage | AI usage, this Mac, disks | Counts |
+  | Hoot | Keep awake | Timers, rules, working with the lid closed | Sits on the closed laptop with a lamp and keeps watch |
 
 - **Colour belongs to the crew, to tool logos and to a state that needs you.**
   The interface itself stays neutral. No gradients, gloss, bevels or tinted
@@ -230,7 +231,8 @@ Bricks    Apps · Projects · Large files
 Twig      Worktrees · Sessions
 Tally     Usage · This Mac
             Usage: Workspaces, Controls
-            This Mac: Memory, CPU, Disks, Battery, Ports, Keep awake
+            This Mac: Memory, CPU, Disks, Battery, Ports
+Hoot      Keep awake
 Settings  Cleanup · Agents · App, as a searchable list beside its page
 ```
 
@@ -281,7 +283,15 @@ line; the friend steps aside in a narrow window.
   says what happened, the reason, and one action. `role="alert"` only for
   `destructive`. Ink on the page with one coloured mark, never a tinted box.
 - **Badge**: plain text with a small dot of its tone.
-- **TickGauge**: every gauge is a row of thin flat ticks, 5 px apart, filled up
+- **ChoiceRow**: how a word in a sentence is changed (#640): plain words in one
+  row right under it, the chosen ones in a soft clay tint, and one line below
+  that helps to choose with the reading it is about. One press chooses. A single
+  choice closes the row at once; a row of apps stays open, so several can be
+  picked. No boxes, bars, sliders or switches inside. Arrow keys move without
+  choosing. Opened with a key, the focus goes into the choices, and a choice or
+  Escape brings it back to the word (`OpenRow`). A press elsewhere closes
+  nothing.
+- **TickGauge**: every gauge that only reads is a row of thin flat ticks, 5 px apart, filled up
   to the reading; amber when spent or tight, red only when critical. No track,
   gloss or gradient. An unknown value has no filled tick and no 0%.
 - **ToolLogo**: the tool's real mark from the bundled set, or its first letter on
@@ -590,9 +600,66 @@ and release/termination keeps its verified flow.
 
 ### Keep Awake
 
-Current session, duration, source, start/stop, readable rules, and the native
-application picker. Manual and rule priorities are preserved and the state
-changes only after the backend confirms it.
+Chosen by the owner from three drawings on January 2, 2027, because a page of
+buttons, bars and rows felt cluttered: one big number, then sentences. At rest
+the page holds nothing else, and a control is not added beside them.
+
+Everything is set in one way: press an underlined word (`SentenceValue`), press
+one choice in the `ChoiceRow` under that sentence, and the sentence says it. Each
+sentence opens one row at a time, so nothing above it moves, and all of them are
+closed when the page opens. What is true right now is one line in ink under its
+sentence; everything that only helps is grey. A button that saves, or has nothing
+left to do, keeps the focus (`aria-busy`, `aria-disabled`): a disabled one would
+send somebody with a keyboard back to the top of the page.
+
+- **The timer.** Hoot stands over the number: how long the timer will run, grey,
+  or the time left once it runs, in ink. − and + beside it take 15 minutes below
+  an hour, 30 up to three hours and whole hours above, and one button starts or
+  stops. The sentence under it says the length in words, because "1:00" alone can
+  be a minute, and its end. The number and the length open the common lengths. The
+  end opens the next whole hours, and a text field for any other time has the
+  focus, so nobody presses twice to type. "1130" is enough: without am or pm it is
+  the next time a clock shows it, it counts as it is typed, and the sentence says
+  how it was read. The time field of the system is not used: it speaks the
+  language of the Mac, and where that begins with am or pm it takes no digit. Both
+  rows stay open until Start. The last word says what the screen does. All of them
+  change the same timer, before and during a run. An end on the next day says
+  "tomorrow", and the two twelves are "noon" and "midnight". Without an end the
+  number is ∞. The next timer starts like the last one, here, on Home and in the
+  Quick Panel, whose one button says for how long. A clock time is not remembered:
+  it means today.
+- **With the lid closed** (#640) is a `SettingSentence` with one switch. It says
+  whose work goes on and where it stops: the battery, the heat of the chip and
+  the internet. Only AI apps that are on this Mac are offered, with "Any AI app"
+  first. A saved limit that is not one of the usual ones stands among them. The
+  help under a limit tells the reading it is compared with and how the last
+  closed time went; a reading nobody has is named, not shown as zero. The help
+  under the apps says how long after their work this Mac sleeps, or what keeps it
+  running besides them. The line that says what closing the lid does right now
+  stays while it is on, with the short warning about a bag, and so does a last
+  time that a limit or macOS cut short. Only a lid that can be closed has the
+  green mark: when the work or the internet has just ended, the line says after
+  how many minutes this Mac sleeps. A choice never turns the switch on. While it
+  is off, the line says so after a choice, and as long as the timer runs, because
+  a closed lid ends that as well.
+- **Stay awake while an app is open** offers the apps that are open right now, the
+  chosen and the added ones, by name, and "Another app…" for any other. Each app
+  stands there once: one that neati came with an entry for is that entry, and
+  picking it means this very app from then on. One that was just switched off
+  keeps its place, and the next press brings it back as it was. The other word
+  says whether they count on battery too: none, all, or only some, which are
+  picked in one more row of the same kind and then named. What is picked next
+  counts like the rest, so the sentence stays true. The line under it says which
+  app keeps this Mac awake, or why an open one does not, as soon as it is picked:
+  nobody has to wonder whether Start belongs to it. That a closed lid ends this
+  stands there too, not under the sentence above, where it would move the choices
+  under the pointer. Every app with its own power, screen, agents and process name
+  is behind "More options". Names are plain (`awakeRuleName`), and nothing is
+  called a "rule".
+
+The state changes only after the backend confirms it. Hoot works only while this
+Mac is really kept going, and a lid that can be closed is that too: "On" in the
+sidebar, Home and the Quick Panel say so (`awakeSessionLabel`).
 
 ### Send and receive files
 

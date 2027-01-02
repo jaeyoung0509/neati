@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-list-open-applications"
+description = "Enables the list_open_applications command without any pre-configured scope."
+commands.allow = ["list_open_applications"]
+
+[[permission]]
+identifier = "deny-list-open-applications"
+description = "Denies the list_open_applications command without any pre-configured scope."
+commands.deny = ["list_open_applications"]

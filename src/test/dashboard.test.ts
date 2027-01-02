@@ -83,10 +83,10 @@ describe('Dashboard navigation affordances', () => {
   it('shows Home, one section per crew member and Settings, not one entry per feature (#579)', () => {
     const { body } = render(Dashboard);
     expect([...body.matchAll(/data-section="([a-z]+)"/g)].map((match) => match[1])).toEqual([
-      'home', 'caches', 'projects', 'worktrees', 'usage', 'settings',
+      'home', 'caches', 'projects', 'worktrees', 'usage', 'awake', 'settings',
     ]);
-    for (const name of ['Dusty', 'Bricks', 'Twig', 'Tally']) expect(body).toContain(`>${name}<`);
-    for (const label of ['Containers', 'Models', 'Ports', 'Keep awake']) {
+    for (const name of ['Dusty', 'Bricks', 'Twig', 'Tally', 'Hoot']) expect(body).toContain(`>${name}<`);
+    for (const label of ['Containers', 'Models', 'Ports']) {
       expect(body).not.toContain(`aria-label="${label}"`);
     }
   });
@@ -148,7 +148,7 @@ describe('Crew navigation', () => {
       ['battery', 'usage', 'performance'],
       ['disk', 'usage', 'performance'],
       ['disks', 'usage', 'performance'],
-      ['awake', 'usage', 'performance'],
+      ['awake', 'awake', 'awake'],
       ['ai_control', 'usage', 'projects'],
       ['workspaces', 'usage', 'projects'],
       ['settings', 'settings', 'settings'],
@@ -161,7 +161,7 @@ describe('Crew navigation', () => {
 
   it('gives each crew member one section and each route one home', () => {
     const crew = SECTIONS.flatMap((section) => section.crew ? [section.crew.who] : []);
-    expect(crew).toEqual(['dusty', 'bricks', 'twig', 'tally']);
+    expect(crew).toEqual(['dusty', 'bricks', 'twig', 'tally', 'hoot']);
     const routes = SECTIONS.flatMap((section) => section.routes.map((entry) => entry.route));
     expect(new Set(routes).size).toBe(routes.length);
     // One short row of places people go back and forth between (#606).

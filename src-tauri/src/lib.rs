@@ -36,6 +36,7 @@ pub mod identical_files;
 // crates against the single definition.
 pub use neati_core::ipc_numeric;
 pub mod large_files;
+pub mod lid_work;
 pub mod metrics;
 pub mod models;
 pub mod models_inventory;
@@ -174,6 +175,7 @@ pub fn run() {
             let ports = app.state::<composition::ApplicationPorts>();
             ports.share_desk.shut_down();
             ports.inbox_desk.shut_down();
+            app.state::<commands::DesktopState>().lid_work.shut_down();
         }
         _ => {}
     });
@@ -250,8 +252,10 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::get_memory_metrics,
             commands::get_cpu_metrics,
             commands::get_battery_metrics,
+            commands::get_lid_work,
             commands::terminate_memory_group,
             commands::pick_keep_awake_application,
+            commands::list_open_applications,
             commands::get_disk_volumes,
             commands::open_storage_settings,
             commands::open_full_disk_access_settings,

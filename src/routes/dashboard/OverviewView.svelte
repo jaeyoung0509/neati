@@ -14,7 +14,8 @@
   import { systemMetricsStore } from '../../lib/stores/systemMetrics.svelte';
   import { usageStore } from '../../lib/stores/usage.svelte';
   import { worktreeStore } from '../../lib/stores/worktrees.svelte';
-  import { awakeSessionLabel, awakeSessionRemaining } from '../../lib/utils/awake';
+  import { awakeSessionLabel } from '../../lib/utils/awake';
+  import { nextTimerButton, nextTimerLabel } from '../../lib/utils/awakeTimer';
   import { cleanupAvailability } from '../../lib/utils/cleanup';
   import { cleanupSummaryState, scanCompletionNotice } from '../../lib/utils/cleanupSummary';
   import type { CrewName } from '../../lib/utils/crew';
@@ -66,7 +67,8 @@
   let hot = $derived(heatHeadline(systemMetricsStore.cpu?.heat, memoryStore.memory));
   let awake = $derived(awakeStore.state);
   let now = $state(Date.now());
-  let awakeRemaining = $derived(awakeSessionRemaining(awake, now));
+  let awakeLabel = $derived(awakeSessionLabel(awake));
+  let awakeRemaining = $derived(awakeStore.remaining(now));
 
   let cleanupAvailable = $derived(platformCapabilitiesStore.isAvailable('cleanup'));
   let memoryAvailable = $derived(platformCapabilitiesStore.isInspectable('memory_metrics'));
@@ -258,22 +260,23 @@
     {/if}
 
     {#if awakeAvailable}
-      <div class="row border-t border-border" role="group" aria-label="Keep Awake">
+      <div class="row border-t border-border" role="group" aria-label="Keep awake">
         <p class="min-w-0 flex-1 text-body">
-          {awake.is_active ? 'Staying awake' : 'Keep this Mac awake'}
+          {awakeLabel ? 'Staying awake' : 'Keep this Mac awake'}
           <span class="block text-caption text-muted-foreground">
-            {#if awake.is_active}{awakeSessionLabel(awake)}{awakeRemaining ? ` · ${awakeRemaining}` : ''}
-            {:else}{awake.active_rules_count === 0 ? 'It may sleep now' : `${countLabel(awake.active_rules_count, 'rule')} on, nothing matches now`}{/if}
+            {#if awakeLabel}{awakeLabel}{awakeRemaining ? ` · ${awakeRemaining}` : ''}
+            {:else}It may sleep now{awake.active_rules_count > 0 ? ` · ${countLabel(awake.active_rules_count, 'app')} can keep it awake` : ''}{/if}
           </span>
+          {#if awakeStore.error}<span class="block text-caption text-destructive" role="alert">{awakeStore.error}</span>{/if}
         </p>
-        <Button variant="ghost" size="sm" onclick={() => onNavigateTab?.('awake')} aria-label="Open Keep Awake">Rules</Button>
-        {#if awake.is_active}
+        <Button variant="ghost" size="sm" onclick={() => onNavigateTab?.('awake')} aria-label="Set up Keep awake">Set up</Button>
+        {#if awakeStore.timerRuns}
           <Button variant="outline" size="sm" disabled={awakeStore.isLoading} aria-busy={awakeStore.pending?.kind === 'stop-manual'} onclick={() => void awakeStore.disableManual()} aria-label="Stop keeping this Mac awake">
             <LoadingActionContent busy={awakeStore.pending?.kind === 'stop-manual'} busyLabel="Stopping…">Stop</LoadingActionContent>
           </Button>
         {:else}
-          <Button variant="outline" size="sm" disabled={awakeStore.isLoading} aria-busy={awakeStore.pending?.kind === 'manual'} onclick={() => void awakeStore.setManual(3600, 'prevent_system_sleep').catch(() => undefined)} aria-label="Keep this Mac awake for one hour">
-            <LoadingActionContent busy={awakeStore.pending?.kind === 'manual'} busyLabel="Starting…">1 hour</LoadingActionContent>
+          <Button variant="outline" size="sm" disabled={awakeStore.isLoading} aria-busy={awakeStore.pending?.kind === 'manual'} onclick={() => void awakeStore.startTimer()} aria-label={nextTimerLabel(awakeStore.nextTimer)} title={nextTimerLabel(awakeStore.nextTimer)}>
+            <LoadingActionContent busy={awakeStore.pending?.kind === 'manual'} busyLabel="Starting…">{nextTimerButton(awakeStore.nextTimer)}</LoadingActionContent>
           </Button>
         {/if}
       </div>

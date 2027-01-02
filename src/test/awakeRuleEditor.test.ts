@@ -16,20 +16,22 @@ const legacyRule: AwakeRule = {
 };
 
 describe('AwakeRuleEditor', () => {
-  it('opens an empty app rule that cannot be saved until an application is chosen', () => {
-    const { body } = render(AwakeRuleEditor, { props: { mode: 'basic', rule: null, onClose: () => undefined } });
-    expect(body).toContain('Keep awake while an app runs');
-    expect(body).toContain('Choose app…');
-    // The label sits inside LoadingActionContent; the button itself is disabled.
-    expect(body).toMatch(/<button[^>]*disabled[^>]*>(?:(?!<\/button>)[\s\S])*Save rule/);
+  it('cannot add a process before it has a name to show and one to look for', () => {
+    const { body } = render(AwakeRuleEditor, { props: { rule: null, onClose: () => undefined } });
+    expect(body).toContain('Add by process name');
+    expect(body).toContain('This Mac stays awake while a process has this in its name or command.');
+    expect(body).toMatch(/<button[^>]*type="submit"[^>]*disabled|<button[^>]*disabled[^>]*type="submit"/);
   });
 
-  it('seeds a legacy rule draft from the rule it was opened with', () => {
-    const { body } = render(AwakeRuleEditor, { props: { mode: 'advanced', rule: legacyRule, onClose: () => undefined } });
-    expect(body).toContain('Rule by process name');
-    expect(body).toContain('value="Nightly build"');
-    expect(body).toContain('value="cargo"');
-    expect(body).toContain('value="rustc"');
-    expect(body).toContain('Save changes');
+  it('starts from the rule it was opened with', () => {
+    const { body } = render(AwakeRuleEditor, { props: { rule: legacyRule, onClose: () => undefined } });
+    expect(body).toContain('Edit process name');
+    for (const value of ['Nightly build', 'cargo', 'rustc']) expect(body).toContain(`value="${value}"`);
+    expect(body).toContain('Stays awake while a process has this in its name or command.');
+  });
+
+  it('calls what neati came with the name of a program', () => {
+    const { body } = render(AwakeRuleEditor, { props: { rule: { ...legacyRule, id: 'rule.codex', app_name: 'Codex', executable_pattern: 'codex', requires_process_pattern: null }, onClose: () => undefined } });
+    expect(body).toContain('Stays awake while a program with this name runs.');
   });
 });

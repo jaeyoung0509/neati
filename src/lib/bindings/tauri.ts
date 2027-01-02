@@ -173,12 +173,16 @@ export const commands = {
 	getCpuMetrics: () => typedError<CpuMetrics_Serialize, string>(__TAURI_INVOKE("get_cpu_metrics")),
 	/**  The machine's battery, including the machines that have none. */
 	getBatteryMetrics: () => typedError<BatteryMetrics_Serialize, string>(__TAURI_INVOKE("get_battery_metrics")),
+	/**  Whether this Mac would work on with its lid closed, and why not (#640). */
+	getLidWork: () => typedError<LidWorkState_Serialize, string>(__TAURI_INVOKE("get_lid_work")),
 	terminateMemoryGroup: (leaseId: string, mode: MemoryTerminationMode) => typedError<MemoryTerminationResult, string>(__TAURI_INVOKE("terminate_memory_group", { leaseId, mode })),
 	pickKeepAwakeApplication: () => typedError<{
 	name: string,
 	executable_pattern: string,
 	path: string,
 } | null, string>(__TAURI_INVOKE("pick_keep_awake_application")),
+	/**  The apps that are open right now, as choices for Keep awake (#640). */
+	listOpenApplications: () => typedError<SelectedApplication[], string>(__TAURI_INVOKE("list_open_applications")),
 	getDiskVolumes: () => typedError<DiskVolume_Serialize[], string>(__TAURI_INVOKE("get_disk_volumes")),
 	openStorageSettings: () => typedError<null, string>(__TAURI_INVOKE("open_storage_settings")),
 	/**
@@ -1427,6 +1431,11 @@ export type AwakeState_Deserialize = {
 	active_rules_count: number,
 	power_source: PowerSourceType,
 	last_error: string | null,
+	/**
+	 *  The lid can be closed and this Mac goes on, which keeps it awake as well
+	 *  (#640). Nothing here decides that, so the command adds it.
+	 */
+	lid_ready?: boolean,
 	rule_evaluations: AwakeRuleEvaluation[],
 	/**
 	 *  Health of the background loop that produces this state, so the
@@ -1446,12 +1455,27 @@ export type AwakeState_Serialize = {
 	active_rules_count: number,
 	power_source: PowerSourceType,
 	last_error: string | null,
+	/**
+	 *  The lid can be closed and this Mac goes on, which keeps it awake as well
+	 *  (#640). Nothing here decides that, so the command adds it.
+	 */
+	lid_ready: boolean,
 	rule_evaluations: AwakeRuleEvaluation[],
 	/**
 	 *  Health of the background loop that produces this state, so the
 	 *  interface never presents a stale evaluation as current.
 	 */
 	evaluation_health: BackgroundLoopHealth_Serialize,
+};
+
+/**
+ *  What a Keep awake timer starts with: how long the last one ran and whether
+ *  it kept the screen on, so the next one is a single press (#640).
+ */
+export type AwakeTimerSettings = {
+	/**  Unset runs until the person stops it. */
+	minutes?: number | null,
+	behavior?: AwakeBehavior,
 };
 
 /**  What keeps the computer awake right now. */
@@ -3504,6 +3528,121 @@ export type LeftoverStopState = "stopped" | "already_gone" |
 /**  It is no longer what was shown, so nothing was signalled. */
 "changed" | "still_running" | "failed";
 
+/**
+ *  One time the lid was closed while this Mac worked on. Times are epoch
+ *  seconds.
+ */
+export type LidTrip = LidTrip_Serialize | LidTrip_Deserialize;
+
+/**
+ *  One time the lid was closed while this Mac worked on. Times are epoch
+ *  seconds.
+ */
+export type LidTrip_Deserialize = {
+	closed_at: number,
+	/**  Unset while the lid is still closed and the work goes on. */
+	ended_at: number | null,
+	battery_at_start: number | null,
+	battery_at_end: number | null,
+	/**  Why the Mac went to sleep; unset when the person opened it first. */
+	stop: LidWorkStop | null,
+	/**  macOS put the Mac to sleep although nothing allowed it. */
+	slept_anyway: boolean,
+};
+
+/**
+ *  One time the lid was closed while this Mac worked on. Times are epoch
+ *  seconds.
+ */
+export type LidTrip_Serialize = {
+	closed_at: number,
+	/**  Unset while the lid is still closed and the work goes on. */
+	ended_at: number | null,
+	battery_at_start: number | null,
+	battery_at_end: number | null,
+	/**  Why the Mac went to sleep; unset when the person opened it first. */
+	stop: LidWorkStop | null,
+	/**  macOS put the Mac to sleep although nothing allowed it. */
+	slept_anyway: boolean,
+};
+
+/**  What the person chose. */
+export type LidWorkSettings = {
+	enabled?: boolean,
+	/**  On battery, the charge at which the Mac sleeps. */
+	min_battery_percent?: number,
+	/**  The chip temperature at which the Mac sleeps. */
+	max_chip_celsius?: number,
+	needs_internet?: boolean,
+	/**
+	 *  Whose work counts: names from [`AI_APPS`] and [`TERMINAL_AGENTS`].
+	 *  Empty means everyone's.
+	 */
+	apps?: string[],
+};
+
+/**  What works right now, and so keeps the Mac going. */
+export type LidWorkSource =
+/**  An AI app that asked macOS to stay awake. */
+{ kind: "app"; name: string } |
+/**  A coding agent in a terminal. */
+{ kind: "agent" } |
+/**  A Keep awake session or rule. */
+{ kind: "keep_awake" };
+
+export type LidWorkState = LidWorkState_Serialize | LidWorkState_Deserialize;
+
+export type LidWorkState_Deserialize = {
+	/**  This Mac has a lid that neati can read. */
+	has_lid: boolean,
+	/**  Closing the lid now would not stop the work. */
+	ready: boolean,
+	source: LidWorkSource | null,
+	/**  Why closing the lid would let this Mac sleep. */
+	stop: LidWorkStop | null,
+	plugged_in: boolean | null,
+	battery_percent: number | null,
+	online: boolean | null,
+	heat: HeatLevel | null,
+	chip_celsius: number | null,
+	last_trip: LidTrip_Deserialize | null,
+	/**
+	 *  The AI apps on this Mac, to choose from. Only the window needs them, so
+	 *  the check in the background leaves this empty.
+	 */
+	ai_apps: string[],
+	/**  macOS refused to keep this Mac going. */
+	error: string | null,
+};
+
+export type LidWorkState_Serialize = {
+	/**  This Mac has a lid that neati can read. */
+	has_lid: boolean,
+	/**  Closing the lid now would not stop the work. */
+	ready: boolean,
+	source: LidWorkSource | null,
+	/**  Why closing the lid would let this Mac sleep. */
+	stop: LidWorkStop | null,
+	plugged_in: boolean | null,
+	battery_percent: number | null,
+	online: boolean | null,
+	heat: HeatLevel | null,
+	chip_celsius: number | null,
+	last_trip: LidTrip_Serialize | null,
+	/**
+	 *  The AI apps on this Mac, to choose from. Only the window needs them, so
+	 *  the check in the background leaves this empty.
+	 */
+	ai_apps: string[],
+	/**  macOS refused to keep this Mac going. */
+	error: string | null,
+};
+
+/**  Why a closed Mac sleeps as usual. */
+export type LidWorkStop = "nothing_works" | "too_hot" |
+/**  Neither macOS nor a sensor says how warm the Mac is. */
+"heat_unknown" | "low_battery" | "battery_unknown" | "offline";
+
 export type ListenerExposure = "loopback" | "network" | "all_interfaces";
 
 export type ListenerProtocol = "tcp";
@@ -3705,6 +3844,10 @@ export type NeatiSettings_Deserialize = {
 	usage_alerts?: boolean,
 	/**  Disk alerts (#632): say when free space runs low. Off by default. */
 	disk_alerts?: DiskAlertSettings,
+	/**  Working with the lid closed (#640). Off by default. */
+	lid_work?: LidWorkSettings,
+	/**  What the Keep awake timer starts with, in every window (#640). */
+	awake_timer?: AwakeTimerSettings,
 	intensive_cleanup?: boolean,
 	theme?: string,
 	excluded_signatures?: string[],
@@ -3764,6 +3907,10 @@ export type NeatiSettings_Serialize = {
 	usage_alerts: boolean,
 	/**  Disk alerts (#632): say when free space runs low. Off by default. */
 	disk_alerts: DiskAlertSettings,
+	/**  Working with the lid closed (#640). Off by default. */
+	lid_work: LidWorkSettings,
+	/**  What the Keep awake timer starts with, in every window (#640). */
+	awake_timer: AwakeTimerSettings,
 	intensive_cleanup: boolean,
 	theme: string,
 	excluded_signatures: string[],

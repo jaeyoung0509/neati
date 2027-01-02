@@ -65,7 +65,8 @@ pub const ADAPTERS: &[AgentToolAdapter] = &[
     AgentToolAdapter {
         id: "opencode",
         display_name: "OpenCode",
-        executables: &["opencode", "omp"],
+        // Its npm package runs a file with a dot before the name.
+        executables: &["opencode", "omp", ".opencode"],
         command_markers: &[],
         integration_available: false,
     },
@@ -82,14 +83,37 @@ pub fn executable_aliases(adapter_id: &str) -> &'static [&'static str] {
         .map_or(&[], |adapter| adapter.executables)
 }
 
-/// Package/path markers for adapters normally hosted by a generic runtime
-/// (for example an npm-installed CLI running under `node.exe`). Only these
-/// markers may be matched against a command line.
-pub fn command_markers(adapter_id: &str) -> &'static [&'static str] {
-    ADAPTERS
+/// What node or bun runs: the first word that is no option, or the one after
+/// `bun run`.
+pub fn script_of(command: &[String]) -> Option<&str> {
+    let mut words = command
         .iter()
-        .find(|adapter| adapter.id == adapter_id)
-        .map_or(&[], |adapter| adapter.command_markers)
+        .skip(1)
+        .map(String::as_str)
+        .filter(|word| !word.starts_with('-'));
+    words
+        .next()
+        .filter(|word| !matches!(*word, "run" | "x"))
+        .or_else(|| words.next())
+}
+
+/// `…/claude/versions/1.2.3`: the native installer names the file of Claude
+/// Code after its version, and only the link to it is called `claude`.
+pub fn is_versioned_claude(executable: &Path) -> bool {
+    let mut parts = executable.iter().rev();
+    parts.next().is_some()
+        && parts.next().is_some_and(|part| part == "versions")
+        && parts.next().is_some_and(|part| part == "claude")
+}
+
+/// What an agent keeps running for somebody else, for days if need be, and what
+/// so says nothing about the agent being used: the server Codex leaves behind
+/// for whoever asks next, and the one of Claude Code that Chrome talks to.
+pub fn only_waits(executable: &Path, command: &[impl AsRef<std::ffi::OsStr>]) -> bool {
+    executable.iter().any(|part| part == "app-server-daemon")
+        || command
+            .iter()
+            .any(|word| word.as_ref() == "--chrome-native-host")
 }
 
 pub fn adapter_for_executable(
@@ -120,7 +144,7 @@ pub fn adapter_for_process(
     let exe_name = exe_name.rsplit(['/', '\\']).next().unwrap_or(exe_name);
     let exe_base = neati_core::text::without_suffix(exe_name, ".exe").unwrap_or(exe_name);
     if exe_base.eq_ignore_ascii_case("node") || exe_base.eq_ignore_ascii_case("bun") {
-        // A generic runtime only identifies the hosted CLI through its package
+        // A generic runtime identifies the hosted CLI through its package
         // marker; the bare executable alias is deliberately excluded.
         for adapter in ADAPTERS {
             for marker in adapter.command_markers {
@@ -129,6 +153,10 @@ pub fn adapter_for_process(
                 }
             }
         }
+        // A shell starts the link that an installer made, and that link is
+        // all the command line says then: `node /opt/homebrew/bin/codex`.
+        return script_of(cmd)
+            .and_then(|script| adapter_for_executable(Path::new(script), environment));
     }
     None
 }
@@ -142,11 +170,13 @@ fn adapter_for_executable_in_roots(
     if !path.is_trusted(home, windows_roots) {
         return None;
     }
+    let versioned_claude = is_versioned_claude(Path::new(&path.normalized));
     ADAPTERS.iter().find(|adapter| {
-        adapter
-            .executables
-            .iter()
-            .any(|name| path.matches_executable(name))
+        (versioned_claude && adapter.id == "claude")
+            || adapter
+                .executables
+                .iter()
+                .any(|name| path.matches_executable(name))
     })
 }
 
@@ -212,10 +242,8 @@ impl InstallPath {
         let Some(name) = self.normalized.rsplit('/').next() else {
             return false;
         };
-        match self.style {
-            PathStyle::Unix => name == expected,
-            PathStyle::Windows => name.strip_suffix(".exe").unwrap_or(name) == expected,
-        }
+        // On a Mac too: the npm package of Claude Code runs `claude.exe`.
+        name.strip_suffix(".exe").unwrap_or(name) == expected
     }
 
     fn is_trusted(&self, home: Option<&Path>, windows_roots: &[std::path::PathBuf]) -> bool {
@@ -296,16 +324,35 @@ const UNIX_SYSTEM_ROOTS: &[&str] = &[
     "/usr/bin",
     "/usr/local/bin",
     "/opt/homebrew/bin",
+    // A `bin` folder often holds only links. A shell starts the link, another
+    // program often the file behind it, and the process has the path that was
+    // started. This is where Homebrew and npm keep those files.
+    "/usr/local/Caskroom",
+    "/usr/local/Cellar",
+    "/usr/local/lib/node_modules",
+    "/opt/homebrew/Caskroom",
+    "/opt/homebrew/Cellar",
+    "/opt/homebrew/lib/node_modules",
     "/nix/store",
     "/run/current-system/sw/bin",
     "/Applications",
 ];
 const UNIX_USER_ROOTS: &[&str] = &[
     ".local/bin",
+    ".local/lib/node_modules",
+    ".local/share/claude/versions",
+    ".local/share/fnm",
     ".local/share/mise/installs",
+    ".local/state/fnm_multishells",
+    ".npm-global/bin",
+    ".npm-global/lib/node_modules",
     ".cargo/bin",
     ".bun/bin",
+    ".bun/install/global",
     ".volta/bin",
+    ".volta/tools/image/packages",
+    ".codex/packages/standalone",
+    ".opencode/bin",
     ".asdf/installs",
     ".nvm/versions",
     "Library/pnpm",
@@ -313,6 +360,7 @@ const UNIX_USER_ROOTS: &[&str] = &[
 ];
 const WINDOWS_USER_ROOTS: &[&str] = &[
     ".local/bin",
+    ".local/share/claude/versions",
     ".cargo/bin",
     ".bun/bin",
     ".volta/bin",
@@ -425,6 +473,92 @@ mod tests {
         ]
         .map(std::path::PathBuf::from);
         adapter_for_executable_in_roots(path, home, &roots)
+    }
+
+    #[test]
+    fn claude_code_from_its_own_installer_is_known_by_its_folder() {
+        let home = Some(Path::new("/Users/someone"));
+        let found = |path: &str| {
+            adapter_for_executable_with_home(Path::new(path), home).map(|adapter| adapter.id)
+        };
+        assert_eq!(
+            found("/Users/someone/.local/share/claude/versions/1.2.3"),
+            Some("claude")
+        );
+        for other in [
+            // Somebody else's home, a folder anyone can write to, and a file
+            // further inside.
+            "/Users/other/.local/share/claude/versions/1.2.3",
+            "/tmp/claude/versions/1.2.3",
+            "/Users/someone/.local/share/claude/versions/1.2.3/bin/tool",
+            "/Users/someone/.local/share/codex/versions/1.2.3",
+        ] {
+            assert_eq!(found(other), None, "{other}");
+        }
+        assert_eq!(
+            adapter_for_executable_with_home(
+                Path::new(r"D:\Users\홍 길동\.local\share\claude\versions\1.2.3"),
+                Some(Path::new("D:/Users/홍 길동"))
+            )
+            .map(|adapter| adapter.id),
+            Some("claude")
+        );
+    }
+
+    /// `/opt/homebrew/bin/claude` is a link. A process has the path of the link
+    /// when a shell started it, and of the file when another program did.
+    #[test]
+    fn an_agent_is_known_by_its_link_and_by_the_file_behind_it() {
+        let home = Some(Path::new("/Users/someone"));
+        for (path, id) in [
+            ("/opt/homebrew/bin/claude", "claude"),
+            (
+                "/opt/homebrew/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe",
+                "claude",
+            ),
+            ("/Users/someone/.npm-global/bin/claude", "claude"),
+            (
+                "/Users/someone/.npm-global/lib/node_modules/opencode-ai/bin/.opencode",
+                "opencode",
+            ),
+            (
+                "/Users/someone/.local/state/fnm_multishells/12_34/bin/claude",
+                "claude",
+            ),
+            ("/opt/homebrew/Caskroom/claude-code/1.2.3/claude", "claude"),
+            ("/opt/homebrew/Caskroom/codex/1.2.3/bin/codex", "codex"),
+            ("/usr/local/Cellar/opencode/1.2.3/bin/opencode", "opencode"),
+            (
+                "/opt/homebrew/lib/node_modules/@openai/codex/vendor/aarch64-apple-darwin/codex/codex",
+                "codex",
+            ),
+            (
+                "/Users/someone/.bun/install/global/node_modules/opencode-darwin-arm64/bin/opencode",
+                "opencode",
+            ),
+            (
+                "/Users/someone/.codex/packages/standalone/releases/1.2.3/bin/codex",
+                "codex",
+            ),
+            ("/Users/someone/.opencode/bin/opencode", "opencode"),
+        ] {
+            assert_eq!(
+                adapter_for_executable_with_home(Path::new(path), home).map(|adapter| adapter.id),
+                Some(id),
+                "{path}"
+            );
+        }
+        for path in [
+            "/opt/homebrew/Caskroom-evil/codex/1/codex",
+            "/opt/homebrew/var/codex",
+            // The server that Codex leaves behind is nobody's session.
+            "/Users/someone/.codex/packages/app-server-daemon/releases/1.2.3/bin/codex",
+        ] {
+            assert!(
+                adapter_for_executable_with_home(Path::new(path), home).is_none(),
+                "{path}"
+            );
+        }
     }
 
     #[test]
@@ -550,6 +684,52 @@ mod tests {
         .is_none());
     }
 
+    /// What a shell starts is the link, and node or bun gets that as its script.
+    #[cfg(unix)]
+    #[test]
+    fn a_script_that_node_or_bun_runs_is_known_by_its_link() {
+        let found = |command: &[&str]| {
+            let words: Vec<String> = command.iter().map(|word| word.to_string()).collect();
+            adapter_for_process(
+                &Path::new("/opt/homebrew/bin").join(command[0]),
+                &words,
+                &test_environment(),
+            )
+            .map(|adapter| adapter.id)
+        };
+        assert_eq!(found(&["node", "/opt/homebrew/bin/codex"]), Some("codex"));
+        assert_eq!(
+            found(&["node", "--no-warnings", "/opt/homebrew/bin/gemini", "-p"]),
+            Some("gemini")
+        );
+        assert_eq!(found(&["bun", "/usr/local/bin/omp"]), Some("opencode"));
+        for other in [
+            // A project, a folder anyone can write to, and only an input.
+            &["node", "/Users/someone/project/claude"][..],
+            &["node", "/tmp/codex"],
+            &["node", "build.js", "/opt/homebrew/bin/codex"],
+            &["node", "codex"],
+            &["node"],
+        ] {
+            assert_eq!(found(other), None, "{other:?}");
+        }
+    }
+
+    /// They run for days with the agent closed.
+    #[test]
+    fn what_an_agent_keeps_running_for_somebody_else_only_waits() {
+        let server =
+            Path::new("/Users/someone/.codex/packages/app-server-daemon/releases/1.2.3/bin/codex");
+        assert!(only_waits(server, &["codex", "app-server"]));
+        let claude = Path::new("/Users/someone/.local/share/claude/versions/1.2.3");
+        assert!(only_waits(claude, &["claude", "--chrome-native-host"]));
+        assert!(!only_waits(claude, &["claude", "--continue"]));
+        assert!(!only_waits(
+            Path::new("/opt/homebrew/bin/codex"),
+            &["codex", "app-server"]
+        ));
+    }
+
     #[test]
     fn node_hosted_detection_never_matches_a_project_folder_name() {
         let node = Path::new("C:\\Program Files\\nodejs\\node.exe");
@@ -586,11 +766,21 @@ mod tests {
 
     #[test]
     fn executable_aliases_and_command_markers_stay_separate() {
+        let command_markers = |id: &str| {
+            ADAPTERS
+                .iter()
+                .find(|adapter| adapter.id == id)
+                .unwrap()
+                .command_markers
+        };
         assert_eq!(executable_aliases("claude"), &["claude"]);
         assert_eq!(command_markers("claude"), &["claude-code"]);
         assert_eq!(executable_aliases("gemini"), &["gemini"]);
         assert_eq!(command_markers("gemini"), &["gemini-cli"]);
-        assert_eq!(executable_aliases("opencode"), &["opencode", "omp"]);
+        assert_eq!(
+            executable_aliases("opencode"),
+            &["opencode", "omp", ".opencode"]
+        );
         assert!(command_markers("opencode").is_empty());
     }
 

@@ -41,6 +41,8 @@ pub struct DesktopState {
     /// Agents that wait for the person, and connecting them (#613).
     pub agent_waits: Arc<crate::services::agent_waits::AgentWaits>,
     pub system: Arc<SystemService>,
+    /// Working with the lid closed (#640).
+    pub lid_work: Arc<crate::lid_work::LidWork>,
     /// The checked self-update an install request may act on.
     pub updates: Arc<UpdateService>,
     /// Newer versions of the other apps on this Mac (#610).

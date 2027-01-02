@@ -17,6 +17,7 @@ pub(crate) fn start(app: &App) {
     keep_records(app);
     start_usage_alerts(app);
     start_disk_alerts(app);
+    crate::lid_work::spawn(app.state::<DesktopState>().lid_work.clone());
     start_keep_awake_rules(app);
     start_advisories(app);
 }

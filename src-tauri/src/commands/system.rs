@@ -16,9 +16,9 @@ use crate::events::notifications::TauriNotifications;
 use crate::models::{
     AiToolProfileSuggestion, AwakeBehavior, AwakeState, BatteryMetrics, CpuMetrics, DashboardRoute,
     DevelopmentListener, DiagnosticsSnapshot, DiskVolume, DockerStatus, LaunchAtLogin,
-    LocalModelInventory, MemoryMetrics, MemoryTerminationMode, MemoryTerminationResult,
-    NeatiSettings, PlatformCapabilities, PlatformContext, ReleaseDevelopmentListenerResult,
-    ReleaseMode, SelectedApplication, UpdateCheck,
+    LidWorkState, LocalModelInventory, MemoryMetrics, MemoryTerminationMode,
+    MemoryTerminationResult, NeatiSettings, PlatformCapabilities, PlatformContext,
+    ReleaseDevelopmentListenerResult, ReleaseMode, SelectedApplication, UpdateCheck,
 };
 
 #[tauri::command]
@@ -41,6 +41,14 @@ pub async fn get_battery_metrics(state: State<'_, DesktopState>) -> Result<Batte
     state.system.battery_metrics().await
 }
 
+/// Whether this Mac would work on with its lid closed, and why not (#640).
+#[tauri::command]
+#[specta::specta]
+pub async fn get_lid_work(state: State<'_, DesktopState>) -> Result<LidWorkState, String> {
+    let lid_work = state.lid_work.clone();
+    run_blocking(move || Ok(lid_work.look()), "Lid work").await
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn terminate_memory_group(
@@ -59,6 +67,15 @@ pub async fn pick_keep_awake_application() -> Result<Option<SelectedApplication>
         "Keep Awake application picker worker panicked",
     )
     .await
+}
+
+/// The apps that are open right now, as choices for Keep awake (#640).
+#[tauri::command]
+#[specta::specta]
+pub async fn list_open_applications(
+    state: State<'_, DesktopState>,
+) -> Result<Vec<SelectedApplication>, String> {
+    state.system.open_applications().await
 }
 
 #[tauri::command]
@@ -134,7 +151,10 @@ pub async fn delete_local_model(
 #[tauri::command]
 #[specta::specta]
 pub fn get_awake_state(state: State<'_, DesktopState>) -> Result<AwakeState, String> {
-    Ok(state.system.awake_state())
+    Ok(AwakeState {
+        lid_ready: state.lid_work.is_ready(),
+        ..state.system.awake_state()
+    })
 }
 
 #[tauri::command]

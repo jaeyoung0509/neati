@@ -206,6 +206,12 @@ pub struct NeatiSettings {
     /// Disk alerts (#632): say when free space runs low. Off by default.
     #[serde(default)]
     pub disk_alerts: crate::models::DiskAlertSettings,
+    /// Working with the lid closed (#640). Off by default.
+    #[serde(default)]
+    pub lid_work: crate::models::LidWorkSettings,
+    /// What the Keep awake timer starts with, in every window (#640).
+    #[serde(default)]
+    pub awake_timer: crate::models::AwakeTimerSettings,
     pub intensive_cleanup: bool,
     pub theme: String,
     pub excluded_signatures: Vec<String>,
@@ -249,99 +255,12 @@ impl Default for NeatiSettings {
             automatic_clean: crate::models::AutomaticCleanSettings::default(),
             usage_alerts: false,
             disk_alerts: crate::models::DiskAlertSettings::default(),
+            lid_work: crate::models::LidWorkSettings::default(),
+            awake_timer: crate::models::AwakeTimerSettings::default(),
             intensive_cleanup: true,
             theme: "light".to_string(),
             excluded_signatures: Vec::new(),
-            awake_rules: vec![
-                AwakeRule {
-                    id: "rule.codex".to_string(),
-                    app_name: "Codex".to_string(),
-                    executable_pattern: "codex".to_string(),
-                    requires_process_pattern: None,
-                    application: None,
-                    agent_ids: Vec::new(),
-                    behavior: crate::models::AwakeBehavior::PreventSystemSleep,
-                    power_condition: crate::models::PowerCondition::AcPowerOnly,
-                    enabled: false,
-                },
-                AwakeRule {
-                    id: "rule.claude".to_string(),
-                    app_name: "Claude Code / Claude Desktop".to_string(),
-                    executable_pattern: "claude".to_string(),
-                    requires_process_pattern: None,
-                    application: None,
-                    agent_ids: Vec::new(),
-                    behavior: crate::models::AwakeBehavior::PreventSystemSleep,
-                    power_condition: crate::models::PowerCondition::AcPowerOnly,
-                    enabled: false,
-                },
-                AwakeRule {
-                    id: "rule.warp".to_string(),
-                    app_name: "Warp".to_string(),
-                    executable_pattern: "warp".to_string(),
-                    requires_process_pattern: None,
-                    application: None,
-                    agent_ids: Vec::new(),
-                    behavior: crate::models::AwakeBehavior::PreventSystemSleep,
-                    power_condition: crate::models::PowerCondition::AcPowerOnly,
-                    enabled: false,
-                },
-                AwakeRule {
-                    id: "rule.opencode".to_string(),
-                    app_name: "Opencode".to_string(),
-                    executable_pattern: "opencode".to_string(),
-                    requires_process_pattern: None,
-                    application: None,
-                    agent_ids: Vec::new(),
-                    behavior: crate::models::AwakeBehavior::PreventSystemSleep,
-                    power_condition: crate::models::PowerCondition::AcPowerOnly,
-                    enabled: false,
-                },
-                AwakeRule {
-                    id: "rule.omp".to_string(),
-                    app_name: "OMP (Opencode)".to_string(),
-                    executable_pattern: "omp".to_string(),
-                    requires_process_pattern: None,
-                    application: None,
-                    agent_ids: Vec::new(),
-                    behavior: crate::models::AwakeBehavior::PreventSystemSleep,
-                    power_condition: crate::models::PowerCondition::AcPowerOnly,
-                    enabled: false,
-                },
-                AwakeRule {
-                    id: "rule.warp-codex".to_string(),
-                    app_name: "Warp + Codex/OMP (compound)".to_string(),
-                    executable_pattern: "warp".to_string(),
-                    requires_process_pattern: Some("codex|opencode|omp|claude".to_string()),
-                    application: None,
-                    agent_ids: Vec::new(),
-                    behavior: crate::models::AwakeBehavior::PreventSystemSleep,
-                    power_condition: crate::models::PowerCondition::AcPowerOnly,
-                    enabled: false,
-                },
-                AwakeRule {
-                    id: "rule.docker".to_string(),
-                    app_name: "Docker Desktop".to_string(),
-                    executable_pattern: "com.docker.backend".to_string(),
-                    requires_process_pattern: None,
-                    application: None,
-                    agent_ids: Vec::new(),
-                    behavior: crate::models::AwakeBehavior::PreventSystemSleep,
-                    power_condition: crate::models::PowerCondition::AcPowerOnly,
-                    enabled: false,
-                },
-                AwakeRule {
-                    id: "rule.terminal".to_string(),
-                    app_name: "Terminal / iTerm2 / Ghostty".to_string(),
-                    executable_pattern: "Terminal|iTerm2|ghostty".to_string(),
-                    requires_process_pattern: None,
-                    application: None,
-                    agent_ids: Vec::new(),
-                    behavior: crate::models::AwakeBehavior::PreventSystemSleep,
-                    power_condition: crate::models::PowerCondition::AcPowerOnly,
-                    enabled: false,
-                },
-            ],
+            awake_rules: AwakeRule::built_in(),
             quick_panel_sections: QuickPanelSection::DEFAULTS.to_vec(),
             quick_panel_ai_providers:
                 crate::ai_providers::ProviderRegistry::default_quick_panel_providers(),
@@ -370,6 +289,8 @@ impl NeatiSettings {
         self.intensive_cleanup = true;
         self.cleanup_rules = self.cleanup_rules.sanitize();
         self.disk_alerts = self.disk_alerts.sanitize();
+        self.lid_work = self.lid_work.sanitize();
+        self.awake_timer = self.awake_timer.sanitize();
         for profile in &mut self.ai_tool_profiles {
             profile.label = profile
                 .label
@@ -543,7 +464,11 @@ impl NeatiSettings {
         for rule in &mut self.awake_rules {
             let mut agents = HashSet::new();
             rule.agent_ids.retain(|agent| agents.insert(*agent));
-            if let Some(application) = &rule.application {
+            if let Some(application) = &mut rule.application {
+                application.path =
+                    crate::models::as_the_person_finds_it(application.path.as_str().into())
+                        .to_string_lossy()
+                        .into_owned();
                 rule.app_name = application.display_name.clone();
                 rule.executable_pattern = application.executable_name.clone();
                 rule.requires_process_pattern = None;
@@ -590,7 +515,7 @@ fn legacy_dashboard_tabs_revision() -> u8 {
 
 #[cfg(test)]
 mod tests {
-    use crate::models::{ApplicationIdentity, AwakeAgentId};
+    use crate::models::{ApplicationIdentity, AwakeAgentId, AwakeBehavior, AwakeTimerSettings};
 
     use super::{DashboardTab, NeatiSettings, ProviderId, QuickPanelSection};
 
@@ -654,6 +579,32 @@ mod tests {
                 .count(),
             1
         );
+    }
+
+    #[test]
+    fn the_last_timer_is_remembered_and_older_files_start_with_an_hour() {
+        let timer = |json: &str| {
+            serde_json::from_str::<NeatiSettings>(json)
+                .unwrap()
+                .sanitize()
+                .awake_timer
+        };
+        let hour = timer(r#"{"theme":"dark"}"#);
+        assert_eq!(hour, AwakeTimerSettings::default());
+        assert_eq!(hour.minutes, Some(60));
+        assert_eq!(hour.behavior, AwakeBehavior::PreventSystemSleep);
+        assert_eq!(timer(r#"{"awake_timer":{}}"#), hour);
+
+        let evening = timer(r#"{"awake_timer":{"minutes":240,"behavior":"keep_display_awake"}}"#);
+        assert_eq!(evening.minutes, Some(240));
+        assert_eq!(evening.behavior, AwakeBehavior::KeepDisplayAwake);
+        // No end is a choice of its own, not a missing value.
+        assert_eq!(timer(r#"{"awake_timer":{"minutes":null}}"#).minutes, None);
+
+        for (stored, kept) in [(0, 15), (14, 15), (1440, 1440), (u32::MAX, 1440)] {
+            let json = format!(r#"{{"awake_timer":{{"minutes":{stored}}}}}"#);
+            assert_eq!(timer(&json).minutes, Some(kept));
+        }
     }
 
     #[test]
@@ -912,6 +863,28 @@ mod tests {
         assert_eq!(rule.app_name, "Warp");
         assert_eq!(rule.executable_pattern, "stable");
         assert_eq!(rule.requires_process_pattern, None);
+    }
+
+    /// Otherwise the open Safari would be offered beside the one that is saved.
+    #[test]
+    fn sanitize_knows_the_safari_an_older_version_saved() {
+        let saved = |path: &str| {
+            let mut settings = NeatiSettings::default();
+            settings.awake_rules.truncate(1);
+            settings.awake_rules[0].application = Some(ApplicationIdentity {
+                display_name: "Safari".into(),
+                executable_name: "Safari".into(),
+                path: path.into(),
+            });
+            let rule = settings.sanitize().awake_rules.remove(0);
+            rule.application.unwrap().path
+        };
+        let real = "/System/Volumes/Preboot/Cryptexes/App/System/Applications/Safari.app";
+        assert_eq!(
+            std::path::PathBuf::from(saved(real)),
+            std::path::PathBuf::from("/Applications/Safari.app")
+        );
+        assert_eq!(saved("/Applications/Warp.app"), "/Applications/Warp.app");
     }
 
     #[test]

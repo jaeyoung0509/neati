@@ -17,6 +17,7 @@
 //! - [`agent_waits`] — which agents wait for the person
 //! - [`disk_map`] — what fills the disk, folder by folder
 //! - [`heat`] — whether the machine is too hot, in the system's own words
+//! - [`lid_work`] — when a closed Mac may go on working
 //! - [`app_updates`] — which installed apps have a newer version
 //! - [`platform`] — what this platform can do, and what it calls things
 //! - [`risk`] — how much consequence a cleanup carries
@@ -34,6 +35,7 @@ pub mod error;
 pub mod heat;
 pub mod identity;
 pub mod lease;
+pub mod lid_work;
 pub mod observation;
 pub mod paths;
 pub mod platform;

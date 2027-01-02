@@ -40,20 +40,6 @@ export class AwakeStore {
   error = $state<string | null>(null);
   /** Why the latest state read failed; cleared by the next successful read. */
   readError = $state<string | null>(null);
-  /** The duration this window asked for, and the end the backend gave it. */
-  private asked = $state<{ durationSecs: number | null; expiresAt: number | null } | null>(null);
-
-  /**
-   * The duration of the running manual session in seconds, `null` for one
-   * without an end, or `undefined` when there is none or another window
-   * started it, which leaves only its end known.
-   */
-  get manualDuration(): number | null | undefined {
-    if (!this.state.is_active || this.state.trigger !== 'manual') return undefined;
-    const expiresAt = this.state.manual_expires_at ?? null;
-    if (expiresAt === null) return null;
-    return this.asked?.expiresAt === expiresAt ? this.asked.durationSecs : undefined;
-  }
 
   /** A Keep Awake change is being saved; every other change waits for it. */
   get isLoading(): boolean {
@@ -144,13 +130,12 @@ export class AwakeStore {
     });
   }
 
-  async setManual(durationSecs: number | null, behavior: AwakeBehavior = 'prevent_system_sleep', asked = durationSecs) {
+  async setManual(durationSecs: number | null, behavior: AwakeBehavior = 'prevent_system_sleep') {
     await this.change({ kind: 'manual', durationSecs }, async () => {
       this.error = null;
       try {
         await tauriSetManualAwake(durationSecs, behavior);
         await this.refresh();
-        this.asked = { durationSecs: asked, expiresAt: this.state.manual_expires_at ?? null };
       } catch (e) {
         this.error = describeError(e) || null;
         throw e;
@@ -163,7 +148,7 @@ export class AwakeStore {
     if (!this.state.is_active || this.state.trigger !== 'manual') return;
     const expiresAt = this.state.manual_expires_at ?? null;
     const left = expiresAt === null ? null : Math.max(1, Math.round(expiresAt - Date.now() / 1000));
-    await this.setManual(left, behavior, this.manualDuration ?? left);
+    await this.setManual(left, behavior);
   }
 
   async disableManual() {

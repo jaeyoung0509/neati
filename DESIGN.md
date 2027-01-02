@@ -283,7 +283,11 @@ line; the friend steps aside in a narrow window.
   says what happened, the reason, and one action. `role="alert"` only for
   `destructive`. Ink on the page with one coloured mark, never a tinted box.
 - **Badge**: plain text with a small dot of its tone.
-- **TickGauge**: every gauge is a row of thin flat ticks, 5 px apart, filled up
+- **SliderBar**: a reading with a handle that sets something on the same scale is
+  one solid flat bar, filled up to now, with a round white handle (#640). Ticks
+  are only for readings nobody can move. It shows a new value while dragging and
+  saves on release.
+- **TickGauge**: every gauge that only reads is a row of thin flat ticks, 5 px apart, filled up
   to the reading; amber when spent or tight, red only when critical. No track,
   gloss or gradient. An unknown value has no filled tick and no 0%.
 - **ToolLogo**: the tool's real mark from the bundled set, or its first letter on
@@ -596,10 +600,13 @@ Three questions from top to bottom: for how long, what about a closed lid, and
 for which apps. The headline answers what this Mac does now, and the state
 changes only after the backend confirms it.
 
-The timer is one strip, Off first: one press starts, changes or stops it, and
-the running choice is marked. A timer another window started has only its end in
-common with this one, so no choice is marked for it. The display switch belongs
-to the timer and changes a running one without moving its end.
+The timer is one `SliderBar` from Off to No end that empties as time passes, so
+a timer another window started reads the same. Short lengths are close together
+and long ones far apart (`awakeTimer.ts`). Drag it, press a common length under
+it, or give the clock time it should end; a time that has passed today means
+tomorrow. While the handle moves, the words say how long and until when. The
+display switch belongs to the timer and changes a running one without moving its
+end.
 
 Apps are a list with one switch each. What neati came with and what the person
 picked stand in the same list, under plain names (`awakeRuleName`), never as
@@ -610,9 +617,9 @@ names are for what is not an app, behind one quiet link with a small form.
 
 Working with the lid closed (#640) is one switch with its limits under it. The
 first row says what closing the lid does right now and what is working. The two
-limits stand side by side: `LimitGauge` names the reading, draws it as ticks and
-puts the limit as a handle on the same scale, and its words follow the handle
-while it moves. A reading nobody has is named, not shown as zero. The line below
+limits stand side by side: `LimitGauge` names the reading, fills a `SliderBar` up
+to it and puts the limit as the handle on the same bar; the part where this Mac
+sleeps is tinted, and the words follow the handle while it moves. A reading nobody has is named, not shown as zero. The line below
 says how the last closed time went and why it ended, and the bag warning stays
 visible while the switch is on. Hoot sits on
 the closed laptop only while this Mac is really kept going.

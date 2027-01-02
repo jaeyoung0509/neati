@@ -39,10 +39,10 @@
 
         <div class="limits">
           <div class="min-w-0">
-            <LimitGauge name="Battery" now={percent === null ? 'Unknown' : `${Math.round(percent)}% now`} label="Sleep when the battery reaches" value={percent} limit={limits.min_battery_percent} scale={[0, 100]} range={[10, 90]} unit="%" reached={reading.stop === 'low_battery'} disabled={locked} onchange={(min_battery_percent) => void lidWorkStore.save({ min_battery_percent })} />
+            <LimitGauge name="Battery" now={percent === null ? 'Unknown' : `${Math.round(percent)}% now`} label="Sleep when the battery reaches" value={percent} limit={limits.min_battery_percent} sleeps="below" scale={[0, 100]} range={[10, 90]} unit="%" reached={reading.stop === 'low_battery'} disabled={locked} onchange={(min_battery_percent) => lidWorkStore.save({ min_battery_percent })} />
           </div>
           <div class="min-w-0">
-            <LimitGauge name="Heat" now={celsius === null ? 'No reading' : `${Math.round(celsius)} °C now`} label="Sleep when the chip reaches" value={celsius} limit={limits.max_chip_celsius} scale={[20, 100]} range={[60, 100]} unit=" °C" reached={reading.stop === 'too_hot'} disabled={locked} onchange={(max_chip_celsius) => void lidWorkStore.save({ max_chip_celsius })} />
+            <LimitGauge name="Heat" now={celsius === null ? 'No reading' : `${Math.round(celsius)} °C now`} label="Sleep when the chip reaches" value={celsius} limit={limits.max_chip_celsius} sleeps="above" scale={[20, 100]} range={[60, 100]} unit=" °C" reached={reading.stop === 'too_hot'} disabled={locked} onchange={(max_chip_celsius) => lidWorkStore.save({ max_chip_celsius })} />
           </div>
         </div>
 

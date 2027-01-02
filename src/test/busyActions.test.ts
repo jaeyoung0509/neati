@@ -188,12 +188,11 @@ describe('Keep Awake busy states', () => {
     expect(body).not.toContain('sleeps as usual');
   });
 
-  it('disables every duration and labels the one starting', () => {
+  it('disables every duration and marks the one starting', () => {
     awakeStore.loadPhase = 'ready';
     awakeStore.pending = { kind: 'manual', durationSecs: 3600 };
     const body = render(AwakeView).body;
-    expect(body).toContain('Starting…');
-    for (const label of ['30 min', '1 hour', '2 hours', 'Until I stop it']) {
+    for (const label of ['Off', '30 min', '1 hour', '2 hours', '4 hours', '8 hours', 'No end']) {
       expect(isDisabled(buttonTag(body, label)), label).toBe(true);
     }
     expect(buttonTag(body, '1 hour')).toContain('aria-busy="true"');
@@ -238,22 +237,17 @@ describe('Keep Awake busy states', () => {
     settingsStore.settings = before;
   });
 
-  it('marks the running duration, and keeps its end when the display choice changes', async () => {
+  it('keeps the end of a running timer when the display choice changes', async () => {
     const expiresAt = Math.floor(Date.now() / 1000) + 3600;
     const running: AwakeState = { ...awakeIdle, is_active: true, trigger: 'manual', behavior: 'prevent_system_sleep', manual_expires_at: expiresAt };
     vi.mocked(tauriGetAwakeState).mockResolvedValue(running);
     vi.mocked(tauriSetManualAwake).mockReset().mockResolvedValue(undefined);
     const store = new AwakeStore();
     await store.refresh();
-    // Started by another window: only its end is known.
-    expect(store.manualDuration).toBeUndefined();
-    await store.setManual(7200);
-    expect(store.manualDuration).toBe(7200);
     await store.setManualBehavior('keep_display_awake');
     const [left, behavior] = vi.mocked(tauriSetManualAwake).mock.lastCall!;
     expect(left).toBeGreaterThan(3590);
     expect(left).toBeLessThanOrEqual(3600);
     expect(behavior).toBe('keep_display_awake');
-    expect(store.manualDuration).toBe(7200);
   });
 });

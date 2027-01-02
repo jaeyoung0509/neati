@@ -80,8 +80,16 @@ describe('Working with the lid closed (#640)', () => {
   });
 
   it('keeps the handle inside what the limit allows, on the scale of the reading', () => {
-    const { body } = render(LimitGauge, { props: { name: 'Heat', now: '60 °C now', label: 'Sleep at', value: 60, limit: 85, scale: [20, 100], range: [60, 100], unit: ' °C', onchange: () => {} } });
-    expect(body).toContain('--filled:50%');
+    const { body } = render(LimitGauge, { props: { name: 'Heat', now: '60 °C now', label: 'Sleep at', value: 60, limit: 85, sleeps: 'above', scale: [20, 100], range: [60, 100], unit: ' °C', onchange: () => {} } });
+    expect(body).toMatch(/class="fill[^"]*" style="left:0%;width:50%"/);
+    expect(body).toMatch(/class="zone[^"]*" style="left:81\.25%;width:18\.75%"/);
     expect(body).toContain('aria-valuetext="85 °C"');
+  });
+
+  it('fills what is left above the battery limit, and everything once it is reached', () => {
+    const battery = (value: number | null) => render(LimitGauge, { props: { name: 'Battery', now: '', label: 'Sleep at', value, limit: 30, sleeps: 'below', scale: [0, 100], range: [10, 90], unit: '%', onchange: () => {} } }).body;
+    expect(battery(76)).toMatch(/class="fill[^"]*" style="left:30%;width:46%"/);
+    expect(battery(20)).toMatch(/class="fill[^"]*" style="left:0%;width:20%"/);
+    expect(battery(null)).not.toContain('class="fill');
   });
 });

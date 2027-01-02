@@ -4,7 +4,7 @@
   import { lidWorkStore } from '../../lib/stores/lidWork.svelte';
   import { settingsStore } from '../../lib/stores/settings.svelte';
   import AwakeApps from '../../lib/components/AwakeApps.svelte';
-  import AwakeManualDurations from '../../lib/components/AwakeManualDurations.svelte';
+  import AwakeTimer from '../../lib/components/AwakeTimer.svelte';
   import InlineNotice from '../../lib/components/InlineNotice.svelte';
   import LidWork from '../../lib/components/LidWork.svelte';
   import PageHeader from '../../lib/components/PageHeader.svelte';
@@ -108,7 +108,7 @@
     />
   {/if}
 
-  <AwakeManualDurations />
+  <AwakeTimer {now} />
 
   <LidWork />
 

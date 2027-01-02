@@ -3,7 +3,7 @@ import { render } from 'svelte/server';
 import WorktreesView from '../routes/dashboard/WorktreesView.svelte';
 import { WorktreeStore } from '../lib/stores/worktrees.svelte';
 import { createWorktreesMock } from '../lib/api/mocks/worktrees';
-import { worktreeStateDetail, worktreeStateLabel } from '../lib/utils/worktrees';
+import { worktreeRemovalNotice, worktreeStateDetail, worktreeStateLabel } from '../lib/utils/worktrees';
 import type { WorktreeState } from '../lib/models/types';
 
 const STATES: WorktreeState[] = [
@@ -67,6 +67,17 @@ describe('Finished Git worktrees (#505)', () => {
     expect(result?.removed).toEqual([first.id]);
     expect(worktrees.preview).toBeNull();
     expect(worktrees.selectedIds).toEqual([]);
+  });
+
+  it('never says it removed none, and never counts a part as a whole one', () => {
+    const left = { id: 'a', name: 'login', status: 'skipped' as const, message: 'It changed.' };
+    const half = { id: 'b', name: 'search', status: 'partial' as const, message: 'Its folder is still there.' };
+    const notice = (removed: string[], failed: (typeof left | typeof half)[]) => worktreeRemovalNotice({ removed, failed, reclaimed_bytes: 1024 });
+    expect(notice([], [])).toBeNull();
+    expect(notice(['c'], [])).toMatchObject({ variant: 'success', title: 'Removed 1 worktree · 1 KB' });
+    expect(notice([], [left])).toEqual({ variant: 'warning', title: 'Nothing was removed', message: 'login: It changed.' });
+    expect(notice([], [half])?.title).toBe('Removed part of 1 worktree');
+    expect(notice(['c'], [left, half])).toMatchObject({ title: 'Removed 1 worktree and part of 1 more · 1 KB' });
   });
 
   it('surfaces a refusal and keeps nothing pending', async () => {

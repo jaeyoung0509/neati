@@ -190,6 +190,9 @@ pub struct DeveloperArtifact {
     pub project_last_activity: Option<u64>,
     /// Why one-button Clean includes this artifact or leaves it for review.
     pub clean_inclusion: CleanInclusion,
+    /// Files in a build output that no build wrote, by their paths in it.
+    /// `None` when it could not be looked through, so it may hold some.
+    pub other_files: Option<Vec<String>>,
 }
 
 impl DeveloperArtifact {
@@ -217,6 +220,8 @@ pub enum CleanInclusion {
     NotOffered,
     /// Measurement or generated-only ownership is not verified.
     NotVerified,
+    /// It also holds files that no build wrote.
+    HoldsOtherFiles,
     /// A dependency store, and the dependency rule is off.
     RuleOff,
     /// A dependency store without its ecosystem's lockfile beside it.

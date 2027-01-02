@@ -7,6 +7,8 @@
   import { usageStore } from '../../stores/usage.svelte';
   import { awaitingFirstAnswer } from '../../utils/loadPhase';
 
+  let { now }: { now: number } = $props();
+
   // Revalidate the TTL cache while this tab stays open; hidden panels never poll.
   onMount(() => usageStore.observeAutoRefresh());
 
@@ -21,7 +23,7 @@
 
   {#if providers.length > 0}
     <AiUsageCards
-      providers={providers}
+      {providers} {now}
       isProviderLoading={(id) => usageStore.isProviderLoading(id)}
       openRouterAction={usageStore.openRouterAction}
       onConnectOpenRouter={() => usageStore.connectOpenRouter()}

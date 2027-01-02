@@ -72,7 +72,7 @@
     {#if stayed > 0}
       <ul class="rows border-y border-border" aria-label="Files that stayed as they were">
         {#each summary.kept as kept (`${kept.copy.folder}/${kept.copy.name}`)}
-          <li class="row"><p class="min-w-0 flex-1 truncate" title={kept.copy.folder}>{kept.copy.name}<span class="block truncate text-meta text-muted-foreground">{keptReason(kept.reason)}</span></p></li>
+          <li class="row"><p class="min-w-0 flex-1 truncate" title={kept.copy.folder}>{kept.copy.name}<span class="block truncate text-meta text-muted-foreground">{keptReason(kept)}</span></p></li>
         {/each}
         {#each summary.failed as reason, index (index)}<li class="row text-meta text-muted-foreground">{reason}</li>{/each}
       </ul>

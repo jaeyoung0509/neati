@@ -181,9 +181,13 @@ fn homebrew_updates_an_app_and_the_new_version_is_read_from_the_app() {
         fixture.updates.upgrade(&tool.id, "1.9").unwrap_err(),
         OLD_LIST
     );
-    let after = fixture.updates.upgrade(&tool.id, "2.0").unwrap();
-    assert_eq!(after.installed_version.as_deref(), Some("2.0"));
-    assert_eq!(after.status, UpdateStatus::Current);
+    let AppUpgrade { app, problem } = fixture.updates.upgrade(&tool.id, "2.0").unwrap();
+    assert_eq!(problem, None);
+    assert_eq!(app.installed_version.as_deref(), Some("2.0"));
+    assert_eq!(
+        (app.status, app.step),
+        (UpdateStatus::Current, UpdateStep::None)
+    );
     assert_eq!(*fixture.homebrew.upgrades.lock().unwrap(), ["tool"]);
     assert!(fixture.updates.upgrade(&tool.id, "2.0").is_err());
 }
@@ -214,18 +218,15 @@ fn an_open_or_changed_app_is_left_alone() {
 fn an_update_that_changed_nothing_is_not_called_done() {
     let same = Fixture::new(Some(CASKS), true, false, nothing);
     let tool = same.checked("Tool");
-    assert!(same
-        .updates
-        .upgrade(&tool.id, "2.0")
-        .unwrap_err()
-        .contains("still the same"));
+    let after = same.updates.upgrade(&tool.id, "2.0").unwrap();
+    assert_eq!(after.app, tool);
+    assert!(after.problem.unwrap().contains("still the same"));
 
     let refused = Fixture::new(Some(CASKS), true, false, |_| Err("refused".into()));
     let tool = refused.checked("Tool");
-    assert_eq!(
-        refused.updates.upgrade(&tool.id, "2.0").unwrap_err(),
-        "refused"
-    );
+    let after = refused.updates.upgrade(&tool.id, "2.0").unwrap();
+    assert_eq!(after.app, tool);
+    assert_eq!(after.problem.as_deref(), Some("refused"));
 
     let gone = Fixture::new(Some(CASKS), true, false, |folder| {
         fs::remove_dir_all(folder.join("Tool.app")).unwrap();
@@ -234,6 +235,82 @@ fn an_update_that_changed_nothing_is_not_called_done() {
     let tool = gone.checked("Tool");
     let message = gone.updates.upgrade(&tool.id, "2.0").unwrap_err();
     assert!(message.contains("brew reinstall --cask tool"), "{message}");
+}
+
+/// A changed version alone used to read as up to date.
+#[test]
+fn a_version_short_of_the_offered_one_is_shown_and_can_be_tried_again() {
+    for stopped in [None, Some("Homebrew stopped: no space left")] {
+        let tries = AtomicUsize::new(0);
+        let fixture = Fixture::new(Some(CASKS), true, false, move |folder| {
+            let first = tries.fetch_add(1, Ordering::Relaxed) == 0;
+            let version = if first { "1.5" } else { "2.0" };
+            app(folder, "Tool", "com.tool", version, "");
+            stopped
+                .filter(|_| first)
+                .map_or(Ok(()), |reason| Err(reason.to_string()))
+        });
+        let tool = fixture.checked("Tool");
+        let after = fixture.updates.upgrade(&tool.id, "2.0").unwrap();
+        assert_eq!(after.app.installed_version.as_deref(), Some("1.5"));
+        assert_eq!(after.app.status, tool.status, "2.0 is still to come");
+        assert_eq!(after.app.step, UpdateStep::Homebrew);
+        let problem = after.problem.unwrap();
+        assert!(problem.starts_with("Tool is version 1.5 now, not 2.0."));
+        assert!(problem.ends_with(stopped.unwrap_or("2.0.")), "{problem}");
+
+        let again = fixture.updates.upgrade(&tool.id, "2.0").unwrap();
+        assert_eq!(again.problem, None);
+        assert_eq!(again.app.status, UpdateStatus::Current);
+    }
+}
+
+#[test]
+fn what_homebrew_left_decides_whether_an_app_is_up_to_date() {
+    let after = |version: &'static str, outcome: Result<(), String>| {
+        let fixture = Fixture::new(Some(CASKS), true, false, move |folder| {
+            app(folder, "Tool", "com.tool", version, "");
+            outcome.clone()
+        });
+        let tool = fixture.checked("Tool");
+        fixture.updates.upgrade(&tool.id, "2.0").unwrap()
+    };
+    // Homebrew's own list was newer than the one that was checked.
+    assert_eq!(after("2.1", Ok(())).app.status, UpdateStatus::Current);
+    // The app is in place; a later step of Homebrew's failed.
+    let late = after("2.0", Err("Homebrew stopped: link".into()));
+    assert_eq!(
+        (late.app.status, late.problem),
+        (UpdateStatus::Current, None)
+    );
+    // Older than before, and a version that cannot be compared.
+    let older = after("0.9", Ok(()));
+    assert!(matches!(older.app.status, UpdateStatus::Available { .. }));
+    assert!(older.problem.unwrap().contains("version 0.9 now"));
+    let other = after("2026.1", Ok(()));
+    assert!(matches!(other.app.status, UpdateStatus::Unclear { .. }));
+    assert_eq!(other.app.step, UpdateStep::None);
+    assert!(other.problem.unwrap().contains("version 2026.1 now"));
+}
+
+#[test]
+fn another_app_in_its_place_is_not_the_update() {
+    let fixture = Fixture::new(Some(CASKS), true, false, |folder| {
+        app(folder, "Tool", "com.other", "2.0", "");
+        Ok(())
+    });
+    let tool = fixture.checked("Tool");
+    let message = fixture.updates.upgrade(&tool.id, "2.0").unwrap_err();
+    assert!(
+        message.contains("Another app is where Tool was"),
+        "{message}"
+    );
+    // The list still describes the app that was checked, so nothing follows.
+    assert_eq!(
+        fixture.updates.upgrade(&tool.id, "2.0").unwrap_err(),
+        OLD_LIST
+    );
+    assert_eq!(fixture.homebrew.upgrades.lock().unwrap().len(), 1);
 }
 
 #[test]

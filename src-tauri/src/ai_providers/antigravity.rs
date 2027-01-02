@@ -1,7 +1,7 @@
 use super::registry::ProviderRegistry;
 use super::support::{base_provider, command_exists, parse_rfc3339_to_unix_secs};
 use super::{CollectionContext, ProviderAdapter, ProviderDescriptor, ProviderError};
-use crate::models::{AiProviderUsage, ProviderId, UsageSupport, UsageWindow};
+use crate::models::{AiProviderUsage, LimitScope, ProviderId, UsageSupport, UsageWindow};
 use crate::tooling;
 use serde_json::Value;
 use std::path::Path;
@@ -73,20 +73,23 @@ impl ProviderAdapter for AntigravityAdapter {
         let json_value = serde_json::from_slice::<Value>(&output.stdout)
             .map_err(|e| ProviderError::InvalidResponse(e.to_string()))?;
 
-        parse_antigravity_usage_json(&json_value, &mut provider);
+        provider.windows = usage_windows(&json_value)?;
+        provider.connected = true;
+        provider.support = UsageSupport::Live;
+        provider.status_message = "Live limits from Antigravity CLI (/usage).".into();
         Ok(provider)
     }
 }
 
-pub fn parse_antigravity_usage_json(value: &Value, provider: &mut AiProviderUsage) {
-    let Some(groups) = value
+/// The limits in an answer to `/usage`. One without any is not read: it says
+/// nothing about what is left.
+fn usage_windows(value: &Value) -> Result<Vec<UsageWindow>, ProviderError> {
+    let groups = value
         .pointer("/command/data/groups")
         .and_then(Value::as_array)
-    else {
-        provider.support = UsageSupport::Manual;
-        provider.status_message = "Antigravity returned unexpected usage format.".into();
-        return;
-    };
+        .ok_or_else(|| {
+            ProviderError::InvalidResponse("Antigravity changed how it states usage.".into())
+        })?;
 
     let mut windows = Vec::new();
     for group in groups {
@@ -125,6 +128,9 @@ pub fn parse_antigravity_usage_json(value: &Value, provider: &mut AiProviderUsag
 
                 windows.push(UsageWindow {
                     label,
+                    scope: LimitScope::Model {
+                        name: group_prefix.into(),
+                    },
                     used_percent,
                     resets_at,
                 });
@@ -139,13 +145,57 @@ pub fn parse_antigravity_usage_json(value: &Value, provider: &mut AiProviderUsag
         (group_order, window_order)
     });
 
-    if !windows.is_empty() {
-        provider.connected = true;
-        provider.support = UsageSupport::Live;
-        provider.status_message = "Live limits from Antigravity CLI (/usage).".into();
-        provider.windows = windows;
-    } else {
-        provider.support = UsageSupport::Manual;
-        provider.status_message = "No rate limit buckets found in Antigravity response.".into();
+    if windows.is_empty() {
+        return Err(ProviderError::InvalidResponse(
+            "Antigravity stated no limits.".into(),
+        ));
+    }
+    Ok(windows)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn each_model_group_has_its_own_limits_in_a_fixed_order() {
+        let bucket = |window: &str, left: f64| json!({"window": window, "remaining_fraction": left, "reset_time": "2026-12-31T00:00:00Z"});
+        let answer = json!({"command": {"data": {"groups": [
+            {"name": "Claude and GPT models", "buckets": [bucket("5h", 0.25)]},
+            {"name": "Gemini models", "buckets": [bucket("weekly", 0.0), bucket("5h", 1.0), {"window": "5h"}]},
+        ]}}});
+        let windows = usage_windows(&answer).unwrap();
+        let read: Vec<_> = windows
+            .iter()
+            .map(|window| (window.label.as_str(), window.used_percent))
+            .collect();
+        assert_eq!(
+            read,
+            [
+                ("Gemini · 5h", 0.0),
+                ("Gemini · Weekly", 100.0),
+                ("Claude/GPT · 5h", 75.0)
+            ]
+        );
+        assert!(windows.iter().all(|window| window.resets_at.is_some()));
+    }
+
+    #[test]
+    fn an_answer_without_a_limit_was_not_read() {
+        for answer in [
+            json!({}),
+            json!({"command": {"data": {"groups": "soon"}}}),
+            json!({"command": {"data": {"groups": []}}}),
+            json!({"command": {"data": {"groups": [{"name": "Gemini", "buckets": [{"window": "5h"}]}]}}}),
+        ] {
+            assert!(
+                matches!(
+                    usage_windows(&answer),
+                    Err(ProviderError::InvalidResponse(_))
+                ),
+                "{answer}"
+            );
+        }
     }
 }

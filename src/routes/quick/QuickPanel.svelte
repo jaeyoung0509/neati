@@ -442,10 +442,10 @@
           size="sm"
           class="text-meta shrink-0"
           disabled={awakeStore.isLoading}
-          onclick={() => (awakeState.is_active ? awakeStore.disableManual() : awakeStore.setManual(3600, 'prevent_system_sleep'))}
-          aria-label={awakeState.is_active ? 'Stop keeping this Mac awake' : 'Keep this Mac awake for one hour'}
+          onclick={() => void (awakeStore.timerRuns ? awakeStore.disableManual() : awakeStore.setManual(3600, 'prevent_system_sleep').catch(() => undefined))}
+          aria-label={awakeStore.timerRuns ? 'Stop keeping this Mac awake' : 'Keep this Mac awake for one hour'}
         >
-          <span>{awakeState.is_active ? 'Stop' : '1 hour'}</span>
+          <span>{awakeStore.timerRuns ? 'Stop' : '1 hour'}</span>
         </Button>
       {/if}
     </section>

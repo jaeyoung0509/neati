@@ -16,7 +16,8 @@ use neati_core::domain::share::names::received_name;
 use neati_core::domain::share::{receive_page, Method, RequestHead, Route, ShareToken};
 use tokio::io::AsyncReadExt;
 use tokio::net::TcpStream;
-use tokio::time::timeout_at;
+use tokio::sync::RwLock;
+use tokio::time::{timeout, timeout_at};
 
 use super::inbox_folder::{InboxFolder, IncomingFile};
 use super::serving::{
@@ -27,6 +28,9 @@ use crate::clock::continuous_now;
 /// How long the rest of a refused upload is read and dropped, so the sender
 /// gets to see the answer instead of a reset connection.
 const REFUSED_TIMEOUT: Duration = Duration::from_secs(5);
+/// How long an ended inbox waits for the disk. One that hangs must not keep
+/// the inbox open.
+const DISK_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Why a picked folder cannot receive files.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -94,9 +98,27 @@ struct Inbox {
     folder: Arc<InboxFolder>,
     ends_at: Duration,
     taken: Shared,
+    /// Read by every piece of disk work while it runs, so that taking it for
+    /// writing waits for all of them.
+    disk: Arc<RwLock<()>>,
 }
 
 impl Inbox {
+    /// Runs `work` off the threads that serve sockets. It goes on when its
+    /// connection is cut, and [`Served::settled`] waits for it.
+    async fn on_disk<T: Send + 'static>(
+        &self,
+        work: impl FnOnce() -> io::Result<T> + Send + 'static,
+    ) -> io::Result<T> {
+        let busy = self.disk.clone().read_owned().await;
+        // A result nobody waits for any more is dropped before `busy`, and an
+        // unfinished file is removed by that.
+        let (done, _busy) = tokio::task::spawn_blocking(move || (work(), busy))
+            .await
+            .map_err(io::Error::other)?;
+        done
+    }
+
     fn taken(&self) -> MutexGuard<'_, Taken> {
         lock(&self.taken)
     }
@@ -132,6 +154,7 @@ impl InboxListener {
             folder,
             ends_at: continuous_now() + lifetime,
             taken: Shared::default(),
+            disk: Arc::default(),
         });
         Ok(Self {
             serving: Serving::start(address, inbox.clone()).await?,
@@ -166,7 +189,13 @@ impl InboxListener {
         self.serving.stop();
     }
 
-    /// Resolves once the socket is closed and every upload has ended.
+    /// Whether [`Self::ended`] has resolved.
+    pub fn has_ended(&self) -> bool {
+        self.serving.has_ended()
+    }
+
+    /// Resolves once the socket is closed and every upload has ended: a file is
+    /// in [`Self::progress`] by then, or not in the folder.
     pub fn ended(&self) -> impl std::future::Future<Output = ListenerEnd> + Send + 'static {
         self.serving.ended()
     }
@@ -175,6 +204,10 @@ impl InboxListener {
 impl Served for Inbox {
     fn time_left(&self) -> Duration {
         self.ends_at.saturating_sub(continuous_now())
+    }
+
+    async fn settled(&self) {
+        let _ = timeout(DISK_TIMEOUT, self.disk.write()).await;
     }
 
     async fn answer(&self, stream: &mut TcpStream, head: &[u8], body: Vec<u8>) -> io::Result<()> {
@@ -341,7 +374,7 @@ async fn take_in(
         }
     };
     let folder = inbox.folder.clone();
-    let Ok(file) = off_the_sockets(move || folder.create()).await else {
+    let Ok(file) = inbox.on_disk(move || folder.create()).await else {
         return Ok(Err(NOT_SAVED));
     };
     let file = Arc::new(file);
@@ -373,11 +406,12 @@ async fn take_in(
             return Ok(Err(("410 Gone", "This link has ended.")));
         }
         let (target, offset) = (file.clone(), upload.written());
-        let Ok(written) = off_the_sockets(move || {
-            target.write_at(&piece, offset)?;
-            Ok(piece)
-        })
-        .await
+        let Ok(written) = inbox
+            .on_disk(move || {
+                target.write_at(&piece, offset)?;
+                Ok(piece)
+            })
+            .await
         else {
             return Ok(Err(NOT_SAVED));
         };
@@ -386,18 +420,10 @@ async fn take_in(
         piece.clear();
     }
     drop(file);
-    Ok(off_the_sockets(move || upload.finish(&name))
+    Ok(inbox
+        .on_disk(move || upload.finish(&name))
         .await
         .map_err(|_| NOT_SAVED))
-}
-
-/// Disk work blocks, so it stays off the threads that serve sockets.
-async fn off_the_sockets<T: Send + 'static>(
-    work: impl FnOnce() -> io::Result<T> + Send + 'static,
-) -> io::Result<T> {
-    tokio::task::spawn_blocking(work)
-        .await
-        .map_err(io::Error::other)?
 }
 
 #[cfg(all(test, target_os = "macos"))]

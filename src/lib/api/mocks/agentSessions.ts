@@ -189,7 +189,7 @@ export function createAgentSessionsMock() {
 
     async prepareDelete(key: string): Promise<SessionDeletePreview> {
       const entry = all.find((candidate) => candidate.key === key);
-      if (!entry) throw new Error(`${key} is not a session in the current inventory. Nothing was changed.`);
+      if (!entry) throw new Error(`${key} is not a session neati can find. Nothing was changed.`);
       const id = nextId();
       deletions.set(id, key);
       return {
@@ -218,7 +218,7 @@ export function createAgentSessionsMock() {
       if (keys.length === 0) throw new Error('Choose at least one session.');
       const chosen = keys.map((key) => {
         const found = all.find((entry) => entry.key === key);
-        if (!found) throw new Error(`${key} is not a session in the current inventory. Nothing was changed.`);
+        if (!found) throw new Error(`${key} is not a session neati can find. Nothing was changed.`);
         return found;
       });
       const preview: SessionExportPreview = {

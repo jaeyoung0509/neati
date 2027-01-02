@@ -8,14 +8,15 @@
 use std::sync::Arc;
 
 use crate::models::{
-    CleanEvent, CleanFailureReason, CleanStatus, CleanupProgressSink, DeveloperArtifactScanEvent,
-    ScanEvent, ScanProgressSink, ScanRequest, ScanResult,
+    CleanEvent, CleanFailureReason, CleanItemResult, CleanStatus, CleanupProgressSink,
+    DeveloperArtifactScanEvent, RemovalResult, ScanEvent, ScanProgressSink, ScanRequest,
+    ScanResult,
 };
 use crate::services::ports::{Activity, ActivityPort, PortFuture};
 use crate::services::progress::DeveloperArtifactScanSink;
 use crate::services::{CleanupService, SettingsAuthority, StorageService};
 
-use super::ports::{CacheCleanup, ProjectCleanup, ProjectInventory, RemovalReport};
+use super::ports::{CacheCleanup, ProjectCleanup, ProjectInventory, RemovalReport, UnitReport};
 use super::selection::{category_label, kind_label};
 
 /// [`CacheCleanup`] over [`CleanupService`].
@@ -106,29 +107,27 @@ impl CacheCleanup for ServiceCacheCleanup {
                 .reviewed_quick_clean_safe(scan_id, ids, &settings, sink)
                 .await
                 .map_err(|failure| failure.to_string())?;
-            let mut report = RemovalReport {
+            Ok(RemovalReport {
                 reclaimed_bytes: cleaned.total_reclaimed_bytes,
-                ..RemovalReport::default()
-            };
-            for item in cleaned.items {
-                match item.status {
-                    CleanStatus::Success | CleanStatus::Partial => {
-                        report.removed.push(item.item_id)
-                    }
-                    // Already gone is what the run was for, not something kept.
-                    CleanStatus::Skipped
-                        if item.failure_reason == Some(CleanFailureReason::NotFound) => {}
-                    CleanStatus::Skipped => report.skipped += 1,
-                    CleanStatus::Failed => report.failed.push((
-                        item.item_id,
-                        item.error_message
-                            .unwrap_or_else(|| "Not removed.".to_string()),
-                    )),
-                }
-            }
-            Ok(report)
+                units: cleaned
+                    .items
+                    .into_iter()
+                    .filter(|item| !was_already_gone(item))
+                    .map(|item| UnitReport {
+                        backend_id: item.item_id,
+                        status: item.status,
+                        message: item.error_message.unwrap_or_default(),
+                    })
+                    .collect(),
+            })
         })
     }
+}
+
+/// A cache that was gone before the run is what the run was for, not something
+/// kept. One that lost a file while neati removed it is a result of its own.
+fn was_already_gone(item: &CleanItemResult) -> bool {
+    item.status == CleanStatus::Skipped && item.failure_reason == Some(CleanFailureReason::NotFound)
 }
 
 /// [`ProjectCleanup`] over [`StorageService`].
@@ -203,23 +202,27 @@ impl ProjectCleanup for ServiceProjectCleanup {
             });
             let plan = self
                 .storage
-                .prepare_developer_artifact_removal(&scan_id, &ids)
+                .prepare_chosen_artifact_removal(&scan_id, &ids)
                 .await?;
             let removed = self.storage.execute_removal_plan(plan.id).await?;
-            let mut report = RemovalReport {
-                reclaimed_bytes: removed.removed_allocated_size,
-                skipped: removed.skipped_count as u64,
-                ..RemovalReport::default()
-            };
-            for item in removed.items {
-                if item.success {
-                    report.removed.push(item.item_id);
-                } else {
-                    report.failed.push((item.item_id, item.message));
-                }
-            }
-            Ok(report)
+            Ok(projects_report(removed))
         })
+    }
+}
+
+fn projects_report(removed: RemovalResult) -> RemovalReport {
+    RemovalReport {
+        reclaimed_bytes: removed.removed_allocated_size,
+        units: removed
+            .items
+            .into_iter()
+            .filter(|item| !item.already_gone)
+            .map(|item| UnitReport {
+                backend_id: item.item_id,
+                status: item.status,
+                message: item.message,
+            })
+            .collect(),
     }
 }
 
@@ -295,16 +298,70 @@ impl super::ports::WorktreeCleanup for ServiceWorktreeCleanup {
                     });
                 })
                 .await?;
+            let removed = result.removed.into_iter().map(|backend_id| UnitReport {
+                backend_id,
+                status: CleanStatus::Success,
+                message: String::new(),
+            });
+            let left = result.failed.into_iter().map(|failure| UnitReport {
+                backend_id: failure.id,
+                status: failure.status,
+                message: failure.message,
+            });
             Ok(RemovalReport {
                 reclaimed_bytes: result.reclaimed_bytes,
-                removed: result.removed,
-                skipped: 0,
-                failed: result
-                    .failed
-                    .into_iter()
-                    .map(|failure| (failure.id, failure.message))
-                    .collect(),
+                units: removed.chain(left).collect(),
             })
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::models::RemovalItemResult;
+
+    fn ended(status: CleanStatus, failure_reason: Option<CleanFailureReason>) -> CleanItemResult {
+        CleanItemResult {
+            item_id: "cache:fixture".to_string(),
+            name: "Fixture".to_string(),
+            path: "/fixture".to_string(),
+            status,
+            success: matches!(status, CleanStatus::Success | CleanStatus::Partial),
+            estimated_bytes: 10,
+            bytes_reclaimed: 4,
+            failure_reason,
+            error_message: None,
+        }
+    }
+
+    #[test]
+    fn only_a_cache_gone_before_the_run_is_left_out_of_its_result() {
+        let missing = Some(CleanFailureReason::NotFound);
+        assert!(was_already_gone(&ended(CleanStatus::Skipped, missing)));
+        for (status, reason) in [
+            (CleanStatus::Partial, missing),
+            (CleanStatus::Failed, missing),
+            (CleanStatus::Skipped, Some(CleanFailureReason::InUse)),
+            (CleanStatus::Success, None),
+        ] {
+            assert!(!was_already_gone(&ended(status, reason)), "{status:?}");
+        }
+    }
+
+    #[test]
+    fn a_project_folder_that_was_gone_is_left_out_of_the_report() {
+        let mut removed = RemovalResult::default();
+        removed.record("stays".to_string(), CleanStatus::Skipped, "Why it stays.");
+        removed.add(RemovalItemResult::gone("gone".to_string()));
+        let report = projects_report(removed);
+        assert_eq!(
+            report.units,
+            [UnitReport {
+                backend_id: "stays".to_string(),
+                status: CleanStatus::Skipped,
+                message: "Why it stays.".to_string(),
+            }]
+        );
     }
 }

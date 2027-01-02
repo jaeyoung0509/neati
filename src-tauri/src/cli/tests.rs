@@ -6,9 +6,10 @@
 
 use std::sync::{Arc, Mutex};
 
+use crate::models::CleanStatus;
 use crate::services::one_button_clean::ports::{
     CleanOutcome, CleanPreview, CleanRequest, CleanUseCase, OneButtonError, ReviewSummary,
-    UnitFailure,
+    UnitOutcome,
 };
 use crate::services::one_button_clean::selection::{Candidate, Source};
 use crate::services::ports::{ActivityPort, PortFuture};
@@ -100,6 +101,7 @@ fn one_item_preview() -> CleanPreview {
             bytes: 2048,
             backend_id: "system.npm.cache".to_string(),
         }],
+        covered: Vec::new(),
         total_bytes: 2048,
         review: ReviewSummary::default(),
         caches: None,
@@ -182,17 +184,44 @@ fn dry_run_never_asks() {
     assert_eq!(use_case.executions(), 0);
 }
 
+/// The exit code answers one question: is everything that was approved gone?
 #[test]
-fn yes_executes_once_and_a_failed_unit_exits_one() {
-    let failed = CleanOutcome {
-        failed: vec![UnitFailure {
-            reference: "system.npm.cache".to_string(),
-            name: "npm cache".to_string(),
-            message: "In use".to_string(),
-        }],
-        ..CleanOutcome::default()
+fn anything_still_there_exits_one_however_it_ended() {
+    let options = CleanOptions {
+        yes: true,
+        ..CleanOptions::default()
     };
-    let use_case = FakeUseCase::new(Ok(one_item_preview()), failed);
+    for (status, expected) in [
+        (CleanStatus::Success, 0),
+        (CleanStatus::Partial, 1),
+        (CleanStatus::Skipped, 1),
+        (CleanStatus::Failed, 1),
+    ] {
+        let preview = one_item_preview();
+        let outcome = CleanOutcome {
+            reclaimed_bytes: 1,
+            units: vec![UnitOutcome::of(&preview.chosen[0], status, "why")],
+        };
+        let use_case = FakeUseCase::new(Ok(preview), outcome);
+        for json in [true, false] {
+            assert_eq!(
+                run(&use_case, &Person::new(false, false), options.clone(), json),
+                Ok(expected),
+                "{status:?}"
+            );
+        }
+    }
+    // What was already gone is in no list, so the run is complete.
+    let use_case = FakeUseCase::new(Ok(one_item_preview()), CleanOutcome::default());
+    assert_eq!(
+        run(&use_case, &Person::new(false, false), options, true),
+        Ok(0)
+    );
+}
+
+#[test]
+fn yes_executes_once_with_what_was_asked_for() {
+    let use_case = FakeUseCase::new(Ok(one_item_preview()), CleanOutcome::default());
     let options = CleanOptions {
         yes: true,
         only: vec!["system.npm.cache".to_string()],
@@ -202,7 +231,7 @@ fn yes_executes_once_and_a_failed_unit_exits_one() {
     };
     assert_eq!(
         run(&use_case, &Person::new(false, false), options, true),
-        Ok(1)
+        Ok(0)
     );
     assert_eq!(use_case.executions(), 1);
     let requests = use_case.requests.lock().unwrap();

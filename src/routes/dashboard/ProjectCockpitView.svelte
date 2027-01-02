@@ -4,6 +4,7 @@
   import { onMount, untrack, type Snippet } from 'svelte';
   import { agentActivityStore } from '../../lib/stores/agentActivity.svelte';
   import { usageHeadline } from '../../lib/utils/usageAccounts';
+  import { observeWhileVisible } from '../../lib/utils/visiblePolling';
   import { usageStore } from '../../lib/stores/usage.svelte';
   import PageHeader from '../../lib/components/PageHeader.svelte';
   import ProjectsPanel from '../../lib/components/ai-activity/ProjectsPanel.svelte';
@@ -21,7 +22,11 @@
   let { page = 'usage', onNavigateTab, more }: Props = $props();
   let selectedProject = $derived(page === 'workspaces' ? agentActivityStore.selectedProject : null);
   let loading = $derived(page === 'usage' ? usageStore.isLoading : agentActivityStore.isLoading);
-  let headline = $derived(usageHeadline(usageStore.providers));
+  let now = $state(Date.now());
+  let headline = $derived(usageHeadline(usageStore.providers, now, !usageStore.current(now).complete));
+
+  // A limit resets while the page is open, also when no tool answers any more.
+  onMount(() => observeWhileVisible(() => { now = Date.now(); }, 30_000));
 
   onMount(() => untrack(() => {
     if (page === 'usage') void usageStore.refreshIfStale();
@@ -48,7 +53,7 @@
     </PageHeader>
 
     {#if page === 'usage'}
-      <UsagePanel />
+      <UsagePanel {now} />
       {@render more?.()}
     {:else}
       <ProjectsPanel />

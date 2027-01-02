@@ -37,7 +37,7 @@ describe('Identical files (#616)', () => {
     bridge.share.mockImplementation(async (id: string) => {
       if (id === 'a') return { shared: 1, saved: 1e9, kept: [] };
       void store.stop();
-      return { shared: 1, saved: 0, kept: [{ copy: { name: 'b', folder: '~/2' }, reason: 'open' }] };
+      return { shared: 1, saved: 0, kept: [{ copy: { name: 'b', folder: '~/2' }, reason: 'open', other: null }] };
     });
     store.ask(store.report.groups);
     expect(bridge.share).not.toHaveBeenCalled();
@@ -51,12 +51,19 @@ describe('Identical files (#616)', () => {
 
   it('names what stayed and never reports a gain that is not there', () => {
     identicalFilesStore.report = { groups: [], files: 10 };
-    identicalFilesStore.summary = { shared: 0, saved: 0, kept: [{ copy: { name: 'film.mov', folder: '~' }, reason: 'changed' }], failed: [] };
+    identicalFilesStore.summary = {
+      shared: 0, saved: 0, failed: [],
+      kept: [
+        { copy: { name: 'film.mov', folder: '~' }, reason: 'changed', other: null },
+        { copy: { name: 'song.wav', folder: '~' }, reason: 'beside', other: 'song (kept by neati).wav' },
+      ],
+    };
     const { body } = render(IdenticalFilesView);
     expect(body).toContain('Nothing was changed');
     expect(body).not.toContain('Nothing is stored twice');
     expect(body).toContain('film.mov');
     expect(body).toContain('It changed since neati looked');
+    expect(body).toContain('the other one is “song (kept by neati).wav”');
     expect(body).not.toContain('which saves');
   });
 });

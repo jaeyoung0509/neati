@@ -89,8 +89,12 @@ impl NativeLaunchControl {
         neati_platform::subprocess::run_with_timeout(command, TIMEOUT).ok()
     }
 
+    /// Nothing when any of the answer is missing: an item that was cut off
+    /// would read as one launchd does not know.
     fn describe(domain: &str) -> Option<Domain> {
-        let output = Self::run(&["print".as_ref(), domain.as_ref()])?;
+        let mut command = Command::new(LAUNCHCTL);
+        command.args(["print", domain]);
+        let output = neati_platform::subprocess::run_for_whole_output(command, TIMEOUT).ok()?;
         output
             .status
             .success()

@@ -133,6 +133,96 @@ fn a_wrapper_shell_joins_the_unit_but_is_never_signalled() {
 }
 
 #[test]
+fn another_job_of_the_same_shell_is_not_part_of_the_leftover() {
+    let mut shell = process(9, 1, "zsh");
+    shell.started_at = 500;
+    let units = find(
+        &[
+            shell,
+            command(10, 9, "node", ENDED),
+            process(11, 9, "python3"),
+            process(12, 10, "esbuild"),
+            process(13, 11, "worker"),
+        ],
+        NEATI,
+    );
+    assert_eq!(units.len(), 1);
+    // The shell goes on for the other job, so it is not waited for either.
+    assert_eq!(pids(&units[0].members), [10, 12]);
+    assert_eq!(pids(&units[0].signalled), [10, 12]);
+    assert_eq!((units[0].memory_bytes, units[0].started_at), (20, 1_000));
+    assert_eq!((units[0].top.pid, units[0].pid()), (9, 10));
+    assert_eq!(units[0].hold, None);
+}
+
+#[test]
+fn what_another_program_in_the_shell_started_is_not_reached_through_it() {
+    // `make` may be the session's or the person's: its environment is hidden.
+    let units = find(
+        &[
+            process(9, 1, "sh"),
+            process(10, 9, "make"),
+            command(11, 10, "node", ENDED),
+            process(12, 9, "sh"),
+            process(13, 12, "bash"),
+            command(14, 13, "vite", ENDED),
+        ],
+        NEATI,
+    );
+    assert_eq!(units.len(), 1);
+    assert_eq!(pids(&units[0].members), [14]);
+    assert_eq!(units[0].name, "vite");
+
+    // A shell with nothing of the session in it is another job too.
+    let units = find(
+        &[
+            process(9, 1, "sh"),
+            process(10, 9, "bash"),
+            command(11, 9, "node", ENDED),
+        ],
+        NEATI,
+    );
+    assert_eq!(pids(&units[0].members), [11]);
+}
+
+#[test]
+fn several_shells_around_one_command_are_part_of_it() {
+    let units = find(
+        &[
+            process(9, 1, "sh"),
+            process(10, 9, "zsh"),
+            command(11, 10, "node", ENDED),
+            command(12, 9, "vite", ENDED),
+        ],
+        NEATI,
+    );
+    assert_eq!(units.len(), 1);
+    assert_eq!(pids(&units[0].members), [9, 10, 12, 11]);
+    assert_eq!(pids(&units[0].signalled), [12, 11]);
+}
+
+#[test]
+fn another_job_of_the_same_shell_still_holds_the_leftover() {
+    let shell = || vec![process(9, 1, "zsh"), command(10, 9, "node", ENDED)];
+    let mut with_terminal = process(11, 9, "vim");
+    with_terminal.has_terminal = Some(true);
+    for (neighbour, hold) in [
+        (with_terminal, Hold::Terminal),
+        (claude(11, 9, 1_100, "/Users/me/app"), Hold::AgentSession),
+        (process(NEATI, 9, "tool"), Hold::Protected),
+    ] {
+        let mut processes = shell();
+        processes.push(neighbour);
+        assert_eq!(only_hold(&processes), Some(hold));
+    }
+    // So does the shell itself, although it is not part of the leftover.
+    let mut processes = shell();
+    processes[0].has_terminal = Some(true);
+    processes.push(process(11, 9, "python3"));
+    assert_eq!(only_hold(&processes), Some(Hold::Terminal));
+}
+
+#[test]
 fn an_mcp_server_is_a_leftover_only_without_a_session_that_could_own_it() {
     let app = "/Users/me/app";
     assert_eq!(only_hold(&[server(10, 1, app)]), None);

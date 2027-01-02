@@ -139,6 +139,7 @@ const mockDeveloperArtifacts: DeveloperArtifact[] = [
     project_last_activity: null,
 
     clean_inclusion: 'included',
+    other_files: [],
   },
   {
     id: 'artifact-node-modules',
@@ -162,6 +163,7 @@ const mockDeveloperArtifacts: DeveloperArtifact[] = [
     project_last_activity: null,
 
     clean_inclusion: 'rule_off',
+    other_files: [],
   },
   {
     id: 'artifact-gradle',
@@ -185,6 +187,7 @@ const mockDeveloperArtifacts: DeveloperArtifact[] = [
     project_last_activity: null,
 
     clean_inclusion: 'included',
+    other_files: [],
   },
   {
     id: 'artifact-php-vendor',
@@ -208,6 +211,29 @@ const mockDeveloperArtifacts: DeveloperArtifact[] = [
     project_last_activity: null,
 
     clean_inclusion: 'rule_off',
+    other_files: [],
+  },
+  {
+    id: 'artifact-cmake-build',
+    workspace_id: 'workspace-myproject',
+    project_name: 'player',
+    ecosystem: 'cpp',
+    kind: 'c_make_build',
+    path: '/Users/mock/Myproject/player/build',
+    logical_bytes: 430 * MIB,
+    allocated_bytes: 412 * MIB,
+    file_count: 1873,
+    newest_mtime: Math.floor(Date.now() / 1000) - 86400 * 41,
+    rebuild_hint: 'cmake --build build',
+    evidence: ['CMakeLists.txt', 'build/CMakeCache.txt'],
+    ownership: { state: 'verified_generated' },
+    status: 'complete',
+    incomplete_reason: null,
+    selected_by_default: false,
+    reviewable: true,
+    project_last_activity: null,
+    clean_inclusion: 'holds_other_files',
+    other_files: ['notes.md', 'toolchain.local.cmake'],
   },
   {
     id: 'artifact-python-incomplete',
@@ -231,6 +257,7 @@ const mockDeveloperArtifacts: DeveloperArtifact[] = [
     project_last_activity: null,
 
     clean_inclusion: 'not_verified',
+    other_files: [],
   },
   {
     id: 'artifact-node-safety-blocked',
@@ -254,6 +281,7 @@ const mockDeveloperArtifacts: DeveloperArtifact[] = [
     project_last_activity: null,
 
     clean_inclusion: 'not_verified',
+    other_files: [],
   },
   ...(['svelte_kit_output', 'next_output'] as const).map((kind): DeveloperArtifact => ({
     id: `artifact-${kind}`,
@@ -277,6 +305,7 @@ const mockDeveloperArtifacts: DeveloperArtifact[] = [
     project_last_activity: null,
 
     clean_inclusion: 'not_offered',
+    other_files: [],
   })),
   ...(['svelte_kit_types', 'next_webpack_cache'] as const).map((kind): DeveloperArtifact => ({
     id: `artifact-${kind}`, workspace_id: 'workspace-work',
@@ -286,7 +315,7 @@ const mockDeveloperArtifacts: DeveloperArtifact[] = [
     rebuild_hint: 'Only this verified generated subtree is permanently removed; parent deployment and offline output stay. The framework regenerates it.',
     evidence: ['Browser fixture: positive supported file contract and completed negative project-use observation; native execution rechecks both.'],
     ownership: { state: 'verified_generated' }, status: 'complete', incomplete_reason: null, selected_by_default: false, reviewable: true,
-    project_last_activity: null, clean_inclusion: 'not_offered',
+    project_last_activity: null, clean_inclusion: 'not_offered', other_files: [],
   })),
 ];
 
@@ -501,6 +530,7 @@ export const mockStorageApi: StorageManagementApi = {
       allocated_size: selected.reduce((sum, item) => sum + item.allocated_size, 0),
       expires_at: Math.floor(Date.now() / 1000) + 300,
       size_is_lower_bound: false,
+      left_out: [],
     };
     mockPlans.set(planId, { preview, itemIds: selected.map((item) => item.id) });
     return preview;
@@ -647,7 +677,7 @@ export const mockStorageApi: StorageManagementApi = {
 
   async prepareDeveloperArtifactCleanup(scanId, selectedItemIds) {
     const scan = mockDeveloperScans.get(scanId);
-    if (!scan) throw new Error('Developer artifact inventory expired. Scan again.');
+    if (!scan) throw new Error('neati looked at these project folders too long ago. Scan them again.');
     if (scan.cancelled) throw new Error('This scan was cancelled. Scan the workspace again before cleanup.');
     const requestedIds = new Set(selectedItemIds);
     const selected = scan.items.filter((item) => requestedIds.has(item.id));
@@ -680,6 +710,7 @@ export const mockStorageApi: StorageManagementApi = {
       allocated_size: selected.reduce((sum, item) => sum + item.allocated_bytes, 0),
       expires_at: Math.floor(Date.now() / 1000) + 300,
       size_is_lower_bound: selected.some((item) => item.status === 'measurement_incomplete'),
+      left_out: [],
     };
     mockPlans.set(planId, { preview, itemIds: selected.map((item) => item.id) });
     return preview;
@@ -734,6 +765,7 @@ export const mockStorageApi: StorageManagementApi = {
         selectedRelated.reduce((sum, item) => sum + item.allocated_size, 0),
       expires_at: Math.floor(Date.now() / 1000) + 300,
       size_is_lower_bound: isSelectedAppTrashLowerBound(inspection, selectedRelatedIds),
+      left_out: [],
     };
     mockPlans.set(planId, {
       preview,
@@ -748,12 +780,13 @@ export const mockStorageApi: StorageManagementApi = {
     mockPlans.delete(planId);
     return {
       removed_count: plan.itemIds.length,
+      partial_count: 0,
       failed_count: 0,
       skipped_count: 0,
       removed_allocated_size: plan.preview.allocated_size,
       items: plan.itemIds.map((itemId) => ({
         item_id: itemId,
-        success: true,
+        status: 'success' as const,
         message: 'Permanently removed',
       })),
       size_is_lower_bound: plan.preview.size_is_lower_bound ?? false,

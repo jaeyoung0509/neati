@@ -191,12 +191,12 @@ export const aiUsageMock = {
           auth_label: 'ChatGPT sign-in',
           status_message: 'Live account limits from the official Codex app-server.',
           accounts: [
-            { id: 'codex-work', label: 'Work', connected: true, collection_status: 'fresh', status_message: '', subscription: { plan_label: 'Plus', continues_on_credits: false, reset_credits: [] }, windows: [{ label: 'Weekly', used_percent: 27, resets_at: Math.floor(Date.now() / 1000) + 518400 }] },
+            { id: 'codex-work', label: 'Work', connected: true, collection_status: 'fresh', status_message: '', subscription: { plan_label: 'Plus', continues_on_credits: false, reset_credits: [] }, windows: [{ label: 'Weekly', scope: { kind: 'account' }, used_percent: 27, resets_at: Math.floor(Date.now() / 1000) + 518400 }] },
           ],
           support: 'live',
           windows: [
-            { label: 'Credit limit', used_percent: 87, resets_at: Math.floor(Date.now() / 1000) + 190800 },
-            { label: 'Weekly', used_percent: 100, resets_at: Math.floor(Date.now() / 1000) + 172800 },
+            { label: 'Credit limit', scope: { kind: 'credits' }, used_percent: 87, resets_at: Math.floor(Date.now() / 1000) + 190800 },
+            { label: 'Weekly', scope: { kind: 'account' }, used_percent: 100, resets_at: Math.floor(Date.now() / 1000) + 172800 },
           ],
           subscription: {
             plan_label: 'Business',
@@ -226,14 +226,14 @@ export const aiUsageMock = {
           auth_label: 'Claude.ai sign-in',
           status_message: 'Live limits from Claude Code (/usage).',
           accounts: [
-            { id: 'claude-work', label: 'Work', connected: true, collection_status: 'fresh', status_message: '', subscription: { plan_label: 'Team', continues_on_credits: false, reset_credits: [] }, windows: [{ label: '5h', used_percent: 12, resets_at: Math.floor(Date.now() / 1000) + 15000 }, { label: 'Weekly', used_percent: 34, resets_at: Math.floor(Date.now() / 1000) + 432000 }, { label: 'Weekly · Fable', used_percent: 41, resets_at: Math.floor(Date.now() / 1000) + 432000 }] },
-            { id: 'claude-client', label: 'Client', connected: true, collection_status: 'fresh', status_message: '', subscription: { plan_label: 'Pro', continues_on_credits: false, reset_credits: [] }, windows: [{ label: '5h', used_percent: 46, resets_at: Math.floor(Date.now() / 1000) + 7200 }, { label: 'Weekly', used_percent: 78, resets_at: Math.floor(Date.now() / 1000) + 259200 }, { label: 'Weekly · Fable', used_percent: 100, resets_at: Math.floor(Date.now() / 1000) + 259200 }] },
+            { id: 'claude-work', label: 'Work', connected: true, collection_status: 'fresh', status_message: '', subscription: { plan_label: 'Team', continues_on_credits: false, reset_credits: [] }, windows: [{ label: '5h', scope: { kind: 'account' }, used_percent: 12, resets_at: Math.floor(Date.now() / 1000) + 15000 }, { label: 'Weekly', scope: { kind: 'account' }, used_percent: 34, resets_at: Math.floor(Date.now() / 1000) + 432000 }, { label: 'Weekly · Fable', scope: { kind: 'model', name: 'Fable' }, used_percent: 41, resets_at: Math.floor(Date.now() / 1000) + 432000 }] },
+            { id: 'claude-client', label: 'Client', connected: true, collection_status: 'fresh', status_message: '', subscription: { plan_label: 'Pro', continues_on_credits: false, reset_credits: [] }, windows: [{ label: '5h', scope: { kind: 'account' }, used_percent: 46, resets_at: Math.floor(Date.now() / 1000) + 7200 }, { label: 'Weekly', scope: { kind: 'account' }, used_percent: 78, resets_at: Math.floor(Date.now() / 1000) + 259200 }, { label: 'Weekly · Fable', scope: { kind: 'model', name: 'Fable' }, used_percent: 100, resets_at: Math.floor(Date.now() / 1000) + 259200 }] },
           ],
           support: 'live',
           windows: [
-            { label: '5h', used_percent: 38, resets_at: Math.floor(Date.now() / 1000) + 12600 },
-            { label: 'Weekly', used_percent: 53, resets_at: Math.floor(Date.now() / 1000) + 158400 },
-            { label: 'Weekly · Fable', used_percent: 81, resets_at: Math.floor(Date.now() / 1000) + 158400 },
+            { label: '5h', scope: { kind: 'account' }, used_percent: 38, resets_at: Math.floor(Date.now() / 1000) + 12600 },
+            { label: 'Weekly', scope: { kind: 'account' }, used_percent: 53, resets_at: Math.floor(Date.now() / 1000) + 158400 },
+            { label: 'Weekly · Fable', scope: { kind: 'model', name: 'Fable' }, used_percent: 81, resets_at: Math.floor(Date.now() / 1000) + 158400 },
           ],
           summary: {
             lifetime_tokens: null,
@@ -303,21 +303,25 @@ export const aiUsageMock = {
           windows: [
             {
               label: 'Gemini · Weekly',
+              scope: { kind: 'model', name: 'Gemini' },
               used_percent: 21,
               resets_at: Math.floor(Date.now() / 1000) + 316800,
             },
             {
               label: 'Gemini · 5h',
+              scope: { kind: 'model', name: 'Gemini' },
               used_percent: 1,
               resets_at: Math.floor(Date.now() / 1000) + 18000,
             },
             {
               label: 'Claude/GPT · Weekly',
+              scope: { kind: 'model', name: 'Claude/GPT' },
               used_percent: 0,
               resets_at: Math.floor(Date.now() / 1000) + 604800,
             },
             {
               label: 'Claude/GPT · 5h',
+              scope: { kind: 'model', name: 'Claude/GPT' },
               used_percent: 0,
               resets_at: Math.floor(Date.now() / 1000) + 18000,
             },

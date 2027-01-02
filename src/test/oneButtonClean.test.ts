@@ -35,7 +35,7 @@ describe('one-button Clean through the backend use case (#500)', () => {
   it('asks for one preview per scan until the panel hides or a clean finishes', async () => {
     const ask = vi.spyOn(tauri, 'tauriPreviewOneButtonClean').mockImplementation(async () => preview('p'));
     const execute = vi.spyOn(tauri, 'tauriExecuteOneButtonClean').mockResolvedValue({
-      reclaimed_bytes: 1, removed: 1, skipped: 0, failed: [],
+      reclaimed_bytes: 1, removed: 1, left: [],
     });
     const store = new OneButtonCleanStore(allowed);
     await store.previewScan('scan-1');
@@ -53,7 +53,7 @@ describe('one-button Clean through the backend use case (#500)', () => {
 
   it('submits only the preview id, once, and drops it before the work starts', async () => {
     const execute = vi.spyOn(tauri, 'tauriExecuteOneButtonClean').mockResolvedValue({
-      reclaimed_bytes: 2048, removed: 1, skipped: 0, failed: [],
+      reclaimed_bytes: 2048, removed: 1, left: [],
     });
     const store = new OneButtonCleanStore(allowed);
     store.preview = preview('00000000-0000-4000-8000-0000000000aa');
@@ -97,22 +97,41 @@ describe('one-button Clean through the backend use case (#500)', () => {
       .toBe('Removing npm cache · 3 of 5');
     expect(describeOneButtonActivity({ type: 'measuring', project: 'app', kind: 'cargo target' }))
       .toBe('Measuring app · cargo target…');
-    expect(oneButtonResult({ reclaimed_bytes: 3 * 1024 * 1024, removed: 2, skipped: 1, failed: [] }))
+    expect(oneButtonResult({ reclaimed_bytes: 3 * 1024 * 1024, removed: 2, left: [] }))
       .toEqual({ headline: '3 MB cleaned up', detail: '2 items deleted permanently', kept: [], keptCount: 0 });
-    expect(oneButtonResult({ reclaimed_bytes: 0, removed: 0, skipped: 1, failed: [] }))
-      .toMatchObject({ headline: 'Nothing was removed', detail: '1 item was already gone' });
+    // What was gone before the run is in no list.
+    expect(oneButtonResult({ reclaimed_bytes: 0, removed: 0, left: [] }))
+      .toMatchObject({ headline: 'Nothing was removed', detail: 'It was already gone' });
+  });
+
+  it('counts a part as a part and names it with what stayed', () => {
+    const result = oneButtonResult({
+      reclaimed_bytes: 1024 * 1024, removed: 1,
+      left: [
+        { reference: 'half', name: 'npm cache', status: 'partial', message: 'Some of it is locked.' },
+        { reference: 'kept', name: 'app · target', status: 'skipped', message: 'A build is using it.' },
+      ],
+    });
+    expect(result).toMatchObject({
+      headline: '1 MB cleaned up', detail: '1 item and part of 1 more deleted permanently', keptCount: 2,
+    });
+    // How much went is not always known. That is not "0 B", and not nothing.
+    expect(oneButtonResult({
+      reclaimed_bytes: 0, removed: 0,
+      left: [{ reference: 'half', name: 'app · target', status: 'partial', message: 'It stopped midway.' }],
+    })).toMatchObject({ headline: 'Cleanup finished', detail: 'part of 1 item deleted permanently', keptCount: 1 });
   });
 
   it('states each reason once and never words a failure as a success', () => {
-    const failure = (name: string, message: string) => ({ reference: name, name, message });
+    const failure = (name: string, message: string) => ({ reference: name, name, status: 'failed' as const, message });
     const result = oneButtonResult({
-      reclaimed_bytes: 0, removed: 0, skipped: 0,
-      failed: [failure('npm', 'In use'), failure('Xcode', 'Not allowed'), failure('bun', 'In use')],
+      reclaimed_bytes: 0, removed: 0,
+      left: [failure('npm', 'In use'), failure('Xcode', 'Not allowed'), failure('bun', 'In use')],
     });
     expect(result).toMatchObject({ headline: 'Nothing was removed', detail: '', keptCount: 3 });
     expect(result.kept).toEqual([{ reason: 'In use', names: ['npm', 'bun'] }, { reason: 'Not allowed', names: ['Xcode'] }]);
     const body = render(QuickCleanKept, { props: { result } }).body;
-    expect(body).toContain('3 items were not removed');
+    expect(body).toContain('3 items were not fully removed');
     expect(body).toContain('npm and bun');
     expect(body.match(/In use/g)).toHaveLength(1);
   });
@@ -120,7 +139,7 @@ describe('one-button Clean through the backend use case (#500)', () => {
   it('forgets the last result when the next Clean starts', async () => {
     const execute = vi.spyOn(tauri, 'tauriExecuteOneButtonClean').mockRejectedValue(new Error('no'));
     const store = new OneButtonCleanStore(allowed);
-    store.outcome = { reclaimed_bytes: 1, removed: 1, skipped: 0, failed: [] };
+    store.outcome = { reclaimed_bytes: 1, removed: 1, left: [] };
     store.preview = preview('00000000-0000-4000-8000-0000000000dd');
     store.phase = 'ready';
     await store.clean();

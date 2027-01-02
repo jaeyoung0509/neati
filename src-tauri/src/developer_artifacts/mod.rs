@@ -1,4 +1,5 @@
 mod activity;
+pub mod by_hand;
 pub mod cargo_units;
 #[cfg(test)]
 mod framework_tests;
@@ -53,8 +54,9 @@ const MAX_CANDIDATES: usize = 512;
 const MAX_DISCOVERY_DEPTH: usize = 64;
 const MAX_MEASUREMENT_DEPTH: usize = 64;
 const MAX_DISCOVERY_ENTRIES: u64 = 250_000;
-/// The longest one artifact may be measured before its size is partial.
-const MEASUREMENT_TIME: std::time::Duration = std::time::Duration::from_secs(5);
+/// The longest one artifact may be measured before its size is partial. A
+/// folder of [`neati_platform::removal::MOST_ENTRIES`] fits into it.
+const MEASUREMENT_TIME: std::time::Duration = std::time::Duration::from_secs(60);
 const INVENTORY_TTL_SECS: u64 = 15 * 60;
 
 #[derive(Debug, Clone)]
@@ -80,6 +82,8 @@ pub struct DeveloperArtifactRecord {
     /// The exact superseded units a `CargoStaleUnits` record stands for
     /// (#537); empty for every other kind.
     pub stale_units: Vec<cargo_units::StaleUnit>,
+    /// What a build output holds that no build wrote.
+    pub by_hand: by_hand::ByHand,
 }
 
 #[derive(Debug, Clone)]

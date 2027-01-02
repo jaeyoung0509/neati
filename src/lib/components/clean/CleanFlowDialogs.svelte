@@ -42,7 +42,8 @@
   <CleanupReviewDialog
     plan={flow.review.plan}
     items={flow.items}
-    projects={flow.review.projects}
+    projects={flow.review.projects?.items}
+    projectsLeftOut={flow.review.projectsLeftOut}
     disabled={flow.reviewExpired}
     onCancel={() => flow.cancelReview()}
     onConfirm={confirm}

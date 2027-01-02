@@ -1,10 +1,10 @@
 <script lang="ts">
   import { onDestroy, type Snippet } from 'svelte';
   import { Popover } from 'bits-ui';
-  import type { AiProviderUsage } from '../models/types';
+  import type { AiProviderUsage, UsageWindow } from '../models/types';
   import { formatResetDate, formatTimeUntil } from '../utils/format';
   import { resetCreditSummary } from '../utils/quickPanel';
-  import { accountName, isSpent, usedPercent, windowName, type UsageAccount } from '../utils/usageAccounts';
+  import { accountName, isSpent, usedPercent, wholePercent, windowName, type UsageAccount } from '../utils/usageAccounts';
   import TickGauge from './TickGauge.svelte';
   import ToolLogo from './ToolLogo.svelte';
 
@@ -15,6 +15,8 @@
   interface Props {
     account: UsageAccount;
     provider: AiProviderUsage;
+    /** The clock of the page or panel it is on. */
+    now: number;
     loading?: boolean;
     disabled?: boolean;
     /** The short form's class. */
@@ -26,7 +28,7 @@
     actions?: Snippet;
   }
 
-  let { account, provider, loading = false, disabled = false, class: className = '', cardClass = '', children, actions }: Props = $props();
+  let { account, provider, now, loading = false, disabled = false, class: className = '', cardClass = '', children, actions }: Props = $props();
 
   const OPEN_AFTER_MS = 140;
   const CLOSE_AFTER_MS = 120;
@@ -35,7 +37,7 @@
   let timer: ReturnType<typeof setTimeout> | undefined;
   let name = $derived(accountName(account));
   // Free resets belong to one subscription, so each account states its own.
-  let resets = $derived(resetCreditSummary({ ...provider, subscription: account.subscription }));
+  let resets = $derived(resetCreditSummary({ ...provider, subscription: account.subscription }, Math.floor(now / 1000)));
   let isDefault = $derived(account.key.endsWith(':default'));
 
   const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
@@ -46,10 +48,14 @@
   }
   onDestroy(() => clearTimeout(timer));
 
+  const words = (window: UsageWindow, unknown: string, spent: string) => {
+    const used = wholePercent(window, now);
+    return used === null ? unknown : isSpent(window, now) ? spent : `${used}% used`;
+  };
   let spoken = $derived(
     account.windows.length === 0
       ? `${name}, ${account.message}`
-      : `${account.label ? `${account.toolName} ${name}` : name}, ${account.windows.map((window) => `${windowName(window)} ${isSpent(window) ? 'spent' : usedPercent(window) === null ? 'unknown' : `${Math.round(usedPercent(window)!)}% used`}`).join(', ')}${resets ? `, ${resets.label}` : ''}`
+      : `${account.label ? `${account.toolName} ${name}` : name}, ${account.windows.map((window) => `${windowName(window)} ${words(window, 'unknown', 'spent')}`).join(', ')}${resets ? `, ${resets.label}` : ''}`
   );
 </script>
 
@@ -89,12 +95,13 @@
           <div>
             <dt class="flex justify-between gap-2 text-meta">
               <span class="truncate">{windowName(window)}</span>
-              <span class="tabular-nums {isSpent(window) ? 'text-warning' : ''}">{isSpent(window) ? 'Spent' : usedPercent(window) === null ? 'No reading' : `${Math.round(usedPercent(window)!)}% used`}</span>
+              <span class="tabular-nums {isSpent(window, now) ? 'text-warning' : ''}">{words(window, 'No reading', 'Spent')}</span>
             </dt>
             <dd class="mt-1.5">
-              <TickGauge value={usedPercent(window)} tone={isSpent(window) ? 'warning' : 'default'} />
+              <TickGauge value={usedPercent(window, now)} tone={isSpent(window, now) ? 'warning' : 'default'} />
               {#if window.resets_at}
-                <p class="mt-1 text-caption text-muted-foreground">Resets {formatResetDate(window.resets_at)}{#if formatTimeUntil(window.resets_at)}{' '}· in {formatTimeUntil(window.resets_at)}{/if}</p>
+                {@const passed = window.resets_at * 1000 <= now}
+                <p class="mt-1 text-caption text-muted-foreground">{passed ? 'Was due to reset' : 'Resets'} {formatResetDate(window.resets_at)}{passed ? '' : ` · in ${formatTimeUntil(window.resets_at, now)}`}</p>
               {/if}
             </dd>
           </div>

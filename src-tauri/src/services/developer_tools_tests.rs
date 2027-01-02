@@ -163,6 +163,24 @@ fn an_update_is_judged_by_the_version_that_is_there() {
 }
 
 #[test]
+fn a_version_short_of_the_offered_one_is_not_an_update() {
+    let after = |version: &str| {
+        let brew = brew_with(&["git"]);
+        let tools = tools(brew.clone(), Arc::default(), vec![]);
+        let id = tools.check().unwrap().updates[0].id.clone();
+        *lock(&brew.outcome) = Some(version.into());
+        (tools.upgrade(&id), tools.upgrade(&id).unwrap_err())
+    };
+    let (short, again) = after("1.5");
+    assert!(short
+        .unwrap_err()
+        .contains("git is version 1.5 now, not 2."));
+    assert_eq!(again, OLD_LIST);
+    // Homebrew's own list was newer than the one that was checked.
+    assert_eq!(after("2.1_1").0.unwrap(), "2.1_1");
+}
+
+#[test]
 fn unneeded_tools_go_only_as_the_list_that_was_shown() {
     let brew = brew_with(&[]);
     *lock(&brew.unneeded) = vec!["a".into(), "b".into()];
@@ -187,7 +205,8 @@ fn unneeded_tools_go_only_as_the_list_that_was_shown() {
 fn only_a_toolchain_nothing_asks_for_can_go() {
     let home = tempfile::tempdir().unwrap();
     let toolchains = home.path().join("toolchains");
-    let project = home.path().join("code/group/shop");
+    // Deeper than a group and a project, as in a monorepo.
+    let project = home.path().join("code/group/suite/apps/shop");
     std::fs::create_dir_all(&project).unwrap();
     std::fs::write(
         project.join("rust-toolchain.toml"),
@@ -253,32 +272,62 @@ fn only_a_toolchain_nothing_asks_for_can_go() {
     assert!(tools.remove_toolchain(&shown[2].id).is_err());
 }
 
-#[test]
-fn a_toolchain_stays_when_not_every_project_was_looked_at() {
-    let home = tempfile::tempdir().unwrap();
-    let toolchains = home.path().join("toolchains");
+/// One toolchain nobody is known to ask for, with the folders that were saved.
+fn one_old_toolchain(home: &std::path::Path, saved: Vec<PathBuf>) -> (DeveloperTools, PathBuf) {
     let rust = Arc::new(Rust::default());
-    let path = toolchains.join("1.94.0-aarch64-apple-darwin");
+    let path = home.join("toolchains/1.94.0-aarch64-apple-darwin");
     std::fs::create_dir_all(&path).unwrap();
     lock(&rust.toolchains).push(Toolchain {
         name: "1.94.0-aarch64-apple-darwin".into(),
         path: path.clone(),
         default: false,
     });
+    let saved = saved
+        .iter()
+        .map(|folder| folder.display().to_string())
+        .collect();
+    (tools(brew_with(&[]), rust, saved), path)
+}
+
+#[test]
+fn a_toolchain_stays_when_not_every_project_was_looked_at() {
+    let home = tempfile::tempdir().unwrap();
     let code = home.path().join("code");
-    for index in 0..=MOST_FOLDERS {
-        std::fs::create_dir_all(code.join(index.to_string())).unwrap();
-    }
-    let tools = tools(
-        brew_with(&[]),
-        rust,
-        vec![code.to_string_lossy().into_owned()],
-    );
+    std::fs::create_dir_all(&code).unwrap();
+    // The second one is on a disk that is not connected.
+    let saved = vec![code, home.path().join("Volumes/work")];
+    let (tools, path) = one_old_toolchain(home.path(), saved);
     let shown = tools.toolchains().unwrap();
     assert_eq!(shown[0].used_by, ToolchainUse::Unknown);
     assert!(tools
         .remove_toolchain(&shown[0].id)
         .unwrap_err()
         .contains("Not every project"));
+    assert!(path.exists());
+}
+
+#[test]
+fn a_toolchain_stays_when_a_project_becomes_unreadable_after_it_was_shown() {
+    let home = tempfile::tempdir().unwrap();
+    let project = home.path().join("code/shop");
+    std::fs::create_dir_all(&project).unwrap();
+    let (tools, path) = one_old_toolchain(home.path(), vec![home.path().join("code")]);
+    let shown = tools.toolchains().unwrap();
+    assert_eq!(shown[0].used_by, ToolchainUse::Free);
+    std::fs::write(project.join("rust-toolchain.toml"), "[toolchain\n").unwrap();
+    assert!(tools.remove_toolchain(&shown[0].id).is_err());
+    assert!(path.exists());
+}
+
+#[test]
+fn without_a_saved_folder_nobody_was_asked() {
+    let home = tempfile::tempdir().unwrap();
+    let (tools, path) = one_old_toolchain(home.path(), vec![]);
+    let shown = tools.toolchains().unwrap();
+    assert_eq!(shown[0].used_by, ToolchainUse::NoFolders);
+    assert!(tools
+        .remove_toolchain(&shown[0].id)
+        .unwrap_err()
+        .contains("No project folder"));
     assert!(path.exists());
 }

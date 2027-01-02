@@ -57,12 +57,12 @@ describe('load phases', () => {
 
   it('shows AI accounts as checking until the first usage snapshot', () => {
     usageStore.loadPhase = 'idle';
-    const pending = render(UsagePanel).body;
+    const pending = render(UsagePanel, { props: { now: 0 } }).body;
     expect(pending).toContain('Checking account usage…');
     expect(pending).not.toContain('No AI account usage metadata is available yet.');
 
     usageStore.loadPhase = 'ready';
-    const answered = render(UsagePanel).body;
+    const answered = render(UsagePanel, { props: { now: 0 } }).body;
     expect(answered).toContain('No AI account usage metadata is available yet.');
     expect(answered).not.toContain('Checking account usage…');
   });
@@ -70,7 +70,7 @@ describe('load phases', () => {
   it('does not claim a previous usage snapshot when the first read fails', () => {
     usageStore.loadPhase = 'error';
     usageStore.error = 'Could not load AI usage';
-    const body = render(UsagePanel).body;
+    const body = render(UsagePanel, { props: { now: 0 } }).body;
     expect(body).toContain('Usage could not be loaded');
     expect(body).not.toContain('The last reading is still shown.');
     expect(body).not.toContain('Checking account usage…');

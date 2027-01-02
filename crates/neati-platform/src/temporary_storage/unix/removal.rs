@@ -1,5 +1,6 @@
 //! Stages the reviewed unit, checks it again, then removes it permanently.
 use super::*;
+use crate::RemovalError;
 
 type FinalFrameworkChecks<'a> = (
     &'a dyn Fn(&Path) -> Result<(), String>,
@@ -145,7 +146,7 @@ pub(in crate::temporary_storage) fn remove_permanently(
     accept_unknown_usage: bool,
     final_owner_scope: Option<&Path>,
     backend: &dyn crate::removal::RemovalBackend,
-) -> Result<(), String> {
+) -> Result<(), RemovalError> {
     remove_permanently_with_probe(
         environment,
         reviewed,
@@ -163,7 +164,7 @@ pub(in crate::temporary_storage) fn remove_permanently_with_probe(
     final_owner_scope: Option<&Path>,
     backend: &dyn crate::removal::RemovalBackend,
     final_probe: &dyn Fn(&PlatformEnvironment, &Path, &[i32]) -> TemporaryUsageObservation,
-) -> Result<(), String> {
+) -> Result<(), RemovalError> {
     remove_permanently_with_final_check(
         environment,
         reviewed,
@@ -175,16 +176,13 @@ pub(in crate::temporary_storage) fn remove_permanently_with_probe(
     )
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(in crate::temporary_storage) fn remove_permanently_with_final_check(
+/// Opens the reviewed root and the unit's folder while both are still the ones
+/// that were reviewed. Only looks.
+fn open_reviewed(
     environment: &PlatformEnvironment,
     reviewed: &TemporaryUnitSnapshot,
-    accept_unknown_usage: bool,
     final_owner_scope: Option<&Path>,
-    backend: &dyn crate::removal::RemovalBackend,
-    final_probe: &dyn Fn(&PlatformEnvironment, &Path, &[i32]) -> TemporaryUsageObservation,
-    final_provenance: Option<FinalFrameworkChecks<'_>>,
-) -> Result<(), String> {
+) -> Result<(u32, File, File), String> {
     if final_owner_scope.is_some_and(|scope| {
         (scope == reviewed.root && reviewed.framework.is_none())
             || scope == reviewed.path
@@ -214,9 +212,26 @@ pub(in crate::temporary_storage) fn remove_permanently_with_final_check(
         return Err("The temporary root changed after review.".into());
     }
     bind_original_locator(reviewed, &root, &parent, uid)?;
+    Ok((uid, root, parent))
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(in crate::temporary_storage) fn remove_permanently_with_final_check(
+    environment: &PlatformEnvironment,
+    reviewed: &TemporaryUnitSnapshot,
+    accept_unknown_usage: bool,
+    final_owner_scope: Option<&Path>,
+    backend: &dyn crate::removal::RemovalBackend,
+    final_probe: &dyn Fn(&PlatformEnvironment, &Path, &[i32]) -> TemporaryUsageObservation,
+    final_provenance: Option<FinalFrameworkChecks<'_>>,
+) -> Result<(), RemovalError> {
+    let (uid, root, parent) =
+        open_reviewed(environment, reviewed, final_owner_scope).map_err(RemovalError::Kept)?;
     let stage_name = CString::new(format!(".neati-reviewed-{}", uuid::Uuid::new_v4())).unwrap();
     if unsafe { libc::mkdirat(root.as_raw_fd(), stage_name.as_ptr(), 0o700) } != 0 {
-        return Err("Could not create the private same-volume Trash staging directory.".into());
+        return Err(RemovalError::Failed(
+            "Could not create the private same-volume Trash staging directory.".into(),
+        ));
     }
     let stage_path = reviewed
         .root
@@ -225,7 +240,8 @@ pub(in crate::temporary_storage) fn remove_permanently_with_final_check(
         &root,
         std::ffi::OsStr::from_bytes(stage_name.as_bytes()),
         true,
-    )?;
+    )
+    .map_err(RemovalError::Failed)?;
     let name = CString::new(reviewed.path.file_name().unwrap().as_bytes()).unwrap();
     let moved = unsafe {
         libc::renameatx_np(
@@ -242,12 +258,12 @@ pub(in crate::temporary_storage) fn remove_permanently_with_final_check(
             std::ffi::OsStr::from_bytes(stage_name.as_bytes()),
             &stage,
         );
-        return Err(
+        return Err(RemovalError::Failed(
             "The temporary unit could not be staged without overwriting another entry.".into(),
-        );
+        ));
     }
     let staged_path = stage_path.join(reviewed.path.file_name().unwrap());
-    let outcome = (|| -> Result<(), String> {
+    let checked = (|| -> Result<(File, File, File, File), String> {
         let held = open_child(&stage, reviewed.path.file_name().unwrap(), false)?;
         let meta = held
             .metadata()
@@ -353,6 +369,10 @@ pub(in crate::temporary_storage) fn remove_permanently_with_final_check(
         {
             return Err("The staged leaf pathname changed at the final boundary.".into());
         }
+        Ok((final_held, rebound_leaf, rebound_stage, rebound_root))
+    })();
+    let outcome = checked.map_err(RemovalError::Kept).and_then(|held| {
+        let (final_held, rebound_leaf, rebound_stage, rebound_root) = held;
         backend.remove_checked(&staged_path, reviewed.identity, &|backend_fds| {
             let mut inspection_fds = vec![
                 root.as_raw_fd(),
@@ -387,8 +407,8 @@ pub(in crate::temporary_storage) fn remove_permanently_with_final_check(
             bind_original_locator(reviewed, &root, &parent, uid)?;
             Ok(())
         })
-    })();
-    if let Err(reason) = outcome {
+    });
+    if let Err(stopped) = outcome {
         let restored = restore_reviewed_object(&stage, &parent, &name, reviewed.identity);
         let recovery_parent =
             descriptor_path(&parent).unwrap_or_else(|| reviewed.path.parent().unwrap().into());
@@ -398,8 +418,8 @@ pub(in crate::temporary_storage) fn remove_permanently_with_final_check(
             std::ffi::OsStr::from_bytes(stage_name.as_bytes()),
             &stage,
         );
-        return Err(if restored {
-            format!(
+        if restored {
+            return Err(stopped.reworded(|reason| format!(
                 "{reason} The remaining reviewed unit was restored at {}. Any entries already permanently removed cannot be restored.{}",
                 recovery_parent
                     .join(reviewed.path.file_name().unwrap())
@@ -412,9 +432,17 @@ pub(in crate::temporary_storage) fn remove_permanently_with_final_check(
                         recovery_stage.display()
                     )
                 }
-            )
-        } else {
+            )));
+        }
+        let misplaced = |reason: String| {
             format!("{reason} The original name is occupied or the accepted object was renamed; inspect {} and {} to restore it manually. No substitute was moved.", recovery_parent.display(), recovery_stage.display())
+        };
+        return Err(match stopped {
+            RemovalError::Stopped(reason) => RemovalError::Stopped(misplaced(reason)),
+            // It is not where it was, so it was not simply left alone.
+            RemovalError::Kept(reason) | RemovalError::Failed(reason) => {
+                RemovalError::Failed(misplaced(reason))
+            }
         });
     }
     remove_empty_stage(

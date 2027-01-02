@@ -9,12 +9,14 @@ import {
   idleDays,
   resolveCleanupRules,
 } from '../lib/utils/cleanupRules';
-import type { CleanInclusion } from '../lib/models/types';
+import { otherFilesNote, removalConsents, removalConsequence } from '../lib/utils/developerArtifactKinds';
+import type { CleanInclusion, DeveloperArtifact } from '../lib/models/types';
 
 const INCLUSIONS: CleanInclusion[] = [
   'included',
   'not_offered',
   'not_verified',
+  'holds_other_files',
   'rule_off',
   'no_lockfile',
   'recently_active',
@@ -52,6 +54,28 @@ describe('Project cleanup rules (#504)', () => {
     }
     expect(cleanInclusionLabel('included')).toBe('In Clean');
     expect(cleanInclusionDetail('rule_off')).toContain('Settings');
+  });
+
+  it('names the files a build folder holds that no build wrote', () => {
+    const folder = (project_name: string, other_files: string[] | null) =>
+      ({ project_name, other_files, status: 'complete' }) as unknown as DeveloperArtifact;
+    expect(otherFilesNote(folder('app', []))).toBeNull();
+    expect(otherFilesNote(folder('app', ['notes.md', 'keys/']))).toBe('Also holds notes.md and keys/, which no build wrote.');
+    expect(otherFilesNote(folder('app', null))).toContain('may hold files of yours');
+    expect(removalConsents([folder('app', [])])).toEqual([]);
+    expect(removalConsents([folder('app', ['notes.md']), folder('site', null)]).map((consent) => consent.label)).toEqual([
+      'Also delete app/notes.md, which no build wrote',
+      'Delete files of yours too, if any are in site',
+    ]);
+    // The list above it names every one.
+    expect(removalConsents([folder('app', ['notes.md', 'keys/']), folder('site', ['a.txt'])])[0]?.label).toBe(
+      'Also delete the 3 items no build wrote',
+    );
+    // The question never says that what it is about to take stays.
+    expect(removalConsequence([folder('app', [])])).toContain('your code and settings stay');
+    for (const holds of [['notes.md'], null]) {
+      expect(removalConsequence([folder('app', []), folder('site', holds)])).toContain('but not the files of yours');
+    }
   });
 
   it('counts idle days from the backend timestamp', () => {

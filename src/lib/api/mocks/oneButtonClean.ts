@@ -82,8 +82,7 @@ export function createOneButtonCleanMock(readyCacheItems: () => ScanItem[]) {
       return {
         reclaimed_bytes: preview.total_bytes,
         removed: preview.items.length,
-        skipped: 0,
-        failed: [],
+        left: [],
       };
     },
   };

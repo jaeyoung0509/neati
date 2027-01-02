@@ -12,6 +12,7 @@ pub mod operation;
 pub mod owner;
 pub mod plan;
 pub mod provider;
+pub mod removal;
 pub mod reviewed_cache;
 pub mod strategy;
 pub mod structured;
@@ -33,6 +34,7 @@ pub use plan::{
     RunningProcessPolicy,
 };
 pub use provider::{ProviderOutcome, ProviderProbe, ProviderStatus};
+pub use removal::RemovalError;
 pub use strategy::CleanStrategy;
 pub use structured::{
     classify_structured_state, EntryKind, PathFacts, StructuredStateKind, StructuredStatePolicy,

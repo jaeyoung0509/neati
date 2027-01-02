@@ -3,8 +3,10 @@ import { render } from 'svelte/server';
 import CleanReport from '../lib/components/clean/CleanReport.svelte';
 import { cleanReportStore } from '../lib/stores/cleanReport.svelte';
 import type { CleanItemResult, CleanResult, RemovalResult, ScanItem } from '../lib/models/types';
-import { cleanReportView, cleanSource, shortNames, shownGroups, type CleanReport as Report } from '../lib/utils/cleanReport';
+import { cleanReportView, cleanSource, shownGroups, type CleanReport as Report } from '../lib/utils/cleanReport';
+import { shortNames } from '../lib/utils/format';
 import { groupByReason } from '../lib/utils/cleanResult';
+import { oneButtonResult } from '../lib/utils/oneButtonClean';
 
 const MB = 1024 * 1024;
 const item = (id: string, extra: Partial<CleanItemResult> = {}): CleanItemResult => ({
@@ -21,10 +23,13 @@ const run = (items: CleanItemResult[], extra: Partial<CleanResult> = {}): CleanR
   partial_count: 0, failed_count: 0, skipped_count: 0, items, actual_disk_free_delta: null, ...extra,
 });
 const removal = (kept: string[], extra: Partial<RemovalResult> = {}): RemovalResult => ({
-  removed_count: 1, failed_count: 0, skipped_count: kept.length, removed_allocated_size: 30 * MB, size_is_lower_bound: false,
-  items: [{ item_id: 'p1', success: true, message: 'Removed' }, ...kept.map((message, i) => ({ item_id: `k${i}`, success: false, message }))],
+  removed_count: 1, partial_count: 0, failed_count: 0, skipped_count: kept.length, removed_allocated_size: 30 * MB, size_is_lower_bound: false,
+  items: [
+    { item_id: 'p1', status: 'success', message: 'Removed' },
+    ...kept.map((message, i) => ({ item_id: `k${i}`, status: 'skipped' as const, message })),
+  ],
   ...extra,
-} as RemovalResult);
+});
 const tools = (names: Record<string, string>) =>
   new Map(Object.entries(names).map(([id, label]) => [id, { label, phrase: label, names: [label] }]));
 const report = (extra: Partial<Report>): Report =>
@@ -109,6 +114,43 @@ describe('what a clean kept (#574, #628)', () => {
     expect(refused).toMatchObject({ keptCount: 2, kept: [{ reason: 'The plan expired.' }] });
   });
 
+  it('counts a project folder that only half went in both places', () => {
+    const view = cleanReportView(report({
+      caches: run([]),
+      projects: {
+        removal: removal([], {
+          removed_count: 0, partial_count: 1, removed_allocated_size: 30 * MB, size_is_lower_bound: true,
+          items: [{ item_id: 'k0', status: 'partial', message: 'It stopped midway.' }],
+        }),
+        error: null,
+      },
+      projectNames: new Map([['k0', 'api · Cargo target']]),
+    }));
+    expect(view.sentence).toBe('Build output from part of 1 project folder.');
+    expect(view.removed[0].items).toMatchObject([{ name: 'api · Cargo target' }]);
+    expect(view.kept).toEqual([{ reason: 'It stopped midway.', names: ['api · Cargo target'], details: [] }]);
+    expect(view.keptCount).toBe(1);
+  });
+
+  it('counts a run the way the Quick Panel and the terminal do', () => {
+    // One cache went, one went in part; one project went, one was left alone.
+    const home = cleanReportView(report({
+      caches: run([item('a'), busy('b')], { partial_count: 1 }),
+      projects: { removal: removal(['A build is using it.']), error: null },
+      projectNames: new Map([['p1', 'web'], ['k0', 'api']]),
+    }));
+    const quick = oneButtonResult({
+      reclaimed_bytes: 32 * MB, removed: 2,
+      left: [
+        { reference: 'b', name: 'Cache b', status: 'partial', message: 'Stopped.' },
+        { reference: 'k0', name: 'api', status: 'skipped', message: 'A build is using it.' },
+      ],
+    });
+    expect([home.keptCount, home.removedBytes]).toEqual([quick.keptCount, 32 * MB]);
+    expect(home.kept.flatMap((group) => group.names)).toEqual(quick.kept.flatMap((group) => group.names));
+    expect(quick.detail).toBe('2 items and part of 1 more deleted permanently');
+  });
+
   it('states a reason once when a cache and a project share it', () => {
     const view = cleanReportView(report({
       caches: run([item('a', { status: 'failed', success: false, bytes_reclaimed: 0, error_message: 'Stopped.' })]),
@@ -129,6 +171,21 @@ describe('what a clean kept (#574, #628)', () => {
     const { shown, all } = page(report({ caches: run([item('a'), gone('b')]) }));
     expect(shown).not.toContain('not fully removed');
     expect(all).toContain('1 item was already gone.');
+  });
+
+  it('reads project folders that were already gone the same way', () => {
+    const missing = { item_id: 'g', status: 'skipped' as const, message: 'It was already gone.', already_gone: true };
+    const some = removal(['It changed.']);
+    some.items.push(missing);
+    const names = new Map([['p1', 'web'], ['k0', 'api'], ['g', 'old']]);
+    expect(cleanReportView(report({ caches: run([gone('b')]), projects: { removal: some, error: null }, projectNames: names })))
+      .toMatchObject({ keptCount: 1, kept: [{ reason: 'It changed.', names: ['api'] }], goneCount: 2 });
+    // A run of project folders alone says so too.
+    const only = removal([], { removed_count: 0, removed_allocated_size: 0, items: [missing] });
+    expect(cleanReportView(report({ projects: { removal: only, error: null }, projectNames: names })))
+      .toMatchObject({ headline: 'Already gone', removed: [], keptCount: 0, goneCount: 1 });
+    const stayed = removal(['It changed.'], { removed_count: 0, removed_allocated_size: 0, items: [{ item_id: 'k0', status: 'skipped', message: 'It changed.' }] });
+    expect(cleanReportView(report({ projects: { removal: stayed, error: null }, projectNames: names })).headline).toBe('Nothing was removed');
   });
 
   it('says that files stayed inside a finished target, with the backend note beside it', () => {

@@ -1,5 +1,6 @@
 import type { AutomaticCleanStatus, AutomaticCleanWait } from '../models/types';
 import { countLabel, formatBytes, formatTimeAgo } from './format';
+import { takenLabel } from './removalOutcome';
 
 function waitReason(wait: AutomaticCleanWait): string {
   switch (wait) {
@@ -28,12 +29,12 @@ export function automaticCleanSummary(status: AutomaticCleanStatus, nowMs: numbe
   if (run) {
     if (run.error) {
       parts.push(`Last run ${formatTimeAgo(run.at)} stopped: ${run.error}`);
-    } else if (run.removed === 0 && run.failed === 0) {
+    } else if (run.removed === 0 && run.left === 0) {
       parts.push(`Last run ${formatTimeAgo(run.at)} found nothing to remove.`);
     } else {
-      parts.push(
-        `Last run ${formatTimeAgo(run.at)} removed ${countLabel(run.removed, 'item')} (${formatBytes(run.reclaimed_bytes)})${run.failed > 0 ? `; ${run.failed} could not be removed` : ''}.`
-      );
+      const taken = takenLabel(run.removed, run.partly);
+      const stayed = run.left > 0 ? `; ${run.left} stayed` : '';
+      parts.push(`Last run ${formatTimeAgo(run.at)} removed ${taken ? `${taken} (${formatBytes(run.reclaimed_bytes)})` : 'nothing'}${stayed}.`);
     }
   } else if (status.settings.enabled) {
     parts.push('Has not run yet.');

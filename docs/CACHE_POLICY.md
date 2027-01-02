@@ -7,12 +7,12 @@ means the owner may regenerate data; it does not imply Trash recoverability.
 Historical validation reports retain the behavior/version actually tested.
 
 Use identity-bound native removal without invoking a shell. Native inspection
-is bounded (30 seconds, depth 128; Unix 100,000 entries, Windows 4,096 pinned
-handles), followed by fresh owner/use checks before mutation. Unsupported entry
-kinds, mount transitions, identity changes and budgets fail closed. Directory
-permissions are restored on failure. Partial permanent removal cannot be rolled
-back; only remaining staged entries can be restored. Removed data amounts are
-separate from actual disk free-space change.
+is bounded (Unix: 2,000,000 entries, depth 128, ten minutes, #642; Windows: 30
+seconds, 4,096 pinned handles), followed by fresh owner/use checks before
+mutation. Unsupported entry kinds, mount transitions, identity changes and
+budgets fail closed. Directory permissions are restored on failure. Partial
+permanent removal cannot be rolled back; only remaining staged entries can be
+restored. Removed data amounts are separate from actual disk free-space change.
 
 # Cache cleanup policy
 

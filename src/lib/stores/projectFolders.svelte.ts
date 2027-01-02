@@ -67,7 +67,16 @@ export class ProjectFoldersStore {
   private include(added: DeveloperWorkspace[]) {
     const known = new Set(this.workspaces.map((workspace) => workspace.id));
     this.workspaces = [...this.workspaces, ...added.filter((workspace) => !known.has(workspace.id))];
-    this.selectedIds = [...new Set([...this.selectedIds, ...added.map((workspace) => workspace.id)])];
+    this.select([...new Set([...this.selectedIds, ...added.map((workspace) => workspace.id)])]);
+  }
+
+  /** The chosen folders are what a scan looks through and the review shows. */
+  private select(ids: string[]) {
+    this.selectedIds = ids;
+    const chosen = new Set(ids);
+    this.review.limitTo(
+      this.workspaces.filter((workspace) => chosen.has(workspace.id)).map((workspace) => workspace.path)
+    );
   }
 
   private async forget(path: string): Promise<boolean> {
@@ -140,7 +149,7 @@ export class ProjectFoldersStore {
     try {
       const workspace = await this.port.registerHome();
       this.workspaces = [workspace];
-      this.selectedIds = [workspace.id];
+      this.select([workspace.id]);
       await this.scan();
     } catch (cause) {
       this.review.error = describeError(cause);
@@ -148,17 +157,19 @@ export class ProjectFoldersStore {
   };
 
   toggle(id: string) {
-    this.selectedIds = this.selectedIds.includes(id)
-      ? this.selectedIds.filter((selected) => selected !== id)
-      : [...this.selectedIds, id];
+    this.select(
+      this.selectedIds.includes(id)
+        ? this.selectedIds.filter((selected) => selected !== id)
+        : [...this.selectedIds, id]
+    );
   }
 
   async remove(id: string): Promise<void> {
     this.saveError = null;
     const removed = this.workspaces.find((workspace) => workspace.id === id);
     this.workspaces = this.workspaces.filter((workspace) => workspace.id !== id);
-    this.selectedIds = this.selectedIds.filter((selected) => selected !== id);
-    // Nothing is left to review, so a plan made from it must not stay either.
+    // What was found in it leaves the review now, with any plan that names it.
+    this.select(this.selectedIds.filter((selected) => selected !== id));
     if (this.selectedIds.length === 0) this.review.clear();
     if (!removed) return;
     await this.forget(removed.path);

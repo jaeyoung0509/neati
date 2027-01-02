@@ -1,7 +1,7 @@
 <script lang="ts">
   import ConfirmDialog from '../../lib/components/ConfirmDialog.svelte';
   import Select from '../../lib/components/Select.svelte';
-  import { onMount, untrack } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import type { DeveloperArtifactScanResult } from '../../lib/models/types';
   import Button from '../../lib/components/Button.svelte';
   import EmptyState from '../../lib/components/EmptyState.svelte';
@@ -16,7 +16,7 @@
   import { ArtifactReviewStore } from '../../lib/stores/artifactReview.svelte';
   import { platformContextStore } from '../../lib/stores/platformContext.svelte';
   import { ProjectFoldersStore } from '../../lib/stores/projectFolders.svelte';
-  import { developerArtifactKindLabel } from '../../lib/utils/developerArtifactKinds';
+  import { artifactQuestionRows, developerArtifactKindLabel, removalConsequence } from '../../lib/utils/developerArtifactKinds';
   import { countLabel, formatBytes } from '../../lib/utils/format';
   import { planSizeLabel } from '../../lib/utils/removalPlan';
   import InlineNotice from '../../lib/components/InlineNotice.svelte';
@@ -39,11 +39,20 @@
   const folders = new ProjectFoldersStore(review);
   let sortBy = $state<SortKey>('size');
   let revealError = $state<string | null>(null);
+  let answers = $state<HTMLElement>();
 
   onMount(() => {
     void platformContextStore.load();
     void folders.restore();
   });
+
+  /** The button floats over a long list; why it asked nothing stands above it. */
+  async function ask() {
+    await review.prepare();
+    if (review.plan) return;
+    await tick();
+    answers?.scrollIntoView({ block: 'center' });
+  }
 
   /** Nothing saved, scanned or running: ask for the one folder that matters. */
   let askForFirst = $derived(
@@ -52,6 +61,22 @@
       !review.isScanning &&
       !review.result &&
       folders.refusals.length === 0
+  );
+  /** Only a scan can say that a folder holds nothing. */
+  let empty = $derived(
+    folders.workspaces.length > 0 && folders.selectedIds.length === 0
+      ? { title: 'No folder chosen', description: 'Tick the folders to look through.' }
+      : review.result && folders.selectedIds.every((id) => review.scannedIds.includes(id))
+        ? review.result.cancelled
+          ? { title: 'The scan stopped early', description: 'Nothing was found before that. Scan again to look through the rest.' }
+          : review.emptied
+            ? review.emptied === 'gone'
+              ? { title: 'Nothing left here', description: 'Everything neati found in these folders is gone.' }
+              : { title: 'Scan again to see what is left', description: 'Folders changed while others were deleted.' }
+            : review.uninspected.length > 0
+              ? { title: 'Nothing found where neati could look', description: 'The folders above were not checked.' }
+              : { title: 'Nothing to rebuild here', description: 'No build output or dependencies found in these folders.' }
+        : { title: 'Not scanned yet', description: 'Rust, Node, Python, Java, PHP, Ruby, .NET, C++, Swift, Dart, Elixir, Terraform and Go projects are recognized.' }
   );
   let totalBytes = $derived(review.items.reduce((sum, item) => sum + item.allocated_bytes, 0));
   let title = $derived(
@@ -64,7 +89,7 @@
   let subtitle = $derived(
     askForFirst
       ? 'neati remembers the folder and checks it for build output. Nothing is deleted until you review it.'
-      : 'Idle build output is selected for you. Source code, manifests and lockfiles are never removed.',
+      : 'Idle build output is selected for you. neati asks before it takes any file of yours.',
   );
   let sortedItems = $derived(
     [...review.items].sort((left, right) => {
@@ -83,8 +108,11 @@
 
   <ProjectFoldersPanel {folders} {review} {askForFirst} />
 
-  {#if review.error}
-    <InlineNotice variant="destructive" message={review.error} />
+  {#if review.error || (review.leftOut && !review.plan)}
+    <div class="space-y-3" bind:this={answers}>
+      {#if review.error}<InlineNotice variant="destructive" message={review.error} />{/if}
+      {#if review.leftOut && !review.plan}<InlineNotice message={review.leftOut} />{/if}
+    </div>
   {/if}
 
   {#if revealError}
@@ -109,25 +137,24 @@
   {#if review.plan}
     <ConfirmDialog
       title={`Delete ${countLabel(review.plan.item_count, 'folder')}?`}
-      detail={`This frees ${planSizeLabel(review.plan)}. Deleting is permanent, but your code and settings stay, and your tools can build these again.`}
-      items={review.plannedItems.map((item) => ({
-        id: item.id, name: item.project_name, detail: `${developerArtifactKindLabel(item.kind)} · ${item.path}`,
-        size: `${item.status === 'measurement_incomplete' ? '≥ ' : ''}${formatBytes(item.allocated_bytes)}`, logo: developerArtifactKindLabel(item.kind),
-      }))}
-      itemsLabel="Folders this deletes"
-      consents={review.planIsPartial ? [{ id: 'partial', label: 'Delete them even if they are larger than shown' }] : []}
+      detail={`This frees ${planSizeLabel(review.plan)}. ${removalConsequence(review.plannedItems)}`}
+      items={artifactQuestionRows(review.plannedItems)}
+      itemsLabel="What this deletes"
+      consents={review.consents}
       tone="destructive" confirmLabel="Delete" busy={review.isExecuting} busyLabel="Deleting…" error={review.error}
       expiresAt={review.plan.expires_at} onExpiryAction={() => { review.dismissPlan(); void folders.scan(); }}
       onCancel={() => review.dismissPlan()}
-      onConfirm={() => { review.partialConfirmed = review.planIsPartial; void review.execute(); }}
-    />
+      onConfirm={() => { review.consented = true; void review.execute(); }}
+    >
+      {#if review.leftOut}<p class="text-muted-foreground">{review.leftOut}</p>{/if}
+    </ConfirmDialog>
   {/if}
 
   {#if !askForFirst}
     {#if sortedItems.length > 0}
       <section>
         <div class="flex flex-wrap items-center justify-between gap-3 pb-1.5 text-meta text-muted-foreground">
-          <span>{countLabel(review.items.length, 'folder')} · {review.measuredCount} measured{review.uninspected.length > 0 ? ` · ${review.uninspected.length} not checked` : ''}{review.result?.cancelled ? ' · scan stopped early' : ''}{review.result?.truncated ? ' · more than one scan can list' : ''}</span>
+          <span>{countLabel(review.items.length, 'folder')}{review.measuredCount < review.discoveredCount ? ` · ${review.measuredCount} of ${review.discoveredCount} measured` : ''}{review.uninspected.length > 0 ? ` · ${review.uninspected.length} not checked` : ''}{review.result?.cancelled ? ' · scan stopped early' : ''}{review.result?.truncated ? ' · more than one scan can list' : ''}</span>
           <span class="flex items-center gap-1">
             <Button variant="ghost" size="xs" onclick={() => review.selectAll()} disabled={review.busy}>Select rebuildable</Button>
             <Button variant="ghost" size="xs" onclick={() => review.deselectAll()} disabled={review.busy}>Clear</Button>
@@ -159,7 +186,7 @@
     {:else if review.isScanning}
       <LoadingState message={review.activity || 'Looking through your projects…'} word="scanning" detail="Build output and dependencies appear here as each project is measured." />
     {:else}
-      <EmptyState title={review.result ? 'Nothing to rebuild here' : 'Not scanned yet'} description={review.result ? 'No build output or dependencies found in these folders.' : 'Rust, Node, Python, Java, PHP, Ruby, .NET, C++, Swift, Dart, Elixir, Terraform and Go projects are recognized.'} />
+      <EmptyState title={empty.title} description={empty.description} />
     {/if}
 
     <details class="text-meta text-muted-foreground">
@@ -170,7 +197,7 @@
     {#if review.selectedIds.length > 0 && !review.plan}
       <FloatBar label="Selected project folders">
         <p class="min-w-0 flex-1 tabular-nums">{formatBytes(review.selectedBytes)} selected<span class="block text-meta text-muted-foreground">{countLabel(review.selectedIds.length, 'folder')} · Deleted permanently</span></p>
-        <Button size="lg" onclick={() => review.prepare()} disabled={review.busy}>
+        <Button size="lg" onclick={() => void ask()} disabled={review.busy}>
           <LoadingActionContent busy={review.isPreparing} busyLabel="Reviewing…" word="working">Review</LoadingActionContent>
         </Button>
       </FloatBar>

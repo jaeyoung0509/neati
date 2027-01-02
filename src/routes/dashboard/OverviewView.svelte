@@ -96,6 +96,12 @@
     cleanableBytes: cacheBytes,
   }));
   let cachesKnown = $derived(['ready', 'clean', 'partial'].includes(cleanupState));
+  // A finished run tells in its own report what it could not remove.
+  let projectNotice = $derived.by(() => {
+    if (working || flow.isPreparing || report) return null;
+    if (flow.refusal) return { title: 'Clean did not start', message: flow.refusal };
+    return projectCleanupStore.error ? { title: 'Your project folders', message: projectCleanupStore.error } : null;
+  });
   // Space an open browser or editor still uses is the largest part on many Macs (#601).
   let heldBytes = $derived(cachesKnown && scanStore.canClean ? cleanupAvailability(flow.items).running : 0);
   let needsScan = $derived(['unknown', 'stale', 'failed', 'stopped'].includes(cleanupState));
@@ -115,6 +121,8 @@
   });
 
   interface Line { who: CrewName; route: string; text: string; amount?: string; working?: boolean }
+  // Home asks no tool, so it says only what was read a moment ago.
+  let usage = $derived(usageStore.current(now));
   let lines = $derived.by((): Line[] => {
     const finished = worktreeStore.finished.length;
     const cacheText = cleanupState === 'scanning' || cleanupState === 'refreshing' ? 'Looking for old caches…'
@@ -132,7 +140,7 @@
       { who: 'dusty', route: 'storage', text: cacheText, amount: cachesKnown && cacheBytes > 0 ? formatBytes(cacheBytes) : undefined, working: scanStore.isScanning },
       { who: 'bricks', route: 'developer-artifacts', text: projectText, amount: projectBytes > 0 ? formatBytes(projectBytes) : undefined, working: projectCleanupStore.phase === 'scanning' },
       { who: 'twig', route: 'worktrees', text: treeText, amount: finished > 0 ? formatBytes(worktreeStore.finished.reduce((sum, item) => sum + item.allocated_bytes, 0)) : undefined, working: worktreeStore.phase === 'scanning' },
-      { who: 'tally', route: 'projects', text: usageHeadline(usageStore.snapshot?.providers ?? [], now).title },
+      { who: 'tally', route: 'projects', text: usageHeadline(usage.providers, now, !usage.complete).title },
     ];
   });
   $effect(() => {
@@ -202,7 +210,7 @@
           motion="paint"
           id="home-scan-button"
           disabled={scanStore.isScanning || working}
-          onclick={() => { void scanStore.runScan(); void projectCleanupStore.refresh(); }}
+          onclick={() => flow.lookAgain()}
         >
           <LoadingActionContent busy={scanStore.isScanning} busyLabel="Scanning…" word="scanning">
             <RotateCw size={14} strokeWidth={1.6} aria-hidden="true" /><span>{scan ? 'Scan again' : 'Scan'}</span>
@@ -215,6 +223,9 @@
   <div class="space-y-7">
     {#if scanStore.error && !working}
       <InlineNotice variant="destructive" message={scanStore.error} />
+    {/if}
+    {#if projectNotice}
+      <InlineNotice variant="warning" title={projectNotice.title} message={projectNotice.message} />
     {/if}
     {#if report}<CleanReport />{/if}
 
@@ -267,7 +278,7 @@
           </span>
         </p>
         <Button variant="ghost" size="sm" onclick={() => onNavigateTab?.('awake')} aria-label="Open Keep Awake">Rules</Button>
-        {#if awake.is_active}
+        {#if awakeStore.timerRuns}
           <Button variant="outline" size="sm" disabled={awakeStore.isLoading} aria-busy={awakeStore.pending?.kind === 'stop-manual'} onclick={() => void awakeStore.disableManual()} aria-label="Stop keeping this Mac awake">
             <LoadingActionContent busy={awakeStore.pending?.kind === 'stop-manual'} busyLabel="Stopping…">Stop</LoadingActionContent>
           </Button>
@@ -309,7 +320,7 @@
           <!-- A paused scan continues from Caches; starting over here would drop it. -->
           <Button variant="primary" size="lg" onclick={() => onNavigateTab?.('storage')}>Open Caches</Button>
         {:else if needsScan}
-          <Button variant="primary" size="lg" onclick={() => { void scanStore.runScan(); void projectCleanupStore.refresh(); }}>{cleanupState === 'unknown' ? 'Scan' : 'Scan again'}</Button>
+          <Button variant="primary" size="lg" onclick={() => flow.lookAgain()}>{cleanupState === 'unknown' ? 'Scan' : 'Scan again'}</Button>
         {:else}
           <Button
             variant="primary"

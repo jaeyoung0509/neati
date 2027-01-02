@@ -73,7 +73,7 @@ COMMANDS:
   skill install [--target claude|codex] [--dir PATH] [--force]
                       Install the agent skill for Claude Code or Codex
   sessions            Claude Code and Codex sessions by project, read-only
-  sessions export --out FILE [--only KEY,…] [--allow-secrets]
+  sessions export --out FILE [--only KEY,…] [--allow-secrets] [--allow-partial]
                       Write chosen sessions to one bundle (never replaces FILE)
   sessions import FILE [--remap OLD=NEW]
                       Verify a bundle and add its sessions (never replaces a file)
@@ -92,8 +92,9 @@ review, large files, apps and Docker data stays in the app. Removal is
 permanent.
 
 EXIT CODES:
-  0  success (a preview is a success)
-  1  the command failed, or some items were not removed
+  0  success: a preview, or everything that was to be removed is gone
+  1  the command failed, or something that was to be removed is still there,
+     whole or in part
   2  usage error";
 
 /// Runs a CLI command when `args` name one. `None` means start the app.

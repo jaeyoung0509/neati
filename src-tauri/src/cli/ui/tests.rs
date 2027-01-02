@@ -14,17 +14,19 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::style::Color;
 use ratatui::Terminal;
 
+use crate::cli::ai::fixtures::late_default_account;
 use crate::models::{
     AiUsageSnapshot, CleanupHistoryEntry, DevelopmentListener, DiskMetrics, DockerStatus,
     InstalledAppInventory, LargeFileScanRequest, LargeFileScanResult, MemoryMetrics,
     MemoryPressure,
 };
 use crate::services::insights::{InsightQueries, MachineStatus};
+use crate::services::one_button_clean::fixtures;
 use crate::services::one_button_clean::ports::{
     CleanOutcome, CleanPreview, CleanRequest, CleanUseCase, OneButtonError, ProjectInventory,
-    ReviewSummary, UnitFailure,
+    ReviewSummary,
 };
-use crate::services::one_button_clean::selection::{Candidate, Source};
+use crate::services::one_button_clean::selection::{Candidate, Covered, Source};
 use crate::services::ports::{Activity, ActivityPort, PortFuture};
 
 use super::crew;
@@ -56,6 +58,7 @@ fn preview_of(chosen: Vec<Candidate>) -> CleanPreview {
     CleanPreview {
         total_bytes: chosen.iter().map(|unit| unit.bytes).sum(),
         chosen,
+        covered: Vec::new(),
         review: ReviewSummary {
             items: 12,
             bytes: 30 << 30,
@@ -157,11 +160,7 @@ impl CleanUseCase for FakeClean {
             index: 0,
             total: units.len(),
         });
-        let outcome = CleanOutcome {
-            reclaimed_bytes: preview.total_bytes,
-            removed: units.len() as u64,
-            ..CleanOutcome::default()
-        };
+        let outcome = fixtures::all_gone(preview);
         self.executed.lock().unwrap().push(units);
         Box::pin(async move { Ok(outcome) })
     }
@@ -388,6 +387,29 @@ fn what_was_left_out_stays_out_after_checking_again() {
 }
 
 #[test]
+fn what_was_left_out_also_holds_back_a_bigger_unit_around_it() {
+    let (mut app, now) = listing(preview());
+    app.left_out.insert("project:aa".to_string());
+    // By the next check its project is a finished worktree.
+    let mut again = preview_of(vec![
+        unit("npm", Source::Cache, "npm cache", 512 << 20),
+        unit("worktree:bb", Source::Worktree, "app", 4 << 30),
+    ]);
+    again.covered = vec![Covered {
+        reference: "project:aa".to_string(),
+        within: "worktree:bb".to_string(),
+    }];
+    app.update(Message::Previewed(Ok(Box::new(again))), now);
+    assert_eq!(app.selected(), (1, 512 << 20));
+    app.update(letter('c'), now);
+    let Stage::Confirming { frozen, .. } = &app.stage else {
+        panic!("the cache is still selected");
+    };
+    assert_eq!(frozen.chosen.len(), 1);
+    assert_eq!(frozen.chosen[0].reference, "npm");
+}
+
+#[test]
 fn space_on_a_group_leaves_all_of_it_out() {
     let (mut app, now) = listing(preview());
     app.update(letter(' '), now);
@@ -462,18 +484,18 @@ fn a_run_that_kept_or_stopped_says_so_and_exits_one() {
         app.update(letter('q'), now);
         (drawn, app.exit)
     };
-    let (kept, code) = run(Ok(CleanOutcome {
-        removed: 2,
-        reclaimed_bytes: 1 << 30,
-        failed: vec![UnitFailure {
-            reference: "brew".to_string(),
-            name: "Homebrew downloads".to_string(),
-            message: "Homebrew is running.".to_string(),
-        }],
-        ..CleanOutcome::default()
-    }));
-    assert!(kept.contains("Removed 2 items · 1 GB"), "{kept}");
-    assert!(kept.contains("Homebrew is running."), "{kept}");
+    let (kept, code) = run(Ok(fixtures::one_of_each()));
+    for said in [
+        "Removed 1 item and part of 1 more · 1 GB",
+        "Partly removed: 1",
+        "Stopped midway.",
+        "Left alone: 1",
+        "A build is using it.",
+        "Not removed: 1",
+        "Permission denied.",
+    ] {
+        assert!(kept.contains(said), "{said}: {kept}");
+    }
     assert_eq!(code, Some(1));
 
     let (stopped, code) = run(Err("Scan expired.".to_string().into()));
@@ -482,6 +504,21 @@ fn a_run_that_kept_or_stopped_says_so_and_exits_one() {
         "{stopped}"
     );
     assert_eq!(code, Some(1));
+}
+
+#[test]
+fn the_line_left_in_the_terminal_counts_a_run_like_the_screen_did() {
+    let (mut app, now) = listing(preview());
+    app.update(letter('c'), now);
+    app.update(letter('y'), later(now, READING_TIME));
+    app.update(Message::Removed(Ok(fixtures::one_of_each())), now);
+    assert_eq!(
+        farewell(&app.totals),
+        [
+            "neati removed 1 item and part of 1 more (1 GB).",
+            "3 stayed, whole or in part. Run `neati clean` to see what is left.",
+        ]
+    );
 }
 
 #[test]
@@ -508,6 +545,47 @@ fn the_read_only_panes_are_read_when_opened_and_never_by_a_clock() {
     );
     assert!(matches!(app.listeners, Reading::Loading));
     assert_eq!(app.pane, Pane::System);
+}
+
+#[test]
+fn usage_shows_every_account_even_when_the_default_one_answered_too_late() {
+    let (mut app, now) = listing(preview());
+    app.update(letter('2'), now);
+    app.update(Message::Usage(Ok(late_default_account())), now);
+    let text = screen(&mut app, 80, 30);
+    for shown in [
+        "Collection timed out.",
+        "Claude Code · Work",
+        "81% used",
+        "Claude Code · Client",
+        "Signed out.",
+    ] {
+        assert!(text.contains(shown), "{shown} is missing in\n{text}");
+    }
+}
+
+#[test]
+fn usage_says_spent_only_while_it_is() {
+    let (mut app, now) = listing(preview());
+    app.update(letter('2'), now);
+    let reading = |used_percent: f64, resets_at: Option<u64>| {
+        let mut snapshot = late_default_account();
+        let window = &mut snapshot.providers[0].accounts[0].windows[0];
+        window.used_percent = used_percent;
+        window.resets_at = resets_at;
+        Message::Usage(Ok(snapshot))
+    };
+    let later = neati_platform::unix_timestamp() + 7_200;
+    for (used, resets_at, shown) in [
+        (99.6, None, "99% used"),
+        (100.0, Some(later), "100% used"),
+        (100.0, Some(1), "has reset"),
+    ] {
+        app.update(reading(used, resets_at), now);
+        let text = screen(&mut app, 80, 30);
+        assert!(text.contains(shown), "{shown} is missing in\n{text}");
+        assert_eq!(text.contains("100% used"), shown == "100% used", "{text}");
+    }
 }
 
 #[test]

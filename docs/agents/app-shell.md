@@ -10,7 +10,10 @@ Part of the [engineering guide](../../AGENTS.md). Read before changing a window,
   it opens Settings → Updates through the `updates` route, which is a request
   to check, not a tab. A found update waits in the sidebar until it is
   installed, and one shown for longer than the backend remembers is checked
-  again first; a different version is never installed unasked. The WebView receives only an `UpdateCheck` and sends back the version
+  again first; a different version is never installed unasked. The backend
+  installs a checked update once, so after a failed try **Install** checks again
+  before it installs, and a check that fails keeps the update with the reason
+  (#642). The WebView receives only an `UpdateCheck` and sends back the version
   it showed; URLs and signatures stay in `UpdateService`. Keep
   `requireSignedVersion` on and keep the release job failing without the
   updater key. See `docs/UPDATER.md`.
@@ -53,6 +56,12 @@ Part of the [engineering guide](../../AGENTS.md). Read before changing a window,
   box, serialize size calls and discard measurements from obsolete activations.
   `attachQuickPanel` owns every window listener and releases them all (#564);
   the cleanup and AI sections are their own components.
+- The Quick Panel may start and stop the Keep awake timer and changes nothing
+  else about Keep Awake. "Stop" is offered for a running timer only
+  (`awakeStore.timerRuns`): what an app or an agent keeps awake does not end
+  with it. A new button there needs its command in `capabilities/quick.json`;
+  without that it is refused in the packaged app and works in every other test
+  (#642). `quickPanelPermissions.test.ts` holds both together.
 - Never expose arbitrary PID kill commands. Memory actions must resolve a fresh
   process snapshot from an allowlisted user-app group (including executables in
   installed `.app` bundles), protect system/terminal/neati processes, and

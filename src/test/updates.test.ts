@@ -69,6 +69,74 @@ describe('UpdateStore', () => {
     expect(store.phase).toBe('idle');
   });
 
+  describe('after a failed install', () => {
+    /** What the backend does: a checked update can be installed once. */
+    function backend() {
+      let checked: string | null = null;
+      let offered: UpdateCheck = available;
+      let broken = true;
+      const installed: string[] = [];
+      const check = vi.fn(async () => {
+        checked = offered.status === 'available' ? offered.version : null;
+        return offered;
+      });
+      const install = vi.fn(async (version: string) => {
+        if (checked !== version) throw new Error('Check for updates before installing.');
+        checked = null;
+        if (broken) throw new Error('The download stopped.');
+        installed.push(version);
+      });
+      return {
+        check, install, installed,
+        offer: (next: UpdateCheck) => { offered = next; },
+        mend: () => { broken = false; },
+      };
+    }
+
+    async function failedOnce() {
+      const tool = backend();
+      const store = new UpdateStore(tool.check, tool.install);
+      await store.checkNow();
+      await store.installAvailable();
+      expect(store.error).toBe('The download stopped.');
+      expect(store.available?.version).toBe('0.3.111');
+      tool.mend();
+      return { tool, store };
+    }
+
+    it('checks again and installs the same version on the next try', async () => {
+      const { tool, store } = await failedOnce();
+      await store.installAvailable();
+      expect(tool.check).toHaveBeenCalledTimes(2);
+      expect(tool.installed).toEqual(['0.3.111']);
+      expect(store.error).toBe('');
+    });
+
+    it('shows a newer version instead of installing it unasked', async () => {
+      const { tool, store } = await failedOnce();
+      tool.offer({ ...available, version: '0.3.112' });
+      await store.installAvailable();
+      expect(tool.installed).toEqual([]);
+      expect(store.available?.version).toBe('0.3.112');
+      await store.installAvailable();
+      expect(tool.installed).toEqual(['0.3.112']);
+      expect(tool.check).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps the update and says why when it cannot be checked again', async () => {
+      const { tool, store } = await failedOnce();
+      tool.offer({ status: 'failed', message: 'Could not reach the release manifest.' });
+      await store.installAvailable();
+      expect(tool.install).toHaveBeenCalledOnce();
+      expect(store.error).toBe('Could not reach the release manifest.');
+      expect(store.available?.version).toBe('0.3.111');
+      // Back online, the same button works.
+      tool.offer(available);
+      await store.installAvailable();
+      expect(tool.installed).toEqual(['0.3.111']);
+    });
+  });
+
   it('reports a thrown check as a failed result instead of a stale one', async () => {
     const store = new UpdateStore(async () => { throw new Error('offline'); }, vi.fn());
     await store.checkNow();

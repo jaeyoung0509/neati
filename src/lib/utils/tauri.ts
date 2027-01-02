@@ -35,7 +35,7 @@ import type {
   SessionImportOutcome,
   SessionRemap,
   ActiveShare,
-  AppUpdate,
+  AppUpgrade,
   AppUpdateReport,
   StartupInventory,
   StartupItem,
@@ -598,7 +598,7 @@ export function tauriCheckAppUpdates(): Promise<AppUpdateReport> {
   return api.checkAppUpdates();
 }
 
-export function tauriUpgradeApp(updateId: string, version: string): Promise<AppUpdate> {
+export function tauriUpgradeApp(updateId: string, version: string): Promise<AppUpgrade> {
   return api.upgradeApp(updateId, version);
 }
 
@@ -768,9 +768,10 @@ export function tauriCancelDeveloperArtifactScan(scanId: string): Promise<void> 
 
 export function tauriPrepareDeveloperArtifactCleanup(
   scanId: string,
-  selectedItemIds: string[]
+  selectedItemIds: string[],
+  chosenByRules: boolean
 ): Promise<RemovalPlanPreview> {
-  return storageApi.prepareDeveloperArtifactCleanup(scanId, selectedItemIds);
+  return storageApi.prepareDeveloperArtifactCleanup(scanId, selectedItemIds, chosenByRules);
 }
 
 export function tauriGetInstalledApps(): Promise<InstalledAppInventory> {

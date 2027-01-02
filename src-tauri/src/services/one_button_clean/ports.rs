@@ -5,14 +5,16 @@
 //! needs; `crate::composition` binds them to the in-process services, and
 //! tests bind them to fakes.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use crate::models::{
-    DeveloperArtifactScanResult, DeveloperWorkspaceRefusal, ScanResult, WorktreeInventory,
+    CleanStatus, DeveloperArtifactScanResult, DeveloperWorkspaceRefusal, ScanResult,
+    WorktreeInventory,
 };
 use crate::services::ports::{ActivityPort, PortFuture};
 
-use super::selection::{narrow, Candidate};
+use super::selection::{narrow, Candidate, Covered, Held, Refusal};
 
 /// Which parts of the one-button set a run covers, and how it is narrowed.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -68,6 +70,8 @@ pub struct ReviewSummary {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CleanPreview {
     pub chosen: Vec<Candidate>,
+    /// Members that lie inside a chosen unit and go with it.
+    pub covered: Vec<Covered>,
     pub total_bytes: u64,
     pub review: ReviewSummary,
     /// The whole cache inventory the set was chosen from, when scanned.
@@ -80,17 +84,27 @@ pub struct CleanPreview {
 impl CleanPreview {
     /// This preview with only `references` left in it, from the same scans,
     /// for an interface where a person picks units on screen (#582). A
-    /// reference outside the set refuses, as `--only` does. Unlike an absent
+    /// reference outside the set refuses, as `--only` does, and what the
+    /// person left out is as safe as with `--skip`. Unlike an absent
     /// `--only`, no reference means no unit, never the whole set.
     pub fn narrowed_to(&self, references: &[String]) -> Result<Self, OneButtonError> {
-        let chosen = if references.is_empty() {
-            Vec::new()
-        } else {
-            narrow(self.chosen.clone(), references, &[])
-                .map_err(OneButtonError::UnknownReferences)?
-        };
+        let kept: HashSet<&String> = references.iter().collect();
+        let left_out: Vec<String> = self
+            .chosen
+            .iter()
+            .map(|unit| &unit.reference)
+            .filter(|reference| !kept.contains(reference))
+            .cloned()
+            .collect();
+        let chosen = narrow(self.chosen.clone(), references, &left_out)?.chosen;
         Ok(Self {
             total_bytes: chosen.iter().map(|unit| unit.bytes).sum(),
+            covered: self
+                .covered
+                .iter()
+                .filter(|inner| kept.contains(&inner.within))
+                .cloned()
+                .collect(),
             chosen,
             review: self.review,
             caches: self.caches.clone(),
@@ -100,22 +114,49 @@ impl CleanPreview {
     }
 }
 
-/// One unit the run did not remove, and why.
+/// How one chosen unit ended, and what there is to say about it.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct UnitFailure {
+pub struct UnitOutcome {
     pub reference: String,
     pub name: String,
+    pub status: CleanStatus,
     pub message: String,
 }
 
-/// What a run removed.
+impl UnitOutcome {
+    pub fn of(unit: &Candidate, status: CleanStatus, message: impl Into<String>) -> Self {
+        Self {
+            reference: unit.reference.clone(),
+            name: unit.name.clone(),
+            status,
+            message: message.into(),
+        }
+    }
+}
+
+/// What a run did to the units it was to remove. Each of them ended in exactly
+/// one way; one that was already gone is not in the list.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct CleanOutcome {
     pub reclaimed_bytes: u64,
-    pub removed: u64,
-    /// Already gone, or no longer the object that was approved.
-    pub skipped: u64,
-    pub failed: Vec<UnitFailure>,
+    pub units: Vec<UnitOutcome>,
+}
+
+impl CleanOutcome {
+    pub fn with(&self, status: CleanStatus) -> impl Iterator<Item = &UnitOutcome> {
+        self.units.iter().filter(move |unit| unit.status == status)
+    }
+
+    pub fn count(&self, status: CleanStatus) -> u64 {
+        self.with(status).count() as u64
+    }
+
+    /// The units that are still there, whole or in part.
+    pub fn left(&self) -> impl Iterator<Item = &UnitOutcome> {
+        self.units
+            .iter()
+            .filter(|unit| unit.status != CleanStatus::Success)
+    }
 }
 
 /// Why a run did not get as far as removing anything.
@@ -123,6 +164,8 @@ pub struct CleanOutcome {
 pub enum OneButtonError {
     /// `--only`/`--skip` named something outside this run's set.
     UnknownReferences(Vec<String>),
+    /// Something that was left out lies inside a unit the run would remove.
+    LeftOutInside(Vec<Held>),
     /// The preview being executed is unknown, already used, or too old.
     PreviewExpired,
     /// A scan, plan or removal could not run.
@@ -137,6 +180,16 @@ impl std::fmt::Display for OneButtonError {
                 "Not in this run's Clean set: {}. Nothing was removed. Preview again to see the current references.",
                 references.join(", ")
             ),
+            Self::LeftOutInside(held) => {
+                for Held { left_out, within } in held {
+                    write!(
+                        formatter,
+                        "{} was left out, but it lies inside {}, which would be removed whole. ",
+                        left_out.reference, within.reference
+                    )?;
+                }
+                formatter.write_str("Nothing was removed. Leave out both, or neither.")
+            }
             Self::PreviewExpired => formatter.write_str(
                 "This preview is no longer current. Check again before cleaning.",
             ),
@@ -148,6 +201,15 @@ impl std::fmt::Display for OneButtonError {
 impl From<String> for OneButtonError {
     fn from(message: String) -> Self {
         Self::Unavailable(message)
+    }
+}
+
+impl From<Refusal> for OneButtonError {
+    fn from(refusal: Refusal) -> Self {
+        match refusal {
+            Refusal::Unknown(references) => Self::UnknownReferences(references),
+            Refusal::Held(held) => Self::LeftOutInside(held),
+        }
     }
 }
 
@@ -166,15 +228,20 @@ pub trait CleanUseCase: Send + Sync {
     ) -> PortFuture<'a, Result<CleanOutcome, OneButtonError>>;
 }
 
-/// What one removal call through a driven port did.
+/// How one unit of a removal call ended, under its backend id.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnitReport {
+    pub backend_id: String,
+    pub status: CleanStatus,
+    pub message: String,
+}
+
+/// What one removal call through a driven port did, unit by unit. A unit that
+/// was already gone is left out.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct RemovalReport {
     pub reclaimed_bytes: u64,
-    /// Backend ids of the units removed (fully or partly).
-    pub removed: Vec<String>,
-    pub skipped: u64,
-    /// Backend ids that were not removed, with the reason.
-    pub failed: Vec<(String, String)>,
+    pub units: Vec<UnitReport>,
 }
 
 /// Driven port: the cache inventory and its reviewed quick-clean removal.

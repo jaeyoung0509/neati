@@ -79,23 +79,45 @@ pub(super) fn observe_with_inspection_handles(
             command.arg("--");
         }
         command.arg(path);
-        match crate::subprocess::run_with_timeout(command, Duration::from_secs(3)) {
-            Ok(output) => classify_usage_with_inspection_handles(
-                output.status.code(),
-                &output.stdout,
-                &output.stderr,
-                Some(std::process::id()),
-                inspection_fds,
-            ),
-            Err(error) => unknown_usage(format!(
-                "The bounded use probe failed or timed out: {error}"
-            )),
-        }
+        usage_from(
+            crate::subprocess::run_for_whole_output(command, Duration::from_secs(3)),
+            inspection_fds,
+        )
     }
     #[cfg(not(target_os = "macos"))]
     {
         let _ = (path, inspection_fds);
         unknown_usage("The macOS use adapter cannot run on this host.")
+    }
+}
+
+/// What an `lsof` answer says. One that was cut still proves use when the part
+/// that was read names a program; it never proves that there is none.
+#[cfg(any(test, target_os = "macos"))]
+pub(super) fn usage_from(
+    answer: Result<std::process::Output, crate::SubprocessError>,
+    inspection_fds: &[i32],
+) -> TemporaryUsageObservation {
+    let (output, whole) = match answer {
+        Ok(output) => (output, true),
+        Err(crate::SubprocessError::Incomplete(_, part)) => (*part, false),
+        Err(error) => {
+            return unknown_usage(format!(
+                "The bounded use probe failed or timed out: {error}"
+            ))
+        }
+    };
+    let seen = classify_usage_with_inspection_handles(
+        output.status.code(),
+        &output.stdout,
+        &output.stderr,
+        Some(std::process::id()),
+        inspection_fds,
+    );
+    if whole || seen.state == TemporaryUsageState::InUse {
+        seen
+    } else {
+        unknown_usage("The use probe answered more than neati could read.")
     }
 }
 
@@ -209,11 +231,6 @@ pub(super) fn classify_usage_with_inspection_handles(
     } else {
         TemporaryUsageState::UnableToDetermine
     };
-    if (stdout.len() >= 1024 * 1024 || stderr.len() >= 1024 * 1024)
-        && state != TemporaryUsageState::InUse
-    {
-        return unknown_usage("The use probe exceeded its output budget.");
-    }
     if state == TemporaryUsageState::NoUseDetected {
         evidence.push("No program has a file open here or is working in this folder.".into());
     } else if state == TemporaryUsageState::UnableToDetermine {

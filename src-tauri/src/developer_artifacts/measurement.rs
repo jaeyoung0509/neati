@@ -124,7 +124,7 @@ pub(super) struct MeasureBudget {
 impl MeasureBudget {
     fn new() -> Self {
         Self {
-            entries_left: MAX_DISCOVERY_ENTRIES,
+            entries_left: neati_platform::removal::MOST_ENTRIES as u64,
             deadline: std::time::Instant::now() + MEASUREMENT_TIME,
         }
     }
@@ -314,6 +314,7 @@ pub(super) fn record_from_measurement(
         reviewable: false,
         project_last_activity: None,
         clean_inclusion: crate::models::CleanInclusion::NotOffered,
+        other_files: Some(Vec::new()),
     };
     Some(DeveloperArtifactRecord {
         artifact,
@@ -326,6 +327,7 @@ pub(super) fn record_from_measurement(
         artifact_relative: candidate.artifact_relative,
         marker_identities,
         stale_units: Vec::new(),
+        by_hand: by_hand::ByHand::default(),
     })
 }
 

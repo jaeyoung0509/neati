@@ -54,6 +54,8 @@ pub enum ToolchainUse {
     Linked,
     /// Not every saved project could be looked at, so one may ask for it.
     Unknown,
+    /// No project folder is saved, so no project was looked at.
+    NoFolders,
     /// Nothing neati could see asks for it.
     Free,
 }

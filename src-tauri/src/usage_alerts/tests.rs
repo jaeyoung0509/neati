@@ -2,8 +2,8 @@ use super::decide::*;
 use super::*;
 use crate::ai_providers::AccountIdentity;
 use crate::models::{
-    AiAccountUsage, AiProviderUsage, NeatiSettings, ProviderId, ResetCredit, SubscriptionStatus,
-    UsageCollectionStatus, UsageSummary, UsageSupport, UsageWindow,
+    AiAccountUsage, AiProviderUsage, LimitScope, NeatiSettings, ProviderId, ResetCredit,
+    SubscriptionStatus, UsageCollectionStatus, UsageSummary, UsageSupport, UsageWindow,
 };
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -14,6 +14,7 @@ const NOW: u64 = 2_000_000_000;
 fn window(label: &str, used_percent: f64, resets_at: Option<u64>) -> UsageWindow {
     UsageWindow {
         label: label.into(),
+        scope: LimitScope::Account,
         used_percent,
         resets_at,
     }

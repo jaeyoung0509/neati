@@ -1,7 +1,7 @@
 <script lang="ts">
   import { cleanReportStore } from '../../stores/cleanReport.svelte';
-  import { shortNames, shownGroups } from '../../utils/cleanReport';
-  import { countLabel, formatBytes } from '../../utils/format';
+  import { shownGroups } from '../../utils/cleanReport';
+  import { countLabel, formatBytes, shortNames } from '../../utils/format';
   import StatusMark from '../StatusMark.svelte';
   import ToolLogo from '../ToolLogo.svelte';
 

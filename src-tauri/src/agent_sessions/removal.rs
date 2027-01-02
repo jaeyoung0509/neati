@@ -5,7 +5,8 @@
 //! size and date. Right before removal the same files are looked up again and
 //! must be exactly those: an added, changed or replaced file, a link, an agent
 //! working in the session's folder, or a use neati cannot rule out refuses the
-//! whole deletion. Nothing is preselected, and Clean never reaches this.
+//! whole deletion. So does a change of the kept copy the person was told about.
+//! Nothing is preselected, and Clean never reaches this.
 
 use std::path::{Path, PathBuf};
 
@@ -38,10 +39,14 @@ pub struct ApprovedSession {
     identities: Vec<(PathBuf, ReviewedFileIdentity)>,
     /// Claude's side folder, when the session has one.
     side_folder: Option<(PathBuf, ReviewedFileIdentity)>,
+    /// The kept copy the question named.
+    copy: Option<(PathBuf, ReviewedFileIdentity)>,
 }
 
 const CHANGED: &str =
     "The conversation changed after you were asked. Nothing was deleted; review it again.";
+const COPY_CHANGED: &str =
+    "neati's copy of this conversation changed after you were asked. Nothing was deleted; review it again.";
 
 impl ApprovedSession {
     /// Freezes `session`, or says why it may not be deleted now.
@@ -66,7 +71,17 @@ impl ApprovedSession {
             session,
             identities,
             side_folder,
+            copy: None,
         })
+    }
+
+    /// Ties the deletion to the kept copy the question names. That copy was
+    /// compared with the session's files, so they must still be the same.
+    pub fn with_copy(mut self, bundle: PathBuf) -> Result<Self, String> {
+        let identity = identity(&bundle).ok_or_else(|| COPY_CHANGED.to_string())?;
+        self.copy = Some((bundle, identity));
+        self.unchanged()?;
+        Ok(self)
     }
 
     pub fn session(&self) -> &DiscoveredSession {
@@ -106,8 +121,13 @@ impl ApprovedSession {
     }
 
     /// Every approved file is still the same file with the same content date,
-    /// and nothing was added beside them.
+    /// nothing was added beside them, and the copy is the one that was named.
     fn unchanged(&self) -> Result<(), String> {
+        if let Some((bundle, approved)) = &self.copy {
+            if identity(bundle).as_ref() != Some(approved) {
+                return Err(COPY_CHANGED.to_string());
+            }
+        }
         let same = self
             .identities
             .iter()

@@ -9,23 +9,26 @@
 //! a test drives it the same way and none of them re-implements a rule.
 
 pub mod adapters;
+#[cfg(test)]
+pub(crate) mod fixtures;
 pub mod ports;
 pub mod selection;
 pub mod sessions;
 #[cfg(test)]
 mod tests;
+pub mod words;
 
 use std::sync::Arc;
 
-use crate::models::CleanupEligibility;
+use crate::models::{CleanStatus, CleanupEligibility};
 use crate::services::ports::{ActivityPort, PortFuture};
 
 use ports::{
     CacheCleanup, CleanOutcome, CleanPreview, CleanRequest, CleanUseCase, OneButtonError,
-    ProjectCleanup, RemovalReport, ReviewSummary, UnitFailure, WorktreeCleanup,
+    ProjectCleanup, RemovalReport, ReviewSummary, UnitOutcome, WorktreeCleanup,
 };
 use selection::{
-    cache_candidates, narrow, project_candidates, worktree_candidates, Candidate, Source,
+    cache_candidates, narrow, project_candidates, worktree_candidates, Candidate, Selected, Source,
 };
 
 pub struct OneButtonClean {
@@ -130,11 +133,11 @@ impl OneButtonClean {
                 None
             };
 
-        let chosen = narrow(candidates, &request.only, &request.skip)
-            .map_err(OneButtonError::UnknownReferences)?;
+        let Selected { chosen, covered } = narrow(candidates, &request.only, &request.skip)?;
         Ok(CleanPreview {
             total_bytes: chosen.iter().map(|candidate| candidate.bytes).sum(),
             chosen,
+            covered,
             review,
             caches,
             projects,
@@ -149,7 +152,9 @@ impl OneButtonClean {
     ) -> Result<CleanOutcome, OneButtonError> {
         let chosen = &preview.chosen;
         let mut outcome = CleanOutcome::default();
+        // Parts that were refused as a whole, and whether another one answered.
         let mut refusal = None;
+        let mut answered = false;
 
         let cache_ids = backend_ids(chosen, Source::Cache);
         if let (Some(scan), false) = (&preview.caches, cache_ids.is_empty()) {
@@ -158,6 +163,7 @@ impl OneButtonClean {
                 .caches
                 .remove(scan.scan_id.clone(), cache_ids, activity.clone())
                 .await;
+            answered |= report.as_ref().is_ok_and(|part| !part.units.is_empty());
             refusal = record(&mut outcome, report, chosen, Source::Cache).or(refusal);
         }
 
@@ -172,6 +178,7 @@ impl OneButtonClean {
                 .projects
                 .remove(result.scan_id.clone(), project_ids, activity.clone())
                 .await;
+            answered |= report.as_ref().is_ok_and(|part| !part.units.is_empty());
             refusal = record(&mut outcome, report, chosen, Source::Project).or(refusal);
         }
 
@@ -182,14 +189,13 @@ impl OneButtonClean {
                 .worktrees
                 .remove(inventory.scan_id.clone(), worktree_ids, activity)
                 .await;
+            answered |= report.as_ref().is_ok_and(|part| !part.units.is_empty());
             refusal = record(&mut outcome, report, chosen, Source::Worktree).or(refusal);
         }
         match refusal {
             // Nothing happened at all: one reason says more than the same
             // reason repeated for every unit.
-            Some(message) if outcome.removed == 0 && outcome.reclaimed_bytes == 0 => {
-                Err(OneButtonError::Unavailable(message))
-            }
+            Some(message) if !answered => Err(OneButtonError::Unavailable(message)),
             _ => Ok(outcome),
         }
     }
@@ -234,34 +240,25 @@ fn record(
     match report {
         Ok(report) => {
             outcome.reclaimed_bytes += report.reclaimed_bytes;
-            outcome.removed += report.removed.len() as u64;
-            outcome.skipped += report.skipped;
-            for (backend_id, message) in report.failed {
-                let candidate = part().find(|candidate| candidate.backend_id == backend_id);
-                outcome.failed.push(match candidate {
-                    Some(candidate) => failure(candidate, message),
-                    None => UnitFailure {
-                        reference: backend_id.clone(),
-                        name: backend_id,
-                        message,
+            for unit in report.units {
+                let chosen = part().find(|candidate| candidate.backend_id == unit.backend_id);
+                outcome.units.push(match chosen {
+                    Some(candidate) => UnitOutcome::of(candidate, unit.status, unit.message),
+                    None => UnitOutcome {
+                        reference: unit.backend_id.clone(),
+                        name: unit.backend_id,
+                        status: unit.status,
+                        message: unit.message,
                     },
                 });
             }
             None
         }
         Err(message) => {
-            outcome
-                .failed
-                .extend(part().map(|candidate| failure(candidate, message.clone())));
+            outcome.units.extend(
+                part().map(|unit| UnitOutcome::of(unit, CleanStatus::Failed, message.clone())),
+            );
             Some(message)
         }
-    }
-}
-
-fn failure(candidate: &Candidate, message: String) -> UnitFailure {
-    UnitFailure {
-        reference: candidate.reference.clone(),
-        name: candidate.name.clone(),
-        message,
     }
 }

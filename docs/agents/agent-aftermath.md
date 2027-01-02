@@ -9,14 +9,33 @@ Part of the [engineering guide](../../AGENTS.md). Read before changing sessions,
   follows a link, and takes the home folder from the injected
   `PlatformEnvironment`. Only derived facts and the capped first-prompt title
   cross IPC. Titles and transcript text are never logged.
+- What a listing leaves out is part of it. `Discovery::missing` names sessions
+  over the cap, folders that could not be read and links that lead out of the
+  tool's folder; `DiscoveredSession::whole` is false when one file of a session
+  is not listed. Never drop a read error: an unread folder is not an empty one.
 - No session file is ever edited in place, and one is deleted only through the
   rules under Keeping and deleting. Export
   writes one new bundle and never replaces a file. Import verifies the
   manifest and every SHA-256 first, writes through no link, and keeps an
   existing file rather than replacing it. A remap rewrites `cwd` fields only.
+  Of several moved folders the one nearest to a path decides, so the order they
+  were given in never matters.
+- Export and import go by one rule for names, depths and sizes
+  (`bundle::unfit`, `check_export_shape`), asked before anything is written, and
+  a bundle gets its name only after it was read back as an import reads it.
+- The inventory has one read budget for the whole list; an export, a copy and a
+  deletion have none. `discover_named` opens the named sessions only, so what
+  was read before a session never decides whether its project folder is known. A
+  session that could not be read is not exported without it. Bundles of neati
+  0.3.175 and earlier can lack the folder: `fill_folders` takes it from the
+  session's own records, and one that stays unknown is imported unchanged.
+- "Every session" means every one. What a bundle cannot hold is named, and
+  nothing is written without `--allow-partial`. A session somebody named is
+  never left out: it refuses the export.
 - A bundle is somebody else's text that agents will read as the person's own.
-  A Claude session in it is named by a UUID, so it can never land in a
-  project's `memory`. Its version, its total size and the length of a line are
+  A Claude session in it is named by a UUID, or is one `agent-<id>.jsonl` file
+  that older versions wrote, so it can never land in a project's `memory`. Its
+  version, its total size and the length of a line are
   bounded. The review lists every project that gets sessions and names a
   Claude folder that is not the recorded project's; a checksum says nothing
   about the sender. A recorded folder on a network place is never looked at.
@@ -34,6 +53,26 @@ Part of the [engineering guide](../../AGENTS.md). Read before changing sessions,
 - `keep` copies a session into neati's own private folder as an ordinary
   verified bundle. The tool's file is not touched. The CLI may keep and only
   the window may delete.
+- What is called restorable can be restored in full. A copy is current only when
+  it holds every file of the session as it is now, side files too: the session's
+  own file does not change when they do. A list goes by names, sizes and dates
+  (`KeptCopies::states`). Keeping and the delete question read the copy and the
+  session and compare checksums (`KeptCopies::proven`). A copy that cannot be
+  read counts as none, and a session that is not listed whole gets no copy.
+- Only a missing file says that an original is gone. A list leaves out sessions
+  that are there. Codex moves a session it archives, so its file is looked for in
+  both places (`inventory::places`).
+- A copy belongs to a session by the tool and the session's id, never by the path:
+  an archived session, or one in another project's folder, is still the one it was
+  made of. Files are compared by the part of their path that stays
+  (`inventory::lasting_name`), and keeping asks every copy of the session before
+  it writes another one.
+- Restoring asks about the one session it brings back. The warning about files
+  from somebody else belongs to an import. The view asks one question at a time,
+  also while a bundle is still being checked, and whatever is read in full before
+  a question can be stopped.
+- The copy a delete question names is frozen with the files. When it changed or
+  is gone, nothing is deleted.
 - Delete takes one named session at a time, after a confirmation that says it is
   permanent. `ApprovedSession` freezes the files with their identity, size and
   date and looks again right before removal: an added, changed or linked file,
@@ -96,6 +135,11 @@ Part of the [engineering guide](../../AGENTS.md). Read before changing sessions,
   `CLAUDE_PID` or, for MCP servers, no open session that could own it. A name,
   an age or launchd as parent is never evidence. Add another agent only with
   documented or verified marks of its own.
+- A unit is each marked process with everything below it, and the shells around
+  them. Another job of the same shell is not part of it: it has no marks, or
+  macOS hides them, so neati cannot say whose it is. It is never signalled or
+  counted, it still holds the unit when it is an agent or has a terminal, and it
+  keeps the folder when a task is finished. The shells stay for it.
 - Unknown facts hold a unit; they never free it. A held unit is listed with a
   typed reason and gets no id.
 - Stopping takes a person's answer for what is stopped: each one at the

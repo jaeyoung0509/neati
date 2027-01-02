@@ -30,10 +30,10 @@ use neati_platform::{unix_timestamp, PlatformEnvironment};
 use super::cancellation::CancellationRegistry;
 use super::plan_store::{PlanLifecycle, PlanStore};
 use super::progress::{DeveloperArtifactScanSink, LargeFileScanSink};
+use super::project_scans::ProjectScans;
 use crate::applications::{AppInspectionRecord, AppInventory, ApplicationScanner};
 use crate::developer_artifacts::{
-    result_from_inventory, DeveloperArtifactInventory, DeveloperArtifactScanner,
-    DeveloperWorkspaceRecord, FolderAccess,
+    result_from_inventory, DeveloperArtifactScanner, DeveloperWorkspaceRecord, FolderAccess,
 };
 use crate::execution_budget::ExecutionBudgets;
 use crate::large_files::{LargeFileInventory, LargeFileScanner};
@@ -57,7 +57,7 @@ const INVENTORY_TTL_SECS: u64 = 15 * 60;
 struct StorageWorkflowState {
     large_file_inventory: Mutex<Option<LargeFileInventory>>,
     large_file_cancel: CancellationRegistry,
-    developer_artifact_inventory: Mutex<Option<DeveloperArtifactInventory>>,
+    project_scans: ProjectScans,
     developer_artifact_cancel: CancellationRegistry,
     app_inventory: Mutex<Option<AppInventory>>,
     app_inspection: Mutex<Option<AppInspectionRecord>>,
@@ -71,7 +71,7 @@ impl Default for StorageWorkflowState {
         Self {
             large_file_inventory: Mutex::new(None),
             large_file_cancel: CancellationRegistry::for_scans(),
-            developer_artifact_inventory: Mutex::new(None),
+            project_scans: ProjectScans::default(),
             developer_artifact_cancel: CancellationRegistry::for_scans(),
             app_inventory: Mutex::new(None),
             app_inspection: Mutex::new(None),
@@ -84,14 +84,8 @@ impl Default for StorageWorkflowState {
 impl StorageWorkflowState {
     /// Cached per-project artifact sizes for the project views.
     fn cached_developer_artifact_sizes(&self) -> HashMap<PathBuf, u64> {
-        let inventory = self
-            .developer_artifact_inventory
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .clone()
-            .filter(DeveloperArtifactInventory::is_fresh);
         let mut sizes = HashMap::new();
-        if let Some(inventory) = inventory {
+        if let Some(inventory) = self.project_scans.find(|_| true) {
             for record in inventory.records.values() {
                 if inventory.records.values().any(|parent| {
                     parent.path != record.path && record.path.starts_with(&parent.path)
@@ -171,10 +165,7 @@ impl StorageService {
 
     /// The person's cleanup rules (#504); defaults when no settings are wired.
     fn cleanup_rules(&self) -> Result<crate::models::CleanupRules, String> {
-        match &self.settings {
-            Some(settings) => Ok(settings.snapshot()?.cleanup_rules),
-            None => Ok(crate::models::CleanupRules::default()),
-        }
+        rules_in_force(self.settings.as_deref())
     }
 
     fn saved_project_folders(&self) -> Result<Vec<String>, String> {
@@ -601,10 +592,7 @@ impl StorageService {
                     let inventory = inventory_result?;
                     let result =
                         emitted_result.unwrap_or_else(|| result_from_inventory(&inventory));
-                    *worker_state
-                        .developer_artifact_inventory
-                        .lock()
-                        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(inventory);
+                    worker_state.project_scans.publish(inventory);
                     Ok::<_, String>(result)
                 })
             },
@@ -625,18 +613,16 @@ impl StorageService {
         let rules = self.cleanup_rules().ok()?;
         let saved = self.saved_project_folders().ok()?;
         self.state
-            .developer_artifact_inventory
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .as_ref()
-            .filter(|inventory| inventory.is_current_for(&rules))
-            .filter(|inventory| {
-                crate::developer_artifacts::covers_exactly(
-                    &inventory.workspace_ids,
-                    &saved,
-                    &self.state.workspaces,
-                )
+            .project_scans
+            .find(|inventory| {
+                inventory.is_current_for(&rules)
+                    && crate::developer_artifacts::covers_exactly(
+                        &inventory.workspace_ids,
+                        &saved,
+                        &self.state.workspaces,
+                    )
             })
+            .as_ref()
             .map(crate::developer_artifacts::result_from_inventory)
     }
 
@@ -656,6 +642,29 @@ impl StorageService {
         scan_id: &str,
         selected_item_ids: &[String],
     ) -> Result<RemovalPlanPreview, String> {
+        let plan = self
+            .plan_artifact_removal(scan_id, selected_item_ids)
+            .await?;
+        self.store_reviewed_plan(plan)
+    }
+
+    /// The same for artifacts Clean chose by the person's rules. Nobody judged
+    /// each of them, so the rules have to take it again when its turn comes.
+    pub async fn prepare_chosen_artifact_removal(
+        &self,
+        scan_id: &str,
+        chosen_item_ids: &[String],
+    ) -> Result<RemovalPlanPreview, String> {
+        let mut plan = self.plan_artifact_removal(scan_id, chosen_item_ids).await?;
+        plan.chosen_by = Some(self.cleanup_rules()?);
+        self.store_reviewed_plan(plan)
+    }
+
+    async fn plan_artifact_removal(
+        &self,
+        scan_id: &str,
+        selected_item_ids: &[String],
+    ) -> Result<RemovalPlan, String> {
         self.platform_capabilities
             .capabilities()
             .require(
@@ -666,33 +675,41 @@ impl StorageService {
 
         let inventory = self
             .state
-            .developer_artifact_inventory
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .clone()
-            .filter(|inventory| inventory.scan_id == scan_id)
-            .filter(DeveloperArtifactInventory::is_fresh)
-            .ok_or_else(|| "Developer artifact inventory expired. Scan again.".to_string())?;
+            .project_scans
+            .find(|inventory| inventory.scan_id == scan_id)
+            .ok_or_else(|| {
+                "neati looked at these project folders too long ago. Scan them again.".to_string()
+            })?;
 
         let environment = self.environment.clone();
         let selected_item_ids = selected_item_ids.to_vec();
         let operation_gate = self.operation_gate.clone();
+        let state = self.state.clone();
         let permit = self.budgets.acquire_storage_read().await?;
-        let plan = crate::blocking::run_blocking(
+        crate::blocking::run_blocking(
             move || {
                 let _permit = permit;
                 operation_gate.run_read(|| {
-                    RemovalPlanner::from_developer_artifacts(
+                    let plan = RemovalPlanner::from_developer_artifacts(
                         &environment,
                         &inventory,
                         &selected_item_ids,
-                    )
+                    )?;
+                    // No scan offers a folder again that is gone.
+                    let gone: Vec<PathBuf> = plan
+                        .left_out
+                        .iter()
+                        .filter(|item| item.already_gone)
+                        .filter_map(|item| inventory.records.get(&item.item_id))
+                        .map(|record| record.path.clone())
+                        .collect();
+                    state.project_scans.forget(&gone);
+                    Ok(plan)
                 })
             },
             "Developer artifact planning worker panicked",
         )
-        .await?;
-        self.store_reviewed_plan(plan)
+        .await
     }
 
     /// Lists the installed applications the uninstaller may review.
@@ -884,6 +901,7 @@ impl StorageService {
         let environment = self.environment.clone();
         let executor = self.removal_executor.clone();
         let state = self.state.clone();
+        let settings = self.settings.clone();
 
         crate::blocking::run_blocking(
             move || {
@@ -894,6 +912,7 @@ impl StorageService {
                     &executor,
                     plan_id,
                     unix_timestamp,
+                    || rules_in_force(settings.as_deref()),
                 )
             },
             "Trash execution worker panicked",
@@ -920,14 +939,37 @@ fn execute_removal_plan_in_gate(
     executor: &RemovalExecutor,
     plan_id: uuid::Uuid,
     now: impl FnOnce() -> u64,
+    rules: impl FnOnce() -> Result<crate::models::CleanupRules, String>,
 ) -> Result<RemovalResult, String> {
     operation_gate.run_write(|| {
-        let plan = state
+        let mut plan = state
             .removal_plans
             .take_valid(plan_id, now())
             .map_err(|error| error.to_string())?;
-        Ok(executor.execute(environment, plan))
+        if plan.chosen_by.is_some() {
+            // A rule the person turned off since then chooses nothing anymore.
+            plan.chosen_by = Some(rules()?);
+        }
+        let folders = plan.project_folders();
+        let result = executor.execute(environment, plan);
+        let removed: Vec<PathBuf> = result
+            .items
+            .iter()
+            .filter(|item| item.status.took_something() || item.already_gone)
+            .filter_map(|item| folders.get(&item.item_id).cloned())
+            .collect();
+        state.project_scans.forget(&removed);
+        Ok(result)
     })
+}
+
+fn rules_in_force(
+    settings: Option<&super::SettingsAuthority>,
+) -> Result<crate::models::CleanupRules, String> {
+    match settings {
+        Some(settings) => Ok(settings.snapshot()?.cleanup_rules),
+        None => Ok(crate::models::CleanupRules::default()),
+    }
 }
 
 impl StorageWorkflowState {
@@ -1000,6 +1042,8 @@ mod tests {
                     created_at: 1_000,
                     inventory_id: "inventory".to_string(),
                     targets: Vec::new(),
+                    chosen_by: None,
+                    left_out: Vec::new(),
                 },
                 1_000,
             )
@@ -1037,6 +1081,7 @@ mod tests {
                 &executor,
                 plan_id,
                 || worker_now.load(Ordering::SeqCst),
+                || Ok(Default::default()),
             )
         });
 
@@ -1058,5 +1103,202 @@ mod tests {
             "the Trash port was not reached"
         );
         reader.join().unwrap();
+    }
+    /// Two saved project folders, each with a build folder nobody has open.
+    struct Projects {
+        root: tempfile::TempDir,
+        service: StorageService,
+        settings: Arc<super::super::SettingsAuthority>,
+        removed: Arc<neati_platform::MockRemovalBackend>,
+    }
+
+    struct Quiet;
+    impl DeveloperArtifactScanSink for Quiet {
+        fn emit(&self, _event: DeveloperArtifactScanEvent) {}
+    }
+
+    struct Everything;
+    impl PlatformCapabilitiesProvider for Everything {
+        fn capabilities(&self) -> crate::models::PlatformCapabilities {
+            crate::models::PlatformCapabilities::macos()
+        }
+    }
+
+    impl Projects {
+        fn new() -> Self {
+            let root = tempfile::tempdir().unwrap();
+            let home = std::fs::canonicalize(root.path()).unwrap();
+            let folders: Vec<String> = ["work", "play"]
+                .iter()
+                .map(|name| {
+                    let project = home.join(name).join("app");
+                    std::fs::create_dir_all(project.join("target/assets")).unwrap();
+                    std::fs::write(project.join("Cargo.toml"), "[package]\nname='app'\n").unwrap();
+                    std::fs::write(project.join("target/assets/out.bin"), b"built").unwrap();
+                    std::fs::write(project.join("target/CACHEDIR.TAG"), b"Signature").unwrap();
+                    home.join(name).display().to_string()
+                })
+                .collect();
+            let environment = PlatformEnvironment::simulated(PathFlavor::current())
+                .with_home(&home)
+                .with_temp_dir(home.join("tmp"))
+                .with_tool("git", PathBuf::from("/usr/bin/git"));
+            let settings = Arc::new(super::super::SettingsAuthority::new(
+                crate::models::NeatiSettings {
+                    project_folders: folders,
+                    ..Default::default()
+                },
+            ));
+            let removed = Arc::new(neati_platform::MockRemovalBackend::new());
+            let executor = RemovalExecutor::new(removed.clone()).with_open_file_probe(Arc::new(
+                neati_platform::open_files::FixedOpenFileProbe(
+                    neati_platform::open_files::OpenFileState::Idle,
+                ),
+            ));
+            let service = StorageService::new(
+                StorageOperationGate::default(),
+                Arc::new(ExecutionBudgets::new()),
+                Arc::new(environment),
+                Arc::new(executor),
+                Arc::new(neati_platform::NativeSystemActions),
+                Arc::new(Everything),
+            )
+            .with_settings(settings.clone());
+            Self {
+                root,
+                service,
+                settings,
+                removed,
+            }
+        }
+
+        async fn scan(&self, folders: &[String]) -> DeveloperArtifactScanResult {
+            self.service
+                .scan_developer_artifacts(folders, Arc::new(Quiet))
+                .await
+                .unwrap()
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[tokio::test]
+    async fn a_look_at_one_folder_keeps_the_list_another_window_shows() {
+        let projects = Projects::new();
+        let service = &projects.service;
+        let restored = service.restore_developer_workspaces().await.unwrap();
+        let ids: Vec<String> = restored
+            .workspaces
+            .iter()
+            .map(|folder| folder.id.clone())
+            .collect();
+        assert_eq!(ids.len(), 2);
+        let home = projects.scan(&ids).await;
+        assert_eq!(home.items.len(), 2);
+
+        // The Projects page looks at one of them on its own.
+        let page = projects.scan(&ids[..1]).await;
+        assert_ne!(page.scan_id, home.scan_id);
+        let current = service.current_developer_artifacts().unwrap();
+        assert_eq!(current.scan_id, home.scan_id, "both saved folders");
+
+        let chosen: Vec<String> = home.items.iter().map(|item| item.id.clone()).collect();
+        let plan = service
+            .prepare_chosen_artifact_removal(&home.scan_id, &chosen)
+            .await
+            .unwrap();
+        let result = service.execute_removal_plan(plan.id).await.unwrap();
+        assert_eq!(result.removed_count, 2, "{result:?}");
+
+        // What is gone is offered by neither list any more.
+        assert!(service
+            .current_developer_artifacts()
+            .unwrap()
+            .items
+            .is_empty());
+        assert!(service
+            .prepare_developer_artifact_removal(&page.scan_id, &[page.items[0].id.clone()])
+            .await
+            .is_err());
+        drop(projects.root);
+    }
+
+    /// What happened to each folder is told, also when none of them goes.
+    #[cfg(target_os = "macos")]
+    #[tokio::test]
+    async fn a_run_that_removes_nothing_says_why_for_each_folder() {
+        let projects = Projects::new();
+        let service = &projects.service;
+        let home = std::fs::canonicalize(projects.root.path()).unwrap();
+        let restored = service.restore_developer_workspaces().await.unwrap();
+        let folders: Vec<String> = restored.workspaces.iter().map(|it| it.id.clone()).collect();
+        let found = projects.scan(&folders).await;
+        assert_eq!(found.items.len(), 2);
+        let ids: Vec<String> = found.items.iter().map(|item| item.id.clone()).collect();
+        let id_in = |folder: &str| {
+            let inside = home.join(folder).display().to_string();
+            let item = found.items.iter().find(|it| it.path.starts_with(&inside));
+            item.unwrap().id.clone()
+        };
+
+        std::fs::write(home.join("work/app/target/plan.md"), "only here").unwrap();
+        std::fs::remove_dir_all(home.join("play/app/target")).unwrap();
+        let plan = service
+            .prepare_chosen_artifact_removal(&found.scan_id, &ids)
+            .await
+            .unwrap();
+        assert_eq!(plan.item_count, 0);
+        let result = service.execute_removal_plan(plan.id).await.unwrap();
+        assert_eq!((result.removed_count, result.skipped_count), (0, 1));
+        assert_eq!(result.removed_allocated_size, 0);
+        let said = |folder: &str| {
+            let id = id_in(folder);
+            result.items.iter().find(|item| item.item_id == id).unwrap()
+        };
+        let stays = said("work");
+        assert_eq!(stays.status, crate::models::CleanStatus::Skipped);
+        assert!(stays.message.contains("no build wrote"), "{stays:?}");
+        assert!(!stays.already_gone);
+        assert!(said("play").already_gone);
+        assert!(projects.removed.removed().is_empty());
+
+        // The next preview does not offer the one that is gone.
+        let current = service.current_developer_artifacts().unwrap();
+        assert_eq!(current.items.len(), 1);
+        assert_eq!(current.items[0].id, id_in("work"));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[tokio::test]
+    async fn what_rules_chose_goes_only_while_the_rules_of_that_moment_take_it() {
+        let projects = Projects::new();
+        let service = &projects.service;
+        let restored = service.restore_developer_workspaces().await.unwrap();
+        let scan = projects.scan(&[restored.workspaces[0].id.clone()]).await;
+        let one = [scan.items[0].id.clone()];
+        let chosen = service
+            .prepare_chosen_artifact_removal(&scan.scan_id, &one)
+            .await
+            .unwrap();
+        let picked = service
+            .prepare_developer_artifact_removal(&scan.scan_id, &one)
+            .await
+            .unwrap();
+
+        // While the question is open, the person turns the rule up.
+        let mut settings = projects.settings.snapshot().unwrap();
+        settings.cleanup_rules.build_output_min_idle_days = 30;
+        projects.settings.replace(settings).unwrap();
+        let result = service.execute_removal_plan(chosen.id).await.unwrap();
+        assert_eq!(result.removed_count, 0);
+        assert!(
+            result.items[0].message.contains("worked on"),
+            "{}",
+            result.items[0].message
+        );
+        assert!(projects.removed.removed().is_empty());
+
+        // Their own pick does not depend on a rule.
+        let result = service.execute_removal_plan(picked.id).await.unwrap();
+        assert_eq!(result.removed_count, 1, "{result:?}");
     }
 }

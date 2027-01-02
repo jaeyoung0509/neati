@@ -67,11 +67,34 @@ describe('app updates (#610)', () => {
     expect(store.upgradeError).toBe('Quit Tool first, then update it.');
     expect(store.asked?.id).toBe('a');
 
-    upgrade.mockResolvedValueOnce(app({ installed_version: '2.0', status: { kind: 'current' }, step: { kind: 'none' } }));
+    upgrade.mockResolvedValueOnce({ app: app({ installed_version: '2.0', status: { kind: 'current' }, step: { kind: 'none' } }), problem: null });
     await store.upgrade();
     expect(upgrade).toHaveBeenLastCalledWith('a', '2.0');
     expect(store.asked).toBeNull();
+    expect(store.updated?.installed_version).toBe('2.0');
     expect(store.report?.apps[0].installed_version).toBe('2.0');
+  });
+
+  it('shows the version that is really there when Homebrew stopped short of the offered one', async () => {
+    const store = new AppUpdatesStore();
+    store.report = { apps: [app({})], catalogue_read: true };
+    const problem = 'Tool is version 1.5 now, not 2.0.';
+    const upgrade = vi.spyOn(ipc, 'tauriUpgradeApp').mockResolvedValueOnce({ app: app({ installed_version: '1.5' }), problem });
+    store.ask(store.report.apps[0]);
+    await store.upgrade();
+    expect(store.updated).toBeNull();
+    expect(store.upgradeError).toBe(problem);
+    expect(store.asked?.installed_version).toBe('1.5');
+    expect(store.report?.apps[0].installed_version).toBe('1.5');
+
+    // A version that cannot be compared leaves nothing to ask again.
+    const unclear = app({ installed_version: '2026.1', status: { kind: 'unclear', doubt: 'different_numbers' }, step: { kind: 'none' } });
+    upgrade.mockResolvedValueOnce({ app: unclear, problem });
+    await store.upgrade();
+    expect(store.asked).toBeNull();
+    expect(store.updated).toBeNull();
+    expect(store.error).toBe(problem);
+    expect(groupAppUpdates(store.report!.apps).unclear).toHaveLength(1);
   });
 
   it('starts one update at a time and no check during it', () => {

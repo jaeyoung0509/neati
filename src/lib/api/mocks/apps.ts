@@ -1,4 +1,4 @@
-import type { AppUpdate, AppUpdateReport, StartupInventory, StartupItem } from '../../models/types';
+import type { AppUpdate, AppUpdateReport, AppUpgrade, StartupInventory, StartupItem } from '../../models/types';
 
 /** Browser-preview fixtures for updates (#610) and what opens at login (#611). */
 
@@ -31,12 +31,12 @@ export function createAppUpdatesMock() {
       ];
       return structuredClone({ apps, catalogue_read: true });
     },
-    async upgrade(id: string, version: string): Promise<AppUpdate> {
+    async upgrade(id: string, version: string): Promise<AppUpgrade> {
       const app = find(id);
       await new Promise((resolve) => setTimeout(resolve, 1_500));
       const updated: AppUpdate = { ...app, installed_version: version, status: { kind: 'current' }, step: none };
       apps = apps.map((row) => (row.id === id ? updated : row));
-      return structuredClone(updated);
+      return structuredClone({ app: updated, problem: null });
     },
     async open(id: string): Promise<void> {
       find(id);

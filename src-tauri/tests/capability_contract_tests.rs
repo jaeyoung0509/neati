@@ -22,12 +22,13 @@ use std::path::{Path, PathBuf};
 /// The rule for this window is read-mostly: metrics and status reads, scan
 /// observation, the backend-owned safe cleanup (one-click or a reviewed set of
 /// backend-verified Safe item identities; neither accepts paths or strategies),
-/// platform vocabulary, and navigation between neati's own windows.
+/// starting and stopping the Keep awake timer, platform vocabulary, and
+/// navigation between neati's own windows.
 /// Nothing here hands the panel a cleaner, a planner, or a settings writer, so
 /// a permission added to `capabilities/quick.json` has to be added here too —
 /// that edit is the review, and it is the only way past
 /// [`quick_window_grants_only_reviewed_read_mostly_permissions`].
-const QUICK_WINDOW_PERMISSIONS: [&str; 18] = [
+const QUICK_WINDOW_PERMISSIONS: [&str; 20] = [
     "allow-get-ai-usage",
     "allow-get-ai-provider-descriptors",
     "allow-get-agent-quick-summary",
@@ -46,6 +47,9 @@ const QUICK_WINDOW_PERMISSIONS: [&str; 18] = [
     "allow-get-battery-metrics",
     "allow-get-disk-volumes",
     "allow-get-awake-state",
+    // The panel's own Keep awake button, which was refused without them (#642).
+    "allow-set-manual-awake",
+    "allow-disable-manual-awake",
     "allow-get-settings",
     "allow-get-platform-capabilities",
     "allow-get-platform-context",
@@ -257,9 +261,14 @@ const MUTATING_PERMISSIONS: [&str; 62] = [
     "allow-stop-file-inbox",
 ];
 
-/// The quick panel's deliberately narrow mutating use case. The backend
+/// The quick panel's deliberately narrow mutating use cases. The backend
 /// runs exactly a preview it holds; the panel cannot submit paths or strategies.
-const QUICK_WINDOW_MUTATING_PERMISSIONS: [&str; 1] = ["allow-execute-one-button-clean"];
+/// The timer only holds off sleep and ends by itself or with one press (#642).
+const QUICK_WINDOW_MUTATING_PERMISSIONS: [&str; 3] = [
+    "allow-execute-one-button-clean",
+    "allow-set-manual-awake",
+    "allow-disable-manual-awake",
+];
 
 /// Registered commands the main window deliberately does not grant.
 ///
@@ -537,7 +546,7 @@ fn quick_window_grants_only_reviewed_read_mostly_permissions() {
         .collect();
     assert_eq!(
         mutating, reviewed_mutations,
-        "the quick window may hold only its narrow backend-owned mutation; editing the general \
+        "the quick window may hold only its narrow reviewed mutations; editing the general \
          allowlist cannot authorize another mutating command"
     );
 }

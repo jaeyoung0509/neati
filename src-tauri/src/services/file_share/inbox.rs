@@ -257,7 +257,7 @@ impl InboxDesk {
         };
         running.listener.stop();
         let deadline = Instant::now() + Duration::from_secs(1);
-        while running.listener.progress().arriving > 0 && Instant::now() < deadline {
+        while !running.listener.has_ended() && Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(10));
         }
     }

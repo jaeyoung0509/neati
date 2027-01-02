@@ -11,6 +11,10 @@
 //! - `CLAUDE_PROJECT_DIR` on MCP servers, which have no `CLAUDE_PID`. Such a
 //!   server is a leftover only when no running session could own it.
 //!
+//! macOS hides the environment of its own shells and tools, so a process
+//! without marks may still come from the session. It counts as part of a
+//! leftover only below a marked process, or as the shell around one.
+//!
 //! Anything the evidence does not settle is held with a reason, never stopped.
 
 use std::collections::{HashMap, HashSet};
@@ -160,9 +164,11 @@ pub enum Hold {
     Protected,
 }
 
-/// A leftover: the topmost process and everything below it.
+/// A leftover: what an ended session started, with everything below it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LeftoverUnit {
+    /// The process launchd adopted. The unit is found again by it, also when
+    /// it is a shell that runs something else besides.
     pub top: ProcessIdentity,
     /// Every process in the unit, parents first.
     pub members: Vec<ProcessIdentity>,
@@ -175,6 +181,15 @@ pub struct LeftoverUnit {
     pub started_at: u64,
     pub memory_bytes: u64,
     pub hold: Option<Hold>,
+}
+
+impl LeftoverUnit {
+    /// The process to name it by: the topmost one that belongs to it.
+    pub fn pid(&self) -> u32 {
+        self.members
+            .first()
+            .map_or(self.top.pid, |member| member.pid)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -195,7 +210,7 @@ pub fn find(processes: &[ObservedProcess], own_pid: u32) -> Vec<LeftoverUnit> {
         .filter(|top| seen.insert(top.pid))
         .filter_map(|top| table.unit(top, own_pid))
         .collect();
-    units.sort_by_key(|unit| (unit.started_at, unit.top.pid));
+    units.sort_by_key(|unit| (unit.started_at, unit.pid()));
     units
 }
 
@@ -240,23 +255,24 @@ impl<'a> Table<'a> {
     }
 
     /// `top` and its descendants, parents first.
-    fn members(&self, top: &'a ObservedProcess) -> Vec<&'a ObservedProcess> {
-        let mut members = vec![top];
+    fn tree(&self, top: &'a ObservedProcess) -> Vec<&'a ObservedProcess> {
+        let mut tree = vec![top];
         let mut seen = HashSet::from([top.pid]);
         let mut next = 0;
-        while let Some(process) = members.get(next).copied() {
+        while let Some(process) = tree.get(next).copied() {
             next += 1;
             for child in self.children.get(&process.pid).into_iter().flatten() {
                 if seen.insert(child.pid) {
-                    members.push(child);
+                    tree.push(child);
                 }
             }
         }
-        members
+        tree
     }
 
     fn unit(&self, top: &'a ObservedProcess, own_pid: u32) -> Option<LeftoverUnit> {
-        let members = self.members(top);
+        let tree = self.tree(top);
+        let members = of_the_session(&tree);
         // The first marked process says which session the unit came from.
         let origin = members.iter().find(|member| member.marks.in_session)?;
         if self.session_of(origin) == Session::Running {
@@ -268,7 +284,8 @@ impl<'a> Table<'a> {
             .filter(|member| member.may_be_signalled())
             .map(|member| member.identity())
             .collect();
-        let hold = self.hold(&members, &signalled, own_pid);
+        // Whatever else runs in the same shell can still hold it.
+        let hold = self.hold(&tree, &signalled, own_pid);
         Some(LeftoverUnit {
             top: top.identity(),
             started_as: if origin.marks.child_session || origin.marks.session_pid.is_some() {
@@ -279,7 +296,7 @@ impl<'a> Table<'a> {
             name: origin.name.clone(),
             runs: origin.runs.clone(),
             working_directory: origin.working_directory.clone(),
-            started_at: top.started_at,
+            started_at: members[0].started_at,
             memory_bytes: members.iter().map(|member| member.memory_bytes).sum(),
             members: members.iter().map(|member| member.identity()).collect(),
             signalled,
@@ -289,11 +306,11 @@ impl<'a> Table<'a> {
 
     fn hold(
         &self,
-        members: &[&ObservedProcess],
+        tree: &[&ObservedProcess],
         signalled: &[ProcessIdentity],
         own_pid: u32,
     ) -> Option<Hold> {
-        let any = |test: &dyn Fn(&ObservedProcess) -> bool| members.iter().any(|item| test(item));
+        let any = |test: &dyn Fn(&ObservedProcess) -> bool| tree.iter().any(|item| test(item));
         if any(&|item| item.is_agent || item.is_claude) {
             Some(Hold::AgentSession)
         } else if any(&|item| item.marks.in_session && self.session_of(item) != Session::Ended) {
@@ -332,6 +349,44 @@ impl<'a> Table<'a> {
             Session::Ended
         }
     }
+}
+
+/// The part of `tree` a session started: each marked process with everything
+/// below it, and the shells around them.
+///
+/// A shell can run another job as well, such as a person's own server. That job
+/// is not part of it, and the shells are not either then: they stay for it.
+fn of_the_session<'a>(tree: &[&'a ObservedProcess]) -> Vec<&'a ObservedProcess> {
+    let mut started = HashSet::new();
+    let mut shells = HashSet::new();
+    // Parents come first, so what is above a process is settled already.
+    for (index, process) in tree.iter().enumerate() {
+        let below =
+            |above: &HashSet<u32>| process.parent.is_some_and(|parent| above.contains(&parent));
+        let reached = index == 0 || below(&shells);
+        if below(&started) || (reached && process.marks.in_session) {
+            started.insert(process.pid);
+        } else if reached && process.is_shell() {
+            shells.insert(process.pid);
+        }
+    }
+    let mut around = HashSet::new();
+    for process in tree.iter().rev() {
+        let inner = started.contains(&process.pid) || around.contains(&process.pid);
+        if let Some(parent) = process
+            .parent
+            .filter(|parent| inner && shells.contains(parent))
+        {
+            around.insert(parent);
+        }
+    }
+    let alone = tree.len() == started.len() + around.len();
+    tree.iter()
+        .filter(|process| {
+            started.contains(&process.pid) || (alone && around.contains(&process.pid))
+        })
+        .copied()
+        .collect()
 }
 
 /// Unknown folders may match, so an unreadable one never frees a process.

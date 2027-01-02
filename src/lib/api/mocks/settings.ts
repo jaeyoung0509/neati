@@ -111,7 +111,7 @@ export const settingsMock = {
     return {
       settings,
       last_run: settings.enabled
-        ? { at: lastRun, reclaimed_bytes: 12_884_901_888, removed: 14, failed: 0, error: null }
+        ? { at: lastRun, reclaimed_bytes: 12_884_901_888, removed: 14, partly: 0, left: 0, error: null }
         : null,
       next_due_at: settings.enabled ? lastRun + 7 * 86_400 : null,
       waiting: settings.enabled ? 'not_due' : 'disabled',

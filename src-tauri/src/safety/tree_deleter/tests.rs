@@ -238,6 +238,26 @@ fn recursive_child_open_is_bound_to_the_parent_observation() {
     assert!(child.join("replacement.bin").exists());
 }
 
+/// The owner of a cache removes folders in it while neati does.
+#[cfg(unix)]
+#[test]
+fn a_child_directory_that_is_gone_by_now_is_no_failure() {
+    let fixture = tempfile::tempdir().unwrap();
+    let root = fixture.path().join("cache");
+    let child = root.join("nested");
+    std::fs::create_dir_all(&child).unwrap();
+
+    let root_metadata = std::fs::symlink_metadata(&root).unwrap();
+    let root_snapshot = SafeTreeDeleter::prepare_directory(&root, &root_metadata).unwrap();
+    let root_handle = root_snapshot.directory.as_ref().unwrap();
+    let observed = SafeTreeDeleter::metadata_at(root_handle, OsStr::new("nested")).unwrap();
+    std::fs::remove_dir(&child).unwrap();
+
+    let opened =
+        SafeTreeDeleter::prepare_directory_at(root_handle, OsStr::new("nested"), observed, &child);
+    assert!(matches!(opened, Ok(None)), "{opened:?}");
+}
+
 #[cfg(unix)]
 #[test]
 fn descriptor_relative_file_removal_deletes_inside_target() {

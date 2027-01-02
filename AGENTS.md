@@ -30,8 +30,14 @@ replace these files with session notes or a competing `agents.md`.
 
 - **Deletion is permanent and exact.** Remove only what a person was shown and
   confirmed, through the validated planner or the identity-bound removal
-  backend, never an interpolated `rm -rf`. Unknown state keeps a file; it never
-  frees one. Do not follow links.
+  backend, never an interpolated `rm -rf`. Do not follow links.
+- **An unfinished check never deletes.** What could not be read, was cut off or
+  took too long is unknown. Unknown keeps the file and the process; it never
+  frees one.
+- **What a person left out stays,** also inside something the same run would
+  remove whole.
+- **Restorable means all of it.** Say that data is kept or can be brought back
+  only after every part of it was written and read back.
 - **New kinds of removal default off.** Changing a default is the owner's
   decision, recorded with its issue number and date.
 - **Paths and secrets stay in Rust.** The window sends opaque ids, never a

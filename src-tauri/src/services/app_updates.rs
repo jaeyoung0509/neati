@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use neati_core::domain::app_updates::{
-    appcast, cask, decide, electron, CaskFacts, Decision, DeveloperAnswer, Offer,
+    appcast, cask, decide, electron, status_of, CaskFacts, Decision, DeveloperAnswer, Offer,
 };
 use neati_platform::PlatformEnvironment;
 use uuid::Uuid;
@@ -21,7 +21,7 @@ use crate::app_updates::homebrew::Homebrew;
 use crate::app_updates::web::PublicWeb;
 use crate::app_updates::{appcast_xml, catalogue};
 use crate::models::{
-    AppUpdate, AppUpdateReport, PlatformKind, UpdateSource, UpdateStatus, UpdateStep,
+    AppUpdate, AppUpdateReport, AppUpgrade, PlatformKind, UpdateSource, UpdateStatus, UpdateStep,
 };
 
 const NEATI_ID: &str = "com.neati.desktop";
@@ -57,7 +57,7 @@ impl AppHost for NativeAppHost {
 struct Checked {
     update: AppUpdate,
     bundle: Bundle,
-    token: Option<String>,
+    cask: Option<CaskFacts>,
     homepage: Option<String>,
 }
 
@@ -166,7 +166,7 @@ impl AppUpdates {
                         step: decision.step,
                     },
                     bundle,
-                    token: facts.map(|facts| facts.token),
+                    cask: facts,
                     homepage,
                 }
             })
@@ -225,18 +225,27 @@ impl AppUpdates {
         }
     }
 
-    /// Lets Homebrew replace one app, and answers with what is there then.
-    pub fn upgrade(&self, id: &str, version: &str) -> Result<AppUpdate, String> {
+    /// Lets Homebrew replace one app, and answers with what is there then. Only
+    /// the same app at the offered version, or past it, is up to date.
+    pub fn upgrade(&self, id: &str, version: &str) -> Result<AppUpgrade, String> {
         let _one = self
             .upgrading
             .try_lock()
             .map_err(|_| "Another app is being updated. Try again when it is done.".to_string())?;
-        let app = self.app(id)?;
+        let mut app = self.app(id)?;
         let offered = match &app.update.status {
             UpdateStatus::Available { version } => version.as_str(),
             _ => return Err(OLD_LIST.to_string()),
         };
-        let (Some(token), UpdateStep::Homebrew) = (&app.token, &app.update.step) else {
+        let (
+            Some(CaskFacts {
+                token,
+                offer: Some(offer),
+                ..
+            }),
+            UpdateStep::Homebrew,
+        ) = (&app.cask, &app.update.step)
+        else {
             return Err("Homebrew does not look after this app.".to_string());
         };
         if offered != version || bundle::read(&app.bundle.path).as_ref() != Some(&app.bundle) {
@@ -245,37 +254,48 @@ impl AppUpdates {
         if self.host.is_running(&app.bundle.path) {
             return Err(format!("Quit {} first, then update it.", app.update.name));
         }
-        let outcome = self.homebrew.upgrade(token);
-        let now = bundle::read(&app.bundle.path);
-        let changed = now
-            .as_ref()
-            .is_some_and(|now| now.version != app.bundle.version);
-        match (now, outcome) {
-            (Some(now), _) if changed => {
-                let mut app = app;
-                app.update.installed_version = shown_version(&now);
-                app.update.status = UpdateStatus::Current;
-                app.update.step = UpdateStep::None;
-                app.bundle = now;
-                let update = app.update.clone();
-                if let Some(shown) = lock(&self.checked)
-                    .iter_mut()
-                    .find(|shown| shown.update.id == id)
-                {
-                    *shown = app;
-                }
-                Ok(update)
-            }
-            (None, outcome) => Err(format!(
-                "{} is not in its folder any more. {} In Terminal, run: brew reinstall --cask {token}",
-                app.update.name,
-                outcome.err().unwrap_or_default()
-            )),
-            (Some(_), Err(reason)) => Err(reason),
-            (Some(_), Ok(())) => {
-                Err("Homebrew finished, but the app is still the same version.".to_string())
-            }
+        let stopped = self.homebrew.upgrade(token).err();
+        let name = &app.update.name;
+        let Some(now) = bundle::read(&app.bundle.path) else {
+            return Err(format!(
+                "{name} is not in its folder any more. {} In Terminal, run: brew reinstall --cask {token}",
+                stopped.unwrap_or_default()
+            ));
+        };
+        if now.bundle_id != app.bundle.bundle_id {
+            return Err(format!("Another app is where {name} was. Check again."));
         }
+        // Already offered, so this Mac's macOS can run it.
+        let status = status_of(&now.version, offer, None);
+        let installed = shown_version(&now);
+        let problem = if status == UpdateStatus::Current {
+            None
+        } else if now.version == app.bundle.version {
+            Some(stopped.unwrap_or_else(|| {
+                "Homebrew finished, but the app is still the same version.".to_string()
+            }))
+        } else {
+            let real = installed.as_deref().unwrap_or("unknown");
+            let moved = format!("{name} is version {real} now, not {version}.");
+            Some(stopped.map_or(moved.clone(), |reason| format!("{moved} {reason}")))
+        };
+        if !matches!(status, UpdateStatus::Available { .. }) {
+            app.update.step = UpdateStep::None;
+        }
+        app.update.status = status;
+        app.update.installed_version = installed;
+        app.bundle = now;
+        let answer = AppUpgrade {
+            app: app.update.clone(),
+            problem,
+        };
+        if let Some(shown) = lock(&self.checked)
+            .iter_mut()
+            .find(|shown| shown.update.id == id)
+        {
+            *shown = app;
+        }
+        Ok(answer)
     }
 
     /// Takes the person to where the update is: the app, its website or the

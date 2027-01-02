@@ -7,6 +7,7 @@
 //! turns a selection into a mutation never appears here: a `RemovalPlanPreview`
 //! carries a plan ID and byte totals, not the plan.
 
+use super::cleanup::CleanStatus;
 use crate::domain::storage::{
     AppInstallSource, AppLeftoverClassification, AppRelatedConfidence, AppRelatedKind,
     LargeFileFilter, LargeFileKind,
@@ -214,19 +215,45 @@ pub struct RemovalPlanPreview {
     pub expires_at: u64,
     #[serde(default)]
     pub size_is_lower_bound: bool,
+    /// Chosen items the plan leaves alone: they changed since the scan or are
+    /// gone. The counts and sizes above do not include them, so a plan can be
+    /// for nothing at all.
+    #[serde(default)]
+    pub left_out: Vec<RemovalItemResult>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 pub struct RemovalItemResult {
     pub item_id: String,
-    pub success: bool,
+    pub status: CleanStatus,
     pub message: String,
+    /// It went away before its turn came. Nothing was kept and nothing failed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub already_gone: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+impl RemovalItemResult {
+    /// An item that was gone before neati got to it.
+    pub fn gone(item_id: String) -> Self {
+        Self {
+            item_id,
+            status: CleanStatus::Skipped,
+            message: "It was already gone.".into(),
+            already_gone: true,
+        }
+    }
+}
+
+/// What a reviewed removal did. Every item counts once, by its own status,
+/// and one that was already gone does not count.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, specta::Type)]
 pub struct RemovalResult {
     pub removed_count: usize,
+    /// Some of it is gone, and the rest is still there.
+    pub partial_count: usize,
+    /// It should have gone and could not.
     pub failed_count: usize,
+    /// It was left alone: in use, changed, or no longer what was approved.
     pub skipped_count: usize,
     #[serde(with = "crate::ipc_numeric::u64")]
     #[specta(type = u64)]
@@ -234,6 +261,33 @@ pub struct RemovalResult {
     pub items: Vec<RemovalItemResult>,
     #[serde(default)]
     pub size_is_lower_bound: bool,
+}
+
+impl RemovalResult {
+    /// Adds an item that was still there when its turn came.
+    pub fn record(&mut self, item_id: String, status: CleanStatus, message: impl Into<String>) {
+        self.add(RemovalItemResult {
+            item_id,
+            status,
+            message: message.into(),
+            already_gone: false,
+        });
+    }
+
+    /// Adds one item. The counts come only from here, so they cannot disagree
+    /// with the items.
+    pub fn add(&mut self, item: RemovalItemResult) {
+        if !item.already_gone {
+            let count = match item.status {
+                CleanStatus::Success => &mut self.removed_count,
+                CleanStatus::Partial => &mut self.partial_count,
+                CleanStatus::Failed => &mut self.failed_count,
+                CleanStatus::Skipped => &mut self.skipped_count,
+            };
+            *count += 1;
+        }
+        self.items.push(item);
+    }
 }
 
 #[cfg(test)]

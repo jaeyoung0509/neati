@@ -88,6 +88,7 @@ impl ClaudeVersions {
                 .remove_checked(&free.path, identity.entity(), &|_| {
                     self.still_free(&version, &identity).map(drop)
                 })
+                .map_err(|error| error.to_string())
         })?;
         self.shown().retain(|shown| shown.id != id);
         Ok(())

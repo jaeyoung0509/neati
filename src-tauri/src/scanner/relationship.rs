@@ -35,8 +35,8 @@ impl RelationshipProbe for FilesystemProbe {
     }
 }
 
-/// Observations for one overlap pass only, never cleanup authorization.
-/// The planner and executor must continue to inspect the live filesystem.
+/// Observations for one overlap pass only, never cleanup authorization: a scan
+/// and each plan take their own, and what authorizes a removal is read live.
 #[derive(Default)]
 pub(crate) struct ScanRelationships {
     identities: HashMap<PathBuf, Option<FileIdentity>>,
@@ -48,6 +48,12 @@ pub(crate) struct ScanRelationships {
 }
 
 impl ScanRelationships {
+    /// How often the disk was asked: for identities, and for folder listings.
+    #[cfg(test)]
+    pub(crate) fn reads(&self) -> (usize, usize) {
+        (self.identity_reads, self.directory_reads)
+    }
+
     pub(crate) fn relationship(
         &mut self,
         candidate: &ScanItem,
@@ -197,13 +203,15 @@ fn same_directory_entry_with(
             .is_some_and(|(left, right)| left == right)
 }
 
-/// The relationship the filesystem establishes between two units, without
-/// policy: whether they name one object, one contains the other, or they are
-/// separate locations.
+/// [`unit_relationship_with`] read from the disk for this one question.
+#[cfg(test)]
 pub(crate) fn unit_relationship(candidate: &ScanItem, container: &ScanItem) -> UnitRelationship {
     unit_relationship_with(candidate, container, &mut FilesystemProbe)
 }
 
+/// The relationship the filesystem establishes between two units, without
+/// policy: whether they name one object, one contains the other, or they are
+/// separate locations.
 fn unit_relationship_with(
     candidate: &ScanItem,
     container: &ScanItem,

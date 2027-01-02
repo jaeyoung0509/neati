@@ -4,11 +4,14 @@
 //! folder is the same entity, Git still lists it as a linked worktree of the
 //! same repository, it is not locked, `git status` is still empty, its commit
 //! is still reachable, it is still inactive, it holds no ignored file the
-//! person was not told about, and an exact open-file check proves it idle. Only then does Git remove it, with fixed arguments and
-//! never `--force`, so Git refuses a checkout that became dirty in between.
-//! The branch and its commits stay in the repository.
+//! person was not told about, and an exact open-file check proves it idle.
+//! Only then does Git remove it, with fixed arguments and never `--force`, so
+//! Git refuses a checkout that became dirty in between. The branch and its
+//! commits stay in the repository.
 
 use super::*;
+use neati_platform::RemovalError;
+use std::process::Output;
 
 /// Git removes the whole checkout, including ignored build output, which can
 /// take a while for a large tree. A run that times out is reported, never
@@ -97,7 +100,29 @@ pub fn remove(
     environment: &PlatformEnvironment,
     record: &WorktreeRecord,
     observation: &Observation<'_>,
-) -> Result<u64, String> {
+) -> Result<u64, RemovalError> {
+    still_removable(environment, record, observation).map_err(RemovalError::Kept)?;
+    let answer = run_git_removal(environment, record);
+    let left = match fs::symlink_metadata(&record.path) {
+        // Gone, even if Git then failed with its own record of it.
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(record.item.allocated_bytes)
+        }
+        Err(_) => "neati cannot see whether the folder is gone",
+        Ok(_) => "the folder is still there",
+    };
+    answer?;
+    Err(RemovalError::Stopped(format!(
+        "Git reported success, but {left}."
+    )))
+}
+
+/// Everything that decided the worktree is finished, asked again.
+fn still_removable(
+    environment: &PlatformEnvironment,
+    record: &WorktreeRecord,
+    observation: &Observation<'_>,
+) -> Result<(), String> {
     let entry = listed_entry(environment, record)?;
     let mut working = None;
     let mut observed = Observed::default();
@@ -110,40 +135,144 @@ pub fn remove(
         &mut observed,
     )
     .map_err(|(state, reason)| refusal(state, reason))?;
-    if observed
-        .ignored_files
-        .iter()
-        .any(|file| !record.item.ignored_files.contains(file))
-    {
+    if !ignored::was_agreed_to(&observed.only_here, &record.only_here) {
         return Err(
-            "Skipped because it now has files that Git ignores and that exist only there.".into(),
+            "Skipped because files that Git ignores and that exist only there are new or changed. Scan again to see them."
+                .into(),
         );
     }
     let use_state = (observation.use_probe)(std::slice::from_ref(&record.path), &|| false);
     match use_state.first() {
-        Some(OpenFileState::Idle) => {}
-        Some(OpenFileState::InUse) => return Err(refusal(WorktreeState::InUse, None)),
-        _ => return Err(refusal(WorktreeState::UseUnknown, None)),
+        Some(OpenFileState::Idle) => Ok(()),
+        Some(OpenFileState::InUse) => Err(refusal(WorktreeState::InUse, None)),
+        _ => Err(refusal(WorktreeState::UseUnknown, None)),
     }
-
-    run_git_removal(environment, &record.repository, &record.path)?;
-    if fs::symlink_metadata(&record.path).is_ok() {
-        return Err("Git reported success, but the folder is still there.".into());
-    }
-    Ok(record.item.allocated_bytes)
 }
 
+/// Lets Git remove the checkout.
 fn run_git_removal(
     environment: &PlatformEnvironment,
-    repository: &Path,
-    path: &Path,
-) -> Result<(), String> {
-    run_git(
+    record: &WorktreeRecord,
+) -> Result<(), RemovalError> {
+    let command = git(
         environment,
-        repository,
-        &[os("worktree"), os("remove"), path.as_os_str()],
-        REMOVE_TIMEOUT,
+        &record.repository,
+        &[os("worktree"), os("remove"), record.path.as_os_str()],
     )
-    .map(|_| ())
-    .map_err(|reason| format!("Git did not remove it: {reason}"))
+    .map_err(refused)?;
+    let output = subprocess::run_with_timeout(command, REMOVE_TIMEOUT);
+    let ending = Ending::of(&output);
+    let Err(reason) = answer(output) else {
+        return Ok(());
+    };
+    let still_listed = list_worktrees(environment, &record.repository)
+        .map(|listed| listed.iter().skip(1).any(|it| it.path == record.path))
+        .ok();
+    Err(left_behind(ending, reason, still_listed, &record.item.path))
+}
+
+fn refused(reason: String) -> RemovalError {
+    RemovalError::Failed(format!("Git did not remove it: {reason}"))
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Ending {
+    /// Git refused before it deleted anything, or never began.
+    Refused,
+    /// There was something it could not delete.
+    Midway,
+    Killed,
+    /// It ran out of time, or nobody saw how it ended.
+    Unseen,
+}
+
+impl Ending {
+    fn of(output: &Result<Output, SubprocessError>) -> Self {
+        match output {
+            Ok(output) => match output.status.code() {
+                // `fatal:` and `usage:`. A file it cannot delete makes it 255.
+                Some(128 | 129) => Self::Refused,
+                Some(_) => Self::Midway,
+                None => Self::Killed,
+            },
+            Err(SubprocessError::SpawnFailed(..)) => Self::Refused,
+            Err(_) => Self::Unseen,
+        }
+    }
+}
+
+/// How a removal that went wrong ended. Once Git started, it deletes up to the
+/// first file it cannot delete and then forgets the worktree all the same, if
+/// it can. So only one that Git refused was left as it was. `still_listed` is
+/// `None` when nobody can tell.
+fn left_behind(
+    ending: Ending,
+    reason: String,
+    still_listed: Option<bool>,
+    path: &str,
+) -> RemovalError {
+    if ending == Ending::Refused {
+        return refused(reason);
+    }
+    let forgotten = match still_listed {
+        Some(false) => " and no longer knows this worktree",
+        Some(true) | None => "",
+    };
+    let reason = match ending {
+        Ending::Killed => "something else ended it".to_string(),
+        Ending::Refused | Ending::Midway | Ending::Unseen => reason,
+    };
+    RemovalError::Stopped(format!(
+        "Git stopped midway{forgotten}: {reason}. What is left is in {path}. The branch and its commits are still in the repository."
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_what_git_refused_was_left_as_it_was() {
+        for (ending, still_listed, untouched, forgotten) in [
+            (Ending::Refused, Some(true), true, false),
+            // Somebody else removed it a moment ago.
+            (Ending::Refused, Some(false), true, false),
+            (Ending::Midway, Some(false), false, true),
+            // It could not delete its own record either.
+            (Ending::Midway, Some(true), false, false),
+            (Ending::Midway, None, false, false),
+            (Ending::Killed, Some(true), false, false),
+            (Ending::Unseen, Some(true), false, false),
+        ] {
+            let case = format!("{ending:?}, {still_listed:?}");
+            let error = left_behind(ending, "fatal".into(), still_listed, "~/app-wt");
+            assert_eq!(
+                matches!(error, RemovalError::Failed(_)),
+                untouched,
+                "{case}"
+            );
+            assert_eq!(
+                error.to_string().contains("no longer knows"),
+                forgotten,
+                "{case}"
+            );
+            assert_eq!(error.to_string().contains("~/app-wt"), !untouched, "{case}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn how_git_ended_tells_a_refusal_from_a_removal_that_broke_off() {
+        let ending = |script: &str| {
+            let mut command = std::process::Command::new("/bin/sh");
+            command.args(["-c", script]);
+            Ending::of(&subprocess::run_with_timeout(
+                command,
+                Duration::from_secs(20),
+            ))
+        };
+        assert_eq!(ending("exit 128"), Ending::Refused);
+        assert_eq!(ending("exit 255"), Ending::Midway);
+        assert_eq!(ending("kill -9 $$"), Ending::Killed);
+    }
 }

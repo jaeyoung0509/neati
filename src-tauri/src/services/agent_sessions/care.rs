@@ -2,7 +2,8 @@
 //!
 //! Both work on sessions the inventory finds now, never on a path. Keeping
 //! writes only into neati's own folder. Deleting takes one session at a time,
-//! after [`ApprovedSession`] checked twice that nothing uses it.
+//! after [`ApprovedSession`] checked twice that nothing uses it, and what the
+//! question says about a copy was proven by reading that copy.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -10,7 +11,7 @@ use std::sync::Arc;
 use neati_platform::{PlatformEnvironment, RemovalBackend};
 
 use crate::agent_leftovers::ProcessTable;
-use crate::agent_sessions::inventory::{discover, DiscoveredSession, InventoryLimits};
+use crate::agent_sessions::inventory::InventoryLimits;
 use crate::agent_sessions::kept::{Kept, KeptCopies};
 use crate::agent_sessions::removal::{ApprovedSession, Removal, UseProbe};
 use crate::agent_sessions::{SessionCancel, SessionRoots};
@@ -19,8 +20,8 @@ use crate::models::{
 };
 use crate::services::ports::PortFuture;
 
-use super::ports::{DeleteSession, KeepSessions, SessionSelection};
-use super::{blocking, kept_copies, resolve_selection};
+use super::ports::{DeleteSession, KeepSessions};
+use super::{blocking, kept_copies, named_sessions};
 
 /// How a deletion observes the machine and removes a file.
 #[derive(Clone)]
@@ -62,18 +63,6 @@ impl SessionCareService {
     }
 }
 
-fn chosen(
-    roots: &SessionRoots,
-    references: Vec<String>,
-    cancel: &SessionCancel,
-) -> Result<Vec<DiscoveredSession>, String> {
-    let discovery = discover(roots, &InventoryLimits::default(), cancel);
-    if discovery.cancelled {
-        return Err("The session operation was stopped.".to_string());
-    }
-    resolve_selection(&discovery.sessions, &SessionSelection::Only(references))
-}
-
 impl KeepSessions for SessionCareService {
     fn keep(
         &self,
@@ -92,7 +81,8 @@ impl KeepSessions for SessionCareService {
                         bytes: 0,
                         failed: Vec::new(),
                     };
-                    for session in chosen(&roots, references, &cancel)? {
+                    let limits = InventoryLimits::for_copies();
+                    for session in named_sessions(&roots, &references, &limits, &cancel)? {
                         if cancel.is_cancelled() {
                             return Err(format!(
                                 "Stopped after keeping {} sessions.",
@@ -138,10 +128,21 @@ impl DeleteSession for SessionCareService {
             let now = (self.clock)();
             blocking(
                 move || {
-                    let session = chosen(&roots, vec![key], &SessionCancel::new())?
+                    let cancel = SessionCancel::new();
+                    let limits = InventoryLimits::for_copies();
+                    let session = named_sessions(&roots, &[key], &limits, &cancel)?
                         .pop()
                         .ok_or_else(|| "That conversation is not listed any more.".to_string())?;
-                    let kept = copies.and_then(|copies| copies.states()(&session));
+                    let mut approved = ApprovedSession::approve(session, &adapters.at(now))?;
+                    let copy = match copies {
+                        Some(copies) => copies.proven(approved.session(), &cancel)?,
+                        None => None,
+                    };
+                    let kept = copy.as_ref().map(|(state, _)| *state);
+                    if let Some((_, bundle)) = copy {
+                        approved = approved.with_copy(bundle)?;
+                    }
+                    let session = approved.session();
                     let preview = SessionDeletePreview {
                         id: uuid::Uuid::nil(),
                         key: session.key.clone(),
@@ -154,10 +155,7 @@ impl DeleteSession for SessionCareService {
                         bytes: session.size_bytes(),
                         kept,
                     };
-                    Ok((
-                        ApprovedSession::approve(session, &adapters.at(now))?,
-                        preview,
-                    ))
+                    Ok((approved, preview))
                 },
                 "agent session deletion check",
             )

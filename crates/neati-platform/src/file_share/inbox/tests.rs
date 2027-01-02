@@ -270,3 +270,105 @@ async fn a_client_that_asks_first_is_told_to_go_on() {
     stream.write_all(b"ok").await.unwrap();
     assert!(answer(&mut stream).await.contains("201 Created"));
 }
+
+/// Holds the only disk thread of [`one_at_a_time`] until it is dropped.
+struct Gate {
+    reached: tokio::sync::oneshot::Receiver<()>,
+    _hold: std::sync::mpsc::Sender<()>,
+}
+
+impl Gate {
+    /// Takes its turn behind the disk work that is waiting now.
+    fn queue() -> Self {
+        let (reach, reached) = tokio::sync::oneshot::channel();
+        let (hold, held) = std::sync::mpsc::channel::<()>();
+        tokio::task::spawn_blocking(move || {
+            let _ = reach.send(());
+            let _ = held.recv();
+        });
+        Self {
+            reached,
+            _hold: hold,
+        }
+    }
+
+    /// Waits until everything that was queued before it is done, and lets the
+    /// connections go on with that.
+    async fn reached(&mut self) {
+        (&mut self.reached).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+/// Runs `test` where the disk does one thing at a time, in order.
+fn one_at_a_time(test: impl std::future::Future<Output = ()>) {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .max_blocking_threads(1)
+        .build()
+        .unwrap()
+        .block_on(test);
+}
+
+/// The last step of an upload goes on when its connection is cut. Whoever
+/// stopped the inbox has to hear of that file, or it turns up in the folder and
+/// in no list.
+#[test]
+fn a_file_that_gets_its_name_while_the_inbox_stops_is_in_the_final_list() {
+    one_at_a_time(async {
+        let inbox = Fixture::new(HOUR).await;
+        let before_creating = Gate::queue();
+        let _sender = inbox.begin("late.txt", 0).await;
+        while inbox.listener.progress().arriving == 0 {
+            tokio::task::yield_now().await;
+        }
+        let mut before_naming = Gate::queue();
+        drop(before_creating);
+        before_naming.reached().await;
+
+        inbox.listener.stop();
+        let ended = tokio::spawn(inbox.listener.ended());
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert!(!ended.is_finished(), "the file is still on its way");
+        assert!(!inbox.listener.has_ended());
+
+        drop(before_naming);
+        assert_eq!(ended.await.unwrap(), ListenerEnd::Stopped);
+        assert!(inbox.listener.has_ended());
+        assert_eq!(inbox.names(), ["late.txt"]);
+        let progress = inbox.listener.progress();
+        assert_eq!(progress.arriving, 0);
+        assert_eq!(
+            progress.received,
+            [ReceivedFile {
+                name: "late.txt".into(),
+                size: 0
+            }]
+        );
+    });
+}
+
+/// A piece that is still being written keeps its file. An inbox that says it is
+/// over has left no part behind.
+#[test]
+fn an_ended_inbox_has_cleared_away_what_was_being_written() {
+    one_at_a_time(async {
+        let inbox = Fixture::new(HOUR).await;
+        let mut sender = inbox.begin("cut.bin", 2).await;
+        while inbox.names().is_empty() {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+        let mut before_writing = Gate::queue();
+        before_writing.reached().await;
+        sender.write_all(b"ab").await.unwrap();
+        tokio::time::sleep(Duration::from_millis(50)).await;
+
+        inbox.listener.stop();
+        let ended = tokio::spawn(inbox.listener.ended());
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        drop(before_writing);
+        ended.await.unwrap();
+        assert_eq!(inbox.names(), Vec::<String>::new());
+        assert_eq!(inbox.listener.progress(), InboxProgress::default());
+    });
+}

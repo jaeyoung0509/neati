@@ -93,9 +93,7 @@ export type {
   DeveloperArtifactKind,
   CleanInclusion,
   AutomaticCleanInterval,
-  AutomaticCleanRun,
   AutomaticCleanSettings,
-  AutomaticCleanStatus,
   AutomaticCleanWait,
   WorktreeAgent,
   WorktreeForgetResult,
@@ -208,17 +206,16 @@ export type {
   ScanResult,
   SnapshotQuality,
   SelectedApplication,
-  RemovalItemResult,
-  RemovalPlanPreview,
-  RemovalResult,
   UsageSummary,
   UsageSupport,
   UsageWindow,
+  LimitScope,
   NeatiSettings_Deserialize,
   NeatiSettings_Serialize,
 } from '../bindings/tauri';
 
 import type {
+  AutomaticCleanStatus_Serialize,
   AiControlPreferences_Serialize,
   AiControlCenterSnapshot_Serialize,
   BackgroundLoopHealth_Serialize,
@@ -231,6 +228,9 @@ import type {
   ProviderId_Serialize,
   Recommendation_Serialize,
   RecommendationPreview_Serialize,
+  RemovalItemResult_Serialize,
+  RemovalPlanPreview_Serialize,
+  RemovalResult_Serialize,
   NeatiSettings_Serialize,
   OneButtonItem_Serialize,
   OneButtonOutcome_Serialize,
@@ -260,7 +260,7 @@ import type {
   ShareSelection_Serialize,
 } from '../bindings/tauri';
 
-export type { OneButtonActivity, OneButtonFailure, OneButtonSource } from '../bindings/tauri';
+export type { OneButtonActivity, OneButtonSource } from '../bindings/tauri';
 export type {
   AgentSkillInstall,
   AgentSkillState,
@@ -271,6 +271,7 @@ export type {
 // Other apps on this Mac (#610, #611): names and states; ids name them back.
 export type {
   AppUpdate,
+  AppUpgrade,
   AppUpdateReport,
   StartupInventory,
   StartupItem,
@@ -317,7 +318,12 @@ export type ShareFile = ShareFile_Serialize;
 export type ShareSelection = ShareSelection_Serialize;
 export type SessionExportPreview = SessionExportPreview_Serialize;
 
-// One-button Clean (#500): the window only ever receives these shapes.
+// Results: the window only ever receives these shapes.
+export type AutomaticCleanStatus = AutomaticCleanStatus_Serialize;
+export type RemovalItemResult = RemovalItemResult_Serialize;
+export type RemovalPlanPreview = RemovalPlanPreview_Serialize;
+export type RemovalResult = RemovalResult_Serialize;
+// One-button Clean (#500).
 export type OneButtonItem = OneButtonItem_Serialize;
 export type OneButtonOutcome = OneButtonOutcome_Serialize;
 export type OneButtonPreview = OneButtonPreview_Serialize;

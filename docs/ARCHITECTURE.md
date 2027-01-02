@@ -850,10 +850,12 @@ marked as unavailable until a native autostart integration is implemented.
 
 Tauri capabilities are split by window:
 
-- `capabilities/quick.json` grants read-oriented commands plus the one-button
-  Clean (#500): `preview_one_button_clean` holds a preview in the backend and
+- `capabilities/quick.json` grants read-oriented commands plus two things the
+  panel does itself. One is the one-button Clean (#500):
+  `preview_one_button_clean` holds a preview in the backend and
   `execute_one_button_clean` runs exactly that preview by its opaque ID. The
-  panel never supplies paths, items or strategies.
+  panel never supplies paths, items or strategies. The other is starting and
+  stopping the Keep awake timer.
 - `capabilities/main.json` additionally grants model deletion, Docker pruning,
   process termination, settings writes, power controls, Large Files inspection,
   app inspection, dedicated removal-plan execution, and development-listener
@@ -865,9 +867,11 @@ Tauri capabilities are split by window:
 rather than a convention (and `src/test/ipcCallers.test.ts` fails when a command
 or its wrapper has no caller in the app, #551): every grant must name a permission the build
 generates, every registered command must be granted to the main window, and the
-quick window must equal a reviewed read-mostly allowlist that contains no
-mutating command. A grant the panel does not need fails the suite until it is
-written into that allowlist, which is where the review happens.
+quick window must equal a reviewed read-mostly allowlist that names its few
+mutating commands. A grant the panel does not need fails the suite until it is
+written into that allowlist, which is where the review happens. The other way
+round, `src/test/quickPanelPermissions.test.ts` fails when the panel has a
+button for a command that it was never granted.
 
 Capability files are an IPC boundary, not the authorization model. They decide
 which window may call a command; the application services still enforce the

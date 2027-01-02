@@ -128,18 +128,12 @@ fn a_changed_link_or_file_keeps_it() {
     assert!(fixture.path("1.0.0").exists());
 }
 
-/// The rule rests on the native check seeing a running program.
+/// The rule rests on the native check seeing a running program, and this test
+/// is one. macOS ends a copy of a program of its own right after it started.
 #[cfg(target_os = "macos")]
 #[test]
 fn a_running_version_is_seen_by_the_native_check() {
-    let fixture = Fixture::new(vec![OpenFileState::Idle]);
-    std::fs::copy("/bin/sleep", fixture.path("1.0.0")).unwrap();
-    let mut running = std::process::Command::new(fixture.path("1.0.0"))
-        .arg("30")
-        .spawn()
-        .unwrap();
-    let seen = neati_platform::open_files::observe_open_files(&fixture.path("1.0.0"));
-    running.kill().unwrap();
-    running.wait().unwrap();
+    let running = std::env::current_exe().unwrap();
+    let seen = neati_platform::open_files::observe_open_files(&running);
     assert_eq!(seen, OpenFileState::InUse);
 }

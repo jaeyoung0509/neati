@@ -109,7 +109,7 @@ describe('update install phase and elapsed time', () => {
     let finish!: () => void;
     const install = vi.fn(() => new Promise<void>((resolve) => { finish = resolve; }));
     const store = new UpdateStore(vi.fn(async () => available), install);
-    store.result = available;
+    await store.checkNow();
     const pending = store.installAvailable();
     expect(store.phase).toBe('installing');
     expect(store.phaseStartedAt).toBe(T0);

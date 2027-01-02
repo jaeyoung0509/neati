@@ -118,12 +118,18 @@ pub fn desktop_state_with_catalog(
         Arc::new(crate::scanner::SizeCalculatorMeasurement),
     ));
 
-    let scan_service = Arc::new(crate::services::ScanService::new(
-        registry.clone(),
-        lifecycle_providers.clone(),
-        owner_providers.clone(),
-        environment.clone(),
+    let app_identities = Arc::new(crate::services::app_identities::AppIdentities::new(
+        &environment,
     ));
+    let scan_service = Arc::new(
+        crate::services::ScanService::new(
+            registry.clone(),
+            lifecycle_providers.clone(),
+            owner_providers.clone(),
+            environment.clone(),
+        )
+        .with_app_names(app_identities.clone()),
+    );
     let plan_store = Arc::new(crate::services::PlanStore::new(
         crate::services::PlanLifecycle::cleanup(),
     ));
@@ -291,6 +297,7 @@ pub fn desktop_state_with_catalog(
         system: system_service,
         updates: Arc::new(UpdateService::new()),
         app_updates,
+        app_identities,
         identical_files,
         disk_map,
         claude_versions,

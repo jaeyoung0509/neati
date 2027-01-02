@@ -2,7 +2,7 @@
   import { diskGrowthStore } from '../../stores/diskGrowth.svelte';
   import { memoryStore } from '../../stores/memory.svelte';
   import { systemMetricsStore } from '../../stores/systemMetrics.svelte';
-  import { growthSpan } from '../../utils/diskGrowth';
+  import { grownPlaces, growthSpan } from '../../utils/diskGrowth';
   import { formatBytes } from '../../utils/format';
   import { busiestApps, cpuReading, heatDescription, heatReading, heatTone, isTooHot, largestApps, memoryPressureLabel } from '../../utils/systemReadings';
   import AnimatedValue from '../AnimatedValue.svelte';
@@ -26,7 +26,7 @@
   let diskUsed = $derived(disk?.percent_used ?? null);
   let memoryPercent = $derived(memory && memory.total_bytes > 0 ? (memory.used_bytes / memory.total_bytes) * 100 : null);
   let busiest = $derived(busiestApps(memory));
-  let grown = $derived(growth && growth.grown.length > 0 ? growth.grown.slice(0, 5).map((item) => ({ name: item.name, amount: `+${formatBytes(item.grown_by)}` })) : null);
+  let grown = $derived(grownPlaces(growth, 5));
   let heat = $derived(heatReading(cpu?.heat));
 </script>
 

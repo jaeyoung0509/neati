@@ -6,6 +6,7 @@ use crate::models::{
     ObservationQuality, PlatformKind,
 };
 use crate::safety::SymlinkGuard;
+use neati_core::domain::app_names::app_name;
 use neati_platform::PlatformEnvironment;
 #[cfg(all(test, not(target_os = "windows")))]
 use std::fs;
@@ -24,6 +25,20 @@ struct OwnerInventory {
     owners: Vec<(String, Option<String>)>,
     quality: ObservationQuality,
     incomplete_reasons: Vec<String>,
+}
+
+impl OwnerInventory {
+    /// The name of the app with this identifier, given in lower case.
+    fn name_of(&self, id: &str) -> Option<String> {
+        self.owners
+            .iter()
+            .find(|(_, owner)| {
+                owner
+                    .as_ref()
+                    .is_some_and(|owner| owner.eq_ignore_ascii_case(id))
+            })
+            .map(|(name, _)| name.clone())
+    }
 }
 
 pub fn scan(env: &PlatformEnvironment) -> AppLeftoverInventory {
@@ -136,7 +151,7 @@ fn scan_with<P: AppFsProbe>(
             }
             result.items.push(AppLeftoverItem {
                 id: format!("leftover-{}", uuid::Uuid::new_v4()),
-                name,
+                name: app_name(&name, &|id| apps.name_of(id)).unwrap_or(name),
                 display_path: path.to_string_lossy().into_owned(),
                 kind,
                 classification,
@@ -558,6 +573,61 @@ mod tests {
         assert!(third.limitation.contains("command-line"));
         assert_eq!(fs::read(cache.join("payload")).unwrap(), b"preserve");
     }
+    /// The row says "Paper Boat" while the folder is judged by its own name:
+    /// an app of a similar name does not become its owner (#643).
+    #[cfg(not(target_os = "windows"))]
+    #[test]
+    fn a_leftover_is_shown_by_the_name_of_its_app_and_judged_by_its_folder() {
+        let temp = tempfile::tempdir().unwrap();
+        let home = temp.path().canonicalize().unwrap();
+        let env = fixture_environment(&home);
+        bundle(
+            &home,
+            "Applications/Boat.app",
+            "Paper Boat",
+            "com.example.boat",
+        );
+        bundle(&home, "Applications/Orca.app", "Orca", "com.example.orca");
+        for folder in [
+            "Caches/com.example.boat",
+            "Caches/com.stablyai.orca",
+            "Preferences/com.example.kite.plist",
+        ] {
+            fs::create_dir_all(home.join("Library").join(folder)).unwrap();
+            fs::write(home.join("Library").join(folder).join("payload"), b"kept").unwrap();
+        }
+        let result = scan(&env);
+        let mut rows: Vec<_> = result
+            .items
+            .iter()
+            .map(|item| {
+                let folder = item.display_path.rsplit('/').next().unwrap();
+                (folder, item.name.as_str(), item.classification)
+            })
+            .collect();
+        rows.sort_by_key(|row| row.0);
+        assert_eq!(
+            rows,
+            [
+                (
+                    "com.example.boat",
+                    "Paper Boat",
+                    AppLeftoverClassification::InstalledOwner
+                ),
+                (
+                    "com.example.kite.plist",
+                    "Kite",
+                    AppLeftoverClassification::ProtectedState
+                ),
+                (
+                    "com.stablyai.orca",
+                    "Orca",
+                    AppLeftoverClassification::PossibleRemovedOwner
+                ),
+            ]
+        );
+    }
+
     #[cfg(not(target_os = "windows"))]
     #[test]
     fn inaccessible_roots_and_item_budget_preserve_unknown_and_partial_observations() {

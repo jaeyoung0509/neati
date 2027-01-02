@@ -45,6 +45,8 @@ pub struct DesktopState {
     pub updates: Arc<UpdateService>,
     /// Newer versions of the other apps on this Mac (#610).
     pub app_updates: Arc<crate::services::app_updates::AppUpdates>,
+    /// The name and the icon of each app the lists show (#643).
+    pub app_identities: Arc<crate::services::app_identities::AppIdentities>,
     /// Identical files that share one copy (#616).
     pub identical_files: Arc<crate::services::identical_files::IdenticalFiles>,
     /// What fills the disk (#615).

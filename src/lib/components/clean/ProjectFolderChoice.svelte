@@ -1,6 +1,6 @@
 <script lang="ts">
   import { projectCleanupStore as store } from '../../stores/projectCleanup.svelte';
-  import { developerArtifactKindLabel } from '../../utils/developerArtifactKinds';
+  import { artifactLogo, developerArtifactKindLabel } from '../../utils/developerArtifactKinds';
   import { formatBytes } from '../../utils/format';
   import Checkbox from '../Checkbox.svelte';
   import ToolLogo from '../ToolLogo.svelte';
@@ -25,7 +25,7 @@
           onchange={(checked) => store.toggle(item.id, checked)}
           ariaLabel={`Select ${item.project_name} ${kind}`}
         />
-        <ToolLogo names={[kind]} size={20} />
+        <ToolLogo names={artifactLogo(item)} size={20} />
         <span class="min-w-0 flex-1" title={item.path}>
           <span class="block truncate text-body">{item.project_name}</span>
           <span class="block truncate text-caption text-muted-foreground">{kind} · rebuilt by the next build</span>

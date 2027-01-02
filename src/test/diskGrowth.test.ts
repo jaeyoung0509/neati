@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as tauri from '../lib/utils/tauri';
 import { DiskGrowthStore } from '../lib/stores/diskGrowth.svelte';
-import { freeSpaceLine, growthSpan } from '../lib/utils/diskGrowth';
+import { freeSpaceLine, grownPlaces, growthSpan } from '../lib/utils/diskGrowth';
+import { loadToolLogos, resolveToolLogo } from '../lib/utils/toolLogos';
 import type { DiskGrowth } from '../lib/models/types';
 
 const growth: DiskGrowth = {
@@ -22,6 +23,18 @@ describe('Disk growth (#589)', () => {
     expect(freeSpaceLine(growth)).toContain('less free than 7 days ago');
     expect(freeSpaceLine({ days: 1, free_before: 1e9, free_after: 9e9 })).toContain('more free than yesterday');
     expect(freeSpaceLine({ days: 3, free_before: 9e9, free_after: 9e9 })).toContain('about the same');
+  });
+
+  it('names the places that grew most, each with what its picture is looked up by', async () => {
+    const place = growth.grown[0];
+    expect(grownPlaces({ ...growth, grown: [place, place, place] }, 2)).toHaveLength(2);
+    const [codex] = grownPlaces(growth, 5)!;
+    expect(codex).toMatchObject({ name: 'Codex logs and history', amount: '+11.2 GB' });
+    await loadToolLogos();
+    // It is a place and no app, so the sentence it is called by still finds its tool.
+    expect(resolveToolLogo(codex.logo!)).toBe('codex');
+    expect(grownPlaces({ ...growth, grown: [] }, 5)).toBeNull();
+    expect(grownPlaces(null, 5)).toBeNull();
   });
 
   it('reads the record once for each scan and again after a failure', async () => {

@@ -1,4 +1,5 @@
 import type { Category, CategoryResult, RiskTier, ScanItem } from '../models/types';
+import { cacheOwner } from './cacheOwner';
 
 export type CleanupSortMode = 'size' | 'name' | 'modified';
 
@@ -355,7 +356,7 @@ export function cleanupGuidance(item: ScanItem): CleanupGuidance {
   const observed = observedBytes(item);
   const cleanable = cleanableBytes(item);
   return {
-    itemId: item.id, name: item.name, owner: item.ownership?.owner || item.cache_metadata?.provider || 'Unknown app',
+    itemId: item.id, name: item.name, owner: cacheOwner(item),
     category: item.category, cause, label: labels[cause], action, actionLabel: actions[action],
     detail: item.disposition?.reason || item.cache_metadata?.consequence || item.description || labels[cause],
     observedBytes: observed, cleanableBytes: cleanable, retainedBytes: Math.max(0, observed - cleanable),

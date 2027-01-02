@@ -94,5 +94,6 @@ Part of the [engineering guide](../../AGENTS.md). Read before changing anything 
   only opens another page is a link.
 - The Quick Panel shows one line per item (name, ticks, number). Details belong
   in the hover card or the main window.
-- Tool marks come from the bundled `toolLogos.json` through `ToolLogo`; record a
-  new source and its licence in `docs/design/tool-logos.md`.
+- Pictures of tools and apps come from `ToolLogo` alone: bundled marks, and with
+  `app` the installed app's own icon first (#643). How a name finds its picture,
+  sources and licences: `docs/design/tool-logos.md`.

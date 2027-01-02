@@ -782,15 +782,7 @@ impl StorageService {
     pub async fn app_icon(&self, app_id: &str) -> Result<Option<String>, String> {
         let record = self.listed_app(app_id)?;
         crate::blocking::run_blocking(
-            move || -> Result<_, String> {
-                use base64::Engine as _;
-                Ok(ApplicationScanner::icon(&record).map(|png| {
-                    format!(
-                        "data:image/png;base64,{}",
-                        base64::engine::general_purpose::STANDARD.encode(png)
-                    )
-                }))
-            },
+            move || Ok(crate::app_updates::bundle::icon_url(&record.path)),
             "Application icon worker panicked",
         )
         .await

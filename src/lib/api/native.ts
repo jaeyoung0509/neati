@@ -624,6 +624,10 @@ export const nativeApi = {
     return await unwrap(commands.getAppUpdateIcon(updateId));
   },
 
+  async findAppIcons(apps: string[][]): Promise<(string | null)[]> {
+    return await unwrap(commands.findAppIcons(apps));
+  },
+
   async getStartupItems(): Promise<StartupInventory> {
     return await unwrap(commands.getStartupItems());
   },

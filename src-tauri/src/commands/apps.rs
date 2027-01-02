@@ -64,6 +64,21 @@ pub async fn get_app_update_icon(
     .await
 }
 
+/// The icons of the apps a list shows, asked for by the names in its rows.
+#[tauri::command]
+#[specta::specta]
+pub async fn find_app_icons(
+    apps: Vec<Vec<String>>,
+    state: State<'_, DesktopState>,
+) -> Result<Vec<Option<String>>, String> {
+    let identities = state.app_identities.clone();
+    run_blocking(
+        move || identities.icons(&apps),
+        "Application icon worker panicked",
+    )
+    .await
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn get_startup_items(state: State<'_, DesktopState>) -> Result<StartupInventory, String> {

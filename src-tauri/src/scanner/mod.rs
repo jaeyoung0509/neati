@@ -1,4 +1,4 @@
-mod coverage;
+pub(crate) mod coverage;
 pub mod engine;
 mod measurement_memo;
 pub mod observation;
@@ -19,6 +19,9 @@ pub use size::{
     allocated_bytes, get_allocated_size, PathMeasurement, SizeCalculator, SizeCalculatorMeasurement,
 };
 pub use walker::DirectoryScanner;
+
+/// Ends the name of a row for a folder whose list could not be read to its end.
+pub(crate) const SCAN_INCOMPLETE: &str = " (scan incomplete)";
 
 #[cfg(test)]
 mod cache_coverage_tests;

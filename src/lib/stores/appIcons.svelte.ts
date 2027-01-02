@@ -19,17 +19,19 @@ export function appUpdateIcon(app: AppUpdate): AppIconSource {
 
 /**
  * The icon each app ships, read once per version while neati is open (#604).
- * `null` means there is none to show, so the row keeps its drawn tile.
+ * `null` means there is none to show, so the row falls back to its mark.
  */
 const icons = new SvelteMap<string, string | null>();
+const asked = new Set<string>();
 
-export function appIcon(source: AppIconSource): string | null {
-  return icons.get(source.key) ?? null;
+/** `undefined` until it is read. */
+export function appIcon(source: AppIconSource): string | null | undefined {
+  return icons.get(source.key);
 }
 
 export async function requestAppIcon(source: AppIconSource): Promise<void> {
-  if (icons.has(source.key)) return;
-  icons.set(source.key, null);
-  // A list read again gives new ids, so a stale one may be asked for later.
-  await source.read().then((icon) => icons.set(source.key, icon), () => icons.delete(source.key));
+  if (asked.has(source.key)) return;
+  asked.add(source.key);
+  // An id from an older list finds nothing; the row then looks its app up by name.
+  icons.set(source.key, await source.read().catch(() => null));
 }

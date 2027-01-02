@@ -1,8 +1,10 @@
 import type { Category, CleanItemResult, CleanResult, DeveloperArtifact, ScanItem } from '../models/types';
+import { cacheOwner, declaredProvider, isAppFolder, isOfMacOS } from './cacheOwner';
 import { diskFreeChange, groupByReason, wasAlreadyGone, type ProjectCleanOutcome } from './cleanResult';
 import { developerArtifactKindLabel } from './developerArtifactKinds';
 import { countLabel, formatBytes, listNames } from './format';
 import { goneIds, removalOutcome, takenIds, takenLabel } from './removalOutcome';
+import type { LogoNames } from './toolLogos';
 
 /**
  * Whose cache a target was. A result carries no tool, and the scan after a
@@ -13,8 +15,10 @@ export interface CleanSource {
   label: string;
   /** Names it inside a sentence. */
   phrase: string;
-  /** What its mark is looked up by; empty when it is no tool and has none. */
-  names: readonly (string | null | undefined)[];
+  /** What its picture is looked up by; empty when it is no tool or app and has none. */
+  names: LogoNames;
+  /** An app, whose own icon comes first. */
+  app?: boolean;
 }
 
 /** One finished Clean: caches, project build output, or both (#547). */
@@ -26,9 +30,6 @@ export interface CleanReport {
   projectNames: ReadonlyMap<string, string>;
 }
 
-/** What the catalog calls an entry that names no tool. */
-const UNDECLARED_PROVIDER = 'neati';
-
 const CATEGORY_SOURCE: Record<Category, Omit<CleanSource, 'names'>> = {
   ai: { label: 'AI tools', phrase: 'AI tools' },
   developer: { label: 'Other developer tools', phrase: 'other developer tools' },
@@ -39,16 +40,20 @@ const CATEGORY_SOURCE: Record<Category, Omit<CleanSource, 'names'>> = {
 const UNKNOWN_SOURCE: CleanSource = { label: 'Other caches', phrase: 'other caches', names: [] };
 
 /**
- * Only a tool the backend names is named. An owner inferred from a folder name
+ * Only a tool or an app the backend names is named. What is macOS's own
  * (`com.apple.parsecd`) says little to a person and goes to its category.
  */
 export function cleanSource(item: ScanItem): CleanSource {
   const declared = item.ownership?.confidence === 'declared' ? item.ownership.owner.trim() : '';
-  const provider = item.cache_metadata?.provider?.trim() ?? '';
+  const provider = declaredProvider(item);
   // The Docker adapter reports these itself, without a catalog provider.
   const docker = item.unit?.kind === 'container_resource' ? 'Docker' : '';
-  const tool = declared || (provider === UNDECLARED_PROVIDER ? '' : provider) || docker;
+  const tool = declared || provider || docker;
   if (tool) return { label: tool, phrase: tool, names: [provider, item.signature_id, tool] };
+  if (isAppFolder(item) && !isOfMacOS(item)) {
+    const app = cacheOwner(item);
+    return { label: app, phrase: app, names: [item.ownership?.owner, app], app: true };
+  }
   const category = CATEGORY_SOURCE[item.category];
   return category ? { ...category, names: [] } : UNKNOWN_SOURCE;
 }
@@ -62,6 +67,7 @@ export const projectNames = (items: readonly DeveloperArtifact[]): Map<string, s
 export interface RemovedGroup {
   label: string;
   names: CleanSource['names'];
+  app?: boolean;
   bytes: number;
   /** The measurement is a lower bound. */
   atLeast: boolean;
@@ -135,7 +141,7 @@ export function cleanReportView(report: CleanReport): CleanReportView {
   const bytes = cacheBytes + projectBytes;
   const groups = cacheGroups(report);
 
-  const removed: RemovedGroup[] = groups.map(({ label, names, bytes, atLeast, items }) => ({ label, names, bytes, atLeast, items }));
+  const removed: RemovedGroup[] = groups.map(({ phrase: _, ...group }) => group);
   const takenProjects = removal ? takenIds(removal) : new Set<string>();
   if (removal && takenProjects.size > 0) {
     removed.push({

@@ -4,10 +4,10 @@
   import type { DeveloperArtifact } from '../../models/types';
   import { cleanInclusionDetail, cleanInclusionLabel, idleDays } from '../../utils/cleanupRules';
   import {
+    artifactLogo,
     artifactScopeLabel,
     artifactStatusLabel,
     developerArtifactKindLabel,
-    ecosystemLabel,
     otherFilesNote,
   } from '../../utils/developerArtifactKinds';
   import { formatBytes, formatTimeAgo } from '../../utils/format';
@@ -37,7 +37,7 @@
 
 <article class="developer-artifact-row row items-start py-3">
   <Checkbox checked={selected} onchange={onToggle} disabled={!item.reviewable || busy} ariaLabel={`Select ${item.project_name} ${kind}${item.status === 'measurement_incomplete' ? ' with partial measurement warning' : ''}`} class="mt-0.5" />
-  <ToolLogo names={[ecosystemLabel(item)]} size={20} />
+  <ToolLogo names={artifactLogo(item)} size={20} />
   <div class="min-w-0 flex-1">
     <p class="flex flex-wrap items-center gap-x-3">
       <span>{item.project_name} <span class="text-muted-foreground">{kind}</span></span>

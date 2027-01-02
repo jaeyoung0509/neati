@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { ScanItem } from '../../models/types';
   import { scanStore } from '../../stores/scan.svelte';
-  import { cacheNames } from '../../utils/cachePiles';
+  import { cacheLogo } from '../../utils/cacheOwner';
   import { cleanableBytes } from '../../utils/cleanup';
   import { formatBytes } from '../../utils/format';
   import Checkbox from '../Checkbox.svelte';
@@ -21,7 +21,7 @@
     ariaLabel={`Select ${item.name}, ${bytes > 0 ? formatBytes(bytes) : 'size not estimated'}`}
     onchange={(checked) => scanStore.setItemSelected(item.id, checked)}
   />
-  <ToolLogo names={cacheNames(item)} size={20} />
+  <ToolLogo {...cacheLogo(item)} size={20} />
   <span class="min-w-0 flex-1" title={item.path}>
     <span class="block truncate text-body">{item.name}</span>
     {#if consequence}<span class="block truncate text-caption text-muted-foreground">{consequence}</span>{/if}

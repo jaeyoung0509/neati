@@ -161,7 +161,8 @@ A dry run is the default.
 
 `--only` and `--skip` take references from the same run's scan.
 
-- A cache reference is its stable scan item id.
+- A cache reference is its stable scan item id. It keeps the name of the folder,
+  while `name` is the app's: `Orca` for `com.stablyai.orca` (#643).
 - A project reference is `project:` plus 12 hex characters of the SHA-256 of
   its path. Developer-artifact ids are per scan.
 - References only narrow the backend's set. A reference that is not in the set

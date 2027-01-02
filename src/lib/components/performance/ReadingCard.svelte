@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { LinkPreview } from 'bits-ui';
+  import type { Behind } from '../../utils/systemReadings';
   import AppUse from './AppUse.svelte';
   import AppUseList from './AppUseList.svelte';
 
@@ -18,7 +19,7 @@
     title?: string;
     onclick: () => void;
     /** What is behind the reading, most first. `null` while it is not known. */
-    apps: readonly { name: string; amount: string }[] | null;
+    apps: readonly Behind[] | null;
     appsLabel: string;
     /** Said on the line when the list is empty. */
     none?: string;

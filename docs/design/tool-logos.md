@@ -1,14 +1,45 @@
-# Tool logos
+# Logos and names of tools and apps
 
-`src/lib/assets/logos/toolLogos.json` holds the marks neati shows beside tool
-names (#579). It is one bundled file, loaded on first use. Nothing is fetched at
-runtime, and no value from the Mac is ever rendered as artwork.
+Every tool and app in a list has a picture and a name a person knows (#579,
+#643). Nothing is fetched at runtime, and no value from the Mac is ever rendered
+as markup.
+
+## Where a picture comes from
+
+| | A tool, a catalog entry | An app, or files of one (`app`) |
+| --- | --- | --- |
+| First | its mark in the bundled files | the icon of the installed app |
+| Then | the icon of an installed app of that name | its mark |
+| Last | its first letter on a colour of its own | the same |
+
+`ToolLogo` decides with `chooseLogo` and draws nothing while it does not know, so
+no row changes its picture a moment later. It asks only when its row comes near
+the screen. Rows that ask in the same moment share one `find_app_icons` call;
+the icons are kept in a bounded map while neati is open.
+
+## The bundled marks
+
+| File in `src/lib/assets/logos` | Loaded | A name matches |
+| --- | --- | --- |
+| `toolLogos.json` | with the first logo on a page | as a tool: whole, by a part of a catalog id, or by the words a sentence starts with. As an app: whole |
+| `moreToolLogos.json` | when a name is not in the first file | whole |
+
+A whole name may still carry an edition, a version, a legal form or a piece in
+brackets: "Firefox Developer Edition", "python3.12", "Slack (Code Cache)". A mark
+of somebody else is worse than a letter, so "Zed Attack Proxy" is not Zed, and a
+word that names several products (`NOT_AN_APP`) finds nothing for an app.
+
+Both files hold `key: [name, colour, art]`. Art is the path of a 24×24 drawing in
+one colour, or an `<svg>` with colours of its own. Aliases of the first file are in
+`toolLogos.ts`; the second brings its own in `names`, by letters and digits alone,
+and they may lead to a mark of either file.
 
 | Source | Version | Licence |
 | --- | --- | --- |
 | [simple-icons](https://github.com/simple-icons/simple-icons) | 16.42.0 | CC0-1.0 |
 | [@lobehub/icons-static-svg](https://github.com/lobehub/lobe-icons) | 1.107.0 | MIT |
-| [devicon](https://github.com/devicons/devicon) (Visual Studio Code) | 2.17.0 | MIT |
+| [devicon](https://github.com/devicons/devicon): Visual Studio Code in the first file; Adobe After Effects, Illustrator, Photoshop and Premiere Pro, Apache NetBeans, Apache Tomcat, CouchDB, FileZilla, Heroku, LaTeX, Memcached, Mercurial, Playwright, PowerShell, Safari, Slack, Spyder, Teleport, Visual Studio and Windows in the second | 2.17.0 | MIT |
+| neati's own line drawings (`neati-…`) for places that belong to no one app | | |
 
 The MIT notice, which also covers devicon (Copyright (c) 2015 konpa):
 
@@ -40,11 +71,35 @@ The licences cover the artwork files. The marks themselves are trademarks of
 their owners. neati uses them only to name the tool they belong to, beside its
 name, and claims no affiliation or endorsement.
 
+## Readable names
+
+macOS names an app's caches, logs and settings after the app's identifier. A list
+says "Orca" for `com.stablyai.orca` and "Orca updater" for
+`com.stablyai.orca.ShipIt` (`neati_core::domain::app_names`):
+
+1. the name in the Finder of the installed app with that identifier,
+2. the name in `app_names.tsv`, for an app that is not installed any more,
+3. the last part of the identifier that says something, or "macOS …" for a part
+   of macOS that is no app.
+
+Only the shown name changes. Ids, owners, paths and `--only` references keep the
+folder's own name, because those are compared with the disk.
+
+`app_names.tsv` holds identifier and name, in order and in lower case. Its rows
+are facts from the public cask list of [Homebrew](https://formulae.brew.sh/cask/)
+(which identifiers an app's files have), with corrections made by hand where an
+app has moved to another name or a cask lists a part of another app.
+
 ## Rules
 
-- `ToolLogo` resolves a name through `src/lib/utils/toolLogos.ts`. A name without
-  a mark gets its first letter on a stable colour of its own.
 - A mark keeps its proportions and colour. One whose colour would vanish on the
   page uses the text colour instead.
-- To add a mark, add its record to the JSON file with its source in this table,
-  and an alias in `toolLogos.ts` when neati spells the name differently.
+- Pass `app` when the row is an app or files of one. Only bundled art goes through
+  `{@html}`; an app's icon is an `<img>`.
+- To add a mark, add its record to one of the JSON files with its source in this
+  table, and an alias when neati spells the name differently. A tool from the
+  catalog or the page people see first belongs in the first file. Keep the original
+  artwork. No chunk may pass 500 KiB, so each file has a limit in
+  `brandIcons.test.ts`.
+- A mark is for the product of that name. Leave out one that shares only the word.
+- To add a name, add its row to `app_names.tsv` where it belongs in the order.

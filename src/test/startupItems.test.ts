@@ -28,7 +28,7 @@ describe('what opens at login (#611)', () => {
     await loaded(startupItemsStore);
     const { body } = render(StartupItemsView);
     const page = text(body);
-    expect(page).toContain('5 things start by themselves');
+    expect(page).toContain('6 things start by themselves');
     expect(body.match(/type="checkbox"/g)).toHaveLength(5);
     expect(body).toContain('Remove what Old Sync left behind');
     expect(body).not.toContain('AlDente starts by itself');

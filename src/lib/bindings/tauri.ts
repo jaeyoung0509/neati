@@ -380,6 +380,8 @@ export const commands = {
 	/**  Opens the app, its website or the App Store, whichever has the update. */
 	openAppUpdate: (updateId: string) => typedError<null, string>(__TAURI_INVOKE("open_app_update", { updateId })),
 	getAppUpdateIcon: (updateId: string) => typedError<string | null, string>(__TAURI_INVOKE("get_app_update_icon", { updateId })),
+	/**  The icons of the apps a list shows, asked for by the names in its rows. */
+	findAppIcons: (apps: string[][]) => typedError<(string | null)[], string>(__TAURI_INVOKE("find_app_icons", { apps })),
 	getStartupItems: () => typedError<StartupInventory, string>(__TAURI_INVOKE("get_startup_items")),
 	setStartupItemEnabled: (itemId: string, enabled: boolean) => typedError<StartupItem, string>(__TAURI_INVOKE("set_startup_item_enabled", { itemId, enabled })),
 	/**  Permanently removes one leftover whose program is gone. */

@@ -314,14 +314,8 @@ impl AppUpdates {
     }
 
     pub fn icon(&self, id: &str) -> Result<Option<String>, String> {
-        use base64::Engine as _;
         let app = self.app(id)?;
-        Ok(bundle::icon(&app.bundle.path).map(|png| {
-            format!(
-                "data:image/png;base64,{}",
-                base64::engine::general_purpose::STANDARD.encode(png)
-            )
-        }))
+        Ok(bundle::icon_url(&app.bundle.path))
     }
 
     fn app(&self, id: &str) -> Result<Checked, String> {

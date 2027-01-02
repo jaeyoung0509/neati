@@ -1,4 +1,6 @@
 <script lang="ts" module>
+  import type { LogoNames } from '../utils/toolLogos';
+
   /** One thing the question is about, by name. */
   export interface ConfirmItem {
     id: string;
@@ -6,8 +8,10 @@
     /** Where it is, or another short fact. Cut on screen, whole on hover. */
     detail?: string;
     size?: string;
-    /** Looks up the tool's logo. */
-    logo?: string | null;
+    /** Looks up the tool's logo, before the name. */
+    logo?: LogoNames | string | null;
+    /** It is an app or files of one, so the app's own icon comes first. */
+    app?: boolean;
     /** Set when the person can leave this one out. */
     checked?: boolean;
     /** It lies in the item above and goes with it. */
@@ -140,7 +144,7 @@
         {#snippet row(item)}
           <li class="confirm-row {item.checked === false ? 'text-muted-foreground' : ''}" class:confirm-inside={item.inside}>
             {#if item.checked !== undefined}<Checkbox checked={item.checked} disabled={busy} ariaLabel={`${item.name}, ${item.detail ?? ''}`} onchange={() => onToggle?.(item.id)} />{/if}
-            {#if item.logo !== undefined}<ToolLogo names={[item.logo, item.name]} size={22} />{/if}
+            {#if item.logo !== undefined}<ToolLogo names={[item.logo, item.name].flat()} app={item.app} size={22} />{/if}
             <span class="min-w-0 flex-1">
               <span class="block truncate text-body">{item.name}</span>
               {#if item.detail}<span class="block truncate text-caption text-muted-foreground" title={item.detail}>{item.detail}</span>{/if}

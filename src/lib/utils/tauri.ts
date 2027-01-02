@@ -611,6 +611,11 @@ export function tauriGetAppUpdateIcon(updateId: string): Promise<string | null> 
   return api.getAppUpdateIcon(updateId);
 }
 
+/** The icons of installed apps by the names a list has for them: one entry for each app asked about. */
+export function tauriFindAppIcons(apps: string[][]): Promise<(string | null)[]> {
+  return api.findAppIcons(apps);
+}
+
 /** What starts by itself on this Mac (#611). */
 export function tauriGetStartupItems(): Promise<StartupInventory> {
   return api.getStartupItems();

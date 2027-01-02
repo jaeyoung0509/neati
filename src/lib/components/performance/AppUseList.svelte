@@ -1,9 +1,10 @@
 <script lang="ts">
+  import type { Behind } from '../../utils/systemReadings';
   import AppUse from './AppUse.svelte';
 
   /** Apps and what each one uses, most first. */
   interface Props {
-    apps: readonly { name: string; amount: string }[];
+    apps: readonly Behind[];
     label: string;
     class?: string;
   }

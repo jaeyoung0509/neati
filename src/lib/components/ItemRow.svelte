@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { ScanItem } from '../models/types';
   import { formatBytes, formatTimeAgo } from '../utils/format';
+  import { cacheLogo } from '../utils/cacheOwner';
   import { cleanableBytes, isActionable, isAdvisory } from '../utils/cleanup';
   import { scanStore } from '../stores/scan.svelte';
   import { tauriShowInFileManager } from '../utils/tauri';
@@ -68,7 +69,7 @@
       class="shrink-0"
     />
   {/if}
-  <ToolLogo names={[cacheMetadata.provider, item.name]} size={20} />
+  <ToolLogo {...cacheLogo(item)} size={20} />
 
   <div class="min-w-0 flex-1">
     <p class="break-words">{item.name}</p>

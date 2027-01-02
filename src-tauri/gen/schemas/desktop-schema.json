@@ -363,6 +363,12 @@
           "markdownDescription": "Enables the export_session_bundle command without any pre-configured scope."
         },
         {
+          "description": "Enables the find_app_icons command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-find-app-icons",
+          "markdownDescription": "Enables the find_app_icons command without any pre-configured scope."
+        },
+        {
           "description": "Enables the find_identical_files command without any pre-configured scope.",
           "type": "string",
           "const": "allow-find-identical-files",
@@ -1267,6 +1273,12 @@
           "type": "string",
           "const": "deny-export-session-bundle",
           "markdownDescription": "Denies the export_session_bundle command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the find_app_icons command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-find-app-icons",
+          "markdownDescription": "Denies the find_app_icons command without any pre-configured scope."
         },
         {
           "description": "Denies the find_identical_files command without any pre-configured scope.",

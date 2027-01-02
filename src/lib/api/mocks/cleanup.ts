@@ -50,6 +50,17 @@ function eligibilityFor(items: ScanItem[]): NonNullable<CategoryResult['eligibil
   };
 }
 
+/** Folders in Library/Caches, and what the backend calls them. */
+const APP_CACHES: readonly (readonly [folder: string, name: string, mb: number])[] = [
+  ['com.stablyai.orca', 'Orca', 1_140],
+  ['com.spotify.client', 'Spotify', 905],
+  ['com.example.paperboat', 'Paperboat', 610],
+  ['com.stablyai.orca.ShipIt', 'Orca updater', 236],
+  ['us.zoom.xos', 'Zoom', 128],
+  ['com.apple.Music', 'Music', 74],
+];
+const APP_CACHE_BYTES = APP_CACHES.reduce((sum, [, , mb]) => sum + mb * 1024 * 1024, 0);
+
 let lastMockScan: (PublishedScan & { discovery: ScanDiscovery }) | null = null;
 
 /** The preview scan a `cancelScan` call can still stop. */
@@ -251,7 +262,7 @@ export const cleanupMock = {
         const intensiveItem: ScanItem = {
           id: 'system.intensive.user_app_caches.com.apple.python',
           signature_id: 'system.intensive.user_app_caches',
-          name: 'Application Cache (Apple Python)',
+          name: 'Python (macOS)',
           category: 'system',
           risk: 'safe',
           path: '~/Library/Caches/com.apple.python',
@@ -356,16 +367,27 @@ export const cleanupMock = {
           exists: true,
           quality: 'fresh',
         };
-        const systemItems: ScanItem[] = [recentItem, intensiveItem, blockedItem];
+        const appCaches: ScanItem[] = APP_CACHES.map(([folder, name, mb]) => ({
+          ...intensiveItem,
+          id: `system.intensive.user_app_caches.${folder}`,
+          name,
+          path: `~/Library/Caches/${folder}`,
+          size: { logical: mb * 1024 * 1024, allocated: mb * 1024 * 1024 },
+          file_count: mb * 3,
+          disposition: { eligibility: 'auto_cleanable', cleanable_bytes: mb * 1024 * 1024, reason: null },
+          unit: { kind: 'child_namespace', root: namespaceRoot, path: `~/Library/Caches/${folder}` },
+          ownership: { owner: folder, confidence: 'inferred' },
+        }));
+        const systemItems: ScanItem[] = [recentItem, intensiveItem, ...appCaches, blockedItem];
         const systemCategory: ScanResult['categories'][number] = {
           category: 'system',
           display_name: 'System',
           items: systemItems,
           // Detected bytes retain the age-gated and blocked observations while
           // cleanable and Safe buckets contain only actionable bytes.
-          total_bytes: recentBytes + intensiveBytes + blockedBytes,
-          cleanable_bytes: intensiveBytes,
-          safe_bytes: intensiveBytes,
+          total_bytes: recentBytes + intensiveBytes + APP_CACHE_BYTES + blockedBytes,
+          cleanable_bytes: intensiveBytes + APP_CACHE_BYTES,
+          safe_bytes: intensiveBytes + APP_CACHE_BYTES,
           rebuild_bytes: 0,
           manual_bytes: 0,
           skipped_entry_count: 1,
@@ -569,9 +591,9 @@ export const cleanupMock = {
           started_at: Math.floor(Date.now() / 1000) - 1,
           finished_at: Math.floor(Date.now() / 1000),
           categories,
-          total_bytes: 8.3 * 1024 * 1024 * 1024 + recentBytes + intensiveBytes + blockedBytes,
-          cleanable_bytes: 8.3 * 1024 * 1024 * 1024 + intensiveBytes,
-          safe_bytes: 6.3 * 1024 * 1024 * 1024 + intensiveBytes,
+          total_bytes: 8.3 * 1024 * 1024 * 1024 + recentBytes + intensiveBytes + APP_CACHE_BYTES + blockedBytes,
+          cleanable_bytes: 8.3 * 1024 * 1024 * 1024 + intensiveBytes + APP_CACHE_BYTES,
+          safe_bytes: 6.3 * 1024 * 1024 * 1024 + intensiveBytes + APP_CACHE_BYTES,
           rebuild_bytes: 2.0 * 1024 * 1024 * 1024,
           manual_bytes: 0,
           skipped_entry_count: 1,

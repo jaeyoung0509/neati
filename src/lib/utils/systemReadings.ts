@@ -1,5 +1,6 @@
 import type { BatteryChargeState, BatteryPresence, CpuMetrics, CpuSampleState, HeatLevel, HeatReading, MemoryMetrics, MemoryPressure } from '../models/types';
 import { formatBytes } from './format';
+import type { LogoNames } from './toolLogos';
 
 /**
  * Presentation copy for the read-only system readings. Every state the backend
@@ -129,15 +130,23 @@ export function cpuReading(cpu: Pick<CpuMetrics, 'usage_percent' | 'heat'>): str
   return [`${Math.round(cpu.usage_percent ?? 0)}%`, heat].filter(Boolean).join(' · ');
 }
 
+/** What is behind a reading: an app, or a place on the disk. */
+export interface Behind {
+  name: string;
+  amount: string;
+  /** What the picture of a place is looked up by. An app's comes from its name. */
+  logo?: LogoNames;
+}
+
 const APPS_NAMED = 5;
 
 /** The apps that hold the most memory, largest first. */
-export function largestApps(memory: MemoryMetrics): { name: string; amount: string }[] {
+export function largestApps(memory: MemoryMetrics): Behind[] {
   return memory.top_processes.slice(0, APPS_NAMED).map((app) => ({ name: app.name, amount: formatBytes(app.memory_bytes) }));
 }
 
 /** The apps that do the most work, or `null` while that is not measured yet. */
-export function busiestApps(memory: MemoryMetrics | null): { name: string; amount: string }[] | null {
+export function busiestApps(memory: MemoryMetrics | null): Behind[] | null {
   return memory?.busiest_apps?.map((app) => ({ name: app.name, amount: `${Math.max(1, Math.round(app.percent ?? 0))}%` })) ?? null;
 }
 

@@ -55,7 +55,7 @@
           {#each groups as group (group.label)}
             <details>
               <summary class="{focusRing} flex min-h-11 items-center gap-3 py-1.5 before:shrink-0">
-                {#if group.names.length > 0}<ToolLogo names={group.names} size={20} />{:else}<span class="w-5 shrink-0"></span>{/if}
+                {#if group.names.length > 0}<ToolLogo names={group.names} app={group.app} size={20} />{:else}<span class="w-5 shrink-0"></span>{/if}
                 <span class="min-w-0 flex-1 truncate">{group.label}</span>
                 <span class="shrink-0 text-meta tabular-nums text-muted-foreground">{countLabel(group.items.length, 'item')}</span>
                 <span class="w-24 shrink-0 text-right tabular-nums">{group.bytes > 0 ? `${group.atLeast ? '≥ ' : ''}${formatBytes(group.bytes)}` : 'Not measured'}</span>

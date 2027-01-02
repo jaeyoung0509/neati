@@ -1,5 +1,6 @@
 import type { ConfirmItem } from '../components/ConfirmDialog.svelte';
 import { countLabel, formatBytes, shortNames } from './format';
+import type { LogoNames } from './toolLogos';
 import type {
   DeveloperArtifact,
   DeveloperArtifactKind,
@@ -139,7 +140,7 @@ export function artifactQuestionRows(items: readonly DeveloperArtifact[]): Confi
     return [
       {
         id: item.id, name: item.project_name, detail: `${kind} · ${item.path}`,
-        size: `${item.status === 'measurement_incomplete' ? '≥ ' : ''}${formatBytes(item.allocated_bytes)}`, logo: kind,
+        size: `${item.status === 'measurement_incomplete' ? '≥ ' : ''}${formatBytes(item.allocated_bytes)}`, logo: artifactLogo(item),
       },
       ...(item.other_files ?? []).map((name) => ({ id: `${item.id}:${name}`, name, detail: 'No build wrote this.', inside: true })),
     ];
@@ -171,10 +172,9 @@ export function removalConsents(items: readonly DeveloperArtifact[]): { id: stri
   return consents;
 }
 
-export function ecosystemLabel(item: DeveloperArtifact): string {
-  return item.ecosystem === 'dotnet'
-    ? '.NET'
-    : item.ecosystem.charAt(0).toUpperCase() + item.ecosystem.slice(1);
+/** What the mark of a project folder is looked up by: "Old Rust build units" names no tool first. */
+export function artifactLogo(item: DeveloperArtifact): LogoNames {
+  return [developerArtifactKindLabel(item.kind), item.ecosystem];
 }
 
 export function artifactStatusLabel(status: DeveloperArtifactStatus): string {
